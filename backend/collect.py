@@ -18,6 +18,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import cwms  # noqa: E402
 import model  # noqa: E402
+import reports  # noqa: E402
 import swpa  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +100,45 @@ def _iso_dur(d: str) -> str:
     return f"{days * 24 + hours}h{mins}m"
 
 
+# ---------- river reports (refreshed at most twice a day) ----------
+REPORTS = ROOT / "data" / "reports"
+
+
+def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None:
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    f = REPORTS / f"{dam_id}.json"
+    old = json.load(open(f)) if f.exists() else None
+    if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
+        return old
+    out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
+    if dam_id in reports.ORVIS:
+        try:
+            o = reports.parse_orvis(get(reports.ORVIS[dam_id]).decode("utf-8", "replace"), reports.ORVIS[dam_id])
+            if o:
+                out["items"].append(o)
+        except Exception as e:
+            print(f"warn: orvis {dam_id}: {e}")
+    try:
+        if "url" not in agfc_page:
+            agfc_page["url"] = reports.agfc_latest_url(get(reports.AGFC_INDEX).decode("utf-8", "replace"))
+            agfc_page["html"] = get(agfc_page["url"]).decode("utf-8", "replace") if agfc_page["url"] else ""
+        a = reports.parse_agfc(agfc_page["html"], agfc_page["url"], dam_id) if agfc_page.get("html") else None
+        if a:
+            out["items"].append(a)
+    except Exception as e:
+        print(f"warn: agfc {dam_id}: {e}")
+    if dam_id in ("bull_shoals", "norfork"):
+        try:
+            out["items"].append({"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES,
+                                 "posts": reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))})
+        except Exception as e:
+            print(f"warn: flys&guides: {e}")
+    if not out["items"]:
+        return old  # every source failed: keep the last good report and retry next run
+    json.dump(out, open(f, "w"), indent=1)  # at most every 12h, so at most 2 commits a day
+    return out
+
+
 # ---------- flies ----------
 def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
     """Current season's fly list from data/flies/<dam>.json (reviewed by hand; weekly reports come later)."""
@@ -130,7 +170,7 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
-def build(dam: dict, sched: dict, now: pd.Timestamp) -> dict:
+def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
     p = dam["cwms_prefix"]
     begin = now - pd.Timedelta(days=45)
     raw = {k: cwms.series(p, k, begin, now) for k in ("gen", "plant", "spill", "out", "elev", "tw", "precip", "inflow")}
@@ -208,6 +248,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp) -> dict:
         "forecast_meta": fmeta,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
+        "river_report": river_report(dam["id"], now, agfc_page if agfc_page is not None else {}),
         "flies": (flies or {}).get("top", []),
         "hourly": {"columns": ["hour_start", "gen_mwh", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "tailwater_ft"], "rows": rows},
         "sources": {
@@ -224,8 +265,9 @@ def main():
     sched = archive_swpa(now)
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
+    agfc_page: dict = {}  # fetched once per run, shared by all dams
     for dam in dams:
-        doc = build(dam, sched, now)
+        doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))
         index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
         c = doc["current"]
