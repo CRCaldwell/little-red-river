@@ -32,7 +32,14 @@ struct WatchHomeView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         } else {
-                            Text("None scheduled or likely in the next week").font(.caption)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("None scheduled or likely").font(.headline)
+                                if let best = f.forecast.max(by: { $0.pGenerate < $1.pGenerate }), best.pGenerate > 0 {
+                                    let label = GenWindow(date: best.date, startHour: 0, endHour: 0, scheduled: false, probability: nil).dayLabel()
+                                    Text("Best chance: \(label), \(Int((best.pGenerate * 100).rounded()))%")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
 
