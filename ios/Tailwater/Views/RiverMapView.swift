@@ -62,7 +62,7 @@ struct RiverMapView: View {
         }
         .frame(height: mapHeight)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .background(Color(red: 0.05, green: 0.07, blue: 0.10), in: RoundedRectangle(cornerRadius: 16))
+        .background(RiverPalette.mapBackground, in: RoundedRectangle(cornerRadius: 16))
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
                 mapButton("plus.magnifyingglass") { zoom = min(zoom * 1.6, 8); lastZoom = zoom }

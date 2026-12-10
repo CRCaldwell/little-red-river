@@ -21,19 +21,28 @@ struct DamView: View {
     var body: some View {
         VStack(spacing: 0) {
             // Seven tabs don't fit a segmented control on a phone, so use a scrolling row of chips.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(DamTab.allCases) { t in
-                        Button { tab = t } label: {
-                            Text(t.rawValue).font(.subheadline.weight(tab == t ? .semibold : .regular))
-                                .padding(.horizontal, 14).padding(.vertical, 7)
-                                .background(tab == t ? Theme.water : Theme.card, in: Capsule())
-                                .foregroundStyle(tab == t ? Color.black : Color.white)
+            // Keeps the selected tab in view, also when another screen switches tabs
+            // (e.g. tapping the river strip jumps to Maps).
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(DamTab.allCases) { t in
+                            Button { tab = t } label: {
+                                Text(t.rawValue).font(.subheadline.weight(tab == t ? .semibold : .regular))
+                                    .padding(.horizontal, 14).padding(.vertical, 7)
+                                    .background(tab == t ? Theme.water : Theme.card, in: Capsule())
+                                    .foregroundStyle(tab == t ? Color.black : Color.white)
+                            }
+                            .buttonStyle(.plain)
+                            .id(t)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.horizontal)
                 }
-                .padding(.horizontal)
+                .onChange(of: tab) { _, t in
+                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(t, anchor: .center) }
+                }
+                .onAppear { proxy.scrollTo(tab, anchor: .center) }
             }
             .padding(.top, 8)
 

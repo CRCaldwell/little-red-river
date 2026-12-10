@@ -151,6 +151,8 @@ enum RiverPalette {
     static let shoal = Color(red: 0.55, green: 0.85, blue: 0.80)
     static let youth = Color(red: 1.0, green: 0.84, blue: 0.30)
     static let dam = Color(red: 0.98, green: 0.62, blue: 0.20)
+    /// Map card background; also the halo behind map labels.
+    static let mapBackground = Color(red: 0.05, green: 0.07, blue: 0.10)
 
     /// Generation status: green off, amber scheduled/likely later, red generating.
     static let statusOff = Color(red: 0.35, green: 0.78, blue: 0.50)
@@ -301,7 +303,7 @@ struct RiverMapCanvas: View {
                 let sz = r.measure(in: CGSize(width: 400, height: 60))
                 let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
                 let h = sz.height, wd = sz.width
-                let candidates = [
+                func spots(_ gap: CGFloat) -> [CGRect] { [
                     CGRect(x: c.x + gap, y: c.y - h / 2, width: wd, height: h),             // right
                     CGRect(x: c.x - gap - wd, y: c.y - h / 2, width: wd, height: h),        // left
                     CGRect(x: c.x + gap * 0.6, y: c.y - gap * 0.6 - h, width: wd, height: h), // upper right
@@ -310,7 +312,8 @@ struct RiverMapCanvas: View {
                     CGRect(x: c.x - gap * 0.6 - wd, y: c.y + gap * 0.6, width: wd, height: h),
                     CGRect(x: c.x - wd / 2, y: c.y - gap - h, width: wd, height: h),        // above
                     CGRect(x: c.x - wd / 2, y: c.y + gap, width: wd, height: h),            // below
-                ]
+                ] }
+                let candidates = spots(gap)
                 // The text's middle band must clear the river; its edges may touch it.
                 func free(_ rect: CGRect) -> Bool {
                     let core = rect.insetBy(dx: 2, dy: h * 0.28)
@@ -325,9 +328,17 @@ struct RiverMapCanvas: View {
                         + 50 * taken.filter { $0.intersects(rect) }.count
                         + (bounds.contains(rect) ? 0 : 1000)
                 }
-                guard let rect = candidates.first(where: free) ?? (force ? candidates.min { cost($0) < cost($1) } : nil)
+                // Labels that must show may also step further out to get clear of the river.
+                let far = force ? spots(gap + 10) + spots(gap + 22) : []
+                guard let rect = candidates.first(where: free) ?? far.first(where: free)
+                        ?? (force ? (candidates + far).min { cost($0) < cost($1) } : nil)
                 else { return }
                 taken.append(rect)
+                // Dark halo in the map's background color so a line never cuts through the letters.
+                var halo = ctx
+                halo.addFilter(.shadow(color: RiverPalette.mapBackground, radius: 1.2))
+                halo.addFilter(.shadow(color: RiverPalette.mapBackground, radius: 2.2))
+                halo.draw(r, in: rect)
                 ctx.draw(r, in: rect)
             }
             label(Text("\(map.name) Dam").font(labelFont.bold()).foregroundStyle(RiverPalette.dam),
