@@ -1,14 +1,34 @@
 import SwiftUI
 
 struct FliesView: View {
+    @Environment(FeedStore.self) private var store
     let feed: DamFeed
+    @Binding var river: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Fishing").font(.title2.bold())
-            if let regs = feed.regulations {
-                RegulationsSection(regs: regs)
+            HStack {
+                Text("Fishing").font(.title2.bold())
+                Spacer()
+                RiverPicker(river: $river)
             }
+            let regs = store.fishing[river]?.regulations ?? (river == feed.dam.id ? feed.regulations : nil)
+            if let regs {
+                RegulationsSection(regs: regs)
+            } else {
+                Text("Regulations for this river are loading or not published yet.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            if river != feed.dam.id {
+                Text("Generation data, river reports and flies are for \(feed.dam.river) only so far.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+            } else {
+                feedContent
+            }
+        }
+    }
+
+    @ViewBuilder private var feedContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if let items = feed.riverReport?.items, !items.isEmpty {
                 RiverReportSection(items: items)
             }
@@ -124,5 +144,21 @@ struct RiverReportSection: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
             }
         }
+    }
+}
+
+/// Menu for choosing which of the four tailwaters the Fishing and Research tabs show.
+struct RiverPicker: View {
+    @Environment(FeedStore.self) private var store
+    @Binding var river: String
+
+    var body: some View {
+        Picker("River", selection: $river) {
+            ForEach(Rivers.fishingIds, id: \.self) { id in
+                Text(store.fishing[id]?.dam.river ?? store.feeds[id]?.dam.river ?? id.replacingOccurrences(of: "_", with: " ").capitalized)
+                    .tag(id)
+            }
+        }
+        .pickerStyle(.menu)
     }
 }

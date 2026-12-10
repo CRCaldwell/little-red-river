@@ -32,6 +32,12 @@ struct RegulationsSection: View {
                 .padding()
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
             }
+            if let d = regs.disclaimer { Text(d).font(.caption).foregroundStyle(Theme.gen) }
+            ForEach(regs.otherSources ?? [], id: \.self) { src in
+                if let u = src.url, let url = URL(string: u) {
+                    Link(src.title, destination: url).font(.footnote)
+                }
+            }
             HStack {
                 if let u = regs.sourceUrl, let url = URL(string: u) {
                     Link("AGFC regulations", destination: url).font(.footnote.weight(.semibold))
@@ -45,14 +51,23 @@ struct RegulationsSection: View {
 }
 
 struct ResearchView: View {
+    @Environment(FeedStore.self) private var store
     let feed: DamFeed
+    @Binding var river: String
 
     var body: some View {
+        let info = store.fishing[river]
+        let riverName = info?.dam.river ?? (river == feed.dam.id ? feed.dam.river : "this river")
         VStack(alignment: .leading, spacing: 14) {
-            Text("Research").font(.title2.bold())
-            Text("Fish surveys and studies on \(feed.dam.river), summarized with links to the originals.")
+            HStack {
+                Text("Research").font(.title2.bold())
+                Spacer()
+                RiverPicker(river: $river)
+            }
+            Text("Fish surveys and studies on \(riverName), summarized with links to the originals.")
                 .font(.footnote).foregroundStyle(Theme.muted)
-            if let r = feed.research {
+            if let r = info?.research ?? (river == feed.dam.id ? feed.research : nil) {
+                if let d = r.disclaimer { Text(d).font(.caption).foregroundStyle(Theme.gen) }
                 if let surveys = r.surveys, !surveys.isEmpty {
                     Text("Fish counts and surveys").font(.headline)
                     ForEach(surveys) { SurveyCard(survey: $0) }

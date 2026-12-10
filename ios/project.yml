@@ -62,6 +62,8 @@ targets:
       base:
         PRODUCT_NAME: Tailwater
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.mac
+    scheme:
+      testTargets: [TailwaterMacTests]
     info:
       path: TailwaterMac/Info.plist
       properties:
@@ -104,3 +106,19 @@ targets:
         CFBundleDisplayName: Tailwater
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  TailwaterMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: TailwaterTests
+        excludes: [Fixtures]
+      - path: TailwaterTests/Fixtures
+        buildPhase: resources
+    dependencies:
+      - target: TailwaterMac
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_MODULE_NAME: TailwaterMacTests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Tailwater.app/Contents/MacOS/Tailwater
+        BUNDLE_LOADER: $(TEST_HOST)

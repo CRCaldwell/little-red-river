@@ -11,6 +11,12 @@ struct DamView: View {
     let damId: String
     let title: String
     @State private var tab: DamTab = .now
+    /// River shown on the Fishing and Research tabs (any of the four tailwaters); defaults to this dam.
+    @State private var river = ""
+
+    private var riverBinding: Binding<String> {
+        Binding(get: { river.isEmpty ? damId : river }, set: { river = $0 })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,8 +44,8 @@ struct DamView: View {
                         case .now: NowView(feed: feed, damId: damId)
                         case .schedule: ScheduleView(feed: feed, damId: damId)
                         case .forecast: ForecastView(feed: feed, damId: damId)
-                        case .flies: FliesView(feed: feed)
-                        case .research: ResearchView(feed: feed)
+                        case .flies: FliesView(feed: feed, river: riverBinding)
+                        case .research: ResearchView(feed: feed, river: riverBinding)
                         case .lake: LakeView(feed: feed, damId: damId)
                         case .data: DataView(feed: feed, damId: damId)
                         }
@@ -54,6 +60,7 @@ struct DamView: View {
             }
         }
         .background(Theme.bg)
+        .task { await store.loadFishing() }
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

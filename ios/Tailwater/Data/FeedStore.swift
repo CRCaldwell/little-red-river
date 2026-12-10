@@ -19,6 +19,8 @@ final class FeedStore {
     var histories: [String: History] = [:]
     /// Today's schedule fetched straight from SWPA, used when it is newer than the feed's copy.
     var liveSchedule: [String: SWPASchedule] = [:]
+    /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
+    var fishing: [String: FishingInfo] = [:]
     var state: LoadState = .idle
     var lastRefresh: Date?
 
@@ -62,6 +64,14 @@ final class FeedStore {
         }
     }
 
+    func loadFishing() async {
+        for id in Rivers.fishingIds {
+            let name = "fishing/\(id).json"
+            if fishing[id] == nil, let cached: FishingInfo = loadCached(name) { fishing[id] = cached }
+            if let f: FishingInfo = try? await fetch(name) { fishing[id] = f }
+        }
+    }
+
     func loadHistory(dam id: String) async {
         if histories[id] != nil { return }
         if let cached: History = loadCached("\(id)_history.json") { histories[id] = cached }
@@ -85,7 +95,9 @@ final class FeedStore {
             throw URLError(.badServerResponse)
         }
         let value = try decoder.decode(T.self, from: data)
-        try? data.write(to: cacheDir.appendingPathComponent(name))
+        let dest = cacheDir.appendingPathComponent(name)
+        try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: dest)
         return value
     }
 

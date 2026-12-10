@@ -108,4 +108,16 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(w.research?.surveys?.first?.counts?.first?.valueLabel, "42 per hour")
         XCTAssertEqual(w.research?.studies?.first?.findings?.count, 1)
     }
+
+    func testDecodesFishingFile() throws {
+        // Built from data/regulations/norfork.json + data/research/norfork.json (the shape of fishing/<dam>.json).
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let f = try d.decode(FishingInfo.self, from: fixture("fishing_norfork", "json"))
+        XCTAssertEqual(f.dam.id, "norfork")
+        XCTAssertFalse(f.regulations?.sections?.isEmpty ?? true)
+        XCTAssertTrue(f.regulations?.sections?.contains { $0.youth == true } ?? false)
+        XCTAssertNotNil(f.research?.disclaimer)
+        XCTAssertEqual(SurveyCount(species: "x", value: 193753, unit: "fish", note: nil).valueLabel, "193,753 fish")
+    }
 }
