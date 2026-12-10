@@ -99,6 +99,27 @@ def _iso_dur(d: str) -> str:
     return f"{days * 24 + hours}h{mins}m"
 
 
+# ---------- flies ----------
+def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
+    """Current season's fly list from data/flies/<dam>.json (reviewed by hand; weekly reports come later)."""
+    f = ROOT / "data" / "flies" / f"{dam_id}.json"
+    if not f.exists():
+        return None
+    d = json.load(open(f))
+    month = now.tz_convert(TZ).month
+    season = next((s for s in d["seasons"] if month in s["months"]), None)
+    if season is None:
+        return None
+    srcs = d.get("sources", {})
+    used = {i["src"] for k in ("low_water", "generation", "spin") for i in season.get(k, [])}
+    top = [{"name": i["name"] + (f" #{i['size']}" if i.get("size") and not i["size"].endswith("oz") else (f" {i['size']}" if i.get("size") else "")),
+            "note": i.get("note", "")} for i in season.get("low_water", [])[:4]]
+    return {"season": season["label"], "summary": season["summary"], "low_water": season.get("low_water", []),
+            "generation": season.get("generation", []), "spin": season.get("spin", []),
+            "sources": [dict(srcs[k], id=k) for k in sorted(used) if k in srcs],
+            "regulations_note": d.get("regulations_note"), "updated": d.get("updated"), "top": top}
+
+
 # ---------- per dam ----------
 def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     s = s.copy()
@@ -176,6 +197,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp) -> dict:
         if bt.exists() and fmeta:
             fmeta["backtest"] = json.load(open(bt))
 
+    flies = fly_report(dam["id"], now)
     return {
         "schema": 1,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -185,6 +207,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp) -> dict:
         "forecast": forecast,
         "forecast_meta": fmeta,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
+        "fly_report": flies,
+        "flies": (flies or {}).get("top", []),
         "hourly": {"columns": ["hour_start", "gen_mwh", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "tailwater_ft"], "rows": rows},
         "sources": {
             "schedule": "Southwestern Power Administration, energy.gov/swpa (archived hourly by this project)",
