@@ -11,6 +11,8 @@ struct RiverMap: Codable, Identifiable {
     let mapBbox: [Double]
     let riverMiles: Double?
     let lake: [[[Double]]]
+    /// Smoothed shoreline for small icons (thin creek arms dropped); falls back to `lake`.
+    let lakeOutline: [[[Double]]]?
     let riverLine: [[Double]]
     let creeks: [String: [[Double]]]?
     let points: [MapPoint]
@@ -62,6 +64,33 @@ struct MapPoint: Codable, Identifiable, Hashable {
         case "shoal": "water.waves"
         case "youth": "figure.and.child.holdinghands"
         default: "mappin"
+        }
+    }
+
+    /// Marker shape by type, so ramps and walk-ins differ by more than color:
+    /// ramp = rounded square, shoal = diamond, youth = star, others = circle.
+    static func markerPath(_ type: String, in r: CGRect) -> Path {
+        switch type {
+        case "ramp":
+            return Path(roundedRect: r.insetBy(dx: r.width * 0.06, dy: r.height * 0.06), cornerRadius: r.width * 0.18)
+        case "shoal":
+            var p = Path()
+            p.move(to: CGPoint(x: r.midX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+            p.addLine(to: CGPoint(x: r.midX, y: r.maxY)); p.addLine(to: CGPoint(x: r.minX, y: r.midY)); p.closeSubpath()
+            return p
+        case "youth":
+            var p = Path()
+            let R = r.width * 0.62, rr = R * 0.45
+            for i in 0..<10 {
+                let a = Double(i) * .pi / 5 - .pi / 2
+                let rad = i.isMultiple(of: 2) ? R : rr
+                let pt = CGPoint(x: r.midX + rad * cos(a), y: r.midY + rad * sin(a))
+                i == 0 ? p.move(to: pt) : p.addLine(to: pt)
+            }
+            p.closeSubpath()
+            return p
+        default:
+            return Path(ellipseIn: r)
         }
     }
 
@@ -197,7 +226,7 @@ struct RiverOutline: View {
     var body: some View {
         Canvas { ctx, size in
             let proj = MapProjection(bbox: map.bbox, in: CGRect(origin: .zero, size: size), inset: lineWidth * 2)
-            for ring in map.lake {
+            for ring in map.lakeOutline ?? map.lake {
                 let p = proj.path(ring, closed: true)
                 ctx.fill(p, with: .linearGradient(Gradient(colors: [RiverPalette.lake, RiverPalette.lake.opacity(0.75)]),
                                                   startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
@@ -246,39 +275,70 @@ struct RiverMapCanvas: View {
             let d = proj.point(map.dam)
             let damRect = CGRect(x: d.x - dm, y: d.y - dm * 0.6, width: dm * 2, height: dm * 1.2)
             ctx.fill(Path(roundedRect: damRect, cornerRadius: 2), with: .color(RiverPalette.dam))
-            // Dots first, then labels in priority order; a label is skipped if its spot is taken,
-            // so busy stretches stay readable (tap a dot for its name).
+            // Markers first, then labels in priority order. Each label tries right, left,
+            // above and below its marker and is skipped if all four would cover the river,
+            // a marker or another label (zoom in or tap a marker to see it).
             var taken: [CGRect] = []
+            var line: [CGRect] = []
+            let lw = w * 0.9
+            let creekPts = (map.creeks ?? [:]).values.flatMap { $0 }
+            for c in (map.riverLine + map.areas.flatMap(\.line) + creekPts).map(proj.point) {
+                line.append(CGRect(x: c.x - lw, y: c.y - lw, width: lw * 2, height: lw * 2))
+            }
+            taken.append(damRect)
             for p in map.points {
                 let c = proj.point(p.coord)
                 let r = (p == selected ? dm * 1.0 : dm * 0.62)
                 let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
                 taken.append(rect)
-                let circle = Path(ellipseIn: rect)
-                ctx.fill(circle, with: .color(p.color))
-                ctx.stroke(circle, with: .color(.black.opacity(0.6)), lineWidth: 1)
+                let shape = MapPoint.markerPath(p.type, in: rect)
+                ctx.fill(shape, with: .color(p.color))
+                ctx.stroke(shape, with: .color(.black.opacity(0.7)), lineWidth: 1)
             }
             guard labels else { return }
-            func label(_ text: Text, at pt: CGPoint, force: Bool = false) {
+            func label(_ text: Text, at c: CGPoint, gap: CGFloat, force: Bool = false) {
                 let r = ctx.resolve(text)
                 let sz = r.measure(in: CGSize(width: 400, height: 60))
-                var rect = CGRect(x: pt.x, y: pt.y - sz.height / 2, width: sz.width, height: sz.height)
-                if rect.maxX > size.width - 4 { rect.origin.x = pt.x - sz.width - 16 }
-                guard force || !taken.contains(where: { $0.insetBy(dx: -2, dy: -1).intersects(rect) }) else { return }
+                let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
+                let h = sz.height, wd = sz.width
+                let candidates = [
+                    CGRect(x: c.x + gap, y: c.y - h / 2, width: wd, height: h),             // right
+                    CGRect(x: c.x - gap - wd, y: c.y - h / 2, width: wd, height: h),        // left
+                    CGRect(x: c.x + gap * 0.6, y: c.y - gap * 0.6 - h, width: wd, height: h), // upper right
+                    CGRect(x: c.x + gap * 0.6, y: c.y + gap * 0.6, width: wd, height: h),     // lower right
+                    CGRect(x: c.x - gap * 0.6 - wd, y: c.y - gap * 0.6 - h, width: wd, height: h),
+                    CGRect(x: c.x - gap * 0.6 - wd, y: c.y + gap * 0.6, width: wd, height: h),
+                    CGRect(x: c.x - wd / 2, y: c.y - gap - h, width: wd, height: h),        // above
+                    CGRect(x: c.x - wd / 2, y: c.y + gap, width: wd, height: h),            // below
+                ]
+                // The text's middle band must clear the river; its edges may touch it.
+                func free(_ rect: CGRect) -> Bool {
+                    let core = rect.insetBy(dx: 2, dy: h * 0.28)
+                    return bounds.contains(rect)
+                        && !taken.contains(where: { $0.insetBy(dx: -2, dy: -1).intersects(rect) })
+                        && !line.contains(where: { $0.intersects(core) })
+                }
+                // A label that must show (dam, selection) takes the spot that covers the least.
+                func cost(_ rect: CGRect) -> Int {
+                    let core = rect.insetBy(dx: 2, dy: h * 0.28)
+                    return line.filter { $0.intersects(core) }.count
+                        + 50 * taken.filter { $0.intersects(rect) }.count
+                        + (bounds.contains(rect) ? 0 : 1000)
+                }
+                guard let rect = candidates.first(where: free) ?? (force ? candidates.min { cost($0) < cost($1) } : nil)
+                else { return }
                 taken.append(rect)
                 ctx.draw(r, in: rect)
             }
             label(Text("\(map.name) Dam").font(labelFont.bold()).foregroundStyle(RiverPalette.dam),
-                  at: CGPoint(x: d.x + dm + 4, y: d.y - dm - 8), force: true)
+                  at: d, gap: dm + 4, force: true)
             if let sel = selected {
-                let c = proj.point(sel.coord)
-                label(Text(sel.name).font(labelFont.bold()).foregroundStyle(.white), at: CGPoint(x: c.x + dm + 4, y: c.y), force: true)
+                label(Text(sel.name).font(labelFont.bold()).foregroundStyle(.white), at: proj.point(sel.coord), gap: dm + 4, force: true)
             }
             let order = map.points.filter { $0 != selected && $0.type != "landmark" }
-                .sorted { ($0.type == "ramp" ? 0 : 1, $0.mile) < ($1.type == "ramp" ? 0 : 1, $1.mile) }
+                .sorted { ($0.type == "ramp" ? 0 : $0.type == "youth" ? 1 : 2, $0.mile) < ($1.type == "ramp" ? 0 : $1.type == "youth" ? 1 : 2, $1.mile) }
             for p in order {
-                let c = proj.point(p.coord)
-                label(Text(p.name).font(labelFont).foregroundStyle(.white), at: CGPoint(x: c.x + dm * 0.62 + 4, y: c.y))
+                label(Text(p.name).font(labelFont).foregroundStyle(.white), at: proj.point(p.coord), gap: dm * 0.62 + 4)
             }
         }
     }
@@ -301,10 +361,10 @@ struct RiverMapLegend: View {
             ("Catch & release", RiverPalette.catchRelease, "line.diagonal"),
             ("Seasonal C&R", RiverPalette.seasonal, "line.diagonal"),
             ("Special regs", RiverPalette.special, "line.diagonal"),
-            ("Boat ramp", RiverPalette.ramp, "circle.fill"),
+            ("Boat ramp", RiverPalette.ramp, "square.fill"),
             ("Walk-in", RiverPalette.walkin, "circle.fill"),
-            ("Shoal", RiverPalette.shoal, "circle.fill"),
-            ("Youth area", RiverPalette.youth, "circle.fill"),
+            ("Shoal", RiverPalette.shoal, "diamond.fill"),
+            ("Youth area", RiverPalette.youth, "star.fill"),
         ]
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(items, id: \.0) { item in

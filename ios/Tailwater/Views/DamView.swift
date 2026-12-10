@@ -68,7 +68,7 @@ struct DamView: View {
             }
         }
         .background(Theme.bg)
-        .task { await store.loadFishing() }
+        .task { await store.loadFishing(); await store.loadGuides() }
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

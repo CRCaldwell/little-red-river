@@ -139,4 +139,27 @@ final class TailwaterTests: XCTestCase {
         XCTAssertTrue(RiverMap.load("norfork")!.points.contains { $0.type == "youth" })
         XCTAssertTrue(RiverMap.load("bull_shoals")!.points.contains { $0.type == "youth" })
     }
+
+    func testBundledGuides() throws {
+        for id in ["greers_ferry", "bull_shoals", "norfork"] {
+            let d = try XCTUnwrap(GuideDirectory.bundled(id), id)
+            XCTAssertFalse(d.entries.isEmpty, id)
+            for e in d.entries {
+                XCTAssertTrue(e.rivers.contains(id), e.name)
+                XCTAssertTrue(["guide", "shop", "lodge"].contains(e.kind), e.name)
+                XCTAssertNotNil(e.website.flatMap(URL.init(string:)), e.name)
+                XCTAssertNotEqual(e.verified, true, "listings start unverified: \(e.name)")
+            }
+        }
+        XCTAssertEqual(GuideDirectory.bundled("beaver")?.entries.count, 0)
+    }
+
+    func testBundledLakeOutlinesAreSmall() throws {
+        for id in ["greers_ferry", "bull_shoals", "norfork", "beaver"] {
+            let m = try XCTUnwrap(RiverMap.load(id))
+            let ring = try XCTUnwrap(m.lakeOutline?.first, id)
+            XCTAssertGreaterThan(ring.count, 20, id)
+            XCTAssertLessThan(ring.count, 1000, id)
+        }
+    }
 }

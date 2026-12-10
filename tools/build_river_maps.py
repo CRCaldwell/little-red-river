@@ -3,7 +3,9 @@ into small bundled map files for the apps: ios/Tailwater/Resources/Rivers/<dam>.
 
 Geometry: USGS National Hydrography Dataset (public domain), simplified with Douglas-Peucker.
 """
-import json, math, pathlib
+import json, math, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from smooth_lake import smooth_lake
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "maps" / "raw"
@@ -150,6 +152,8 @@ def build(dam):
     rings = [ring for feat in raw["lake"] for ring in feat]
     rings.sort(key=len, reverse=True)
     lake = [simplify_to(rings[0], 500)] if rings else []
+    # Icon outline: thin creek arms removed and corners rounded (cards, TV, Watch).
+    outline = [smooth_lake(rings[0], lambda p, n: simplify_to(p, n, closed=True))] if rings else []
     creeks = {}
     for name, feats in raw.get("creeks", {}).items():
         segs = [p for f in feats for p in f]
@@ -169,6 +173,7 @@ def build(dam):
         "id": dam, "name": info["name"], "river": info["river"], "dam": r(info["dam"]),
         "bbox": [round(min(xs), 5), round(min(ys), 5), round(max(xs), 5), round(max(ys), 5)],
         "lake": [[r(p) for p in ring] for ring in lake],
+        "lakeOutline": [[r(p) for p in ring] for ring in outline],
         "riverLine": [r(p) for p in river],
         "creeks": creeks,
         "mapBbox": [round(min(rx) - padx, 5), round(min(ry) - pady, 5), round(max(rx) + padx, 5), round(max(ry) + pady, 5)],

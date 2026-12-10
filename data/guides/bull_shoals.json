@@ -1,0 +1,133 @@
+{
+  "dam_id": "bull_shoals",
+  "updated": "2026-12-10",
+  "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
+  "entries": [
+    {
+      "name": "Cranor's Guide Service",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://whiterivertroutfishing.net/",
+      "facebook": "https://www.facebook.com/pages/Cranors-Guide-Service/172995439466460",
+      "instagram": null,
+      "booking": "https://whiterivertroutfishing.net/contact/book-trip/",
+      "phone": "870-430-5484",
+      "town": null,
+      "note": null,
+      "verified": false,
+      "source": "https://whiterivertroutfishing.net/",
+      "checked": "2026-12-10"
+    },
+    {
+      "name": "Rising River Guides",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://risingriverguides.com/",
+      "facebook": "https://www.facebook.com/Rising-River-Guides-175336393003474/",
+      "instagram": "https://www.instagram.com/risingriverguides/",
+      "booking": "https://risingriverguides.com/contact-us/",
+      "phone": "501-691-9285",
+      "town": "Cotter",
+      "note": "White, Norfork and Dry Run Creek.",
+      "verified": false,
+      "source": "https://risingriverguides.com/contact-us/",
+      "checked": "2026-12-10"
+    },
+    {
+      "name": "Steve Dally Outfitters",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://stevedallyoutfitters.com/",
+      "facebook": "https://www.facebook.com/steven.dally/",
+      "instagram": "https://www.instagram.com/steve_dally_flyfish/",
+      "booking": "https://stevedallyoutfitters.com/guide-trips/full-and-half-day-trips/",
+      "phone": "870-435-6166",
+      "town": "Cotter",
+      "note": "Guide service and fly shop.",
+      "verified": false,
+      "source": "https://stevedallyoutfitters.com/",
+      "checked": "2026-12-10"
+    },
+    {
+      "name": "White River Fly Anglers",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://whiteriverflyanglers.com/",
+      "facebook": "https://www.facebook.com/White-River-Fly-Anglers-101215138369614/",
+      "instagram": "https://www.instagram.com/whiteriverflyanglers_",
+      "booking": "https://whiteriverflyanglers.com/book-a-trip",
+      "phone": "417-429-6530",
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://whiteriverflyanglers.com/",
+      "checked": "2026-12-10"
+    },
+    {
+      "name": "Fin & Feather Fly Fishing",
+      "kind": "shop",
+      "rivers": [
+        "greers_ferry",
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://finandfeatherflyfishing.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": "https://home.brindlechute.com/c/newbooking/10013357/group",
+      "phone": null,
+      "town": "Heber Springs",
+      "note": "Fly shop and guided trips on the Little Red, White and Norfork.",
+      "verified": false,
+      "source": "https://finandfeatherflyfishing.com/",
+      "checked": "2026-12-10"
+    },
+    {
+      "name": "Flys & Guides",
+      "kind": "shop",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://flysandguides.com/",
+      "facebook": null,
+      "instagram": "https://www.instagram.com/flysandguides/",
+      "booking": null,
+      "phone": "870-321-3890",
+      "town": null,
+      "note": "Fly shop and guide service on the White and Norfork.",
+      "verified": false,
+      "source": "https://flysandguides.com/",
+      "checked": "2026-12-10"
+    },
+    {
+      "name": "Gaston's White River Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://www.gastons.com/",
+      "facebook": "https://www.facebook.com/gastonswhiteriverresort",
+      "instagram": null,
+      "booking": null,
+      "phone": "870-431-5202",
+      "town": "Lakeview",
+      "note": "Reservations by phone only, per the resort's website.",
+      "verified": false,
+      "source": "https://www.gastons.com/contact/",
+      "checked": "2026-12-10"
+    }
+  ]
+}

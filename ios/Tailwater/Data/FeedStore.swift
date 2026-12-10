@@ -20,6 +20,7 @@ final class FeedStore {
     /// Today's schedule fetched straight from SWPA, used when it is newer than the feed's copy.
     var liveSchedule: [String: SWPASchedule] = [:]
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
+    var guides: [String: GuideDirectory] = [:]
     var fishing: [String: FishingInfo] = [:]
     var state: LoadState = .idle
     var lastRefresh: Date?
@@ -69,6 +70,16 @@ final class FeedStore {
             let name = "fishing/\(id).json"
             if fishing[id] == nil, let cached: FishingInfo = loadCached(name) { fishing[id] = cached }
             if let f: FishingInfo = try? await fetch(name) { fishing[id] = f }
+        }
+    }
+
+    /// Guides & lodges: bundled list first, then the cache, then the feed (newest wins).
+    func loadGuides() async {
+        for id in Rivers.fishingIds {
+            if guides[id] == nil { guides[id] = GuideDirectory.bundled(id) }
+            let name = "guides/\(id).json"
+            if let cached: GuideDirectory = loadCached(name) { guides[id] = cached }
+            if let g: GuideDirectory = try? await fetch(name) { guides[id] = g }
         }
     }
 

@@ -24,6 +24,7 @@ struct FliesView: View {
             } else {
                 feedContent
             }
+            GuidesSection(directory: store.guides[river], riverName: store.fishing[river]?.dam.river ?? "this river")
         }
     }
 
@@ -162,3 +163,81 @@ struct RiverPicker: View {
         .pickerStyle(.menu)
     }
 }
+
+/// Guides, shops and lodges with link buttons. Links only, nothing embedded.
+struct GuidesSection: View {
+    let directory: GuideDirectory?
+    let riverName: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Guides & lodges").font(.headline)
+            if let d = directory, !d.entries.isEmpty {
+                ForEach(d.entries) { GuideCard(entry: $0) }
+                if let disc = d.disclaimer {
+                    Text(disc).font(.caption).foregroundStyle(Theme.muted)
+                }
+            } else {
+                Text("No listings for \(riverName) yet.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+    }
+}
+
+struct GuideCard: View {
+    let entry: GuideEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: entry.symbol).font(.title3).foregroundStyle(Theme.water).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name).font(.body.weight(.semibold))
+                    Text([entry.kindLabel, entry.town].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(Theme.muted)
+                    if let n = entry.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
+                }
+                Spacer(minLength: 0)
+                if entry.verified != true {
+                    Text("Unverified").font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Theme.muted.opacity(0.18), in: Capsule())
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            #if !os(tvOS)
+            FlowButtons(entry: entry)
+            #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+#if !os(tvOS)
+private struct FlowButtons: View {
+    let entry: GuideEntry
+
+    var body: some View {
+        let links: [(String, String, URL)] = [
+            ("Book", "calendar", entry.booking.flatMap(URL.init(string:))),
+            ("Call", "phone", entry.phoneURL),
+            ("Website", "safari", entry.website.flatMap(URL.init(string:))),
+            ("Facebook", "f.cursive", entry.facebook.flatMap(URL.init(string:))),
+            ("Instagram", "camera", entry.instagram.flatMap(URL.init(string:))),
+        ].compactMap { t in t.2.map { (t.0, t.1, $0) } }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(links, id: \.0) { l in
+                    Link(destination: l.2) {
+                        Label(l.0, systemImage: l.1).font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Theme.water.opacity(0.16), in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+}
+#endif

@@ -116,12 +116,15 @@ struct RiverDisplayView: View {
                     if flies.isEmpty {
                         Text("Weekly guide and fly shop report coming soon.").font(.title3)
                     } else {
-                        // One line per fly so the panel stays short enough for a 1080p screen.
+                        // Fly names only (sizes included): notes were cut off mid-word across the room.
+                        // The phone app shows the full notes.
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(flies.prefix(4), id: \.self) { fly in
-                                (Text(fly.name).font(.system(size: 30, weight: .semibold))
-                                 + Text((fly.note ?? "").isEmpty ? "" : "  \(fly.note!)").font(.callout).foregroundStyle(TVTheme.muted))
-                                    .lineLimit(1)
+                                HStack(spacing: 14) {
+                                    Circle().fill(RiverPalette.statusOff).frame(width: 12, height: 12)
+                                    Text(fly.name).font(.system(size: 36, weight: .semibold))
+                                        .lineLimit(1).minimumScaleFactor(0.8)
+                                }
                             }
                         }
                         if let r = f.riverReport?.newest {
@@ -210,3 +213,4 @@ private struct TodayBars: View {
         }
     }
 }
+
