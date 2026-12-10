@@ -1,0 +1,95 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-06-15",
+ "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+ "other_sources": [
+  {
+   "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+   "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
+  },
+  {
+   "title": "2026-27 Arkansas Fishing Guidebook",
+   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+  }
+ ],
+ "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "watch": [
+  "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "summary": "White River from 100 yards below Bull Shoals Dam to the Hwy 58 bridge at Guion. Upper river (dam to Norfork Access): keep 2 rainbows under 14 inches, release all other trout. Lower river: 2 trout, only 1 over 14 inches.",
+ "sections": [
+  {
+   "name": "Dam to Norfork Access",
+   "area": "100 yards below Bull Shoals Dam to the boat ramp at Norfork Access",
+   "youth": false,
+   "rules": [
+    "Daily limit 2 rainbow trout, each under 14 inches; all other trout species released immediately.",
+    "No fishing, boating or wading within 100 yards of the dam.",
+    "One rod or pole per angler, attended at all times.",
+    "Bait fishing only with a single hooking point per pole.",
+    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+   ]
+  },
+  {
+   "name": "Norfork Access to Guion",
+   "area": "Boat ramp at Norfork Access to the Arkansas Hwy 58 bridge at Guion",
+   "youth": false,
+   "rules": [
+    "Daily limit 2 trout; only 1 may be longer than 14 inches.",
+    "Brown, cutthroat and tiger trout: 24-inch minimum, 1 per day. Brook trout: 14-inch minimum, 1 per day.",
+    "One rod or pole per angler, attended at all times.",
+    "Bait fishing only with a single hooking point per pole.",
+    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+   ]
+  },
+  {
+   "name": "Bull Shoals Dam Catch-and-Release Area",
+   "area": "100 yards below the dam to the upstream boundary of Bull Shoals-White River State Park, as signed. Open Feb 1 to Oct 31.",
+   "youth": false,
+   "rules": [
+    "All trout must be released immediately.",
+    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
+    "No chumming."
+   ]
+  },
+  {
+   "name": "Bull Shoals Dam Closed Area",
+   "area": "100 yards below the dam to the wing dike at the state park trout dock",
+   "youth": false,
+   "rules": [
+    "Closed to fishing and wading Nov 1 to Jan 31."
+   ]
+  },
+  {
+   "name": "Seasonal Brown Trout Catch-and-Release Area",
+   "area": "Wing dike at the state park trout dock to the downstream boundary of the state park, Nov 1 to Jan 31",
+   "youth": false,
+   "rules": [
+    "All brown trout released immediately.",
+    "Artificial lures or flies only; all hooks barbless. No natural or scented bait. No chumming.",
+    "No fishing from 30 minutes after sunset to 30 minutes before sunrise."
+   ]
+  },
+  {
+   "name": "Rim Shoals Catch-and-Release Area",
+   "area": "Sign just above the mouth of Jenkins Creek to the first power line downstream, as signed",
+   "youth": false,
+   "rules": [
+    "All trout must be released immediately.",
+    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
+    "No chumming."
+   ]
+  },
+  {
+   "name": "Big Spring at Cotter (youth and disabled)",
+   "area": "From its source to the White River",
+   "youth": true,
+   "rules": [
+    "Youths (with an adult) and 100% permanently disabled anglers with license and trout permit only.",
+    "All fish released. Artificial lures with barbless hooks only. No chumming.",
+    "Sunrise to sunset. No fishing in the swimming hole. No motorized boats."
+   ]
+  }
+ ]
+}

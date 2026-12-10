@@ -7,3 +7,4 @@ ios/build/
 xcuserdata/
 ios/Tailwater.xcodeproj/
 ios/*/Info.plist
+data/watch-changed.txt

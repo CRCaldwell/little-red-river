@@ -14,6 +14,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  issues: write
 
 concurrency:
   group: collect
@@ -58,11 +59,19 @@ jobs:
         run: |
           git config user.name "lrr-collector"
           git config user.email "actions@users.noreply.github.com"
-          git add data/swpa-archive data/reports
+          git add data/swpa-archive data/reports data/watch.json
           if ! git diff --cached --quiet; then
             git commit -m "Archive SWPA schedules $(date -u +%FT%H:%MZ)"
             git push
           fi
+
+      - name: Open a review issue if AGFC regulations or research sources changed
+        if: hashFiles('data/watch-changed.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$(printf 'The weekly check found a change on these sources. Review them and update data/regulations or data/research by hand, then bump \`updated\` and \`next_review\`.\n\n'; sed 's/^/- /' data/watch-changed.txt)"
+          gh api repos/${{ github.repository }}/issues -f title="Review fishing regulations/research: source changed $(date -u +%F)" -f body="$body"
 
       - name: Build site
         run: |

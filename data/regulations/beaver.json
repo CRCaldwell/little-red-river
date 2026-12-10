@@ -1,0 +1,45 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-06-15",
+ "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+ "other_sources": [
+  {
+   "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+   "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
+  },
+  {
+   "title": "2026-27 Arkansas Fishing Guidebook",
+   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+  }
+ ],
+ "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "watch": [
+  "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "summary": "White River from 100 yards below Beaver Dam to Houseman Access: keep 2 trout a day, any species, all under 14 inches. Flies and barbless lures only in the special regulation area.",
+ "sections": [
+  {
+   "name": "Beaver Tailwater (whole river)",
+   "area": "100 yards below Beaver Dam to the boat ramp at Houseman Access",
+   "youth": false,
+   "rules": [
+    "Daily limit 2 trout (all species combined); any trout 14 inches or longer must be released.",
+    "No fishing, boating or wading within 100 yards of the dam.",
+    "Snagging allowed Apr 15 to Jun 15 only in the signed area below the dam; see the official rules.",
+    "One rod or pole per angler, attended at all times.",
+    "Bait fishing only with a single hooking point per pole.",
+    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+   ]
+  },
+  {
+   "name": "Special Regulation Area",
+   "area": "About 0.5 mile below the dam to about 100 yards above Parker Bend Access, as signed",
+   "youth": false,
+   "rules": [
+    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
+    "No chumming. (Trout may be kept under the river-wide limit.)"
+   ]
+  }
+ ]
+}
