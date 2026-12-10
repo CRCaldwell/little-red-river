@@ -48,4 +48,22 @@ final class TailwaterTests: XCTestCase {
         let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
         XCTAssertNil(feed.flyReport)
     }
+
+    func testNextGenerationWindow() throws {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let day = try XCTUnwrap(feed.schedule.first)
+        let noon = try XCTUnwrap(Dates.calendar.date(bySettingHour: 0, minute: 30, second: 0,
+                                                       of: try XCTUnwrap(Dates.day.date(from: day.date))))
+        // A live schedule running 2pm-5pm wins over the feed and forecast.
+        var live = Array(repeating: 0, count: 24)
+        for h in 14...17 { live[h] = 90 }
+        let w = try XCTUnwrap(feed.nextGeneration(now: noon, liveToday: live))
+        XCTAssertEqual(w, GenWindow(date: day.date, startHour: 14, endHour: 17, scheduled: true, probability: nil))
+        XCTAssertEqual(w.hoursLabel, "2pm–6pm")
+        XCTAssertEqual(w.dayLabel(now: noon), "Today")
+        // Without it, any result must not be in the past.
+        if let n = feed.nextGeneration(now: noon) { XCTAssertGreaterThanOrEqual(n.date, day.date) }
+    }
 }
