@@ -31,9 +31,9 @@ struct RiverDisplayView: View {
         let c = f.current
         let today = Dates.todayString()
         let tomorrow = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: 1, to: Date())!)
-        return VStack(alignment: .leading, spacing: 28) {
+        return VStack(alignment: .leading, spacing: 22) {
             // header
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(f.dam.name) Dam").font(.system(size: 64, weight: .bold))
                     Text(f.dam.river).font(.title3).foregroundStyle(TVTheme.muted)
@@ -43,7 +43,7 @@ struct RiverDisplayView: View {
                 if let map = RiverMap.load(damId) {
                     RiverMapCanvas(map: map, labels: false, markerSize: 10)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 140)
+                        .frame(height: 124)
                         .background(TVTheme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 20))
                 }
                 Spacer(minLength: 40)
@@ -144,7 +144,7 @@ struct RiverDisplayView: View {
             .font(.caption).foregroundStyle(TVTheme.muted)
         }
         .padding(.horizontal, 80)
-        .padding(.vertical, 40)
+        .padding(.vertical, 32)
     }
 }
 
