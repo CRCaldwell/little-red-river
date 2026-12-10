@@ -42,7 +42,9 @@ struct DamView: View {
         }
         .background(Theme.bg)
         .navigationTitle(title)
+        #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 

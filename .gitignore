@@ -5,3 +5,5 @@ __pycache__/
 ios/build/
 *.xcuserstate
 xcuserdata/
+ios/Tailwater.xcodeproj/
+ios/*/Info.plist
