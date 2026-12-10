@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailwater display</title>
+<style>
+/* Full-screen river display for a TV. Reads ../data/<dam>.json (same feed as the iPhone app). ?dam=greers_ferry */
+:root{--bg:#0b1118;--card:#141c26;--ink:#eef3f8;--mut:#8a9bb0;--water:#4d9edb;--gen:#f58c33;--calm:#5abf80}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:2.1vh/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+.wrap{display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:auto 1fr auto;gap:2vh;height:100vh;padding:3vh 3vw}
+header{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between}
+h1{margin:0;font-size:5.2vh;line-height:1.05}
+.sub{color:var(--mut);font-size:2.4vh}
+.clock{font-size:5vh;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border-radius:1.6vh;padding:2.4vh 2.4vw;display:flex;flex-direction:column;gap:1.4vh}
+.label{color:var(--mut);font-size:2vh}
+.status{font-size:7vh;font-weight:800;line-height:1}
+.status.on{color:var(--gen)}.status.off{color:var(--calm)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6vh}
+.big{font-size:4.6vh;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:2vh;color:var(--mut);font-weight:400;margin-left:.4vw}
+.bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.3vw;align-items:end;height:16vh;position:relative}
+.bar{background:#2a3644;border-radius:.4vh .4vh 0 0;position:relative;min-height:.6vh}
+.bar.s{background:var(--gen)}.bar .a{position:absolute;left:25%;right:25%;bottom:0;background:#fff;opacity:.85;border-radius:.3vh}
+.bar.now{outline:.35vh solid var(--water);outline-offset:.2vh}
+.hrs{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.3vw;color:var(--mut);font-size:1.5vh;text-align:center}
+.strip{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));height:4vh;border-radius:.6vh;overflow:hidden}
+.windows{font-size:3vh;font-weight:600}
+.flies{list-style:none;margin:0;padding:0;display:grid;gap:.8vh;font-size:2.6vh}
+footer{grid-column:1/-1;color:var(--mut);font-size:1.6vh;display:flex;justify-content:space-between;gap:2vw}
+.warn{color:var(--gen)}
+.legend{display:flex;gap:2vw;color:var(--mut);font-size:1.7vh}
+.legend i{display:inline-block;width:1.6vh;height:1.6vh;border-radius:.3vh;vertical-align:middle;margin-right:.4vw}
+@media (orientation:portrait){.wrap{grid-template-columns:1fr;grid-template-rows:auto;overflow:auto}html,body{overflow:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1 id="title">Loading…</h1><div class="sub" id="river"></div></div>
+    <div style="text-align:right"><div class="clock" id="clock"></div><div class="sub" id="date"></div></div>
+  </header>
+
+  <section class="card">
+    <div class="label">Right now</div>
+    <div class="status" id="status">–</div>
+    <div class="stats">
+      <div><div class="label">Generation</div><div class="big" id="gen">–</div></div>
+      <div><div class="label">Units running</div><div class="big" id="units">–</div></div>
+      <div><div class="label">Release</div><div class="big" id="rel">–</div></div>
+      <div><div class="label">Lake level</div><div class="big" id="lake">–</div></div>
+      <div><div class="label">vs. full pool</div><div class="big" id="pool">–</div></div>
+      <div><div class="label">Tailwater</div><div class="big" id="tw">–</div></div>
+    </div>
+    <div class="label" id="todayLabel" style="margin-top:1vh">Today</div>
+    <div class="bars" id="bars"></div>
+    <div class="hrs" id="hrs"></div>
+    <div class="legend"><span><i style="background:var(--gen)"></i>Scheduled by SWPA</span><span><i style="background:#fff"></i>Actually ran</span><span><i style="outline:.3vh solid var(--water)"></i>Now</span></div>
+  </section>
+
+  <section class="card">
+    <div class="label">Tomorrow</div>
+    <div class="windows" id="tomorrow">–</div>
+    <div class="strip" id="strip"></div>
+    <div class="hrs" id="hrs2"></div>
+    <div class="label" id="calm"></div>
+    <div class="label" style="margin-top:1.4vh">Recommended flies</div>
+    <ul class="flies" id="flies"><li class="label">Weekly guide and fly shop report coming soon.</li></ul>
+  </section>
+
+  <footer>
+    <span id="updated"></span>
+    <span>Data: SWPA schedules · U.S. Army Corps of Engineers · National Weather Service. Not an official product. Water rises fast below the dam.</span>
+  </footer>
+</div>
+<script>
+{
+const dam = new URLSearchParams(location.search).get('dam') || 'greers_ferry';
+const TZ = 'America/Chicago';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hl = h => h===0?'12a':h===12?'12p':h<12?h+'a':(h-12)+'p';
+const fmt = (v,d=0) => v==null?'–':Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const partsNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  return {date:`${p.year}-${p.month}-${p.day}`, hour:+p.hour};
+};
+const addDay = (d,n) => { const t = new Date(d+'T12:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
+const risk = p => `rgb(${Math.round(90+155*p)},${Math.round(191-51*p)},${Math.round(128-77*p)})`;
+
+function tick(){
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'});
+  $('date').textContent = d.toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
+}
+
+function render(f){
+  const c = f.current, now = partsNow();
+  $('title').textContent = f.dam.name + ' Dam';
+  $('river').textContent = f.dam.river;
+  const on = (c.gen_mwh||0) >= 10;
+  $('status').textContent = on ? 'Generating' : 'Not generating';
+  $('status').className = 'status ' + (on?'on':'off');
+  $('gen').innerHTML = esc(fmt(c.gen_mwh)) + '<small>MWh</small>';
+  $('units').innerHTML = esc(fmt(c.units_equiv,1)) + '<small>of ' + esc(f.dam.units) + '</small>';
+  $('rel').innerHTML = esc(fmt(c.release_cfs)) + '<small>cfs</small>';
+  $('lake').innerHTML = esc(fmt(c.lake_ft,2)) + '<small>ft</small>';
+  $('pool').innerHTML = c.lake_vs_top_conservation_ft==null?'–':esc((c.lake_vs_top_conservation_ft>0?'+':'')+fmt(c.lake_vs_top_conservation_ft,1)) + '<small>ft</small>';
+  $('tw').innerHTML = esc(fmt(c.tailwater_ft,2)) + '<small>ft</small>';
+
+  const hrs = [...Array(24).keys()].map(h=>`<span>${h%3===0?hl(h):''}</span>`).join('');
+  $('hrs').innerHTML = hrs; $('hrs2').innerHTML = hrs;
+
+  const today = f.schedule.find(s=>s.date===now.date);
+  const fcToday = f.forecast.find(x=>x.date===now.date);
+  const maxMw = f.dam.units * f.dam.unit_mw;
+  $('todayLabel').textContent = today ? `Today: ${today.scheduled_mwh} MWh scheduled` : 'Today: SWPA schedule not posted yet (bars show forecast odds)';
+  $('bars').innerHTML = [...Array(24).keys()].map(h=>{
+    const s = today ? today.scheduled_mw[h] : null;
+    const a = today ? today.actual_mwh[h] : null;
+    const ht = s!=null ? Math.max(4, 100*s/maxMw) : (fcToday ? 100*fcToday.hourly_p[h] : 4);
+    const ah = a!=null && a>=1 ? `<div class="a" style="height:${Math.min(100,100*a/maxMw)}%"></div>` : '';
+    const cls = 'bar' + ((s||0)>0?' s':'') + (h===now.hour?' now':'');
+    const style = s==null && fcToday ? `height:${ht}%;background:${risk(fcToday.hourly_p[h])}` : `height:${ht}%`;
+    return `<div class="${cls}" style="${style}">${ah}</div>`;
+  }).join('');
+
+  const tmr = f.forecast.find(x=>x.date===addDay(now.date,1));
+  const tmrSched = f.schedule.find(s=>s.date===addDay(now.date,1));
+  if (tmrSched){
+    const runs = tmrSched.scheduled_mw.map((v,h)=>v>0?h:-1).filter(h=>h>=0);
+    $('tomorrow').textContent = runs.length ? `Scheduled: ${runs.map(h=>hl(h)).join(', ')}` : 'No generation scheduled';
+  } else if (tmr){
+    $('tomorrow').textContent = `${Math.round(tmr.p_generate*100)}% chance of generation`;
+  }
+  if (tmr){
+    $('strip').innerHTML = tmr.hourly_p.map(p=>`<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
+    let best=null,start=null;
+    for(let h=5;h<=20;h++){ if(tmr.hourly_p[h]<0.15){ if(start==null)start=h; if(!best||h-start>best[1]-best[0])best=[start,h]; } else start=null; }
+    const rain = f.rain_forecast.find(r=>r.date===tmr.date);
+    $('calm').textContent = (best && best[1]-best[0]>=2 ? `Likely calm ${hl(best[0])}–${hl(best[1]+1)}. ` : 'No long calm window expected. ')
+      + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : '');
+  }
+  if (Array.isArray(f.flies) && f.flies.length){
+    $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');
+  }
+  const age = (Date.now() - Date.parse(f.generated_at))/60000;
+  $('updated').innerHTML = `Updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(data is stale)</span>':'');
+}
+
+async function load(){
+  try{
+    const r = await fetch(`../data/${encodeURIComponent(dam)}.json?t=${Date.now()}`);
+    if(!r.ok) throw new Error(r.status);
+    render(await r.json());
+  }catch(e){ $('updated').textContent = 'Could not load data; retrying…'; }
+}
+tick(); setInterval(tick, 15000);
+load(); setInterval(load, 5*60000);
+// reload the page nightly so long-running displays pick up new versions
+setTimeout(()=>location.reload(), 6*3600000);
+}
+</script>
+</body>
+</html>
