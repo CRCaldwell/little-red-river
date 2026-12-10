@@ -1,0 +1,76 @@
+{
+ "checked_at": "2026-12-10T13:50:00+00:00",
+ "items": [
+  {
+   "source": "Orvis fishing report",
+   "reporter": "Rouse Fly Fishing",
+   "reporter_url": "//www.rouseflyfishing.com",
+   "date": "2026-12-03",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/little-red-river",
+   "flies": [
+    {
+     "name": "Rouse's J-Dub Sow Bug",
+     "color": "tan",
+     "size": "14-16"
+    },
+    {
+     "name": "Tunghead Pheasant Tail Jig",
+     "color": null,
+     "size": "12-16"
+    },
+    {
+     "name": "TH Zebra Midge",
+     "color": null,
+     "size": "16-18"
+    },
+    {
+     "name": "Tunghead Prince",
+     "color": null,
+     "size": "12-16"
+    },
+    {
+     "name": "Bead Head Hare's Ear Nymph",
+     "color": "tan",
+     "size": "14"
+    },
+    {
+     "name": "midges",
+     "color": "variety",
+     "size": "18"
+    },
+    {
+     "name": "BWOs",
+     "color": "variety",
+     "size": "12-16"
+    },
+    {
+     "name": "egg patterns",
+     "color": "variety",
+     "size": null
+    },
+    {
+     "name": "San Juan worms",
+     "color": "variety",
+     "size": "12-14"
+    }
+   ]
+  },
+  {
+   "source": "AGFC weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "entries": [
+    {
+     "reporter": "Mike Winkler of Little Red River Fly Fishing Trips",
+     "date": "2026-11-12",
+     "flies_and_lures": [
+      "midge",
+      "san juan worm",
+      "egg pattern"
+     ],
+     "generation_mentioned": true
+    }
+   ],
+   "regulation_note": "Trout limits for the Little Red River below Greers Ferry Dam changed in early 2026. Anglers may keep two trout daily; trout 14 inches or longer must be released immediately. This rule is in effect until further notice."
+  }
+ ]
+}
