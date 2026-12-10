@@ -24,6 +24,8 @@ struct DamFeed: Codable {
     let rainForecast: [RainDay]
     let hourly: Table
     let sources: [String: String]
+    let flies: [FlyTop]?
+    let flyReport: FlyReport?
 }
 
 struct DamInfo: Codable {

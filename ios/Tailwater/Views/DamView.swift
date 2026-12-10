@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 enum DamTab: String, CaseIterable, Identifiable {
-    case now = "Now", schedule = "Schedule", forecast = "Forecast", lake = "Lake", data = "Data"
+    case now = "Now", schedule = "Schedule", forecast = "Forecast", flies = "Flies", lake = "Lake", data = "Data"
     var id: String { rawValue }
 }
 
@@ -27,6 +27,7 @@ struct DamView: View {
                         case .now: NowView(feed: feed, damId: damId)
                         case .schedule: ScheduleView(feed: feed, damId: damId)
                         case .forecast: ForecastView(feed: feed, damId: damId)
+                        case .flies: FliesView(feed: feed)
                         case .lake: LakeView(feed: feed, damId: damId)
                         case .data: DataView(feed: feed, damId: damId)
                         }

@@ -87,7 +87,21 @@ struct RiverDisplayView: View {
                     }
                     Divider().padding(.vertical, 8)
                     Text("Recommended flies").font(.title3).foregroundStyle(TVTheme.muted)
-                    Text("Weekly guide and fly shop report coming soon.").font(.title3)
+                    let flies = f.topFlies
+                    if flies.isEmpty {
+                        Text("Weekly guide and fly shop report coming soon.").font(.title3)
+                    } else {
+                        if let season = f.flyReport?.season {
+                            Text(season).font(.title3.weight(.semibold))
+                        }
+                        ForEach(flies, id: \.self) { fly in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(fly.name).font(.system(size: 30, weight: .semibold))
+                                if let n = fly.note, !n.isEmpty { Text(n).font(.callout).foregroundStyle(TVTheme.muted) }
+                            }
+                        }
+                        Text(FlyReport.draftLabel).font(.caption).foregroundStyle(TVTheme.muted)
+                    }
                 }
                 .padding(36)
                 .frame(width: 720, alignment: .leading)
