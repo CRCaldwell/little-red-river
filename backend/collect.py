@@ -1,0 +1,213 @@
+"""Hourly: archive SWPA schedules, pull recent USACE data and NWS rain, run the forecast,
+and write docs/data/<dam>.json for the app.
+
+Usage: python backend/collect.py
+"""
+from __future__ import annotations
+
+import json
+import pickle
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).parent))
+import cwms  # noqa: E402
+import model  # noqa: E402
+import swpa  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "docs" / "data"
+ARCHIVE = ROOT / "data" / "swpa-archive"
+TZ = model.TZ
+UA = cwms.UA
+
+
+def get(url: str, accept: str = "*/*") -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
+    return urllib.request.urlopen(req, timeout=60).read()
+
+
+# ---------- SWPA ----------
+def archive_swpa(now: pd.Timestamp) -> dict:
+    """Fetch all 7 weekday pages; store each distinct version per date. Returns {date: latest schedule}."""
+    ARCHIVE.mkdir(parents=True, exist_ok=True)
+    latest = {}
+    for day in swpa.DAY_FILES:
+        try:
+            s = swpa.parse(get(swpa.URL.format(day=day)).decode("utf-8", "replace"))
+        except Exception as e:
+            print(f"warn: swpa {day}: {e}")
+            continue
+        f = ARCHIVE / f"{s['date']}.json"
+        rec = json.load(open(f)) if f.exists() else {"date": s["date"], "weekday": s["weekday"], "versions": []}
+        if not rec["versions"] or rec["versions"][-1]["projects"] != s["projects"]:
+            rec["versions"].append({"fetched_at": now.isoformat(timespec="seconds"), "projects": s["projects"]})
+            json.dump(rec, open(f, "w"), separators=(",", ":"))
+        latest[s["date"]] = rec
+    # also include archived dates from the last 14 days that are no longer on SWPA's site
+    for f in sorted(ARCHIVE.glob("*.json"))[-21:]:
+        rec = json.load(open(f))
+        latest.setdefault(rec["date"], rec)
+    return latest
+
+
+# ---------- NWS ----------
+def nws_rain(lat: float, lon: float) -> list[dict]:
+    """Daily forecast rain (inches) and chance, from the NWS gridpoint forecast."""
+    try:
+        pt = json.loads(get(f"https://api.weather.gov/points/{lat},{lon}", "application/geo+json"))
+        grid = json.loads(get(pt["properties"]["forecastGridData"], "application/geo+json"))["properties"]
+    except Exception as e:
+        print(f"warn: nws: {e}")
+        return []
+
+    def expand(prop):
+        out = {}
+        for v in grid.get(prop, {}).get("values", []):
+            start, dur = v["validTime"].split("/")
+            t0 = pd.Timestamp(start).tz_convert(TZ)
+            hrs = max(1, int(pd.Timedelta(_iso_dur(dur)).total_seconds() // 3600))
+            for k in range(hrs):
+                out[t0 + pd.Timedelta(hours=k)] = (v["value"], hrs)
+        return out
+
+    qpf = expand("quantitativePrecipitation")  # mm over the period
+    pop = expand("probabilityOfPrecipitation")
+    days = {}
+    for t, (mm, hrs) in qpf.items():
+        d = str(t.date())
+        days.setdefault(d, {"date": d, "rain_in": 0.0, "pop": 0})
+        days[d]["rain_in"] += (mm or 0) / 25.4 / hrs
+    for t, (p, _) in pop.items():
+        d = str(t.date())
+        if d in days:
+            days[d]["pop"] = max(days[d]["pop"], int(p or 0))
+    out = sorted(days.values(), key=lambda x: x["date"])
+    for d in out:
+        d["rain_in"] = round(d["rain_in"], 2)
+    return out
+
+
+def _iso_dur(d: str) -> str:
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?", d)
+    days, hours, mins = (int(x) if x else 0 for x in m.groups())
+    return f"{days * 24 + hours}h{mins}m"
+
+
+# ---------- per dam ----------
+def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
+    s = s.copy()
+    if shift_end_stamp:
+        s.index = s.index - pd.Timedelta(hours=1)
+    s.index = s.index.floor("h").tz_convert(TZ)
+    s = s[~s.index.duplicated(keep="last")]
+    return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
+
+
+def build(dam: dict, sched: dict, now: pd.Timestamp) -> dict:
+    p = dam["cwms_prefix"]
+    begin = now - pd.Timedelta(days=45)
+    raw = {k: cwms.series(p, k, begin, now) for k in ("gen", "plant", "spill", "out", "elev", "tw", "precip", "inflow")}
+
+    gen = _hourly_list(raw["gen"], shift_end_stamp=True)
+    plant = _hourly_list(raw["plant"], shift_end_stamp=True, nd=0)
+    spill = _hourly_list(raw["spill"], shift_end_stamp=True, nd=0)
+    out = _hourly_list(raw["out"], shift_end_stamp=True, nd=0)
+    elev = _hourly_list(raw["elev"], nd=2)
+    tw = _hourly_list(raw["tw"], nd=2)
+
+    hours = sorted(set(gen) | set(elev))
+    hours = [h for h in hours if h >= (now - pd.Timedelta(days=30)).tz_convert(TZ)]
+    rows = [[h.isoformat(), gen.get(h), plant.get(h), spill.get(h), out.get(h), elev.get(h), tw.get(h)] for h in hours]
+
+    def last(d):
+        for h in sorted(d, reverse=True):
+            if d[h] is not None:
+                return h, d[h]
+        return None, None
+
+    tg, g = last(gen)
+    te, e = last(elev)
+    current = {
+        "hour_start": tg.isoformat() if tg is not None else None,
+        "gen_mwh": g,
+        "units_equiv": round(g / dam["unit_mw"], 2) if g is not None else None,
+        "turbine_cfs": plant.get(tg) if tg is not None else None,
+        "spill_cfs": spill.get(tg) if tg is not None else None,
+        "release_cfs": out.get(tg) if tg is not None else None,
+        "lake_ft": e,
+        "lake_at": te.isoformat() if te is not None else None,
+        "tailwater_ft": last(tw)[1],
+        "lake_vs_top_conservation_ft": round(e - dam["top_conservation_ft"], 2) if e is not None and dam.get("top_conservation_ft") else None,
+    }
+
+    # schedule vs actual, last 14 days + today
+    code = dam["swpa_code"]
+    schedule = []
+    for date, rec in sorted(sched.items()):
+        v = rec["versions"][-1]["projects"].get(code)
+        if v is None:
+            continue
+        day0 = pd.Timestamp(date, tz=TZ)
+        actual = [gen.get(day0 + pd.Timedelta(hours=h)) for h in range(24)]  # hour h = h:00-(h+1):00
+        schedule.append({"date": date, "weekday": rec["weekday"], "scheduled_mw": v,
+                         "scheduled_mwh": int(sum(v)), "actual_mwh": actual,
+                         "versions": len(rec["versions"]), "fetched_at": rec["versions"][-1]["fetched_at"]})
+    schedule = schedule[-15:]
+
+    # forecast
+    forecast, fmeta = [], None
+    mp = ROOT / "backend" / "models" / f"{dam['id']}.pkl"
+    if mp.exists():
+        m = pickle.load(open(mp, "rb"))
+        hist = cwms.series(p, "gen", now - pd.Timedelta(days=40), now)
+        fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"])
+        try:
+            forecast = model.predict(m, fr, now.tz_convert(TZ))
+            fmeta = {"trained_through": m["trained_through"]}
+        except Exception as e:
+            print(f"warn: forecast {dam['id']}: {e}")
+        bt = OUT / f"{dam['id']}_backtest.json"
+        if bt.exists() and fmeta:
+            fmeta["backtest"] = json.load(open(bt))
+
+    return {
+        "schema": 1,
+        "generated_at": now.isoformat(timespec="seconds"),
+        "dam": {k: dam[k] for k in ("id", "name", "river", "swpa_code", "units", "unit_mw", "unit_cfs", "top_conservation_ft", "top_flood_ft", "lat", "lon")},
+        "current": current,
+        "schedule": schedule,
+        "forecast": forecast,
+        "forecast_meta": fmeta,
+        "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
+        "hourly": {"columns": ["hour_start", "gen_mwh", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "tailwater_ft"], "rows": rows},
+        "sources": {
+            "schedule": "Southwestern Power Administration, energy.gov/swpa (archived hourly by this project)",
+            "observed": "U.S. Army Corps of Engineers, Little Rock District, CWMS Data API",
+            "rain": "National Weather Service, api.weather.gov",
+        },
+    }
+
+
+def main():
+    now = pd.Timestamp.now(tz="UTC").floor("min")
+    dams = [d for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"] if d["enabled"]]
+    sched = archive_swpa(now)
+    OUT.mkdir(parents=True, exist_ok=True)
+    index = []
+    for dam in dams:
+        doc = build(dam, sched, now)
+        json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))
+        index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
+        c = doc["current"]
+        print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
+    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index}, open(OUT / "index.json", "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

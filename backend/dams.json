@@ -1,0 +1,68 @@
+{
+  "_note": "One entry per SWPA project. unit_mw / unit_cfs are typical full-load values per turbine, derived from USACE turbine data (Greers Ferry) or approximate (marked). Pool elevations are ft NGVD29. Null pool levels get filled in from USACE data before a dam is enabled.",
+  "dams": [
+    {
+      "id": "greers_ferry",
+      "name": "Greers Ferry",
+      "river": "Little Red River",
+      "swpa_code": "GFD",
+      "cwms_prefix": "GreersFerry_Dam",
+      "units": 2,
+      "unit_mw": 48,
+      "unit_cfs": 3400,
+      "top_conservation_ft": 462.04,
+      "top_flood_ft": 487.0,
+      "lat": 35.521,
+      "lon": -91.994,
+      "enabled": true
+    },
+    {
+      "id": "bull_shoals",
+      "name": "Bull Shoals",
+      "river": "White River",
+      "swpa_code": "BSD",
+      "cwms_prefix": "Bull_Shoals_Dam",
+      "units": 8,
+      "unit_mw": 45,
+      "unit_cfs": 3300,
+      "approximate": true,
+      "top_conservation_ft": null,
+      "top_flood_ft": null,
+      "lat": 36.365,
+      "lon": -92.575,
+      "enabled": false
+    },
+    {
+      "id": "norfork",
+      "name": "Norfork",
+      "river": "North Fork River",
+      "swpa_code": "NFD",
+      "cwms_prefix": "Norfork_Dam",
+      "units": 2,
+      "unit_mw": 40,
+      "unit_cfs": 3000,
+      "approximate": true,
+      "top_conservation_ft": null,
+      "top_flood_ft": null,
+      "lat": 36.248,
+      "lon": -92.24,
+      "enabled": false
+    },
+    {
+      "id": "beaver",
+      "name": "Beaver",
+      "river": "White River (Beaver tailwater)",
+      "swpa_code": "BEV",
+      "cwms_prefix": "Beaver_Dam",
+      "units": 2,
+      "unit_mw": 56,
+      "unit_cfs": 4000,
+      "approximate": true,
+      "top_conservation_ft": null,
+      "top_flood_ft": null,
+      "lat": 36.421,
+      "lon": -93.847,
+      "enabled": false
+    }
+  ]
+}
