@@ -5,3 +5,4 @@ __pycache__/
 ios/build/
 *.xcuserstate
 xcuserdata/
+data/watch-changed.txt

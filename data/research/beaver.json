@@ -1,0 +1,44 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-04-01",
+ "watch": [
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "disclaimer": "Summaries of public AGFC and UAPB reports. Survey catch rates are electrofishing trout per hour, an index of relative abundance, not a count of every fish in the river.",
+ "surveys": [
+  {
+   "title": "2025 annual trout population sample",
+   "org": "AGFC Trout Management Program",
+   "date": "2025-10",
+   "location": "Beaver Tailwater",
+   "method": "Boat electrofishing",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "738 trout: 55% rainbow, 45% brown. Brown trout catch rate (99/h) was well above the 62/h long-term average; rainbows (122/h) were well below their 193/h average after hatchery losses cut stocking. Most big browns came from section 3. Largest fish 30 inches.",
+   "counts": [
+    {
+     "species": "All trout",
+     "value": 221,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Rainbow",
+     "value": 122,
+     "unit": "trout/h",
+     "note": "Long-term mean 193"
+    },
+    {
+     "species": "Brown",
+     "value": 99,
+     "unit": "trout/h",
+     "note": "Long-term mean 62"
+    },
+    {
+     "species": "Total trout collected",
+     "value": 738,
+     "unit": "fish"
+    }
+   ]
+  }
+ ],
+ "studies": []
+}

@@ -1,0 +1,52 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-04-01",
+ "watch": [
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "disclaimer": "Summaries of public AGFC and UAPB reports. Survey catch rates are electrofishing trout per hour, an index of relative abundance, not a count of every fish in the river.",
+ "surveys": [
+  {
+   "title": "2025 annual sample skipped",
+   "org": "AGFC Trout Management Program",
+   "date": "2025",
+   "location": "Norfork Tailwater",
+   "method": "None",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "AGFC skipped the 2025 Norfork sample because poor water quality (low dissolved oxygen, hydrogen sulfide) would have stressed the trout. It plans to sample in 2026, before August. A creel survey started January 2026.",
+   "counts": []
+  },
+  {
+   "title": "2025 Dry Run Creek youth stream sample",
+   "org": "AGFC Trout Management Program",
+   "date": "2025-08",
+   "location": "Dry Run Creek",
+   "method": "Electrofishing",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "1,044 trout: 78% rainbow, 19% brown, plus 22 cutthroat and 12 brook. Catch rates for rainbows and browns were near long-term averages, and AGFC calls the fishery stable. Largest fish about 29 inches.",
+   "counts": [
+    {
+     "species": "All trout",
+     "value": 534,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Rainbow",
+     "value": 428,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Brown",
+     "value": 90,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Total trout collected",
+     "value": 1044,
+     "unit": "fish"
+    }
+   ]
+  }
+ ],
+ "studies": []
+}

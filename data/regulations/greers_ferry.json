@@ -1,0 +1,80 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-06-15",
+ "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+ "other_sources": [
+  {
+   "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+   "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
+  },
+  {
+   "title": "2026-27 Arkansas Fishing Guidebook",
+   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+  }
+ ],
+ "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "watch": [
+  "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "summary": "Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: keep 2 trout a day, any species, all under 14 inches. Three catch-and-release areas and the Collins Creek youth stream have extra rules.",
+ "sections": [
+  {
+   "name": "Greers Ferry Tailwater (whole river)",
+   "area": "100 yards below the dam to the Arkansas Hwy 305 bridge",
+   "youth": false,
+   "rules": [
+    "Daily limit 2 trout (all species combined); any trout 14 inches or longer must be released.",
+    "No fishing, boating or wading within 100 yards of the dam.",
+    "One rod or pole per angler, attended at all times.",
+    "Bait fishing only with a single hooking point per pole.",
+    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+   ],
+   "notes": "Reduced limits adopted because of hatchery losses; in effect until further notice."
+  },
+  {
+   "name": "JFK Catch-and-Release Area",
+   "area": "100 yards below the dam to about 0.5 mile downstream (last hatchery outfall in John F. Kennedy Park), as signed",
+   "youth": false,
+   "rules": [
+    "All trout must be released immediately.",
+    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
+    "No chumming."
+   ]
+  },
+  {
+   "name": "Cow Shoals Catch-and-Release Area",
+   "area": "Head of Cow Shoals to the mouth of Canoe Creek, as signed",
+   "youth": false,
+   "rules": [
+    "All trout must be released immediately.",
+    "Artificial lures with a single barbless hook only. No natural or scented bait.",
+    "No chumming.",
+    "Closed to night fishing Oct 1 to Dec 31 (half hour after sunset to half hour before sunrise)."
+   ]
+  },
+  {
+   "name": "Mossy Shoals Catch-and-Release Area",
+   "area": "Head of Dunham Shoals to the end of Mossy Shoals, as signed",
+   "youth": false,
+   "rules": [
+    "All trout must be released immediately.",
+    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
+    "No chumming."
+   ]
+  },
+  {
+   "name": "Collins Creek (youth stream)",
+   "area": "From its source in John F. Kennedy Park to the Little Red River",
+   "youth": true,
+   "rules": [
+    "Catch and release only; all trout released immediately.",
+    "Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
+    "One rod or pole, attended.",
+    "Fishing sunrise to sunset only.",
+    "Upstream of the wooden vehicle bridge in JFK Park: youths only.",
+    "Downstream of the bridge: youths under 16, licensed adults with a trout permit who are accompanying a youth under 16 who is fishing, and mobility-impaired anglers (from the accessible piers only, with a mobility-impaired card)."
+   ]
+  }
+ ]
+}

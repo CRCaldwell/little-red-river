@@ -6,6 +6,7 @@ Usage: python backend/collect.py
 from __future__ import annotations
 
 import json
+import hashlib
 import pickle
 import re
 import sys
@@ -160,6 +161,57 @@ def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
             "regulations_note": d.get("regulations_note"), "updated": d.get("updated"), "top": top}
 
 
+# ---------- regulations & research (hand-curated, reviewed on a schedule) ----------
+def curated(kind: str, dam_id: str) -> dict | None:
+    """data/<kind>/<dam>.json, minus the internal 'watch' list."""
+    f = ROOT / "data" / kind / f"{dam_id}.json"
+    if not f.exists():
+        return None
+    d = json.load(open(f))
+    d.pop("watch", None)
+    return d
+
+
+def _fingerprint(url: str, body: bytes) -> str:
+    """PDFs: hash the bytes. HTML: hash only the set of linked documents (Drive files, PDFs, news posts),
+    so rotating 'recent news' boxes don't raise false alarms but a new report or guidebook does."""
+    if body[:5] == b"%PDF-":
+        return hashlib.sha256(body).hexdigest()
+    html = body.decode("utf-8", "replace")
+    links = sorted(set(re.findall(r'https://drive\.google\.com/file/d/[\w-]+|[\w/.:-]+\.pdf', html)))
+    return hashlib.sha256("\n".join(links).encode()).hexdigest()
+
+
+def watch_sources(now: pd.Timestamp) -> list[str]:
+    """Weekly: fingerprint every 'watch' URL in data/regulations and data/research.
+    Returns URLs whose fingerprint changed; the workflow turns those into a GitHub issue for review."""
+    f = ROOT / "data" / "watch.json"
+    state = json.load(open(f)) if f.exists() else {"checked_at": None, "urls": {}}
+    if state["checked_at"] and now - pd.Timestamp(state["checked_at"]) < pd.Timedelta(days=7):
+        return []
+    urls = sorted({u for kind in ("regulations", "research") for g in (ROOT / "data" / kind).glob("*.json")
+                   for u in json.load(open(g)).get("watch", [])})
+    changed, ok = [], 0
+    for u in urls:
+        try:
+            fp = _fingerprint(u, get(u))
+            ok += 1
+        except Exception as e:
+            print(f"warn: watch {u}: {e}")
+            continue
+        old = state["urls"].get(u)
+        if old and old["fp"] != fp:
+            changed.append(u)
+        if not old or old["fp"] != fp:
+            state["urls"][u] = {"fp": fp, "changed_at": now.isoformat(timespec="seconds")}
+    if ok:
+        state["checked_at"] = now.isoformat(timespec="seconds")
+        json.dump(state, open(f, "w"), indent=1)
+    if changed:
+        (ROOT / "data" / "watch-changed.txt").write_text("\n".join(changed) + "\n")
+    return changed
+
+
 # ---------- per dam ----------
 def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     s = s.copy()
@@ -250,6 +302,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "fly_report": flies,
         "river_report": river_report(dam["id"], now, agfc_page if agfc_page is not None else {}),
         "flies": (flies or {}).get("top", []),
+        "regulations": curated("regulations", dam["id"]),
+        "research": curated("research", dam["id"]),
         "hourly": {"columns": ["hour_start", "gen_mwh", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "tailwater_ft"], "rows": rows},
         "sources": {
             "schedule": "Southwestern Power Administration, energy.gov/swpa (archived hourly by this project)",
@@ -266,6 +320,15 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
     agfc_page: dict = {}  # fetched once per run, shared by all dams
+    changed = watch_sources(now)
+    if changed:
+        print("sources changed, review needed:", *changed, sep="\n  ")
+    # Regulations/research for every river, including dams whose live feed isn't enabled yet.
+    (OUT / "fishing").mkdir(parents=True, exist_ok=True)
+    for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"]:
+        json.dump({"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
+                   "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])},
+                  open(OUT / "fishing" / f"{d['id']}.json", "w"), separators=(",", ":"))
     for dam in dams:
         doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))

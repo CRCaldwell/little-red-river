@@ -1,0 +1,52 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-04-01",
+ "watch": [
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "disclaimer": "Summaries of public AGFC and UAPB reports. Survey catch rates are electrofishing trout per hour, an index of relative abundance, not a count of every fish in the river.",
+ "surveys": [
+  {
+   "title": "2025 annual trout population sample",
+   "org": "AGFC Trout Management Program",
+   "date": "2025-10",
+   "location": "Bull Shoals Tailwater (zones A-C)",
+   "method": "Boat electrofishing",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "1,554 trout: 61% brown, 36% rainbow, a few cutthroat. Brown trout in the top zone near the dam hit a record catch rate (251/h, versus a 196/h average). Upper-river rainbow catch rates stayed well below average for the second year. Biggest brown: 31.5 inches, from zone C. Both catch-and-release areas held more fish than the open water.",
+   "counts": [
+    {
+     "species": "Rainbow",
+     "value": 72,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Brown",
+     "value": 125,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Brown, zone A (near dam)",
+     "value": 251,
+     "unit": "trout/h",
+     "note": "Long-term mean 196"
+    },
+    {
+     "species": "Total trout collected",
+     "value": 1554,
+     "unit": "fish"
+    }
+   ]
+  }
+ ],
+ "studies": [
+  {
+   "title": "Brown trout growth, survival and movement study",
+   "org": "UAPB with AGFC",
+   "date": "2024-2027",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "UAPB samples 19 fixed transects in the upper tailwater each season; 12,000 fin-clipped browns were stocked to track growth. Results will shape future brown trout rules.",
+   "findings": []
+  }
+ ]
+}

@@ -1,0 +1,152 @@
+{
+ "updated": "2026-12-10",
+ "next_review": "2027-04-01",
+ "watch": [
+  "https://www.agfc.com/fishing/trout/"
+ ],
+ "disclaimer": "Summaries of public AGFC and UAPB reports. Survey catch rates are electrofishing trout per hour, an index of relative abundance, not a count of every fish in the river.",
+ "surveys": [
+  {
+   "title": "2025 annual trout population sample",
+   "org": "AGFC Trout Management Program",
+   "date": "2025-10",
+   "location": "Greers Ferry Tailwater (upper, middle, lower sections)",
+   "method": "Boat electrofishing",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "523 trout: 69% rainbow, 30% brown, plus 7 brook trout in the JFK catch-and-release area. Catch rates for both rainbows and browns fell below the long-term averages for the second year running, but the fish were bigger and in better condition than average. 79% of browns were over 16 inches (mean about 17 inches); only 3% of rainbows were. The middle section had the most browns, the lower section the fewest trout overall.",
+   "counts": [
+    {
+     "species": "All trout",
+     "value": 37,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Rainbow",
+     "value": 53,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Brown",
+     "value": 24,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Brook",
+     "value": 10,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Total trout collected",
+     "value": 523,
+     "unit": "fish"
+    },
+    {
+     "species": "Brown trout mean length",
+     "value": 17.3,
+     "unit": "in"
+    },
+    {
+     "species": "Rainbow trout mean length",
+     "value": 12.0,
+     "unit": "in"
+    },
+    {
+     "species": "Rainbow, JFK catch-and-release",
+     "value": 187,
+     "unit": "trout/h",
+     "note": "Highest rainbow catch rate on the river"
+    }
+   ]
+  },
+  {
+   "title": "2025 Collins Creek youth stream sample",
+   "org": "AGFC Trout Management Program",
+   "date": "2025-06",
+   "location": "Collins Creek (JFK Park)",
+   "method": "Backpack electrofishing",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "198 trout, 97% wild young-of-year brown trout (81% under 4 inches), showing the creek still works as a brown trout nursery. AGFC calls the brown trout population stable; rainbows were scarce and missing from the upper creek, so habitat surveys are planned.",
+   "counts": [
+    {
+     "species": "Total trout collected",
+     "value": 198,
+     "unit": "fish"
+    },
+    {
+     "species": "Brown",
+     "value": 83,
+     "unit": "trout/h"
+    },
+    {
+     "species": "Rainbow",
+     "value": 1,
+     "unit": "trout/h"
+    }
+   ]
+  },
+  {
+   "title": "2026 stocking and management outlook",
+   "org": "AGFC Trout Management Program",
+   "date": "2026",
+   "location": "Greers Ferry Tailwater",
+   "method": "Management recommendations",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "Hatcheries stocked 193,753 rainbows and 9,280 brook trout in 2025, above target. Spring 2026 rainbow stocking was cut about 25% because of Norfork hatchery losses, with normal rates expected to return in late 2026 to 2027. AGFC planned a year-long creel survey for 2026-27, annual redd counts after the mid-January to mid-February spawn, and a revision of the 2017 management plan.",
+   "counts": [
+    {
+     "species": "Rainbows stocked 2025",
+     "value": 193753,
+     "unit": "fish"
+    },
+    {
+     "species": "Brook trout stocked 2025",
+     "value": 9280,
+     "unit": "fish"
+    }
+   ]
+  }
+ ],
+ "studies": [
+  {
+   "title": "Wild brown trout spawning (redd) study",
+   "org": "UAPB with AGFC",
+   "date": "2022-06",
+   "url": "https://www.pbcommercial.com/uapb-trout-study-advises-agency/",
+   "summary": "UAPB graduate research (Derek Owens, advisor Steve Lochmann) mapped every brown trout spawning nest on the 30-mile tailwater. The Little Red's browns are wild; none have been stocked since the early 1970s.",
+   "findings": [
+    "2,417 redds found at 27 shoals in the 2020-21 season: browns spawn wherever the habitat fits, not just one or two shoals.",
+    "Spawning starts in early October, peaks in the first half of December, and was last seen Feb 6.",
+    "Ideal redd spots: about 1 to 1.5 ft deep, current about 1 ft per second, gravel 0.5 to 2.5 inches.",
+    "Tip for anglers: avoid wading on gravel redds from October through February."
+   ]
+  },
+  {
+   "title": "Brown trout radio-telemetry study",
+   "org": "UAPB with AGFC",
+   "date": "2024-04",
+   "url": "https://www.agfc.com/news/agfc-uapb-tune-in-to-trout-movements-on-little-red-river/",
+   "summary": "150 brown trout from the dam to Searcy carry radio transmitters that ping fixed receivers along the river, to learn how flow (generation) and water temperature drive movement day and night.",
+   "findings": [
+    "Signals were received from 147 of the 150 tagged fish.",
+    "One brown swam 806 river miles in its first 6 weeks, between Cow Shoals and Ramsey Access.",
+    "Tagged fish have a thin antenna trailing from the belly; AGFC asks anglers who catch one to release it and report it."
+   ]
+  },
+  {
+   "title": "Brown trout diet study",
+   "org": "UAPB with AGFC",
+   "date": "ongoing",
+   "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+   "summary": "AGFC's 2025 report lists a continuing UAPB diet study of Little Red brown trout. Results haven't been published yet; this entry will update when they are.",
+   "findings": []
+  },
+  {
+   "title": "Little Red brown trout research meeting",
+   "org": "AGFC",
+   "date": "2026-09-09",
+   "url": "https://www.youtube.com/watch?v=Hmx9itgUXEM",
+   "summary": "Public AGFC meeting presenting Little Red brown trout research (video).",
+   "findings": []
+  }
+ ]
+}
