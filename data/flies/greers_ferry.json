@@ -1,0 +1,82 @@
+{
+  "dam": "greers_ferry",
+  "river": "Little Red River",
+  "status": "DRAFT for Charles to review. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
+  "updated": "2026-12-10",
+  "seasons": [
+    {
+      "id": "winter", "months": [12, 1, 2], "label": "Winter",
+      "summary": "Cold, clear water. Small subsurface bugs on low water; brown trout spawn into early winter, so eggs work below spawning riffles.",
+      "low_water": [
+        {"name": "Zebra Midge", "size": "16-18", "note": "black or red, under an indicator", "src": "orvis"},
+        {"name": "Sowbug", "size": "14-16", "note": "tan or gray", "src": "orvis"},
+        {"name": "Pheasant Tail jig or soft hackle", "size": "12-16", "src": "orvis"},
+        {"name": "Egg pattern", "size": "14-16", "note": "peach or orange, near spawning browns", "src": "orvis"}
+      ],
+      "generation": [
+        {"name": "San Juan Worm", "size": "12-14", "src": "orvis"},
+        {"name": "Tunghead Prince or Hare's Ear", "size": "12-16", "src": "orvis"},
+        {"name": "Streamers: Slump Buster, Peanut Envy", "note": "sink-tip line on high water", "src": "agfc"}
+      ],
+      "spin": [
+        {"name": "Marabou jig", "size": "1/16-1/8 oz", "note": "olive, black or brown", "src": "agfc"}
+      ]
+    },
+    {
+      "id": "spring", "months": [3, 4, 5], "label": "Spring",
+      "summary": "Caddis season. Rain and rising lake usually mean more generation; fish falling water in the mornings.",
+      "low_water": [
+        {"name": "Caddis pupa / soft hackle", "size": "14-16", "note": "spring caddis hatch", "src": "general"},
+        {"name": "Elk Hair Caddis (dry)", "size": "14-16", "note": "afternoons during the hatch", "src": "general"},
+        {"name": "Pheasant Tail soft hackle", "size": "14-16", "src": "agfc"},
+        {"name": "Sowbug / scud", "size": "14-16", "src": "orvis"}
+      ],
+      "generation": [
+        {"name": "San Juan Worm", "size": "12-14", "src": "orvis"},
+        {"name": "Woolly Bugger", "size": "8-10", "note": "olive or black", "src": "general"}
+      ],
+      "spin": [
+        {"name": "Marabou jig", "size": "1/16-1/8 oz", "note": "olive, black or brown", "src": "agfc"}
+      ]
+    },
+    {
+      "id": "summer", "months": [6, 7, 8], "label": "Summer",
+      "summary": "Peak power demand: generation most afternoons and evenings. Mornings on falling water are best; terrestrials along the banks.",
+      "low_water": [
+        {"name": "Beetle / ant", "size": "14-18", "note": "along grassy banks", "src": "general"},
+        {"name": "Zebra Midge", "size": "18", "src": "orvis"},
+        {"name": "Sowbug", "size": "14-16", "src": "orvis"}
+      ],
+      "generation": [
+        {"name": "Tunghead Prince", "size": "12-14", "src": "orvis"},
+        {"name": "Streamers", "note": "sink-tip line", "src": "agfc"}
+      ],
+      "spin": [
+        {"name": "Marabou jig", "size": "1/16-1/8 oz", "src": "agfc"}
+      ]
+    },
+    {
+      "id": "fall", "months": [9, 10, 11], "label": "Fall",
+      "summary": "Generation usually tapers to short afternoon runs; browns turn aggressive before the spawn.",
+      "low_water": [
+        {"name": "Pheasant Tail soft hackle", "size": "14-16", "src": "agfc"},
+        {"name": "Guide's Choice Hare's Ear", "size": "14", "src": "agfc"},
+        {"name": "Midges", "size": "18-20", "src": "agfc"},
+        {"name": "Blue-Winged Olive", "size": "16-18", "note": "cloudy afternoons", "src": "orvis"}
+      ],
+      "generation": [
+        {"name": "Slump Buster, small flatliner, Peanut Envy", "note": "6 wt with 150-grain sink line", "src": "agfc"},
+        {"name": "Egg pattern", "size": "14-16", "note": "late fall", "src": "orvis"}
+      ],
+      "spin": [
+        {"name": "Marabou jig", "size": "1/16-1/8 oz", "note": "olive, black or brown; rainbows and browns", "src": "agfc"}
+      ]
+    }
+  ],
+  "sources": {
+    "orvis": {"name": "Orvis fishing report (Rouse Fly Fishing), Little Red River", "url": "https://fishingreports.orvis.com/southeast/arkansas/little-red-river", "date": "2026-12-03"},
+    "agfc": {"name": "Arkansas Game and Fish weekly fishing report (Little Red River Fly Fishing Trips; Fish 'N Stuff)", "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-274/", "date": "2025-10-23"},
+    "general": {"name": "Common Arkansas tailwater patterns (not tied to one report)", "url": null, "date": null}
+  },
+  "regulations_note": "Check AGFC regulations for special catch-and-release and artificial-lure areas on the Little Red before using bait."
+}
