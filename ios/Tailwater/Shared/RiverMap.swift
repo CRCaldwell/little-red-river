@@ -246,20 +246,39 @@ struct RiverMapCanvas: View {
             let d = proj.point(map.dam)
             let damRect = CGRect(x: d.x - dm, y: d.y - dm * 0.6, width: dm * 2, height: dm * 1.2)
             ctx.fill(Path(roundedRect: damRect, cornerRadius: 2), with: .color(RiverPalette.dam))
-            if labels {
-                ctx.draw(Text("\(map.name) Dam").font(labelFont.bold()).foregroundStyle(RiverPalette.dam),
-                         at: CGPoint(x: d.x + dm + 4, y: d.y), anchor: .leading)
-            }
+            // Dots first, then labels in priority order; a label is skipped if its spot is taken,
+            // so busy stretches stay readable (tap a dot for its name).
+            var taken: [CGRect] = []
             for p in map.points {
                 let c = proj.point(p.coord)
                 let r = (p == selected ? dm * 1.0 : dm * 0.62)
-                let circle = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+                taken.append(rect)
+                let circle = Path(ellipseIn: rect)
                 ctx.fill(circle, with: .color(p.color))
                 ctx.stroke(circle, with: .color(.black.opacity(0.6)), lineWidth: 1)
-                if labels && (p.type != "landmark" || p == selected) {
-                    ctx.draw(Text(p.name).font(p == selected ? labelFont.bold() : labelFont).foregroundStyle(.white),
-                             at: CGPoint(x: c.x + r + 4, y: c.y), anchor: .leading)
-                }
+            }
+            guard labels else { return }
+            func label(_ text: Text, at pt: CGPoint, force: Bool = false) {
+                let r = ctx.resolve(text)
+                let sz = r.measure(in: CGSize(width: 400, height: 60))
+                var rect = CGRect(x: pt.x, y: pt.y - sz.height / 2, width: sz.width, height: sz.height)
+                if rect.maxX > size.width - 4 { rect.origin.x = pt.x - sz.width - 16 }
+                guard force || !taken.contains(where: { $0.insetBy(dx: -2, dy: -1).intersects(rect) }) else { return }
+                taken.append(rect)
+                ctx.draw(r, in: rect)
+            }
+            label(Text("\(map.name) Dam").font(labelFont.bold()).foregroundStyle(RiverPalette.dam),
+                  at: CGPoint(x: d.x + dm + 4, y: d.y - dm - 8), force: true)
+            if let sel = selected {
+                let c = proj.point(sel.coord)
+                label(Text(sel.name).font(labelFont.bold()).foregroundStyle(.white), at: CGPoint(x: c.x + dm + 4, y: c.y), force: true)
+            }
+            let order = map.points.filter { $0 != selected && $0.type != "landmark" }
+                .sorted { ($0.type == "ramp" ? 0 : 1, $0.mile) < ($1.type == "ramp" ? 0 : 1, $1.mile) }
+            for p in order {
+                let c = proj.point(p.coord)
+                label(Text(p.name).font(labelFont).foregroundStyle(.white), at: CGPoint(x: c.x + dm * 0.62 + 4, y: c.y))
             }
         }
     }

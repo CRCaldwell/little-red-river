@@ -10,6 +10,12 @@ struct RiverMapView: View {
     @State private var lastZoom: CGFloat = 1
     @State private var pan: CGSize = .zero
     @State private var lastPan: CGSize = .zero
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var mapHeight: CGFloat { sizeClass == .compact ? 300 : 440 }
+    #else
+    private let mapHeight: CGFloat = 440
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -54,7 +60,7 @@ struct RiverMapView: View {
                     .onChanged { pan = CGSize(width: lastPan.width + $0.translation.width, height: lastPan.height + $0.translation.height) }
                     .onEnded { _ in lastPan = pan })
         }
-        .frame(height: 420)
+        .frame(height: mapHeight)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .background(Color(red: 0.05, green: 0.07, blue: 0.10), in: RoundedRectangle(cornerRadius: 16))
         .overlay(alignment: .topTrailing) {
