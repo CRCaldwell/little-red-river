@@ -1,0 +1,209 @@
+{
+ "official_map": [
+  {
+   "title": "AGFC Bull Shoals Tailwater map (upper)",
+   "url": "https://drive.google.com/file/d/1-e-8JDPlgIyUxaNZFVRcLFFWyHSbiFPH/view"
+  },
+  {
+   "title": "AGFC Bull Shoals Tailwater map (lower)",
+   "url": "https://drive.google.com/file/d/1-sxZoZH5TRMnG72_KB80oMyHvt7cW2ou/view"
+  }
+ ],
+ "points": [
+  {
+   "name": "Jim Griffin Access",
+   "type": "walkin",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 1
+  },
+  {
+   "name": "Bull Shoals-White River State Park ramp",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 2
+  },
+  {
+   "name": "Dews Ford",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.59045,
+    36.34869
+   ]
+  },
+  {
+   "name": "Gaston's Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 4
+  },
+  {
+   "name": "Trammels Shute",
+   "type": "shoal",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.53489,
+    36.35091
+   ]
+  },
+  {
+   "name": "White Hole Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 7
+  },
+  {
+   "name": "Bronie Yurkonis Walk-in (The Narrows)",
+   "type": "walkin",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 9
+  },
+  {
+   "name": "Wildcat Shoals Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 11
+  },
+  {
+   "name": "Cotter Access (Big Spring Park)",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 17
+  },
+  {
+   "name": "Big Spring at Cotter",
+   "type": "youth",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 17.1,
+   "note": "Youth and disabled anglers only.",
+   "reg_section": "Big Spring at Cotter (youth and disabled)",
+   "approx": true
+  },
+  {
+   "name": "Roundhouse Shoals Walk-in",
+   "type": "walkin",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 18
+  },
+  {
+   "name": "Jenkins Creek mouth",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.47933,
+    36.25758
+   ],
+   "note": "Upper end of the Rim Shoals catch-and-release area."
+  },
+  {
+   "name": "Rim Shoals Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 22
+  },
+  {
+   "name": "Ranchette Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 27
+  },
+  {
+   "name": "Buffalo City Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 31
+  },
+  {
+   "name": "Cartney Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 35
+  },
+  {
+   "name": "Shipp's Ferry Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 37
+  },
+  {
+   "name": "Norfork Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 43
+  },
+  {
+   "name": "Red's Landing Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 51
+  },
+  {
+   "name": "Chesmond Ferry Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 57
+  },
+  {
+   "name": "Calico Rock City Park Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 61
+  },
+  {
+   "name": "Boswell Shoals Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 68
+  },
+  {
+   "name": "Mount Olive Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 73
+  },
+  {
+   "name": "Sylamore Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 78
+  },
+  {
+   "name": "Guion Access (Hwy 58)",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 90,
+   "note": "Downstream end of the trout regulations."
+  }
+ ],
+ "areas": [
+  {
+   "name": "Bull Shoals Dam catch-and-release (Feb 1-Oct 31)",
+   "kind": "cr",
+   "from_mile": 0.06,
+   "to_mile": 1.5,
+   "reg_section": "Bull Shoals Dam Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Seasonal brown trout catch-and-release (Nov 1-Jan 31)",
+   "kind": "seasonal",
+   "from_mile": 1.9,
+   "to_mile": 2.6,
+   "reg_section": "Seasonal Brown Trout Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Rim Shoals catch-and-release",
+   "kind": "cr",
+   "from_mile": "Jenkins Creek mouth",
+   "to_mile": null,
+   "reg_section": "Rim Shoals Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "note": "From just above Jenkins Creek to the first power line, about 1 mile."
+  }
+ ],
+ "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs."
+}

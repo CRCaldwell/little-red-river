@@ -87,7 +87,7 @@ struct ResearchView: View {
     }
 }
 
-private struct SurveyCard: View {
+struct SurveyCard: View {
     let survey: Survey
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -117,7 +117,7 @@ private struct SurveyCard: View {
     }
 }
 
-private struct StudyCard: View {
+struct StudyCard: View {
     let study: Study
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

@@ -1,0 +1,135 @@
+{
+ "official_map": [
+  {
+   "title": "AGFC Greers Ferry Tailwater map",
+   "url": "https://drive.google.com/file/d/1-e_O69gsZWN2y2_i8_7HA6k0dfCGozAV/view"
+  }
+ ],
+ "points": [
+  {
+   "name": "JFK Park (hatchery)",
+   "type": "walkin",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 0.4,
+   "note": "Walk-in access and parking in John F. Kennedy Park (USACE).",
+   "approx": true
+  },
+  {
+   "name": "Collins Creek",
+   "type": "youth",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 0.45,
+   "note": "Youth stream from its source in JFK Park to the river.",
+   "reg_section": "Collins Creek (youth stream)",
+   "approx": true
+  },
+  {
+   "name": "Cow Shoals Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 4.9,
+   "note": "AGFC lists it at about mile 5.3; shown at the head of Cow Shoals on our river line."
+  },
+  {
+   "name": "Ritchie Shoal",
+   "type": "shoal",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -91.92876,
+    35.51203
+   ]
+  },
+  {
+   "name": "Canoe Creek mouth",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -91.92765,
+    35.51286
+   ],
+   "note": "Lower end of the Cow Shoals catch-and-release area."
+  },
+  {
+   "name": "Barnett Access (Swinging Bridge)",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 10.0
+  },
+  {
+   "name": "Helms Ford",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -91.98654,
+    35.48203
+   ]
+  },
+  {
+   "name": "Moss Dam Shoal",
+   "type": "shoal",
+   "source": "USACE/Heber Springs Little Red River map, river mile",
+   "mile": 14.0
+  },
+  {
+   "name": "Lobo Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 15.9
+  },
+  {
+   "name": "Mossy Shoal",
+   "type": "shoal",
+   "source": "USACE/Heber Springs Little Red River map, river mile",
+   "mile": 20.0
+  },
+  {
+   "name": "Pangburn Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 22.1
+  },
+  {
+   "name": "Ramsey Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 27.1
+  },
+  {
+   "name": "Dripping Springs Access (Hwy 305)",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 30.4,
+   "note": "Downstream end of the trout regulations."
+  }
+ ],
+ "areas": [
+  {
+   "name": "JFK catch-and-release",
+   "kind": "cr",
+   "from_mile": 0.06,
+   "to_mile": 0.5,
+   "reg_section": "JFK Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Cow Shoals catch-and-release",
+   "kind": "cr",
+   "from_mile": 4.6,
+   "to_mile": "Canoe Creek mouth",
+   "reg_section": "Cow Shoals Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Mossy Shoals catch-and-release",
+   "kind": "cr",
+   "from_mile": 18.5,
+   "to_mile": 20.5,
+   "reg_section": "Mossy Shoals Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  }
+ ],
+ "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs."
+}

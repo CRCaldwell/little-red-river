@@ -44,6 +44,8 @@ targets:
       - TailwaterTV
       - Tailwater/Model
       - Tailwater/Data
+      - Tailwater/Shared
+      - Tailwater/Resources
     info:
       path: TailwaterTV/Info.plist
       properties:
@@ -58,6 +60,8 @@ targets:
       - Tailwater/Model
       - Tailwater/Data
       - Tailwater/Views
+      - Tailwater/Shared
+      - Tailwater/Resources
     settings:
       base:
         PRODUCT_NAME: Tailwater
@@ -77,6 +81,8 @@ targets:
       - TailwaterWatch
       - Tailwater/Model
       - Tailwater/Data
+      - Tailwater/Shared
+      - Tailwater/Resources
     settings:
       base:
         PRODUCT_NAME: Tailwater
@@ -97,6 +103,8 @@ targets:
       - TailwaterWatchWidget
       - Tailwater/Model
       - Tailwater/Data
+      - Tailwater/Shared
+      - Tailwater/Resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.watch.widget

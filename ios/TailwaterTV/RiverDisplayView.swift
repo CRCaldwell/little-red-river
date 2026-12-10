@@ -29,7 +29,6 @@ struct RiverDisplayView: View {
 
     private func content(_ f: DamFeed) -> some View {
         let c = f.current
-        let on = (c.genMwh ?? 0) >= 10
         let today = Dates.todayString()
         let tomorrow = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: 1, to: Date())!)
         return VStack(alignment: .leading, spacing: 28) {
@@ -39,7 +38,15 @@ struct RiverDisplayView: View {
                     Text("\(f.dam.name) Dam").font(.system(size: 64, weight: .bold))
                     Text(f.dam.river).font(.title3).foregroundStyle(TVTheme.muted)
                 }
-                Spacer()
+                Spacer(minLength: 40)
+                // Our own river map (USGS outline, C&R areas in red, access points as dots).
+                if let map = RiverMap.load(damId) {
+                    RiverMapCanvas(map: map, labels: false, markerSize: 10)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 140)
+                        .background(TVTheme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 20))
+                }
+                Spacer(minLength: 40)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(clock.formatted(date: .omitted, time: .shortened)).font(.system(size: 64, weight: .semibold).monospacedDigit())
                     Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(TVTheme.muted)
@@ -51,9 +58,11 @@ struct RiverDisplayView: View {
                     // right now
                     VStack(alignment: .leading, spacing: 24) {
                         Text("Right now").font(.title3).foregroundStyle(TVTheme.muted)
-                        Text(on ? "Generating" : "Not generating")
-                            .font(.system(size: 88, weight: .heavy))
-                            .foregroundStyle(on ? TVTheme.gen : TVTheme.calm)
+                        let st = f.genStatus
+                        Label(st.label, systemImage: st.symbol)
+                            .font(.system(size: 76, weight: .heavy))
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .foregroundStyle(st.color)
                         Grid(alignment: .leading, horizontalSpacing: 48, verticalSpacing: 20) {
                             GridRow {
                                 TVStat("Generation", c.genMwh.map { "\(Int($0.rounded()))" }, "MWh")

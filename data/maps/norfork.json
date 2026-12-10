@@ -1,0 +1,58 @@
+{
+ "official_map": [
+  {
+   "title": "AGFC Norfork Tailwater map",
+   "url": "https://drive.google.com/file/d/10Fvpc5pG9OEhGrHrah2ppmIhyKCUTfch/view"
+  }
+ ],
+ "points": [
+  {
+   "name": "Quarry Park",
+   "type": "ramp",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 0.3,
+   "note": "USACE park just below the dam.",
+   "approx": true
+  },
+  {
+   "name": "Dry Run Creek (Norfork National Fish Hatchery)",
+   "type": "youth",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 0.4,
+   "note": "Youth and mobility-impaired anglers only.",
+   "reg_section": "Dry Run Creek (youth stream)",
+   "approx": true
+  },
+  {
+   "name": "Long Hole",
+   "type": "shoal",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 2.0,
+   "approx": true
+  },
+  {
+   "name": "Bill Ackerman / River Ridge Walk-in",
+   "type": "walkin",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 3.5
+  },
+  {
+   "name": "Norfork Access (White River confluence)",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 4.8
+  }
+ ],
+ "areas": [
+  {
+   "name": "Norfork catch-and-release",
+   "kind": "cr",
+   "from_mile": 2.1,
+   "to_mile": 3.5,
+   "reg_section": "Norfork Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  }
+ ],
+ "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs."
+}

@@ -120,4 +120,23 @@ final class TailwaterTests: XCTestCase {
         XCTAssertNotNil(f.research?.disclaimer)
         XCTAssertEqual(SurveyCount(species: "x", value: 193753, unit: "fish", note: nil).valueLabel, "193,753 fish")
     }
+
+    func testBundledRiverMaps() throws {
+        for id in Rivers.fishingIds {
+            let m = try XCTUnwrap(RiverMap.load(id), id)
+            XCTAssertGreaterThan(m.riverLine.count, 50, id)
+            XCTAssertFalse(m.lake.isEmpty, id)
+            XCTAssertFalse(m.points.isEmpty, id)
+            XCTAssertFalse(m.areas.isEmpty, id)
+            XCTAssertFalse(m.officialMap?.isEmpty ?? true, id)
+            // Points run downstream in order and sit inside the map frame.
+            XCTAssertEqual(m.points.map(\.mile), m.points.map(\.mile).sorted(), id)
+            for p in m.points {
+                XCTAssert(p.longitude >= m.mapBbox[0] && p.longitude <= m.mapBbox[2] && p.latitude >= m.mapBbox[1] && p.latitude <= m.mapBbox[3], "\(id) \(p.name)")
+            }
+        }
+        XCTAssertTrue(RiverMap.load("greers_ferry")!.points.contains { $0.type == "youth" && $0.name == "Collins Creek" })
+        XCTAssertTrue(RiverMap.load("norfork")!.points.contains { $0.type == "youth" })
+        XCTAssertTrue(RiverMap.load("bull_shoals")!.points.contains { $0.type == "youth" })
+    }
 }

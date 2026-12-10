@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 enum DamTab: String, CaseIterable, Identifiable {
-    case now = "Now", schedule = "Schedule", forecast = "Forecast", flies = "Fishing", research = "Research", lake = "Lake", data = "Data"
+    case now = "Now", schedule = "Schedule", forecast = "Forecast", lake = "Lake", data = "Data", flies = "Fishing", maps = "Maps", research = "Research"
     var id: String { rawValue }
 }
 
@@ -41,10 +41,18 @@ struct DamView: View {
                 ScrollView {
                     Group {
                         switch tab {
-                        case .now: NowView(feed: feed, damId: damId)
+                        case .now:
+                            VStack(spacing: 16) {
+                                if let map = RiverMap.load(damId) {
+                                    Button { tab = .maps } label: { RiverStrip(map: map, status: feed.genStatus) }
+                                        .buttonStyle(.plain)
+                                }
+                                NowView(feed: feed, damId: damId)
+                            }
                         case .schedule: ScheduleView(feed: feed, damId: damId)
                         case .forecast: ForecastView(feed: feed, damId: damId)
                         case .flies: FliesView(feed: feed, river: riverBinding)
+                        case .maps: RiverMapView(river: riverBinding)
                         case .research: ResearchView(feed: feed, river: riverBinding)
                         case .lake: LakeView(feed: feed, damId: damId)
                         case .data: DataView(feed: feed, damId: damId)

@@ -10,9 +10,12 @@ struct WatchHomeView: View {
                 if let f = store.feeds[damId] {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(f.isGenerating ? "Generating" : "Not generating")
+                            if let map = RiverMap.load(damId) {
+                                RiverOutline(map: map, lineWidth: 1.5).frame(height: 44)
+                            }
+                            Label(f.genStatus.label, systemImage: f.genStatus.symbol)
                                 .font(.headline)
-                                .foregroundStyle(f.isGenerating ? WatchTheme.gen : WatchTheme.calm)
+                                .foregroundStyle(f.genStatus.color)
                             if let cfs = f.current.releaseCfs {
                                 Text("\(Int(cfs).formatted()) cfs release").font(.title3.monospacedDigit())
                             }

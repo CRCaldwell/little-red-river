@@ -45,8 +45,8 @@ struct ComplicationView: View {
     }
     private var tint: Color {
         switch entry.generating {
-        case true?: Color(red: 0.96, green: 0.55, blue: 0.20)
-        case false?: Color(red: 0.35, green: 0.75, blue: 0.50)
+        case true?: RiverPalette.statusOn
+        case false?: RiverPalette.statusOff
         default: .gray
         }
     }
@@ -68,6 +68,9 @@ struct ComplicationView: View {
         default:
             VStack(alignment: .leading, spacing: 1) {
                 HStack {
+                    if let map = RiverMap.load("greers_ferry") {
+                        RiverOutline(map: map, lineWidth: 1, showDam: false).frame(width: 34, height: 16).widgetAccentable()
+                    }
                     Text("Little Red").font(.headline)
                     Spacer()
                     Text(status).font(.headline).foregroundStyle(tint)

@@ -8,3 +8,4 @@ xcuserdata/
 ios/Tailwater.xcodeproj/
 ios/*/Info.plist
 data/watch-changed.txt
+data/maps/raw/
