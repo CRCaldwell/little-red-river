@@ -26,6 +26,7 @@ struct DamFeed: Codable {
     let sources: [String: String]
     let flies: [FlyTop]?
     let flyReport: FlyReport?
+    let riverReport: RiverReport?
 }
 
 struct DamInfo: Codable {

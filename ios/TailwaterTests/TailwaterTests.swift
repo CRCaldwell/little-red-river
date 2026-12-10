@@ -66,4 +66,27 @@ final class TailwaterTests: XCTestCase {
         // Without it, any result must not be in the past.
         if let n = feed.nextGeneration(now: earlyMorning) { XCTAssertGreaterThanOrEqual(n.date, day.date) }
     }
+
+    func testDecodesRiverReport() throws {
+        let json = """
+        {"checked_at": "2026-12-10T13:50:00+00:00", "items": [
+          {"source": "Orvis fishing report", "reporter": "Rouse Fly Fishing", "date": "2026-12-03",
+           "url": "https://example.com/o", "flies": [{"name": "Sow Bug", "color": "tan", "size": "14-16"},
+                                                     {"name": "egg patterns", "color": "variety", "size": null}]},
+          {"source": "AGFC weekly fishing report", "url": "https://example.com/a",
+           "entries": [{"reporter": "Guide", "date": "2026-11-12", "flies_and_lures": ["midge"], "generation_mentioned": true}],
+           "regulation_note": "Keep two trout."},
+          {"source": "Flys & Guides quick reports", "url": "https://example.com/f",
+           "posts": [{"title": "December report", "url": "https://example.com/d"}]}]}
+        """
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let r = try d.decode(RiverReport.self, from: Data(json.utf8))
+        XCTAssertEqual(r.items?.count, 3)
+        XCTAssertEqual(r.items?[0].flies?.map(\.label), ["Sow Bug (tan) #14-16", "egg patterns"])
+        XCTAssertEqual(r.items?[1].entries?.first?.generationMentioned, true)
+        XCTAssertEqual(r.items?[1].regulationNote, "Keep two trout.")
+        XCTAssertEqual(r.items?[2].posts?.first?.title, "December report")
+        XCTAssertEqual(r.newest?.reporter, "Rouse Fly Fishing")
+    }
 }
