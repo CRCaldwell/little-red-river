@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 enum DamTab: String, CaseIterable, Identifiable {
-    case now = "Now", schedule = "Schedule", forecast = "Forecast", flies = "Flies", lake = "Lake", data = "Data"
+    case now = "Now", schedule = "Schedule", forecast = "Forecast", flies = "Fishing", research = "Research", lake = "Lake", data = "Data"
     var id: String { rawValue }
 }
 
@@ -14,11 +14,22 @@ struct DamView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("View", selection: $tab) {
-                ForEach(DamTab.allCases) { Text($0.rawValue).tag($0) }
+            // Seven tabs don't fit a segmented control on a phone, so use a scrolling row of chips.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(DamTab.allCases) { t in
+                        Button { tab = t } label: {
+                            Text(t.rawValue).font(.subheadline.weight(tab == t ? .semibold : .regular))
+                                .padding(.horizontal, 14).padding(.vertical, 7)
+                                .background(tab == t ? Theme.water : Theme.card, in: Capsule())
+                                .foregroundStyle(tab == t ? Color.black : Color.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
             }
-            .pickerStyle(.segmented)
-            .padding([.horizontal, .top])
+            .padding(.top, 8)
 
             if let feed = store.feeds[damId] {
                 ScrollView {
@@ -28,6 +39,7 @@ struct DamView: View {
                         case .schedule: ScheduleView(feed: feed, damId: damId)
                         case .forecast: ForecastView(feed: feed, damId: damId)
                         case .flies: FliesView(feed: feed)
+                        case .research: ResearchView(feed: feed)
                         case .lake: LakeView(feed: feed, damId: damId)
                         case .data: DataView(feed: feed, damId: damId)
                         }

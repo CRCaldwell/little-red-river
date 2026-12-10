@@ -89,4 +89,23 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(r.items?[2].posts?.first?.title, "December report")
         XCTAssertEqual(r.newest?.reporter, "Rouse Fly Fishing")
     }
+
+    func testDecodesRegulationsAndResearch() throws {
+        let json = """
+        {"regulations": {"updated": "2026-12-10", "source_url": "https://example.com/r",
+           "sections": [{"name": "Youth area", "area": "Below the dam", "youth": true, "rules": ["Under 16 only"]}]},
+         "research": {"updated": "2026-12-10",
+           "surveys": [{"title": "Electrofishing", "org": "AGFC", "date": "2026-05",
+                        "counts": [{"species": "Brown trout", "value": 42, "unit": "per hour"}]}],
+           "studies": [{"title": "Trout movement", "org": "UAPB", "findings": ["Fish move with generation"]}]}}
+        """
+        struct Wrap: Decodable { let regulations: Regulations?; let research: Research? }
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let w = try d.decode(Wrap.self, from: Data(json.utf8))
+        XCTAssertEqual(w.regulations?.sections?.first?.youth, true)
+        XCTAssertEqual(w.regulations?.sourceUrl, "https://example.com/r")
+        XCTAssertEqual(w.research?.surveys?.first?.counts?.first?.valueLabel, "42 per hour")
+        XCTAssertEqual(w.research?.studies?.first?.findings?.count, 1)
+    }
 }

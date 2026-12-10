@@ -5,7 +5,10 @@ struct FliesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Flies").font(.title2.bold())
+            Text("Fishing").font(.title2.bold())
+            if let regs = feed.regulations {
+                RegulationsSection(regs: regs)
+            }
             if let items = feed.riverReport?.items, !items.isEmpty {
                 RiverReportSection(items: items)
             }
