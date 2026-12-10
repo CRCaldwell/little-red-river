@@ -33,6 +33,9 @@ targets:
         buildPhase: resources
     dependencies:
       - target: Tailwater
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
   TailwaterTV:
     type: application
     platform: tvOS
