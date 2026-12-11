@@ -31,13 +31,15 @@
    "note": "AGFC lists it at about mile 5.3; shown at the head of Cow Shoals on our river line."
   },
   {
-   "name": "Ritchie Shoal",
+   "name": "Richey Shoal",
    "type": "shoal",
-   "source": "USGS GNIS (public domain) coordinate",
+   "source": "Local angler knowledge: just below the sharp peninsula bend. USGS GNIS lists a 'Ritchie Shoal' about 1.5 mi upstream near Canoe Creek.",
    "coord": [
-    -91.92876,
-    35.51203
-   ]
+    -91.93811,
+    35.49857
+   ],
+   "note": "Below the hairpin bend around mile 6.6. Position approximate.",
+   "approx": true
   },
   {
    "name": "Canoe Creek mouth",
