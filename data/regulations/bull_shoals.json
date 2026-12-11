@@ -10,6 +10,10 @@
   {
    "title": "2026-27 Arkansas Fishing Guidebook",
    "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+  },
+  {
+   "title": "Arkansas Fishing Guidebook: special regulations for flowing waters",
+   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters"
   }
  ],
  "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
@@ -86,10 +90,11 @@
    "area": "From its source to the White River",
    "youth": true,
    "rules": [
-    "Youths (with an adult) and 100% permanently disabled anglers with license and trout permit only.",
-    "All fish released. Artificial lures with barbless hooks only. No chumming.",
-    "Sunrise to sunset. No fishing in the swimming hole. No motorized boats."
-   ]
+    "Only youths under 16 accompanied by an adult, and adults who are 100% permanently and totally disabled (with proof, a fishing license and a trout permit), may fish.",
+    "All fish released. Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
+    "Sunrise to sunset. No fishing in the swimming hole at the upstream end. No motorized boats."
+   ],
+   "age": "Under 16 (age 15 and younger), accompanied by an adult. No minimum age."
   }
  ]
 }

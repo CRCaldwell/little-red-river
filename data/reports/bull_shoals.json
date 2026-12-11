@@ -1,0 +1,81 @@
+{
+ "checked_at": "2026-12-11T04:36:00+00:00",
+ "items": [
+  {
+   "source": "Orvis fishing report",
+   "reporter": "John Gulley",
+   "reporter_url": "//www.orvis.com/intro.aspx?subject=946",
+   "date": "2024-11-21",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/white-river",
+   "flies": [
+    {
+     "name": "CDC Emerging Caddis",
+     "color": "green",
+     "size": "18-22"
+    },
+    {
+     "name": "Bead Body Scud",
+     "color": "grey",
+     "size": "18-22"
+    },
+    {
+     "name": "Woolly Bugger",
+     "color": "olive",
+     "size": "8-12"
+    },
+    {
+     "name": "Gold Ribbed Hare's Ear Wet",
+     "color": "tan",
+     "size": "12"
+    }
+   ]
+  },
+  {
+   "source": "AGFC weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "entries": [
+    {
+     "reporter": "Cotter Trout Dock",
+     "date": "2026-11-12",
+     "flies_and_lures": [
+      "spoon",
+      "powerbait",
+      "egg pattern",
+      "y2k",
+      "sculpin"
+     ],
+     "generation_mentioned": true
+    },
+    {
+     "reporter": "Dave McCulley, owner of Jenkins Fishing Service in Calico Rock",
+     "date": "2026-11-12",
+     "flies_and_lures": [
+      "spoon",
+      "d2 jig",
+      "egg"
+     ],
+     "generation_mentioned": false
+    }
+   ],
+   "regulation_note": "Trout limits for the White River below Bull Shoals Dam were changed in February by the AGFC and effective until further notice. From the dam to the Norfork Access boat ramp, anglers may keep two rainbow trout daily; all trout 14 inches or longer must be released immediately. From the Norfork Access boat ramp to Arkansas Highway 58 (at Guion), anglers may keep two trout of any species; only one may be longer than 14 inches. Brook trout must be 14 inches or longer to keep; brown, cutthroat and tiger trout must be 24 inches or longer to keep."
+  },
+  {
+   "source": "Flys & Guides quick reports",
+   "url": "https://flysandguides.com/fishing-reports/",
+   "posts": [
+    {
+     "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
+     "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/"
+    },
+    {
+     "title": "December Fishing Report: Browns, Egg Fishing and Some Good News for the Fishery",
+     "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/"
+    },
+    {
+     "title": "A Long-Overdue Fishing Report: Low Water, Changing Fisheries & Keeping Rods Bent",
+     "url": "https://flysandguides.com/a-long-overdue-fishing-report-low-water-changing-fisheries-keeping-rods-bent/"
+    }
+   ]
+  }
+ ]
+}

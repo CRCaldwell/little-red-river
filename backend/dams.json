@@ -1,5 +1,5 @@
 {
-  "_note": "One entry per SWPA project. unit_mw / unit_cfs are typical full-load values per turbine, derived from USACE turbine data (Greers Ferry) or approximate (marked). Pool elevations are ft NGVD29. Null pool levels get filled in from USACE data before a dam is enabled.",
+  "_note": "One entry per SWPA project. unit_mw / unit_cfs are typical full-load values per turbine. Pool elevations ft NGVD29 from USACE (Bull Shoals/Norfork after the 2009 White River Minimum Flows reallocation).",
   "dams": [
     {
       "id": "greers_ferry",
@@ -23,14 +23,18 @@
       "swpa_code": "BSD",
       "cwms_prefix": "Bull_Shoals_Dam",
       "units": 8,
-      "unit_mw": 45,
-      "unit_cfs": 3300,
-      "approximate": true,
-      "top_conservation_ft": null,
-      "top_flood_ft": null,
+      "unit_mw": 43,
+      "unit_cfs": 2650,
+      "top_conservation_ft": 659.0,
+      "top_flood_ft": 695.0,
       "lat": 36.365,
       "lon": -92.575,
-      "enabled": false
+      "enabled": true,
+      "seasonal_conservation_ft": {
+        "note": "USACE targets 662 ft from May 1 to Jun 15",
+        "ft": 662.0
+      },
+      "unit_values_from": "99th percentile of 2 years of CWMS hourly generation and plant flow, divided by units"
     },
     {
       "id": "norfork",
@@ -39,14 +43,18 @@
       "swpa_code": "NFD",
       "cwms_prefix": "Norfork_Dam",
       "units": 2,
-      "unit_mw": 40,
-      "unit_cfs": 3000,
-      "approximate": true,
-      "top_conservation_ft": null,
-      "top_flood_ft": null,
+      "unit_mw": 41,
+      "unit_cfs": 3100,
+      "top_conservation_ft": 553.75,
+      "top_flood_ft": 580.0,
       "lat": 36.248,
       "lon": -92.24,
-      "enabled": false
+      "enabled": true,
+      "seasonal_conservation_ft": {
+        "note": "USACE targets 556.75 ft from May 1 to Jun 15",
+        "ft": 556.75
+      },
+      "unit_values_from": "99th percentile of 2 years of CWMS hourly generation and plant flow, divided by units"
     },
     {
       "id": "beaver",
@@ -56,13 +64,13 @@
       "cwms_prefix": "Beaver_Dam",
       "units": 2,
       "unit_mw": 56,
-      "unit_cfs": 4000,
-      "approximate": true,
-      "top_conservation_ft": null,
-      "top_flood_ft": null,
+      "unit_cfs": 3800,
+      "top_conservation_ft": 1120.43,
+      "top_flood_ft": 1130.0,
       "lat": 36.421,
       "lon": -93.847,
-      "enabled": false
+      "enabled": true,
+      "unit_values_from": "99th percentile of 2 years of CWMS hourly generation and plant flow, divided by units"
     }
   ]
 }
