@@ -213,6 +213,27 @@ def watch_sources(now: pd.Timestamp) -> list[str]:
 
 
 # ---------- per dam ----------
+USACE_ARCHIVE = ROOT / "data" / "usace-forecast-archive"
+
+
+def archive_usace_forecast(dam: dict, fD: pd.Series, now: pd.Timestamp) -> list[dict]:
+    """The Corps' daily release forecast (cfs, ~5 days ahead). CWMS overwrites it daily, so keep each
+    day's issue (one file per dam per month) to measure later how good a 2-5 day issue is."""
+    today = now.tz_convert(TZ).normalize()
+    fut = fD[fD.index >= today].dropna()
+    rows = [{"date": str(t.date()), "release_cfs": round(float(v)),
+             "approx_unit_hours": round(float(v) * 24 / dam["unit_cfs"], 1)} for t, v in fut.items()]
+    if rows:
+        USACE_ARCHIVE.mkdir(parents=True, exist_ok=True)
+        f = USACE_ARCHIVE / f"{dam['id']}-{today:%Y-%m}.json"
+        arc = json.load(open(f)) if f.exists() else {}
+        key = str(today.date())
+        if key not in arc:  # first issue seen each day
+            arc[key] = {"fetched_at": now.isoformat(timespec="minutes"), "forecast": {r["date"]: r["release_cfs"] for r in rows}}
+            json.dump(arc, open(f, "w"), indent=0, sort_keys=True)
+    return rows
+
+
 def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     s = s.copy()
     if shift_end_stamp:
@@ -226,6 +247,13 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
     p = dam["cwms_prefix"]
     begin = now - pd.Timedelta(days=45)
     raw = {k: cwms.series(p, k, begin, now) for k in ("gen", "plant", "spill", "out", "elev", "tw", "precip", "inflow")}
+    try:
+        fc_raw = cwms.series(p, "fcout", now - pd.Timedelta(days=3), now + pd.Timedelta(days=10))
+    except Exception as e:
+        print(f"warn: usace forecast {dam['id']}: {e}")
+        fc_raw = None
+    fD = model.usace_forecast(fc_raw)
+    usace_fc = archive_usace_forecast(dam, fD, now)
 
     gen = _hourly_list(raw["gen"], shift_end_stamp=True)
     plant = _hourly_list(raw["plant"], shift_end_stamp=True, nd=0)
@@ -283,6 +311,19 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         try:
             forecast = model.predict(m, fr, now.tz_convert(TZ))
             fmeta = {"trained_through": m["trained_through"]}
+            if "units_model" in m:
+                today = now.tz_convert(TZ).normalize()
+                fr2 = fr if today in fr["D"].index else dict(fr, D=fr["D"].reindex(
+                    pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)))
+                fr2 = dict(fr2, eD=fr["eD"].reindex(fr2["D"].index).ffill(), pD=fr["pD"].reindex(fr2["D"].index).fillna(0),
+                           iD=fr["iD"].reindex(fr2["D"].index).ffill())
+                Um = model.unit_matrix(fr["H"], dam["unit_mw"], dam["units"], fr2["D"].index).values
+                uf = model.predict_units(m["units_model"], fr2, Um, today, fD, dam["unit_cfs"])
+                for day, u in zip(forecast, uf):
+                    if u:
+                        day.update(u)
+                fmeta["units_method"] = ("Unit-equivalents (hourly MWh / one unit's MW, rounded). Each day blends "
+                                         "a model with yesterday's pattern; the weight per day ahead was chosen on held-out years.")
         except Exception as e:
             print(f"warn: forecast {dam['id']}: {e}")
         bt = OUT / f"{dam['id']}_backtest.json"
@@ -298,6 +339,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "schedule": schedule,
         "forecast": forecast,
         "forecast_meta": fmeta,
+        "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
         "river_report": river_report(dam["id"], now, agfc_page if agfc_page is not None else {}),
@@ -309,6 +351,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
             "schedule": "Southwestern Power Administration, energy.gov/swpa (archived hourly by this project)",
             "observed": "U.S. Army Corps of Engineers, Little Rock District, CWMS Data API",
             "rain": "National Weather Service, api.weather.gov",
+            "usace_release_forecast": "U.S. Army Corps of Engineers daily release forecast (CWMS), as published",
         },
     }
 

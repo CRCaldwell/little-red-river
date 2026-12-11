@@ -59,7 +59,7 @@ jobs:
         run: |
           git config user.name "lrr-collector"
           git config user.email "actions@users.noreply.github.com"
-          git add data/swpa-archive data/reports data/watch.json
+          git add data/swpa-archive data/reports data/watch.json data/usace-forecast-archive
           if ! git diff --cached --quiet; then
             git commit -m "Archive SWPA schedules $(date -u +%FT%H:%MZ)"
             git push
