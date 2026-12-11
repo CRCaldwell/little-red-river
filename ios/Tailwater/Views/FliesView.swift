@@ -17,6 +17,7 @@ struct FliesView: View {
             } else {
                 Text("Reports for this river are loading.").font(.footnote).foregroundStyle(Theme.muted)
             }
+            HatchCalendar(river: river)
             GuidesSection(directory: store.guides[river], riverName: store.fishing[river]?.dam.river ?? "this river")
         }
     }

@@ -1,0 +1,189 @@
+{
+ "river": "greers_ferry",
+ "status": "DRAFT for Charles to review. Windows are from published hatch charts and shop reports, summarized in our own words; they are planning guides, not forecasts.",
+ "updated": "2026-12-11",
+ "sources": {
+  "perfectfly_lr": {
+   "title": "Perfect Fly: Little Red River",
+   "url": "https://perfectflystore.com/your-streams/fly-fishing-on-the-little-red-river-in-arkansas/"
+  },
+  "ffm_lr": {
+   "title": "Fly Fisherman: Live Big on the Little Red",
+   "url": "https://www.flyfisherman.com/editorial/arkansas-trout-live-big-on-the-little-red/152898"
+  },
+  "orvis_lr": {
+   "title": "Orvis report (Rouse Fly Fishing): Little Red",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/little-red-river"
+  },
+  "aotf": {
+   "title": "Arkansas On The Fly: Arkansas Tailwater Hatch Guide",
+   "url": "https://www.arkansasonthefly.com/pages/arkansas-tailwater-hatch-guide"
+  },
+  "bigy_lr": {
+   "title": "Big Y Fly Co: Little Red hatch chart",
+   "url": "https://bigyflyco.com/pages/little-red-river-arkansas-hatch-chart"
+  }
+ },
+ "hatches": [
+  {
+   "name": "Midges",
+   "kind": "aquatic",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [
+    1,
+    2
+   ],
+   "size": "18-24",
+   "flies": {
+    "subsurface": "Zebra Midge, small midge pupa (black, red, cream)",
+    "surface": "Griffith's Gnat, midge cluster"
+   },
+   "time_of_day": "Often midday in winter",
+   "note": "January-February are the best midge months; many are red (blood) midges.",
+   "sources": [
+    "perfectfly_lr",
+    "ffm_lr",
+    "orvis_lr"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Caddis",
+   "kind": "aquatic",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "peak": [
+    4,
+    5
+   ],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Caddis pupa, soft hackle",
+    "surface": "Elk Hair Caddis (tan, olive)"
+   },
+   "time_of_day": "Afternoon into evening",
+   "note": "Sources disagree on the window; mid-March through May is the most cited peak.",
+   "sources": [
+    "aotf",
+    "ffm_lr",
+    "bigy_lr"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Blue-winged olives",
+   "kind": "aquatic",
+   "months": [
+    3,
+    4,
+    8,
+    9,
+    10
+   ],
+   "peak": [
+    3,
+    4
+   ],
+   "size": "18-22",
+   "flies": {
+    "subsurface": "Pheasant Tail, olive nymph",
+    "surface": "BWO parachute, olive emerger"
+   },
+   "time_of_day": "Cloudy, drizzly days",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "March browns",
+   "kind": "aquatic",
+   "months": [
+    3,
+    4
+   ],
+   "peak": [],
+   "size": "12-14",
+   "flies": {
+    "surface": "March Brown dry or emerger"
+   },
+   "note": "Light and sporadic.",
+   "sources": [
+    "orvis_lr"
+   ],
+   "confidence": "single source"
+  },
+  {
+   "name": "Sowbugs & scuds",
+   "kind": "crustacean",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Sowbug (gray/tan), scud (olive/gray)"
+   },
+   "note": "Not a hatch: year-round food, best on low water.",
+   "sources": [
+    "aotf",
+    "perfectfly_lr"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Ants, beetles & hoppers",
+   "kind": "terrestrial",
+   "months": [
+    7,
+    8,
+    9
+   ],
+   "peak": [
+    8
+   ],
+   "size": "8-18",
+   "flies": {
+    "surface": "Foam ant, beetle, hopper"
+   },
+   "time_of_day": "Breezy afternoons along grassy banks",
+   "note": "Land insects that fall or blow in.",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  }
+ ],
+ "water_temp_note": "Right below the dams water temperature barely changes through the year; downstream gauges show more seasonal warming. Watch the bugs and the fish, not just the calendar."
+}

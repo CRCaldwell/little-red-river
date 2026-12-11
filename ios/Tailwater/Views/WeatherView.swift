@@ -21,7 +21,7 @@ struct WeatherView: View {
                     VStack(spacing: Spacing.m) { current(w); radar(w); daily(w, columns: 1) }
                 }
                 hourly(w)
-                Text("Forecasts and observations: National Weather Service (weather.gov). Conditions are from the nearest reporting station, which may be some miles from the river; mountains and valleys can differ.")
+                Text("Forecasts and observations: National Weather Service (weather.gov). Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.")
                     .font(.caption).foregroundStyle(Theme.muted)
             } else if let error {
                 Panel("Weather", symbol: "cloud.sun") {

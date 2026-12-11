@@ -58,7 +58,7 @@ struct LakeView: View {
             if range != .month && store.histories[damId] == nil {
                 ProgressView("Loading history…")
             }
-            Text("Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long; well below it, generation is mostly short peaking runs.")
+            Text("Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.")
                 .font(.footnote).foregroundStyle(Theme.muted)
         }
         .task(id: range) { if range != .month { await store.loadHistory(dam: damId) } }

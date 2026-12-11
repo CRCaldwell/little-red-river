@@ -53,7 +53,7 @@ struct ScheduleView: View {
                 }
             } else {
                 Panel(longDate(selected), symbol: "calendar") {
-                    Text("No SWPA schedule saved for this day yet. SWPA posts each day's schedule the same morning and overwrites it a week later; this app keeps a copy.")
+                    Text("No SWPA schedule saved for this day yet. SWPA posts each day's schedule the same morning and overwrites it a week later. This app keeps a copy.")
                         .foregroundStyle(Theme.muted)
                 }
                 ScheduleReliability(feed: feed)

@@ -37,17 +37,27 @@ enum USGSClient {
     }
 
     /// Last two days of flow, stage and water temperature for the given USGS sites. Cached 10 minutes.
-    static func series(sites: [String]) async throws -> [GaugeSeries] {
-        let key = sites.joined(separator: ",")
+    static func series(sites: [String], period: String = "P2D", params: String = "00060,00065,00010") async throws -> [GaugeSeries] {
+        let key = sites.joined(separator: ",") + period + params
         if let (t, s) = cache[key], Date().timeIntervalSince(t) < 600 { return s }
         var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
-        c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: key),
-                        .init(name: "parameterCd", value: "00060,00065,00010"), .init(name: "period", value: "P2D"),
+        c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: sites.joined(separator: ",")),
+                        .init(name: "parameterCd", value: params), .init(name: "period", value: period),
                         .init(name: "siteStatus", value: "all")]
         var req = URLRequest(url: c.url!)
         req.setValue("Tailwater/0.1 (github.com/CRCaldwell/little-red-river)", forHTTPHeaderField: "User-Agent")
-        let (data, _) = try await URLSession.shared.data(for: req)
-        let r = try JSONDecoder().decode(Response.self, from: data)
+        // USGS sometimes answers with an HTML error page when busy: try up to three times.
+        var r: Response?
+        var lastError: Error = URLError(.badServerResponse)
+        for attempt in 0..<3 {
+            if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                r = try JSONDecoder().decode(Response.self, from: data)
+                break
+            } catch { lastError = error }
+        }
+        guard let r else { throw lastError }
         let out: [GaugeSeries] = r.value.timeSeries.compactMap { ts in
             let noData = ts.variable.noDataValue ?? -999999
             let pts: [(Date, Double)] = (ts.values.first?.value ?? []).compactMap { v in
@@ -130,7 +140,7 @@ struct TroutWaterCard: View {
 // MARK: - Detail screen
 
 enum TroutTab: String, CaseIterable, Identifiable {
-    case now = "Now", weather = "Weather", maps = "Map", regulations = "Regulations"
+    case now = "Now", weather = "Weather", hatches = "Hatches", maps = "Map", regulations = "Regulations"
     var id: String { rawValue }
 }
 
@@ -198,6 +208,7 @@ struct TroutWaterView: View {
                     switch tab {
                     case .now: TroutNowView(id: id)
                     case .weather: WeatherView(damId: id)
+                    case .hatches: HatchCalendar(river: id)
                     case .maps: RiverMapView(river: .constant(id), showPicker: false)
                     case .regulations:
                         if let r = store.fishing[id]?.regulations { RegulationsSection(regs: r) }
@@ -227,6 +238,12 @@ struct TroutNowView: View {
             if let regs = store.fishing[id]?.regulations, let s = regs.summary {
                 Panel("On the water", symbol: "figure.fishing") {
                     Text(s).font(.callout)
+                }
+            }
+            if id == "spring_river" {
+                Panel("Water temperature", symbol: "thermometer.medium") {
+                    Text("Spring-fed, about 58°F at Mammoth Spring year-round. No USGS temperature gauge on this river.")
+                        .font(.callout)
                 }
             }
             ForEach((map?.gauges ?? []).filter { $0.params?.contains("lake_level_ft") != true }) { g in gaugePanel(g) }

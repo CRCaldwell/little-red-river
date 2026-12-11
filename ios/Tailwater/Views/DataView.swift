@@ -114,7 +114,7 @@ struct AboutView: View {
                     Text("Rain forecast: National Weather Service.")
                 }
                 Section("Forecast") {
-                    Text("Generation is decided by SWPA based on power demand, so no forecast is exact. Odds come from a model trained on Corps records since 2006 and are checked against years it never saw; see Generation › How good is this?")
+                    Text("Generation is decided by SWPA based on power demand, so no forecast is exact. Odds come from a model trained on Corps records since 2006 and are checked against years it never saw. See Generation › How good is this?")
                 }
                 Section("Safety") {
                     Text("Not an official SWPA or Corps product. Water can rise fast and without warning below the dam. Always watch the river, not just your phone.")

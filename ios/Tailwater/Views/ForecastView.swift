@@ -74,7 +74,7 @@ struct ForecastDayCard: View {
                         .joined(separator: " · "))
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
-                Text("Based on the recent pattern; often off by a few unit-hours.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Based on the recent pattern. It is often off by a few unit-hours.").font(.caption2).foregroundStyle(Theme.muted)
             } else if day.pGenerate >= 0.3 {
                 Text("If they run: about \(Int(day.expectedMwh.rounded())) MWh expected").font(.caption).foregroundStyle(Theme.muted)
             }

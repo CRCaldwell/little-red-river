@@ -106,7 +106,7 @@ struct NowView: View {
                 }
                 TwoDayStrip(feed: feed, todaySchedule: store.schedule(dam: damId, date: Dates.todayString()),
                             barHeight: 54, showLabels: true)
-                Text("SWPA often shifts or trims its schedule; check Schedule for how recent days actually went.")
+                Text("SWPA often adjusts its schedule. The Schedule tab compares recent plans with actual releases.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             ViewThatFits(in: .horizontal) {
@@ -116,6 +116,7 @@ struct NowView: View {
                 }
                 VStack(spacing: Spacing.m) { lastHours; outlook; fishing }
             }
+            WaterTempPanel(damId: damId)
         }
     }
 
@@ -123,7 +124,7 @@ struct NowView: View {
         Panel("Last 48 hours", subtitle: "Generation, MWh per hour", symbol: "bolt.fill") {
             GenChart(hours: Array(feed.hours.suffix(48)))
                 .frame(minHeight: 200)
-            Text("Metered hourly by the Corps; usually posts about an hour late.")
+            Text("Metered hourly by the Corps. Readings usually post about an hour late.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
     }
@@ -253,7 +254,7 @@ struct NextHoursStrip: View {
                     }
                 }
             }
-            Text(sched != nil ? "Numbers are scheduled MW. SWPA often shifts or trims these; check Schedule for how recent days actually went."
+            Text(sched != nil ? "Figures are scheduled megawatts. SWPA often adjusts its schedule. The Schedule tab compares recent plans with actual releases."
                               : "Numbers are the % chance of generation in that hour.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
