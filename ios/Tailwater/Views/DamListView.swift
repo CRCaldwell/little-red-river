@@ -84,20 +84,25 @@ private struct HomeHeader: View {
                 Text("Tailwater")
                     .font(.system(size: 38, weight: .bold, design: .serif))
                     .foregroundStyle(LinearGradient(colors: [.white, RiverPalette.lakeEdge], startPoint: .leading, endPoint: .trailing))
-                Text("Arkansas trout tailwaters · Little Red, White, Norfork")
+                Text("Arkansas trout tailwaters · Little Red · White · Norfork · Beaver")
                     .font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
                 HStack(spacing: 10) {
                     Button { Task { await store.refreshAll() } } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: "arrow.clockwise.circle.fill")
                     }
+                    .help("Refresh")
                     .disabled(store.state == .loading)
-                    Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                    Button { showAbout = true } label: { Image(systemName: "info.circle.fill") }
+                        .help("About Tailwater")
                 }
-                .buttonStyle(.borderless)
-                .font(.title3)
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(RiverPalette.lakeEdge)
+                .font(.system(size: 24))
                 if store.state == .loading {
                     ProgressView().controlSize(.small)
                 } else if let t = store.lastRefresh {
@@ -182,7 +187,7 @@ private struct RiverCard: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(map?.river ?? "River")
+                    Text(Self.title(id, map?.river))
                         .font(.system(.title, design: .serif).weight(.bold))
                     Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
                 }
@@ -193,6 +198,15 @@ private struct RiverCard: View {
                         .background(status.color.opacity(0.2), in: Capsule())
                         .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
                         .foregroundStyle(status.color)
+                    if let (heading, flies) = flyPicks(feed, status) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(heading)
+                                .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
+                            Text(flies).font(.system(.callout, design: .rounded)).lineLimit(2)
+                                .frame(maxWidth: 260, alignment: .leading)
+                        }
+                        .padding(.top, 4)
+                    }
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: 22) {
                         BigStat(label: "Release", value: feed.current.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs")
@@ -225,6 +239,35 @@ private struct RiverCard: View {
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: Spacing.radius))
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension RiverCard {
+    /// Card title; the two White River dams are told apart.
+    static func title(_ id: String, _ river: String?) -> String {
+        switch id {
+        case "beaver": return "Upper White River"
+        default: return river ?? "River"
+        }
+    }
+
+    /// Up to three fly names suited to the current water.
+    func flyPicks(_ feed: DamFeed, _ status: GenStatus) -> (String, String)? {
+        let low = status == .off || status == .minimum
+        let list = low ? feed.flyReport?.lowWater : feed.flyReport?.generation
+        let names = (list ?? []).prefix(3).map(\.name)
+        if !names.isEmpty { return (low ? "FLIES TO TRY · LOW WATER" : "FLIES TO TRY · GENERATION", names.joined(separator: " · ")) }
+        // Otherwise, what the latest published reports say is working.
+        let items = feed.riverReport?.items ?? []
+        var picked: [String] = []
+        for i in items { picked += (i.flies ?? []).map(\.name) }
+        for i in items { for e in i.entries ?? [] { picked += e.fliesAndLures ?? [] } }
+        var seen = Set<String>()
+        let top = picked.filter { seen.insert($0.lowercased()).inserted }.prefix(3)
+            .map { $0 == $0.lowercased() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
+        if !top.isEmpty { return ("WORKING IN RECENT REPORTS", top.joined(separator: " · ")) }
+        let f = (feed.flies ?? []).prefix(3).map(\.name)
+        return f.isEmpty ? nil : ("FLIES TO TRY", f.joined(separator: " · "))
     }
 }
 
