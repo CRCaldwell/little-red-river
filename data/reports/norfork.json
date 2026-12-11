@@ -1,0 +1,58 @@
+{
+ "checked_at": "2026-12-11T04:36:00+00:00",
+ "items": [
+  {
+   "source": "Orvis fishing report",
+   "reporter": "John Gulley",
+   "reporter_url": "//www.orvis.com/intro.aspx?subject=946",
+   "date": "2024-11-21",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/norfork-north-fork-of-the-white-river",
+   "flies": [
+    {
+     "name": "Rouse's J-Dub Sow Bug",
+     "color": "grey",
+     "size": "18-22"
+    },
+    {
+     "name": "Bead Head Caddis Pupa",
+     "color": "crystal,black",
+     "size": "18-22"
+    },
+    {
+     "name": "High water-San Juan Worm",
+     "color": "red,brown",
+     "size": "12"
+    },
+    {
+     "name": "High water-eggs",
+     "color": "lt roe",
+     "size": "10"
+    }
+   ]
+  },
+  {
+   "source": "AGFC weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "entries": [],
+   "regulation_note": "On Feb. 1, 2026, the Arkansas Game and Fish Commission changed trout limits for Norfork tailwater. Anglers in the Norfork tailwater may keep two rainbow trout daily; all trout 14 inches or longer must be released immediately."
+  },
+  {
+   "source": "Flys & Guides quick reports",
+   "url": "https://flysandguides.com/fishing-reports/",
+   "posts": [
+    {
+     "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
+     "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/"
+    },
+    {
+     "title": "December Fishing Report: Browns, Egg Fishing and Some Good News for the Fishery",
+     "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/"
+    },
+    {
+     "title": "A Long-Overdue Fishing Report: Low Water, Changing Fisheries & Keeping Rods Bent",
+     "url": "https://flysandguides.com/a-long-overdue-fishing-report-low-water-changing-fisheries-keeping-rods-bent/"
+    }
+   ]
+  }
+ ]
+}

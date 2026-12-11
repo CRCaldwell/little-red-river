@@ -1,0 +1,23 @@
+{
+ "checked_at": "2026-12-11T04:36:00+00:00",
+ "items": [
+  {
+   "source": "AGFC weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "entries": [
+    {
+     "reporter": "Guide Austin Kennedy",
+     "date": "2026-11-12",
+     "flies_and_lures": [
+      "spoon",
+      "egg",
+      "worm",
+      "crankbait"
+     ],
+     "generation_mentioned": false
+    }
+   ],
+   "regulation_note": "The Arkansas Game and Fish Commission changed trout limits for the White River below Bull Shoals Dam, effective Feb. 1, 2026, due to significant loss of stocking population at two Arkansas hatcheries in 2025. Anglers may keep two trout daily; all trout 14 inches or longer must be released immediately. This rule is in effect until further notice."
+  }
+ ]
+}
