@@ -11,7 +11,8 @@ settings:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: ""   # set your Apple team ID here or in Xcode > Signing
+    DEVELOPMENT_TEAM: 84C5FY26XM   # Charles Caldwell (Apple Developer team)
+    CODE_SIGN_STYLE: Automatic
 targets:
   Tailwater:
     type: application
@@ -22,7 +23,9 @@ targets:
       properties:
         CFBundleDisplayName: Arkansas Tailwaters
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # All orientations so the app resizes freely (iPad multitasking, iPhone Duo inner display).
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch]

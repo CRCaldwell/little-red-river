@@ -92,8 +92,9 @@ struct TroutWaterCard: View {
             if let map {
                 GeometryReader { g in
                     RiverOutline(map: map, lineWidth: 2.4)
-                        .frame(width: g.size.width * 0.42, height: g.size.height * 0.78)
-                        .position(x: g.size.width * 0.76, y: g.size.height * 0.5)
+                        // Lower right, clear of the title and subtitle.
+                        .frame(width: g.size.width * 0.36, height: g.size.height * 0.56)
+                        .position(x: g.size.width * 0.79, y: g.size.height * 0.66)
                         .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 10)
                 }
             }

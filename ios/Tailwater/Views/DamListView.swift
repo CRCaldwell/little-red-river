@@ -16,6 +16,8 @@ struct DamListView: View {
             GeometryReader { geo in
                 let wide = geo.size.width >= 900
                 let cols = geo.size.width >= 700 ? 2 : 1
+                // Two columns on a mid-size screen (iPad mini, iPhone Duo unfolded): cards are narrower than on a phone.
+                let compact = cols == 2 && geo.size.width < 1000
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.m) {
                         HomeHeader(showAbout: $showAbout)
@@ -23,13 +25,15 @@ struct DamListView: View {
                             Label(msg, systemImage: "wifi.exclamationmark")
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
-                        let cardH = wide ? max(280, (geo.size.height - 430) / 2) : 300
+                        let cardH = wide ? max(compact ? 320 : 280, (geo.size.height - 430) / 2) : (compact ? 330 : 300)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: cols),
                                   spacing: Spacing.m) {
                             ForEach(Rivers.fishingIds, id: \.self) { id in
                                 NavigationLink(value: route(id)) {
-                                    RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id))
-                                        .frame(height: cardH)
+                                    RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id), compact: compact)
+                                        // One column (phones, the Duo folded): grow to fit. Two columns: equal heights.
+                                        .frame(minHeight: cols == 1 ? cardH : nil)
+                                        .frame(height: cols == 1 ? nil : cardH)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -82,36 +86,20 @@ private struct HomeHeader: View {
     @Binding var showAbout: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: Spacing.m) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Arkansas Tailwaters")
-                    .font(.system(size: 38, weight: .bold, design: .serif))
-                    .foregroundStyle(LinearGradient(colors: [.white, RiverPalette.lakeEdge], startPoint: .leading, endPoint: .trailing))
-                Text("Generation, flows & trout fishing · Little Red · White · Norfork · Beaver")
-                    .font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+        // Side by side when there's room; on a phone the controls drop below the title so it never wraps mid-word.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: 4) {
+                    title.fixedSize()
+                    subtitle
+                }
+                Spacer(minLength: Spacing.m)
+                VStack(alignment: .trailing, spacing: 6) { buttons; freshness }
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: 10) {
-                    Button { Task { await store.refreshAll() } } label: {
-                        Image(systemName: "arrow.clockwise.circle.fill")
-                    }
-                    .help("Refresh")
-                    .disabled(store.state == .loading)
-                    Button { showAbout = true } label: { Image(systemName: "info.circle.fill") }
-                        .help("About Arkansas Tailwaters")
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(RiverPalette.lakeEdge)
-                .font(.system(size: 24))
-                if store.state == .loading {
-                    ProgressView().controlSize(.small)
-                } else if store.feedGeneratedAt != nil {
-                    FreshnessLabel(generatedAt: store.feedGeneratedAt)
-                        .font(.caption).foregroundStyle(Theme.muted)
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                title.lineLimit(1).minimumScaleFactor(0.6)
+                subtitle
+                HStack(spacing: 12) { freshness; Spacer(); buttons }
             }
         }
         .padding(.horizontal, Spacing.l).padding(.vertical, 18)
@@ -124,6 +112,43 @@ private struct HomeHeader: View {
             .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
         }
         .padding(.top, Spacing.m)
+    }
+
+    private var title: some View {
+        Text("Arkansas Tailwaters")
+            .font(.system(size: 38, weight: .bold, design: .serif))
+            .foregroundStyle(LinearGradient(colors: [.white, RiverPalette.lakeEdge], startPoint: .leading, endPoint: .trailing))
+    }
+
+    private var subtitle: some View {
+        Text("Generation, flows & trout fishing · Little Red · White · Norfork · Beaver")
+            .font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            Button { Task { await store.refreshAll() } } label: {
+                Image(systemName: "arrow.clockwise.circle.fill")
+            }
+            .help("Refresh")
+            .disabled(store.state == .loading)
+            Button { showAbout = true } label: { Image(systemName: "info.circle.fill") }
+                .help("About Arkansas Tailwaters")
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .symbolRenderingMode(.hierarchical)
+        .foregroundStyle(RiverPalette.lakeEdge)
+        .font(.system(size: 24))
+    }
+
+    @ViewBuilder private var freshness: some View {
+        if store.state == .loading {
+            ProgressView().controlSize(.small)
+        } else if store.feedGeneratedAt != nil {
+            FreshnessLabel(generatedAt: store.feedGeneratedAt)
+                .font(.caption).foregroundStyle(Theme.muted)
+        }
     }
 }
 
@@ -170,6 +195,7 @@ struct RiverCard: View {
     let id: String
     let feed: DamFeed?
     let schedule: [Int]?
+    var compact = false
 
     var body: some View {
         let map = RiverMap.load(id)
@@ -183,15 +209,17 @@ struct RiverCard: View {
             if let map {
                 GeometryReader { g in
                     RiverOutline(map: map, lineWidth: 3)
-                        .frame(width: g.size.width * 0.56, height: g.size.height * 0.66)
-                        .position(x: g.size.width * 0.70, y: g.size.height * 0.38)
+                        .frame(width: g.size.width * (compact ? 0.44 : 0.56), height: g.size.height * (compact ? 0.40 : 0.66))
+                        .position(x: g.size.width * (compact ? 0.76 : 0.70), y: g.size.height * (compact ? 0.24 : 0.38))
+                        .opacity(compact ? 0.8 : 1)
                         .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 12)
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.title(id, map?.river))
-                        .font(.system(.title, design: .serif).weight(.bold))
+                        .font(.system(compact ? .title2 : .title, design: .serif).weight(.bold))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
                 }
                 if let feed, let status {
@@ -206,12 +234,12 @@ struct RiverCard: View {
                             Text(heading)
                                 .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
                             Text(flies).font(.system(.callout, design: .rounded)).lineLimit(2)
-                                .frame(maxWidth: 260, alignment: .leading)
+                                .frame(maxWidth: compact ? 190 : 260, alignment: .leading)
                         }
                         .padding(.top, 4)
                     }
                     Spacer(minLength: 0)
-                    HStack(alignment: .bottom, spacing: 22) {
+                    HStack(alignment: .bottom, spacing: compact ? 14 : 22) {
                         BigStat(label: "Release", value: feed.current.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs")
                         BigStat(label: "Units", value: feed.current.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–",
                                 unit: "of \(feed.dam.units)")
@@ -344,10 +372,22 @@ struct TwoDayStrip: View {
                 }
                 .font(.system(size: 11, design: .rounded))
             } else {
-                HStack {
-                    Text("Today"); Spacer(); Text("Tomorrow"); Spacer()
-                    Text("solid = SWPA schedule · faded = likely").foregroundStyle(Theme.muted)
+                // "Today" and "Tomorrow" sit over their halves of the strip; the key shows only if it fits.
+                HStack(spacing: 0) {
+                    Text("Today").frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        Text("Tomorrow").fixedSize()
+                        Spacer(minLength: 4)
+                        ViewThatFits(in: .horizontal) {
+                            Text("solid = SWPA schedule · faded = likely")
+                            Text("faded = likely")
+                            Color.clear.frame(width: 1, height: 1)
+                        }
+                        .foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .lineLimit(1)
                 .font(.system(size: 10, design: .rounded))
             }
         }
