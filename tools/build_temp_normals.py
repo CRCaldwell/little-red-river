@@ -12,14 +12,14 @@ import pandas as pd, numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RIVERS = {
-    "greers_ferry": [("07076000", "Below Greers Ferry Dam (Heber Springs)", 0.1),
-                     ("07076517", "Little Red near Dewey (below the trout water)", None)],
-    "bull_shoals": [("07054502", "Below Bull Shoals Dam", 0.5),
-                    ("07054527", "Below Bull Shoals Dam near Fairview", 1.5),
-                    ("07060500", "White River at Calico Rock", 61)],
-    "norfork": [("07060000", "North Fork below Norfork Dam (above Dry Run Creek)", 0.3)],
-    "beaver": [("07049691", "White River at Beaver Dam", 0.1)],
-    "ouachita": [("07359002", "Ouachita River at Remmel Dam", None)],
+    "greers_ferry": [("07076000", "Below Greers Ferry Dam, by the JFK Park hatchery", 0.2),
+                     ("07076517", "Below the trout water, at Dewey (several miles below Pangburn)", None)],
+    "bull_shoals": [("07054502", "Below Bull Shoals Dam, at the State Park", 0.7),
+                    ("07054527", "Mile 3 below Bull Shoals Dam, above Gaston's", 3.0),
+                    ("07060500", "At Calico Rock, mile 60 below Bull Shoals Dam", 60.3)],
+    "norfork": [("07060000", "Below Norfork Dam, just above Dry Run Creek", 0.3)],
+    "beaver": [("07049691", "Below Beaver Dam, at the dam outlet", 0.0)],
+    "ouachita": [("07359002", "Below Remmel Dam", None)],
 }
 START = "1995-01-01"
 
