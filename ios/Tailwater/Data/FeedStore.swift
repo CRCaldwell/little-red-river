@@ -5,7 +5,7 @@ enum Config {
     /// Where the data feed lives (backend/collect.py output). The ONLY place the address appears: iPhone, iPad,
     /// Mac, Apple TV, Watch and the complication all read it. To move to your own domain, change this one line,
     /// e.g. https://data.arkansastailwaters.com/ (keep the trailing slash).
-    static let feedBase = URL(string: "https://crcaldwell.github.io/little-red-river/data/")!
+    static let feedBase = URL(string: "https://data.arkansastailwaters.com/data/")!
     static let userAgent = "Tailwater-iOS (github.com/CRCaldwell/little-red-river)"
 }
 
