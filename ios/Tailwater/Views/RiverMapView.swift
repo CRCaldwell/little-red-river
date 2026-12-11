@@ -20,7 +20,7 @@ struct RiverMapView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Map").font(.title2.bold())
+                Text("Map").font(.system(.title2, design: .serif).weight(.bold))
                 Spacer()
                 if showPicker { RiverPicker(river: $river) }
             }
@@ -93,7 +93,7 @@ struct RiverMapView: View {
                             Label(m.title, systemImage: "doc.richtext").frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(12)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+                        .cardStyle()
                     }
                 }
                 Text("Official maps open AGFC's own PDF.").font(.caption2).foregroundStyle(Theme.muted)
@@ -116,7 +116,7 @@ struct RiverMapView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding().background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .padding().cardStyle()
     }
 
     private func pointList(_ map: RiverMap) -> some View {
@@ -140,7 +140,7 @@ struct RiverMapView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding().background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .padding().cardStyle()
     }
 
     private func mile(_ m: Double) -> String { m.formatted(.number.precision(.fractionLength(0...1))) }
@@ -185,7 +185,7 @@ struct PointDetail: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .cardStyle()
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(point.color.opacity(0.5)))
     }
 }

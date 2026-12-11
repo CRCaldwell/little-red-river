@@ -37,7 +37,7 @@ struct RegulationsSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                .cardStyle()
             }
             if let d = regs.disclaimer { Text(d).font(.caption).foregroundStyle(Theme.gen) }
             ForEach(regs.otherSources ?? [], id: \.self) { src in
@@ -67,7 +67,7 @@ struct ResearchView: View {
         let riverName = info?.dam.river ?? (river == feed.dam.id ? feed.dam.river : "this river")
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Research").font(.title2.bold())
+                Text("Research").font(.system(.title2, design: .serif).weight(.bold))
                 Spacer()
                 RiverPicker(river: $river)
             }
@@ -120,7 +120,7 @@ struct SurveyCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .cardStyle()
     }
 }
 
@@ -141,6 +141,6 @@ struct StudyCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .cardStyle()
     }
 }

@@ -8,7 +8,7 @@ struct FliesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("River Report").font(.title2.bold())
+                Text("River Report").font(.system(.title2, design: .serif).weight(.bold))
                 Spacer()
                 RiverPicker(river: $river)
             }
@@ -35,7 +35,7 @@ struct FliesView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                    .cardStyle()
                 }
                 FlyListCard(title: "Low water (no generation)", color: Theme.calm, items: r.lowWater ?? [])
                 FlyListCard(title: "During generation", color: Theme.gen, items: r.generation ?? [])
@@ -79,7 +79,7 @@ struct RegulationsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Regulations").font(.title2.bold())
+                Text("Regulations").font(.system(.title2, design: .serif).weight(.bold))
                 Spacer()
                 RiverPicker(river: $river)
             }
@@ -110,7 +110,7 @@ struct FlyListCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+            .cardStyle()
         }
     }
 }
@@ -157,7 +157,7 @@ struct RiverReportSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                .cardStyle()
             }
         }
     }
@@ -226,7 +226,7 @@ struct GuideCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .cardStyle()
     }
 }
 

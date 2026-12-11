@@ -364,6 +364,17 @@ struct TwoDayStrip: View {
     }
 }
 
+extension View {
+    /// The shared card look: deep gradient, hairline edge, 16 pt corners.
+    func cardStyle() -> some View {
+        self.background(
+            LinearGradient(colors: [Color(red: 0.11, green: 0.14, blue: 0.19), Color(red: 0.09, green: 0.10, blue: 0.14)],
+                           startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.06), lineWidth: 1))
+    }
+}
+
 /// Titled card used for every section on the river screens.
 struct Panel<Content: View>: View {
     let title: String?

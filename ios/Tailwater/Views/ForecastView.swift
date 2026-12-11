@@ -6,20 +6,24 @@ struct ForecastView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Next 7 days").font(.title2.bold())
+            Text("Next 7 days").font(.system(.title2, design: .serif).weight(.bold))
             Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             if feed.forecast.isEmpty {
                 Text("Forecast unavailable right now.").foregroundStyle(Theme.muted)
             }
-            ForEach(feed.forecast) { day in
-                ForecastDayCard(day: day, rain: feed.rainForecast.first(where: { $0.date == day.date }), maxUnits: feed.dam.units)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: Spacing.m, alignment: .top)], spacing: Spacing.m) {
+                ForEach(feed.forecast) { day in
+                    ForecastDayCard(day: day, rain: feed.rainForecast.first(where: { $0.date == day.date }), maxUnits: feed.dam.units)
+                }
             }
-            if let corps = feed.usaceReleaseForecast, !corps.isEmpty {
-                CorpsReleaseCard(days: corps)
-            }
-            if let bt = feed.forecastMeta?.backtest {
-                AccuracyCard(bt: bt, trainedThrough: feed.forecastMeta?.trainedThrough ?? "")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: Spacing.m, alignment: .top)], spacing: Spacing.m) {
+                if let corps = feed.usaceReleaseForecast, !corps.isEmpty {
+                    CorpsReleaseCard(days: corps)
+                }
+                if let bt = feed.forecastMeta?.backtest {
+                    AccuracyCard(bt: bt, trainedThrough: feed.forecastMeta?.trainedThrough ?? "")
+                }
             }
         }
     }
@@ -76,7 +80,8 @@ struct ForecastDayCard: View {
             }
         }
         .padding()
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     /// e.g. "Likely 2 units, 2pm–8pm (6 h)" from the unit forecast.
@@ -159,7 +164,8 @@ struct CorpsReleaseCard: View {
             }
         }
         .padding()
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     private func label(_ date: String) -> String {
@@ -204,7 +210,8 @@ struct AccuracyCard: View {
         }
         .font(.footnote)
         .padding()
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     private func pct(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
