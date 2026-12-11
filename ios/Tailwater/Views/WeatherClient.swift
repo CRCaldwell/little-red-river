@@ -1,0 +1,171 @@
+import Foundation
+
+// National Weather Service data for a dam site (api.weather.gov: free, no key, no tracking).
+// The app asks NWS directly; nothing about the user is sent beyond the dam's own coordinates.
+
+struct NWSPoint: Decodable {
+    struct Props: Decodable {
+        let forecast: String
+        let forecastHourly: String
+        let observationStations: String
+        let radarStation: String?
+    }
+    let properties: Props
+}
+
+struct NWSStations: Decodable {
+    struct Feature: Decodable {
+        struct Geo: Decodable { let coordinates: [Double] }
+        struct Props: Decodable { let stationIdentifier: String; let name: String }
+        let geometry: Geo
+        let properties: Props
+    }
+    let features: [Feature]
+}
+
+struct NWSValue: Decodable { let value: Double? }
+
+struct NWSObservation: Decodable {
+    struct Props: Decodable {
+        let timestamp: String
+        let textDescription: String?
+        let temperature: NWSValue
+        let windSpeed: NWSValue
+        let windGust: NWSValue
+        let windDirection: NWSValue
+        let relativeHumidity: NWSValue
+        let barometricPressure: NWSValue
+    }
+    let properties: Props
+}
+
+struct NWSPeriod: Decodable, Identifiable {
+    var id: Int { number }
+    let number: Int
+    let name: String
+    let startTime: String
+    let isDaytime: Bool
+    let temperature: Int
+    let windSpeed: String
+    let windDirection: String
+    let shortForecast: String
+    let detailedForecast: String?
+    let probabilityOfPrecipitation: NWSValue?
+}
+
+struct NWSForecast: Decodable {
+    struct Props: Decodable { let periods: [NWSPeriod] }
+    let properties: Props
+}
+
+struct NWSAlert: Decodable, Identifiable {
+    struct Props: Decodable {
+        let id: String
+        let event: String
+        let headline: String?
+        let severity: String?
+        let description: String?
+        let instruction: String?
+        let ends: String?
+        let expires: String?
+    }
+    var id: String { properties.id }
+    let properties: Props
+}
+
+struct NWSAlerts: Decodable { let features: [NWSAlert] }
+
+/// Current conditions from the nearest reporting station, plus the NWS gridpoint forecast for the dam.
+struct DamWeather {
+    let stationName: String
+    let stationId: String
+    let stationMiles: Double
+    let observedAt: Date?
+    let description: String?
+    let tempF: Double?
+    let windMph: Double?
+    let gustMph: Double?
+    let windFrom: Double?
+    let humidity: Double?
+    let pressureInHg: Double?
+    let hourly: [NWSPeriod]
+    let daily: [NWSPeriod]
+    let radarStation: String
+}
+
+enum WeatherClient {
+    private static let agent = "Tailwater/0.1 (github.com/CRCaldwell/little-red-river)"
+    private static var cache: [String: (Date, DamWeather)] = [:]
+    private static var alertCache: [String: (Date, [NWSAlert])] = [:]
+
+    private static func get<T: Decodable>(_ url: String) async throws -> T {
+        guard let u = URL(string: url) else { throw URLError(.badURL) }
+        var r = URLRequest(url: u, timeoutInterval: 20)
+        r.setValue(agent, forHTTPHeaderField: "User-Agent")
+        r.setValue("application/geo+json", forHTTPHeaderField: "Accept")
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// Miles between two lon/lat pairs.
+    static func miles(_ a: [Double], _ b: [Double]) -> Double {
+        let r = 3958.8, p = Double.pi / 180
+        let dLat = (b[1] - a[1]) * p, dLon = (b[0] - a[0]) * p
+        let h = sin(dLat / 2) * sin(dLat / 2) + cos(a[1] * p) * cos(b[1] * p) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * r * asin(min(1, h.squareRoot()))
+    }
+
+    static func weather(at c: [Double], key: String) async throws -> DamWeather {
+        if let (t, w) = cache[key], t.timeIntervalSinceNow > -600 { return w }
+        let lat = String(format: "%.4f", c[1]), lon = String(format: "%.4f", c[0])
+        let point: NWSPoint = try await get("https://api.weather.gov/points/\(lat),\(lon)")
+        async let hourly: NWSForecast = get(point.properties.forecastHourly)
+        async let daily: NWSForecast = get(point.properties.forecast)
+        let stations: NWSStations = try await get(point.properties.observationStations)
+        // Nearest station that has reported in the last two hours.
+        let ranked = stations.features.sorted { miles(c, $0.geometry.coordinates) < miles(c, $1.geometry.coordinates) }
+        var chosen: (NWSStations.Feature, NWSObservation)?
+        for f in ranked.prefix(4) {
+            if let o: NWSObservation = try? await get("https://api.weather.gov/stations/\(f.properties.stationIdentifier)/observations/latest"),
+               let t = Dates.iso.date(from: o.properties.timestamp) ?? ISO8601DateFormatter().date(from: o.properties.timestamp),
+               t.timeIntervalSinceNow > -7200, o.properties.temperature.value != nil {
+                chosen = (f, o); break
+            }
+        }
+        let h = try await hourly, d = try await daily
+        let o = chosen?.1.properties
+        let w = DamWeather(
+            stationName: chosen?.0.properties.name ?? "No nearby station reporting",
+            stationId: chosen?.0.properties.stationIdentifier ?? "",
+            stationMiles: chosen.map { miles(c, $0.0.geometry.coordinates) } ?? 0,
+            observedAt: o.flatMap { ISO8601DateFormatter().date(from: $0.timestamp) },
+            description: o?.textDescription,
+            tempF: o?.temperature.value.map { $0 * 9 / 5 + 32 },
+            windMph: o?.windSpeed.value.map { $0 * 0.621371 },
+            gustMph: o?.windGust.value.map { $0 * 0.621371 },
+            windFrom: o?.windDirection.value,
+            humidity: o?.relativeHumidity.value,
+            pressureInHg: o?.barometricPressure.value.map { $0 / 3386.39 },
+            hourly: Array(h.properties.periods.prefix(24)),
+            daily: Array(d.properties.periods.prefix(14)),
+            radarStation: point.properties.radarStation ?? "KLZK")
+        cache[key] = (Date(), w)
+        return w
+    }
+
+    static func alerts(at c: [Double]) async -> [NWSAlert] {
+        let key = "\(c[0]),\(c[1])"
+        if let (t, a) = alertCache[key], t.timeIntervalSinceNow > -600 { return a }
+        let url = String(format: "https://api.weather.gov/alerts/active?point=%.4f,%.4f", c[1], c[0])
+        guard let a: NWSAlerts = try? await get(url) else { return alertCache[key]?.1 ?? [] }
+        alertCache[key] = (Date(), a.features)
+        return a.features
+    }
+
+    /// Compass point for a wind direction in degrees ("from").
+    static func compass(_ deg: Double) -> String {
+        let pts = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+        return pts[Int((deg / 22.5).rounded()) % 16]
+    }
+}

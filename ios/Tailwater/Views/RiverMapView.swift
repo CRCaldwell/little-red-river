@@ -10,6 +10,11 @@ struct RiverMapView: View {
     @State private var lastZoom: CGFloat = 1
     @State private var pan: CGSize = .zero
     @State private var lastPan: CGSize = .zero
+    @State private var placing = false
+    @State private var editing: FishingPin?
+    @State private var editingIsNew = false
+    @State private var location = LocationModel.shared
+    @State private var pinStore = PinStore.shared
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var mapHeight: CGFloat { sizeClass == .compact ? 300 : 440 }
@@ -26,8 +31,10 @@ struct RiverMapView: View {
             }
             if let map = RiverMap.load(river) {
                 mapCard(map)
+                locationLine(map)
                 if let p = selected { PointDetail(point: p, regs: store.fishing[river]?.regulations) }
                 RiverMapLegend()
+                mySpots(map)
                 officialMaps(map)
                 areaList(map)
                 pointList(map)
@@ -39,11 +46,14 @@ struct RiverMapView: View {
             }
         }
         .onChange(of: river) { selected = nil; zoom = 1; lastZoom = 1; pan = .zero; lastPan = .zero }
+        .onDisappear { if location.active { location.stop() } }
+        .sheet(item: $editing) { p in PinEditor(pin: p, isNew: editingIsNew) }
     }
 
     private func mapCard(_ map: RiverMap) -> some View {
         GeometryReader { geo in
-            RiverMapCanvas(map: map, selected: selected, zoom: zoom)
+            RiverMapCanvas(map: map, selected: selected, zoom: zoom, you: location.coord,
+                           pins: pinStore.pins(for: river).map(\.coord))
                 .scaleEffect(zoom)
                 .offset(pan)
                 .contentShape(Rectangle())
@@ -51,6 +61,18 @@ struct RiverMapView: View {
                     // Undo the zoom/pan to find the tapped point in map coordinates.
                     let c = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
                     let m = CGPoint(x: (loc.x - c.x - pan.width) / zoom + c.x, y: (loc.y - c.y - pan.height) / zoom + c.y)
+                    let proj = MapProjection(bbox: map.mapBbox, in: CGRect(origin: .zero, size: geo.size), inset: 12)
+                    if placing {
+                        placing = false
+                        newPin(map, at: proj.coord(m))
+                        return
+                    }
+                    // A saved spot under the tap opens it for editing.
+                    if let pin = pinStore.pins(for: river).first(where: {
+                        let q = proj.point($0.coord); return hypot(q.x - m.x, q.y - m.y - 12 / zoom) < 18 / zoom
+                    }) {
+                        editingIsNew = false; editing = pin; return
+                    }
                     withAnimation(.snappy) { selected = RiverMapCanvas.hit(map, at: m, size: geo.size, radius: 30 / zoom) }
                 }
                 .gesture(MagnifyGesture()
@@ -71,17 +93,105 @@ struct RiverMapView: View {
             }
             .padding(8)
         }
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 6) {
+                mapButton(location.active ? "location.fill" : "location", tint: location.active ? RiverPalette.you : nil,
+                          help: location.active ? "Stop showing my location" : "Show where I am") {
+                    location.active ? location.stop() : location.start()
+                }
+                mapButton(placing ? "mappin.slash" : "mappin.and.ellipse", tint: placing ? RiverPalette.pin : nil,
+                          help: placing ? "Cancel" : "Save a spot: then tap the map") { placing.toggle() }
+                if let here = location.coord, map.locate(here).map({ $0.meters < 1500 }) == true {
+                    mapButton("plus.circle.fill", tint: RiverPalette.pin, help: "Save a spot where I am") { newPin(map, at: here) }
+                }
+            }
+            .padding(8)
+        }
         .overlay(alignment: .bottomLeading) {
-            Text("Pinch to zoom · tap a dot for details").font(.caption2).foregroundStyle(.white.opacity(0.7)).padding(8)
+            Text(placing ? "Tap the map where you want to save a spot" : "Pinch to zoom · tap a dot for details")
+                .font(.caption2.weight(placing ? .semibold : .regular))
+                .foregroundStyle(placing ? RiverPalette.pin : .white.opacity(0.7)).padding(8)
         }
     }
 
-    private func mapButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+    private func mapButton(_ symbol: String, tint: Color? = nil, help: String = "", action: @escaping () -> Void) -> some View {
         Button { withAnimation(.snappy) { action() } } label: {
             Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 34, height: 34)
+                .foregroundStyle(tint ?? .primary)
                 .background(.ultraThinMaterial, in: Circle())
         }
         .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help.isEmpty ? symbol : help)
+    }
+
+    private func newPin(_ map: RiverMap, at c: [Double]) {
+        let spot = map.locate(c)
+        let cur = store.feeds[river]?.current
+        editingIsNew = true
+        editing = FishingPin(river: river, coord: c, name: "", notes: "", created: Date(),
+                             mile: spot.flatMap { $0.meters < 1500 ? $0.mile : nil },
+                             releaseCfs: cur?.releaseCfs, units: cur?.unitsEquiv, lakeFt: cur?.lakeFt)
+    }
+
+    @ViewBuilder private func locationLine(_ map: RiverMap) -> some View {
+        if location.active {
+            HStack(spacing: 8) {
+                Image(systemName: "location.fill").foregroundStyle(RiverPalette.you)
+                if location.denied {
+                    Text("Location is off for Tailwater. Turn it on in Settings > Privacy > Location Services.")
+                } else if let here = location.coord, let spot = map.locate(here) {
+                    if spot.meters < 1000 {
+                        let place = map.nearestPlace(toMile: spot.mile).map { " · near \($0.name)" } ?? ""
+                        Text("You're at about mile \(spot.mile.formatted(.number.precision(.fractionLength(1)))) below the dam\(place)")
+                            .fontWeight(.semibold)
+                    } else {
+                        Text("You're \(Int((spot.meters / 1609.34).rounded()).formatted()) mi from the \(map.river) tailwater, so you're off this map.")
+                    }
+                } else {
+                    Text("Finding your location…")
+                }
+                Spacer()
+                Text("Stays on this device").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            .font(.system(.subheadline, design: .rounded))
+            .padding(12)
+            .cardStyle()
+        }
+    }
+
+    @ViewBuilder private func mySpots(_ map: RiverMap) -> some View {
+        let mine = pinStore.pins(for: river)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("My spots", systemImage: "mappin.and.ellipse").font(.headline).foregroundStyle(.white)
+                Spacer()
+                Label("Private to this device", systemImage: "lock.fill").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            if mine.isEmpty {
+                Text("Tap the pin button on the map, then tap a spot to save it with your notes. When you're on the river with location on, the + button saves where you're standing.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            ForEach(mine) { p in
+                Button { editingIsNew = false; editing = p } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "mappin.circle.fill").foregroundStyle(RiverPalette.pin).font(.title3)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name).font(.subheadline.weight(.semibold))
+                            if !p.notes.isEmpty { Text(p.notes).font(.caption).lineLimit(2) }
+                            Text(p.conditionsLine).font(.caption2).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                        if let m = p.mile { Text("mi \(mile(m))").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted) }
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding().cardStyle()
     }
 
     @ViewBuilder private func officialMaps(_ map: RiverMap) -> some View {

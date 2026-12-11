@@ -151,6 +151,8 @@ enum RiverPalette {
     static let shoal = Color(red: 0.55, green: 0.85, blue: 0.80)
     static let youth = Color(red: 1.0, green: 0.84, blue: 0.30)
     static let dam = Color(red: 0.98, green: 0.62, blue: 0.20)
+    static let pin = Color(red: 0.72, green: 0.45, blue: 0.98)
+    static let you = Color(red: 0.20, green: 0.52, blue: 1.0)
     /// Map card background; also the halo behind map labels.
     static let mapBackground = Color(red: 0.05, green: 0.07, blue: 0.10)
 
@@ -265,6 +267,10 @@ struct RiverMapCanvas: View {
     var labelFont: Font = .caption2
     var markerSize: CGFloat = 9
     var zoom: CGFloat = 1
+    /// The user's own position (lon, lat), drawn as a blue dot.
+    var you: [Double]? = nil
+    /// The user's saved spots (lon, lat).
+    var pins: [[Double]] = []
 
     var body: some View {
         Canvas { ctx, size in
@@ -367,6 +373,26 @@ struct RiverMapCanvas: View {
             for p in map.points where p != selected && p.type == "landmark" {
                 label(Text(p.name).font(labelFont.italic()).foregroundStyle(.white.opacity(0.72)),
                       at: proj.point(p.coord), gap: dm * 0.5 + 3)
+            }
+            // Saved spots: violet pins.
+            for c in pins {
+                let q = proj.point(c)
+                let r = dm * 0.85
+                let head = CGRect(x: q.x - r, y: q.y - r * 2.6, width: r * 2, height: r * 2)
+                var stem = Path()
+                stem.move(to: CGPoint(x: q.x, y: q.y)); stem.addLine(to: CGPoint(x: q.x, y: head.maxY))
+                ctx.stroke(stem, with: .color(.white), lineWidth: 1.5)
+                ctx.fill(Path(ellipseIn: head), with: .color(RiverPalette.pin))
+                ctx.stroke(Path(ellipseIn: head), with: .color(.white), lineWidth: 1.2)
+            }
+            // The user's position.
+            if let you {
+                let q = proj.point(you)
+                let r = dm * 0.8
+                ctx.fill(Path(ellipseIn: CGRect(x: q.x - r * 2.4, y: q.y - r * 2.4, width: r * 4.8, height: r * 4.8)),
+                         with: .color(RiverPalette.you.opacity(0.22)))
+                ctx.fill(Path(ellipseIn: CGRect(x: q.x - r - 1.5, y: q.y - r - 1.5, width: r * 2 + 3, height: r * 2 + 3)), with: .color(.white))
+                ctx.fill(Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: r * 2, height: r * 2)), with: .color(RiverPalette.you))
             }
         }
     }

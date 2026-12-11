@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 enum DamTab: String, CaseIterable, Identifiable {
-    case now = "Now", schedule = "Schedule", forecast = "Forecast", lake = "Lake", data = "Data", report = "River Report", regulations = "Regulations", maps = "Maps", research = "Research"
+    case now = "Now", weather = "Weather", schedule = "Schedule", forecast = "Generation", lake = "Lake", data = "Data", report = "River Report", regulations = "Regulations", maps = "Maps", research = "Research"
     var id: String { rawValue }
 }
 
@@ -56,6 +56,7 @@ struct DamView: View {
                         switch tab {
                         case .now:
                             NowView(feed: feed, damId: damId)
+                        case .weather: WeatherView(damId: damId)
                         case .schedule: ScheduleView(feed: feed, damId: damId)
                         case .forecast: ForecastView(feed: feed, damId: damId)
                         case .report: FliesView(feed: feed, river: riverBinding)
@@ -94,6 +95,7 @@ struct NowView: View {
     var body: some View {
         let c = feed.current
         VStack(alignment: .leading, spacing: Spacing.m) {
+            AlertsBanner(damId: damId)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { statCards(c) }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) { statCards(c) }
@@ -138,7 +140,7 @@ struct NowView: View {
                     Text("\(Int((d.pGenerate * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
-            Text("Chance of generation, from our forecast.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Chance of generation, from our generation outlook.").font(.caption).foregroundStyle(Theme.muted)
         }
     }
 

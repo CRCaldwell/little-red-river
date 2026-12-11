@@ -1,0 +1,244 @@
+import SwiftUI
+
+/// Weather at the dam: nearest station's current conditions, NWS hourly and 7-day forecast, alerts and radar.
+struct WeatherView: View {
+    let damId: String
+    @State private var weather: DamWeather?
+    @State private var error: String?
+    @State private var radarTime: Date?
+
+    private var site: [Double] { RiverMap.load(damId)?.dam ?? [-92, 35.5] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            AlertsBanner(damId: damId, expanded: true)
+            if let w = weather {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: Spacing.m) {
+                        VStack(spacing: Spacing.m) { current(w); daily(w, columns: 2) }.frame(minWidth: 480, maxWidth: .infinity)
+                        radar(w).frame(minWidth: 420, maxWidth: 560)
+                    }
+                    VStack(spacing: Spacing.m) { current(w); radar(w); daily(w, columns: 1) }
+                }
+                hourly(w)
+                Text("Forecasts and observations: National Weather Service (weather.gov). Conditions are from the nearest reporting station, which may be some miles from the river; mountains and valleys can differ.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            } else if let error {
+                Panel("Weather", symbol: "cloud.sun") {
+                    Text(error).foregroundStyle(Theme.muted)
+                    Button("Try again") { Task { await load() } }
+                }
+            } else {
+                Panel("Weather", symbol: "cloud.sun") {
+                    ProgressView("Loading National Weather Service data…")
+                }
+            }
+        }
+        .task(id: damId) { await load() }
+    }
+
+    private func load() async {
+        error = nil
+        do { weather = try await WeatherClient.weather(at: site, key: damId) }
+        catch { self.error = "Couldn't reach the National Weather Service. Check your connection." }
+    }
+
+    // MARK: sections
+
+    private func current(_ w: DamWeather) -> some View {
+        Panel("Right now", subtitle: stationLine(w), symbol: "thermometer.medium") {
+            HStack(alignment: .center, spacing: 22) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(w.tempF.map { "\(Int($0.rounded()))°" } ?? "–")
+                        .font(.system(size: 54, weight: .semibold, design: .rounded))
+                    Text(w.description ?? "").font(.system(.headline, design: .rounded))
+                }
+                Spacer()
+                VStack(alignment: .leading, spacing: 8) {
+                    stat("wind", windText(w))
+                    stat("humidity", w.humidity.map { "\(Int($0.rounded()))% humidity" } ?? "–")
+                    stat("gauge.with.dots.needle.33percent", w.pressureInHg.map { String(format: "%.2f inHg", $0) } ?? "–")
+                }
+                .font(.system(.callout, design: .rounded))
+            }
+            if let next = w.hourly.first {
+                Label("Next hours: \(next.shortForecast)\(rain(next).map { ", \($0) chance of rain" } ?? "")",
+                      systemImage: "clock")
+                    .font(.system(.subheadline, design: .rounded))
+            }
+        }
+    }
+
+    private func hourly(_ w: DamWeather) -> some View {
+        Panel("Next 24 hours", subtitle: "NWS hourly forecast at the dam", symbol: "clock") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(w.hourly) { p in
+                        VStack(spacing: 5) {
+                            Text(hourLabel(p.startTime)).font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.muted)
+                            Image(systemName: symbol(p.shortForecast, day: p.isDaytime)).symbolRenderingMode(.multicolor)
+                                .font(.title3).frame(height: 24)
+                            Text("\(p.temperature)°").font(.system(.callout, design: .rounded).weight(.semibold))
+                            Text(rain(p).map { "☂︎ \($0)" } ?? " ").font(.system(size: 10, design: .rounded)).foregroundStyle(RiverPalette.lakeEdge)
+                            Text("\(p.windDirection) \(p.windSpeed.replacingOccurrences(of: " mph", with: ""))").font(.system(size: 10, design: .rounded))
+                                .foregroundStyle(Theme.muted)
+                        }
+                        .frame(width: 48)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+            Text("☂︎ chance of rain · wind direction and mph").font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func radar(_ w: DamWeather) -> some View {
+        let site = w.radarStation
+        return Panel("Radar", subtitle: radarTime.map { "Last 90 min · frame \($0.formatted(date: .omitted, time: .shortened))" } ?? "Last 90 min",
+                     symbol: "dot.radiowaves.left.and.right") {
+            if let map = RiverMap.load(damId) {
+                RadarMap(map: map) { t in radarTime = t }
+                    .frame(height: 420)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            HStack {
+                Link(destination: URL(string: "https://radar.weather.gov/station/\(site.lowercased())/standard")!) {
+                    Label("NWS radar (\(site))", systemImage: "arrow.up.forward.square")
+                }
+                Spacer()
+                Text("Orange line: the tailwater").font(.caption).foregroundStyle(Theme.muted)
+            }
+            .font(.system(.subheadline, design: .rounded).weight(.semibold))
+            Text("Radar data: RainViewer.com · Map: Apple Maps").font(.caption2).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func daily(_ w: DamWeather, columns: Int) -> some View {
+        Panel("Next 7 days", symbol: "calendar") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), spacing: 12) {
+                ForEach(dayPairs(w.daily), id: \.0.number) { day, night in
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: symbol(day.shortForecast, day: day.isDaytime)).symbolRenderingMode(.multicolor)
+                            .font(.title2).frame(width: 34)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(day.name).font(.system(.subheadline, design: .rounded).weight(.semibold))
+                                Spacer()
+                                Text("\(day.temperature)°\(night.map { " / \($0.temperature)°" } ?? "")")
+                                    .font(.system(.subheadline, design: .rounded).monospacedDigit())
+                            }
+                            Text(day.shortForecast).font(.caption)
+                            Text("Wind \(day.windDirection) \(day.windSpeed)\(rain(day).map { " · rain \($0)" } ?? "")")
+                                .font(.caption2).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }
+    }
+
+    // MARK: helpers
+
+    private func stat(_ symbol: String, _ text: String) -> some View {
+        Label(text, systemImage: symbol).labelStyle(.titleAndIcon)
+    }
+
+    private func stationLine(_ w: DamWeather) -> String {
+        guard !w.stationId.isEmpty else { return w.stationName }
+        let t = w.observedAt.map { " · \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        return "\(w.stationName) (\(w.stationId)), \(Int(w.stationMiles.rounded())) mi away\(t)"
+    }
+
+    private func windText(_ w: DamWeather) -> String {
+        guard let s = w.windMph else { return "Wind –" }
+        if s < 1 { return "Calm" }
+        let dir = w.windFrom.map { WeatherClient.compass($0) + " " } ?? ""
+        let gust = w.gustMph.map { ", gusts \(Int($0.rounded()))" } ?? ""
+        return "\(dir)\(Int(s.rounded())) mph\(gust)"
+    }
+
+    private func rain(_ p: NWSPeriod) -> String? {
+        guard let v = p.probabilityOfPrecipitation?.value, v >= 10 else { return nil }
+        return "\(Int(v))%"
+    }
+
+    private func hourLabel(_ iso: String) -> String {
+        guard let d = ISO8601DateFormatter().date(from: iso) else { return "" }
+        return Dates.hourLabel(Dates.calendar.component(.hour, from: d))
+    }
+
+    /// Pair each daytime period with the night after it.
+    private func dayPairs(_ ps: [NWSPeriod]) -> [(NWSPeriod, NWSPeriod?)] {
+        var out: [(NWSPeriod, NWSPeriod?)] = []
+        var i = 0
+        while i < ps.count {
+            if ps[i].isDaytime {
+                out.append((ps[i], i + 1 < ps.count && !ps[i + 1].isDaytime ? ps[i + 1] : nil)); i += 2
+            } else {
+                out.append((ps[i], nil)); i += 1
+            }
+        }
+        return Array(out.prefix(7))
+    }
+
+    func symbol(_ s: String, day: Bool) -> String {
+        let t = s.lowercased()
+        if t.contains("thunder") { return "cloud.bolt.rain.fill" }
+        if t.contains("snow") || t.contains("flurr") { return "cloud.snow.fill" }
+        if t.contains("sleet") || t.contains("freezing") { return "cloud.sleet.fill" }
+        if t.contains("rain") || t.contains("shower") || t.contains("drizzle") { return "cloud.rain.fill" }
+        if t.contains("fog") || t.contains("haze") || t.contains("mist") { return "cloud.fog.fill" }
+        if t.contains("partly") || t.contains("mostly sunny") || t.contains("mostly clear") { return day ? "cloud.sun.fill" : "cloud.moon.fill" }
+        if t.contains("cloud") || t.contains("overcast") { return "cloud.fill" }
+        if t.contains("wind") { return "wind" }
+        return day ? "sun.max.fill" : "moon.stars.fill"
+    }
+}
+
+/// Active NWS watches and warnings for the dam site, as a red banner. Shows nothing when there are none.
+struct AlertsBanner: View {
+    let damId: String
+    var expanded = false
+    @State private var alerts: [NWSAlert] = []
+    @State private var open: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(alerts) { a in
+                VStack(alignment: .leading, spacing: 6) {
+                    Button { withAnimation(.snappy) { open = open == a.id ? nil : a.id } } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.properties.event).font(.system(.headline, design: .rounded))
+                                if let h = a.properties.headline { Text(h).font(.caption).lineLimit(open == a.id ? nil : 2) }
+                            }
+                            Spacer()
+                            Image(systemName: open == a.id ? "chevron.up" : "chevron.down").foregroundStyle(.white.opacity(0.7))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if open == a.id {
+                        if let d = a.properties.description { Text(d).font(.caption) }
+                        if let i = a.properties.instruction { Text(i).font(.caption.weight(.semibold)) }
+                        Text("From the National Weather Service").font(.caption2).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [Color(red: 0.62, green: 0.13, blue: 0.16), Color(red: 0.45, green: 0.09, blue: 0.12)],
+                                           startPoint: .leading, endPoint: .trailing),
+                            in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+        .task(id: damId) {
+            guard let c = RiverMap.load(damId)?.dam else { return }
+            alerts = await WeatherClient.alerts(at: c)
+            if expanded, alerts.count == 1 { open = alerts.first?.id }
+        }
+    }
+}

@@ -6,7 +6,7 @@ struct ForecastView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Next 7 days").font(.system(.title2, design: .serif).weight(.bold))
+            Text("Generation outlook · next 7 days").font(.system(.title2, design: .serif).weight(.bold))
             Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             if feed.forecast.isEmpty {

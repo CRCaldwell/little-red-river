@@ -23,6 +23,7 @@ targets:
         CFBundleDisplayName: Tailwater
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
         ITSAppUsesNonExemptEncryption: false
   TailwaterTests:
     type: bundle.unit-test
@@ -73,6 +74,8 @@ targets:
       properties:
         CFBundleDisplayName: Tailwater
         LSApplicationCategoryType: public.app-category.weather
+        NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
+        NSLocationUsageDescription: Shows where you are on the river map. Your location stays on your device.
         ITSAppUsesNonExemptEncryption: false
   TailwaterWatch:
     type: application
