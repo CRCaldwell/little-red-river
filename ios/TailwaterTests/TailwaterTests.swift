@@ -60,7 +60,13 @@ final class TailwaterTests: XCTestCase {
         var live = Array(repeating: 0, count: 24)
         for h in 14...17 { live[h] = 90 }
         let w = try XCTUnwrap(feed.nextGeneration(now: earlyMorning, liveToday: live))
-        XCTAssertEqual(w, GenWindow(date: day.date, startHour: 14, endHour: 17, scheduled: true, probability: nil))
+        XCTAssertEqual(w, GenWindow(date: day.date, startHour: 14, endHour: 17, scheduled: true, probability: nil, units: 2))
+        XCTAssertEqual(w.summary(now: earlyMorning), "Today 2pm–6pm · 2 units")
+        // A trickle under half a unit (minimum flow) is not a generation window.
+        var trickle = Array(repeating: 8, count: 24)
+        for h in 20...21 { trickle[h] = 45 }
+        let t = try XCTUnwrap(feed.nextGeneration(now: earlyMorning, liveToday: trickle))
+        XCTAssertEqual(t.startHour, 20)
         XCTAssertEqual(w.hoursLabel, "2pm–6pm")
         XCTAssertEqual(w.dayLabel(now: earlyMorning), "Today")
         // Without it, any result must not be in the past.

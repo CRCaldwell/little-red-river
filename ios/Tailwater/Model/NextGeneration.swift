@@ -7,6 +7,7 @@ struct GenWindow: Equatable {
     let endHour: Int        // last hour, inclusive
     let scheduled: Bool     // true = SWPA schedule, false = forecast
     let probability: Double? // forecast odds (peak hour) when not scheduled
+    var units: Int? = nil    // scheduled units, or the forecast's likely units
 
     func dayLabel(now: Date = Date()) -> String {
         let today = Dates.day.string(from: now)
@@ -23,7 +24,9 @@ struct GenWindow: Equatable {
 
     func summary(now: Date = Date()) -> String {
         let base = "\(dayLabel(now: now)) \(hoursLabel)"
-        if scheduled { return base }
+        let u = units.map { " · \($0) unit\($0 == 1 ? "" : "s")" } ?? ""
+        if scheduled { return base + u }
+        if let units { return base + " · likely \(units) unit\(units == 1 ? "" : "s")" }
         return base + (probability.map { " (\(Int(($0 * 100).rounded()))%)" } ?? "")
     }
 }
@@ -42,10 +45,22 @@ extension DamFeed {
             let first = offset == 0 ? hourNow : 0
             let sched = (offset == 0 ? liveToday : nil) ?? schedule.first(where: { $0.date == date })?.scheduledMw
             if let s = sched, s.count == 24 {
-                if let w = Self.firstRun(in: s.map { $0 > 0 }, from: first) {
-                    return GenWindow(date: date, startHour: w.0, endHour: w.1, scheduled: true, probability: nil)
+                // Half a unit or more counts; Bull Shoals' small minimum-flow MW does not.
+                let half = dam.unitMw / 2
+                if let w = Self.firstRun(in: s.map { Double($0) >= half }, from: first) {
+                    let peak = s[w.0...w.1].max() ?? 0
+                    return GenWindow(date: date, startHour: w.0, endHour: w.1, scheduled: true, probability: nil,
+                                     units: max(1, Int((Double(peak) / dam.unitMw).rounded())))
                 }
                 continue   // schedule posted and nothing (more) planned that day
+            }
+            if let fc = forecast.first(where: { $0.date == date }), let lu = fc.likelyUnits, lu.count == 24 {
+                if let w = Self.firstRun(in: lu.map { $0 > 0 }, from: first) {
+                    let peak = fc.hourlyP.count == 24 ? fc.hourlyP[w.0...w.1].max() : nil
+                    return GenWindow(date: date, startHour: w.0, endHour: w.1, scheduled: false, probability: peak,
+                                     units: lu[w.0...w.1].max())
+                }
+                continue
             }
             if let fc = forecast.first(where: { $0.date == date }), fc.hourlyP.count == 24,
                let w = Self.firstRun(in: fc.hourlyP.map { $0 >= threshold }, from: first) {
