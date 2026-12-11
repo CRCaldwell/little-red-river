@@ -77,7 +77,6 @@ jobs:
         run: |
           mkdir -p site
           cp -r docs/. site/
-          echo '<!doctype html><title>Tailwater data</title><p>Data feed for the Tailwater iPhone app. See <a href="data/index.json">data/index.json</a>.' > site/index.html
       # Publishing needs Pages enabled (public repo or paid plan). Until then, keep archiving without failing the run.
       - id: pages
         uses: actions/configure-pages@v5
