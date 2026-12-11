@@ -8,27 +8,20 @@ struct FliesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Fishing").font(.title2.bold())
+                Text("River Report").font(.title2.bold())
                 Spacer()
                 RiverPicker(river: $river)
             }
-            let regs = store.fishing[river]?.regulations ?? (river == feed.dam.id ? feed.regulations : nil)
-            if let regs {
-                RegulationsSection(regs: regs)
+            if let f = river == feed.dam.id ? feed : store.feeds[river] {
+                feedContent(f)
             } else {
-                Text("Regulations for this river are loading or not published yet.").font(.footnote).foregroundStyle(Theme.muted)
-            }
-            if river != feed.dam.id {
-                Text("Generation data, river reports and flies are for \(feed.dam.river) only so far.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            } else {
-                feedContent
+                Text("Reports for this river are loading.").font(.footnote).foregroundStyle(Theme.muted)
             }
             GuidesSection(directory: store.guides[river], riverName: store.fishing[river]?.dam.river ?? "this river")
         }
     }
 
-    @ViewBuilder private var feedContent: some View {
+    @ViewBuilder private func feedContent(_ feed: DamFeed) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let items = feed.riverReport?.items, !items.isEmpty {
                 RiverReportSection(items: items)
@@ -74,6 +67,28 @@ struct FliesView: View {
 
     private func sourceLabel(_ s: FlySource) -> some View {
         Text(s.name + (s.date.map { " (\($0))" } ?? "")).font(.footnote)
+    }
+}
+
+/// Regulations for the selected river, youth areas marked with their age limits.
+struct RegulationsView: View {
+    @Environment(FeedStore.self) private var store
+    let feed: DamFeed
+    @Binding var river: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Regulations").font(.title2.bold())
+                Spacer()
+                RiverPicker(river: $river)
+            }
+            if let regs = store.fishing[river]?.regulations ?? (river == feed.dam.id ? feed.regulations : store.feeds[river]?.regulations) {
+                RegulationsSection(regs: regs)
+            } else {
+                Text("Regulations for this river are loading or not published yet.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
     }
 }
 

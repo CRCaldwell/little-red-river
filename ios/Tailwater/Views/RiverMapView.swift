@@ -165,6 +165,10 @@ struct PointDetail: View {
             if let name = point.regSection, let sec = regs?.sections?.first(where: { $0.name == name }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(sec.name ?? name, systemImage: "checkmark.shield").font(.subheadline.weight(.semibold))
+                    if let age = sec.age {
+                        Label(age, systemImage: "figure.and.child.holdinghands")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(RiverPalette.youth)
+                    }
                     ForEach(sec.rules ?? [], id: \.self) { Text("• \($0)").font(.caption) }
                 }
                 .padding(10)

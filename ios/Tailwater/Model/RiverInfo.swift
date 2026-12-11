@@ -36,6 +36,8 @@ struct RegSection: Codable, Hashable, Identifiable {
     let name: String?
     let area: String?
     let youth: Bool?
+    /// Who may fish a youth area, e.g. "Under 16 (age 15 and younger). No minimum age."
+    let age: String?
     let rules: [String]?
     let notes: String?
 }

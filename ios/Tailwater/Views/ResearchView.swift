@@ -19,6 +19,13 @@ struct RegulationsSection: View {
                                 .foregroundStyle(Theme.gen)
                         }
                     }
+                    if let age = sec.age {
+                        Label(age, systemImage: "figure.and.child.holdinghands")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(RiverPalette.youth)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(RiverPalette.youth.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                    }
                     if let a = sec.area { Text(a).font(.caption).foregroundStyle(Theme.muted) }
                     ForEach(sec.rules ?? [], id: \.self) { r in
                         HStack(alignment: .top, spacing: 6) {
