@@ -1,0 +1,27 @@
+{
+ "_note": "Trout waters without SWPA generation data. Shown below the four tailwaters. No unit forecast.",
+ "waters": [
+  {
+   "id": "ouachita",
+   "name": "Ouachita River",
+   "subtitle": "Blakely, Carpenter & Remmel tailwaters",
+   "kind": "tailwater_no_schedule",
+   "season": "Stocked Nov-Apr",
+   "regulations": "data/regulations/ouachita.json",
+   "map": "data/maps/ouachita.json",
+   "lat": 34.4445,
+   "lon": -93.0258
+  },
+  {
+   "id": "spring_river",
+   "name": "Spring River",
+   "subtitle": "Spring-fed, Mammoth Spring to Myatt Creek",
+   "kind": "spring_fed",
+   "season": "Year-round",
+   "regulations": "data/regulations/spring_river.json",
+   "map": "data/maps/spring_river.json",
+   "lat": 36.495,
+   "lon": -91.535
+  }
+ ]
+}

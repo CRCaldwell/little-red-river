@@ -18,6 +18,10 @@ DAMS = {
     "bull_shoals": {"name": "Bull Shoals", "river": "White River", "dam": (-92.5753, 36.3653)},
     "norfork": {"name": "Norfork", "river": "North Fork River", "dam": (-92.2394, 36.2489)},
     "beaver": {"name": "Beaver", "river": "White River", "dam": (-93.8472, 36.4214)},
+    "ouachita": {"name": "Blakely Mountain", "river": "Ouachita River", "dam": (-93.19501, 34.57301),
+                 "damLabel": "Blakely Mountain Dam", "tail": 3.0, "allLakes": True},
+    "spring_river": {"name": "Mammoth Spring", "river": "Spring River", "dam": (-91.535, 36.495),
+                     "damLabel": "Mammoth Spring", "tail": 0.5},
 }
 
 
@@ -146,14 +150,21 @@ def build(dam):
     # Stop the mapped river a little below the last access point.
     pts_spec = json.loads((POINTS / f"{dam}.json").read_text()) if (POINTS / f"{dam}.json").exists() else {}
     last = max([p["mile"] for p in pts_spec.get("points", []) if "mile" in p] or [cum[-1]])
-    keep = [i for i in range(len(full)) if cum[i] <= last + 1.0]
+    if any("coord" in p and "mile" not in p for p in pts_spec.get("points", [])):
+        last = max([last] + [mile_of(full, cum, p["coord"]) for p in pts_spec["points"] if "coord" in p])
+    keep = [i for i in range(len(full)) if cum[i] <= last + info.get("tail", 1.0)]
     full, cum = [full[i] for i in keep], [cum[i] for i in keep]
     river = simplify_to(full, 400)
     rings = [ring for feat in raw["lake"] for ring in feat]
     rings.sort(key=len, reverse=True)
-    lake = [simplify_to(rings[0], 500)] if rings else []
-    # Icon outline: thin creek arms removed and corners rounded (cards, TV, Watch).
-    outline = [smooth_lake(rings[0], lambda p, n: simplify_to(p, n, closed=True))] if rings else []
+    if info.get("allLakes"):
+        rings = [max(feat, key=len) for feat in raw["lake"] if feat]
+        lake = [simplify_to(g, 300) for g in rings]
+        outline = [smooth_lake(g, lambda p, n: simplify_to(p, n, closed=True)) for g in rings]
+    else:
+        lake = [simplify_to(rings[0], 500)] if rings else []
+        # Icon outline: thin creek arms removed and corners rounded (cards, TV, Watch).
+        outline = [smooth_lake(rings[0], lambda p, n: simplify_to(p, n, closed=True))] if rings else []
     creeks = {}
     for name, feats in raw.get("creeks", {}).items():
         segs = [p for f in feats for p in f]
@@ -171,6 +182,7 @@ def build(dam):
     padx, pady = (max(rx) - min(rx)) * .08 + .01, (max(ry) - min(ry)) * .08 + .01
     out = {
         "id": dam, "name": info["name"], "river": info["river"], "dam": r(info["dam"]),
+        "damLabel": info.get("damLabel"),
         "bbox": [round(min(xs), 5), round(min(ys), 5), round(max(xs), 5), round(max(ys), 5)],
         "lake": [[r(p) for p in ring] for ring in lake],
         "lakeOutline": [[r(p) for p in ring] for ring in outline],
@@ -181,6 +193,10 @@ def build(dam):
         "points": points,
         "areas": areas,
         "officialMap": pts.get("official_map", []),
+        "gauges": pts.get("gauges"),
+        "links": pts.get("links"),
+        "reaches": pts.get("reaches"),
+        "weatherAnchor": pts.get("weather_anchor"),
         "note": pts.get("note"),
         "geometrySource": "USGS National Hydrography Dataset (public domain), simplified",
     }
@@ -217,7 +233,7 @@ def svg(o, path):
 if __name__ == "__main__":
     import sys
     prev = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    for d in DAMS:
+    for d in (sys.argv[2:] or DAMS):
         o = build(d)
         if prev:
             prev.mkdir(parents=True, exist_ok=True)

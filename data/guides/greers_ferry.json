@@ -1,6 +1,6 @@
 {
   "dam_id": "greers_ferry",
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
@@ -72,6 +72,23 @@
       "verified": false,
       "source": "https://finandfeatherflyfishing.com/",
       "checked": "2026-12-10"
+    },
+    {
+      "name": "Red River Trout Dock Resort",
+      "kind": "lodge",
+      "rivers": [
+        "greers_ferry"
+      ],
+      "website": "https://www.redrivertroutdock.com/",
+      "facebook": "https://www.facebook.com/redrivertroutdock/",
+      "instagram": null,
+      "booking": "https://www.redrivertroutdock.com/book-online",
+      "phone": "501-362-2197",
+      "town": "Heber Springs",
+      "note": "Trout dock: boat and kayak rentals, cabins, RV sites, guided trips, bait and tackle.",
+      "verified": false,
+      "source": "https://www.redrivertroutdock.com/",
+      "checked": "2026-12-11"
     }
   ]
 }

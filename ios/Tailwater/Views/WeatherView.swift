@@ -7,7 +7,7 @@ struct WeatherView: View {
     @State private var error: String?
     @State private var radarTime: Date?
 
-    private var site: [Double] { RiverMap.load(damId)?.dam ?? [-92, 35.5] }
+    private var site: [Double] { RiverMap.load(damId)?.weatherSite ?? [-92, 35.5] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -236,7 +236,7 @@ struct AlertsBanner: View {
             }
         }
         .task(id: damId) {
-            guard let c = RiverMap.load(damId)?.dam else { return }
+            guard let c = RiverMap.load(damId)?.weatherSite else { return }
             alerts = await WeatherClient.alerts(at: c)
             if expanded, alerts.count == 1 { open = alerts.first?.id }
         }

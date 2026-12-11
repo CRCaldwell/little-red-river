@@ -29,6 +29,25 @@ struct FishingInfo: Codable {
 enum Rivers {
     /// Rivers with fishing/<id>.json files, in display order.
     static let fishingIds = ["greers_ferry", "bull_shoals", "norfork", "beaver"]
+    /// Trout waters without SWPA generation data (no Schedule or Generation tabs), shown below the tailwaters.
+    static let troutWaterIds = ["ouachita", "spring_river"]
+}
+
+/// index.json `trout_waters` and fishing/<id>.json `water`.
+struct TroutWater: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let subtitle: String?
+    let kind: String?
+    let season: String?
+    let lat: Double?
+    let lon: Double?
+}
+
+/// docs/data/fishing/<id>.json for a trout water: the water, its regulations and map spec.
+struct TroutWaterInfo: Codable {
+    let water: TroutWater
+    let regulations: Regulations?
 }
 
 struct RegSection: Codable, Hashable, Identifiable {

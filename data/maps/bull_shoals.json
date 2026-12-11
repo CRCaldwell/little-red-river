@@ -302,6 +302,82 @@
    "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
    "mile": 82.62,
    "approx": true
+  },
+  {
+   "name": "State Park Trout Dock",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 0.54,
+   "approx": true,
+   "note": "Bull Shoals-White River State Park marina: boat rentals, store. Nov 1-Jan 31 the river from below the dam to the trout dock wing dike is closed to fishing."
+  },
+  {
+   "name": "Gaston's White River Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 4.1,
+   "approx": true,
+   "note": "Resort, restaurant and boat dock; family-run since 1958."
+  },
+  {
+   "name": "White Hole Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 7.1,
+   "approx": true,
+   "note": "Guide-owned lodge since 1972; cabins, boat rentals."
+  },
+  {
+   "name": "Stetson's Resort",
+   "type": "lodge",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 5.5,
+   "approx": true,
+   "note": "Riverfront cabins."
+  },
+  {
+   "name": "Wildcat Shoals Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 11.1,
+   "approx": true
+  },
+  {
+   "name": "Rainbow Drive Resort",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 12.41,
+   "approx": true
+  },
+  {
+   "name": "Cotter Trout Dock",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 17.03,
+   "approx": true,
+   "note": "Guide service since 1954, beside the Cotter public access."
+  },
+  {
+   "name": "Rim Shoals Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 22.1,
+   "approx": true
+  },
+  {
+   "name": "Norfork Trout Dock",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 43.1,
+   "approx": true,
+   "note": "Norfork Resort's White River dock, at the North Fork confluence."
+  },
+  {
+   "name": "Calico Rock Trout Dock",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 61.1,
+   "approx": true
   }
  ],
  "areas": [

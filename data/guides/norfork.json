@@ -1,6 +1,6 @@
 {
   "dam_id": "norfork",
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
@@ -111,6 +111,78 @@
       "verified": false,
       "source": "https://flysandguides.com/",
       "checked": "2026-12-10"
+    },
+    {
+      "name": "Cotter Trout Dock",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "http://www.cottertroutdock.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": "870-435-6525",
+      "town": "Cotter",
+      "note": "Trout dock and guide service since 1954, beside the Cotter public access.",
+      "verified": false,
+      "source": "http://www.cottertroutdock.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Cranor's White River Lodge",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://cranorswhiteriverlodge.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://cranorswhiteriverlodge.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Norfork Resort & Trout Docks (Norfork and Rose's)",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://norforkresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Norfork",
+      "note": "Two trout docks, on the White and the North Fork: guided trips, boat rentals, riverfront lodging.",
+      "verified": false,
+      "source": "https://norforkresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "PJ's White River Lodge",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://www.pjslodge.com/",
+      "facebook": "https://www.facebook.com/pjslodge/",
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Norfork",
+      "note": "Fishing lodge and River Run restaurant.",
+      "verified": false,
+      "source": "https://www.pjslodge.com/",
+      "checked": "2026-12-11"
     }
   ]
 }

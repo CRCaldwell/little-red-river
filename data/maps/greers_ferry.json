@@ -198,6 +198,22 @@
    "mile": 22.8,
    "approx": true,
    "note": "Last shoal of the trout water."
+  },
+  {
+   "name": "Red River Trout Dock",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 2.91,
+   "approx": true,
+   "note": "Boat and kayak rentals, cabins, RV sites, bait and tackle. A common river reference point."
+  },
+  {
+   "name": "Lobo Landing",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 15.81,
+   "approx": true,
+   "note": "Cabins and boat dock off Libby Rd, by Lobo Access."
   }
  ],
  "areas": [

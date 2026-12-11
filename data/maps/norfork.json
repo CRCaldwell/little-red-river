@@ -69,6 +69,22 @@
    "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
    "mile": 3.9,
    "approx": true
+  },
+  {
+   "name": "McClellan's",
+   "type": "landmark",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 2.2,
+   "approx": true,
+   "note": "Historic McClellan's Trout Dock (closed to the public since 2007). Anglers still call the upper catch-and-release stretch \"McClellan's\"."
+  },
+  {
+   "name": "Rose's Trout Dock",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 4.6,
+   "approx": true,
+   "note": "Norfork Resort's North Fork dock, near the White River confluence."
   }
  ],
  "areas": [

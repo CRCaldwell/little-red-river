@@ -4,6 +4,7 @@ import SwiftUI
 enum RiverRoute: Hashable {
     case dam(DamSummary)
     case riverOnly(id: String, title: String)
+    case troutWater(String)
 }
 
 struct DamListView: View {
@@ -22,7 +23,7 @@ struct DamListView: View {
                             Label(msg, systemImage: "wifi.exclamationmark")
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
-                        let cardH = wide ? max(280, (geo.size.height - 230) / 2) : 300
+                        let cardH = wide ? max(280, (geo.size.height - 430) / 2) : 300
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: cols),
                                   spacing: Spacing.m) {
                             ForEach(Rivers.fishingIds, id: \.self) { id in
@@ -33,6 +34,7 @@ struct DamListView: View {
                                 .buttonStyle(.plain)
                             }
                         }
+                        MoreTroutWater(columns: cols)
                         HomeFooter()
                     }
                     .padding(.horizontal, Spacing.l)
@@ -49,6 +51,7 @@ struct DamListView: View {
                 switch r {
                 case .dam(let d): DamView(damId: d.id, title: d.name)
                 case .riverOnly(let id, let title): RiverOnlyView(id: id, title: title)
+                case .troutWater(let id): TroutWaterView(id: id)
                 }
             }
             .refreshable { await store.refreshAll() }
@@ -153,7 +156,7 @@ private struct HomeFooter: View {
                 Label(s.short, systemImage: "circle.fill").foregroundStyle(s.color)
             }
             Spacer()
-            Text("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers · Weather: NWS")
+            Text("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS")
                 .foregroundStyle(Theme.muted)
         }
         .font(.caption)
@@ -271,7 +274,7 @@ extension RiverCard {
     }
 }
 
-private struct BigStat: View {
+struct BigStat: View {
     let label: String
     let value: String
     let unit: String

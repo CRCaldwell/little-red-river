@@ -22,6 +22,8 @@ final class FeedStore {
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
     var guides: [String: GuideDirectory] = [:]
     var fishing: [String: FishingInfo] = [:]
+    /// Ouachita and Spring River: name, subtitle and season (from fishing/<id>.json).
+    var troutWaters: [String: TroutWater] = [:]
     var state: LoadState = .idle
     var lastRefresh: Date?
 
@@ -71,6 +73,18 @@ final class FeedStore {
             if fishing[id] == nil, let cached: FishingInfo = loadCached(name) { fishing[id] = cached }
             if let f: FishingInfo = try? await fetch(name) { fishing[id] = f }
         }
+        for id in Rivers.troutWaterIds {
+            let name = "fishing/\(id).json"
+            if troutWaters[id] == nil, let cached: TroutWaterInfo = loadCached(name) { addTroutWater(cached) }
+            if let t: TroutWaterInfo = try? await fetch(name) { addTroutWater(t) }
+        }
+    }
+
+    /// Trout waters share the Regulations and Maps screens, so they also go into `fishing`.
+    private func addTroutWater(_ t: TroutWaterInfo) {
+        troutWaters[t.water.id] = t.water
+        fishing[t.water.id] = FishingInfo(dam: DamSummary(id: t.water.id, name: t.water.name, river: t.water.name),
+                                          regulations: t.regulations, research: nil)
     }
 
     /// Guides & lodges: bundled list first, then the cache, then the feed (newest wins).

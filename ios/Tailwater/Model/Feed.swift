@@ -5,6 +5,7 @@ import Foundation
 struct FeedIndex: Codable {
     let generatedAt: String
     let dams: [DamSummary]
+    let troutWaters: [TroutWater]?
 }
 
 struct DamSummary: Codable, Identifiable, Hashable {

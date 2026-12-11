@@ -32,11 +32,11 @@ struct RiverMapView: View {
             if let map = RiverMap.load(river) {
                 mapCard(map)
                 locationLine(map)
-                if let p = selected { PointDetail(point: p, regs: store.fishing[river]?.regulations) }
-                RiverMapLegend()
+                if let p = selected { PointDetail(point: p, regs: store.fishing[river]?.regulations, below: map.damTitle) }
+                RiverMapLegend(map: map)
                 mySpots(map)
                 officialMaps(map)
-                areaList(map)
+                if !map.areas.isEmpty { areaList(map) }
                 pointList(map)
                 Text(map.note ?? "").font(.caption).foregroundStyle(Theme.muted)
                 Text("River and lake outlines: \(map.geometrySource ?? "USGS National Hydrography Dataset").")
@@ -139,14 +139,14 @@ struct RiverMapView: View {
             HStack(spacing: 8) {
                 Image(systemName: "location.fill").foregroundStyle(RiverPalette.you)
                 if location.denied {
-                    Text("Location is off for Tailwater. Turn it on in Settings > Privacy > Location Services.")
+                    Text("Location is off for Arkansas Tailwaters. Turn it on in Settings > Privacy > Location Services.")
                 } else if let here = location.coord, let spot = map.locate(here) {
                     if spot.meters < 1000 {
                         let place = map.nearestPlace(toMile: spot.mile).map { " · near \($0.name)" } ?? ""
-                        Text("You're at about mile \(spot.mile.formatted(.number.precision(.fractionLength(1)))) below the dam\(place)")
+                        Text("You're at about mile \(spot.mile.formatted(.number.precision(.fractionLength(1)))) below \(map.damTitle)\(place)")
                             .fontWeight(.semibold)
                     } else {
-                        Text("You're \(Int((spot.meters / 1609.34).rounded()).formatted()) mi from the \(map.river) tailwater, so you're off this map.")
+                        Text("You're \(Int((spot.meters / 1609.34).rounded()).formatted()) mi from the mapped \(map.river), so you're off this map.")
                     }
                 } else {
                     Text("Finding your location…")
@@ -219,7 +219,7 @@ struct RiverMapView: View {
                     RoundedRectangle(cornerRadius: 2).fill(a.color).frame(width: 5, height: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.name).font(.subheadline.weight(.semibold))
-                        Text("About mile \(mile(a.fromMile))–\(mile(a.toMile)) below the dam\(a.note.map { ". \($0)" } ?? "")")
+                        Text("About mile \(mile(a.fromMile))–\(mile(a.toMile)) below \(RiverMap.load(river)?.damTitle ?? "the dam")\(a.note.map { ". \($0)" } ?? "")")
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
@@ -260,6 +260,7 @@ struct RiverMapView: View {
 struct PointDetail: View {
     let point: MapPoint
     let regs: Regulations?
+    var below = "the dam"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -267,7 +268,7 @@ struct PointDetail: View {
                 Image(systemName: point.symbol).font(.title3).foregroundStyle(point.color)
                 VStack(alignment: .leading) {
                     Text(point.name).font(.headline)
-                    Text("\(point.typeLabel) · about mile \(point.mile.formatted(.number.precision(.fractionLength(0...1)))) below the dam")
+                    Text("\(point.typeLabel) · about mile \(point.mile.formatted(.number.precision(.fractionLength(0...1)))) below \(below)")
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             }

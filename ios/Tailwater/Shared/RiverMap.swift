@@ -20,6 +20,17 @@ struct RiverMap: Codable, Identifiable {
     let officialMap: [LinkRef]?
     let note: String?
     let geometrySource: String?
+    /// Trout waters without generation data: what to call mile 0 ("Mammoth Spring"), live gauges, links and the
+    /// dams along the way. All optional so the four tailwater maps decode unchanged.
+    let damLabel: String?
+    let gauges: [MapGauge]?
+    let links: [LinkRef]?
+    let reaches: [MapReach]?
+    let weatherAnchor: WeatherAnchor?
+
+    var damTitle: String { damLabel ?? "\(name) Dam" }
+    /// Where to ask the NWS for weather: the anchor when given (e.g. Carpenter Dam), else the dam.
+    var weatherSite: [Double] { weatherAnchor.map { [$0.lon, $0.lat] } ?? dam }
 
     private static var cache: [String: RiverMap] = [:]
 
@@ -32,6 +43,29 @@ struct RiverMap: Codable, Identifiable {
         cache[id] = m
         return m
     }
+}
+
+struct MapGauge: Codable, Hashable, Identifiable {
+    var id: String { usgs }
+    let usgs: String
+    let name: String
+    let params: [String]?
+    let note: String?
+}
+
+struct MapReach: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let dam: String?
+    let generationPhone: String?
+    enum CodingKeys: String, CodingKey { case id, name, dam, generationPhone = "generation_phone" }
+}
+
+struct WeatherAnchor: Codable, Hashable {
+    let name: String?
+    let lat: Double
+    let lon: Double
+    let radar: String?
 }
 
 struct MapPoint: Codable, Identifiable, Hashable {
@@ -53,6 +87,8 @@ struct MapPoint: Codable, Identifiable, Hashable {
         case "walkin": "Walk-in access"
         case "shoal": "Shoal"
         case "youth": "Youth fishing area"
+        case "dock": "Trout dock"
+        case "lodge": "Lodging"
         default: "Landmark"
         }
     }
@@ -63,6 +99,8 @@ struct MapPoint: Codable, Identifiable, Hashable {
         case "walkin": "figure.walk"
         case "shoal": "water.waves"
         case "youth": "figure.and.child.holdinghands"
+        case "dock": "ferry.fill"
+        case "lodge": "bed.double.fill"
         default: "mappin"
         }
     }
@@ -89,6 +127,18 @@ struct MapPoint: Codable, Identifiable, Hashable {
             }
             p.closeSubpath()
             return p
+        case "dock", "lodge":
+            // Dock: a little house (pentagon); lodge: hexagon.
+            let n = type == "dock" ? 5 : 6
+            var p = Path()
+            let R = r.width * 0.58
+            for i in 0..<n {
+                let a = Double(i) * 2 * .pi / Double(n) - .pi / 2
+                let pt = CGPoint(x: r.midX + R * cos(a), y: r.midY + R * sin(a))
+                i == 0 ? p.move(to: pt) : p.addLine(to: pt)
+            }
+            p.closeSubpath()
+            return p
         default:
             return Path(ellipseIn: r)
         }
@@ -100,6 +150,7 @@ struct MapPoint: Codable, Identifiable, Hashable {
         case "walkin": RiverPalette.walkin
         case "shoal": RiverPalette.shoal
         case "youth": RiverPalette.youth
+        case "dock", "lodge": RiverPalette.dock
         default: .white
         }
     }
@@ -139,6 +190,8 @@ struct MapArea: Codable, Identifiable, Hashable {
 
 /// One colour system for maps and status, shared by every app.
 enum RiverPalette {
+    /// Trout docks and lodges: warm sand, clear of the C&R red and the ramp/walk-in colours.
+    static let dock = Color(red: 0.88, green: 0.76, blue: 0.54)
     static let lake = Color(red: 0.16, green: 0.42, blue: 0.62)
     static let lakeEdge = Color(red: 0.45, green: 0.74, blue: 0.93)
     static let river = Color(red: 0.49, green: 0.78, blue: 0.96)
@@ -358,7 +411,7 @@ struct RiverMapCanvas: View {
                 halo.draw(r, in: rect)
                 ctx.draw(r, in: rect)
             }
-            label(Text("\(map.name) Dam").font(labelFont.bold()).foregroundStyle(RiverPalette.dam),
+            label(Text(map.damTitle).font(labelFont.bold()).foregroundStyle(RiverPalette.dam),
                   at: d, gap: dm + 4, force: true)
             if let sel = selected {
                 label(Text(sel.name).font(labelFont.bold()).foregroundStyle(.white), at: proj.point(sel.coord), gap: dm + 4, force: true)
@@ -410,8 +463,11 @@ struct RiverMapCanvas: View {
 
 /// Map legend chips.
 struct RiverMapLegend: View {
+    /// When given, only the kinds this map actually has are listed.
+    var map: RiverMap? = nil
+
     var body: some View {
-        let items: [(String, Color, String)] = [
+        let all: [(String, Color, String)] = [
             ("Catch & release", RiverPalette.catchRelease, "line.diagonal"),
             ("Seasonal C&R", RiverPalette.seasonal, "line.diagonal"),
             ("Special regs", RiverPalette.special, "line.diagonal"),
@@ -419,7 +475,16 @@ struct RiverMapLegend: View {
             ("Walk-in", RiverPalette.walkin, "circle.fill"),
             ("Shoal", RiverPalette.shoal, "diamond.fill"),
             ("Youth area", RiverPalette.youth, "star.fill"),
+            ("Trout dock", RiverPalette.dock, "pentagon.fill"),
+            ("Lodging", RiverPalette.dock, "hexagon.fill"),
         ]
+        let kinds: [String: String] = ["Catch & release": "a:cr", "Seasonal C&R": "a:seasonal", "Special regs": "a:special",
+                                       "Boat ramp": "ramp", "Walk-in": "walkin", "Shoal": "shoal", "Youth area": "youth",
+                                       "Trout dock": "dock", "Lodging": "lodge"]
+        let present: Set<String>? = map.map { m in
+            Set(m.points.map(\.type) + m.areas.map { "a:" + ($0.kind == "closed" ? "cr" : $0.kind) })
+        }
+        let items = present.map { p in all.filter { p.contains(kinds[$0.0] ?? "") } } ?? all
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(items, id: \.0) { item in
                 Label { Text(item.0) } icon: { Image(systemName: item.2).foregroundStyle(item.1) }

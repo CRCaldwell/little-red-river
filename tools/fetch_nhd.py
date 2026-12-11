@@ -17,6 +17,10 @@ RIVERS = {
                 "lake_bbox": (-92.35, 36.24, -92.05, 36.52), "creeks": ["Dry Run Creek"]},
     "beaver": {"lake": "Beaver Lake", "river": "White River", "bbox": (-93.87, 36.40, -93.70, 36.53),
                "lake_bbox": (-94.15, 36.10, -93.83, 36.43), "creeks": []},
+    # Trout waters without generation data: Blakely -> Lake Hamilton -> Carpenter -> Lake Catherine -> Remmel.
+    "ouachita": {"river": "Ouachita River", "bbox": (-93.23, 34.36, -92.84, 34.59),
+                 "lakes": [(-93.17, 34.44, -93.04, 34.56, 10), (-93.00, 34.38, -92.90, 34.44, 3)], "creeks": []},
+    "spring_river": {"river": "Spring River", "bbox": (-91.60, 36.28, -91.40, 36.51), "lakes": [], "creeks": []},
 }
 
 
@@ -36,8 +40,14 @@ def main(only=None):
         if only and dam not in only:
             continue
         # Small-scale NHD lakes are not always named, so take the largest waterbody in the lake's box.
-        lake = query(10, "AREASQKM > 20", cfg["lake_bbox"])
-        lake["features"] = sorted(lake.get("features", []), key=lambda f: -f["attributes"].get("AREASQKM", 0))[:1]
+        if "lake_bbox" in cfg:
+            lake = query(10, "AREASQKM > 20", cfg["lake_bbox"])
+            lake["features"] = sorted(lake.get("features", []), key=lambda f: -f["attributes"].get("AREASQKM", 0))[:1]
+        else:
+            lake = {"features": []}
+            for *bb, min_km2 in cfg.get("lakes", []):
+                got = query(10, f"AREASQKM > {min_km2}", tuple(bb))
+                lake["features"] += sorted(got.get("features", []), key=lambda f: -f["attributes"].get("AREASQKM", 0))[:1]
         river = query(6, f"gnis_name = '{cfg['river']}'", cfg["bbox"])
         creeks = {c: query(6, f"gnis_name = '{c}'", cfg["bbox"]) for c in cfg["creeks"]}
         raw = {"dam": dam, "lake": [f["geometry"]["rings"] for f in lake.get("features", [])],

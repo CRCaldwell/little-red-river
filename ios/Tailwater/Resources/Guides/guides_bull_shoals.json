@@ -1,6 +1,6 @@
 {
   "dam_id": "bull_shoals",
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
@@ -113,6 +113,76 @@
       "checked": "2026-12-10"
     },
     {
+      "name": "Bull Shoals-White River State Park",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://www.arkansas.com/state-parks/explore/parks/bull-shoals-white-river-state-park",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Lakeview",
+      "note": "Campground and trout dock (marina, boat rentals) at the dam.",
+      "verified": false,
+      "source": "https://www.arkansas.com/state-parks/explore/parks/bull-shoals-white-river-state-park",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Calico Rock Trout Dock",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://calicorocktroutdock.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Calico Rock",
+      "note": "Guide service, boat rentals and boat tours.",
+      "verified": false,
+      "source": "https://calicorocktroutdock.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Cotter Trout Dock",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "http://www.cottertroutdock.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": "870-435-6525",
+      "town": "Cotter",
+      "note": "Trout dock and guide service since 1954, beside the Cotter public access.",
+      "verified": false,
+      "source": "http://www.cottertroutdock.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Cranor's White River Lodge",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://cranorswhiteriverlodge.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://cranorswhiteriverlodge.com/",
+      "checked": "2026-12-11"
+    },
+    {
       "name": "Gaston's White River Resort",
       "kind": "lodge",
       "rivers": [
@@ -128,6 +198,127 @@
       "verified": false,
       "source": "https://www.gastons.com/contact/",
       "checked": "2026-12-10"
+    },
+    {
+      "name": "Norfork Resort & Trout Docks (Norfork and Rose's)",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://norforkresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Norfork",
+      "note": "Two trout docks, on the White and the North Fork: guided trips, boat rentals, riverfront lodging.",
+      "verified": false,
+      "source": "https://norforkresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "PJ's White River Lodge",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://www.pjslodge.com/",
+      "facebook": "https://www.facebook.com/pjslodge/",
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Norfork",
+      "note": "Fishing lodge and River Run restaurant.",
+      "verified": false,
+      "source": "https://www.pjslodge.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Rainbow Drive Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://www.rainbowdriveresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://www.rainbowdriveresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Rim Shoals Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://rimshoals.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Mountain Home",
+      "note": null,
+      "verified": false,
+      "source": "https://rimshoals.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Stetson's on the White",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://stetsons-resort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Flippin",
+      "note": "Riverfront log cabins and guided trips.",
+      "verified": false,
+      "source": "https://stetsons-resort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "White Hole Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://whiteholeresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Flippin",
+      "note": "Guide-owned lodge: riverfront cabins, guided trips, boat rentals.",
+      "verified": false,
+      "source": "https://whiteholeresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Wildcat Shoals Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://wildcatshoalsresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": "870-453-2321",
+      "town": "Flippin",
+      "note": null,
+      "verified": false,
+      "source": "https://arkansas.mydigitalpublication.com/article/FLOAT+ADVENTURES++RIVER+OUTFITTERS/4541239/786919/article.html",
+      "checked": "2026-12-11"
     }
   ]
 }

@@ -1,11 +1,15 @@
 {
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
       "name": "Fin & Feather Fly Fishing",
       "kind": "shop",
-      "rivers": ["greers_ferry", "bull_shoals", "norfork"],
+      "rivers": [
+        "greers_ferry",
+        "bull_shoals",
+        "norfork"
+      ],
       "website": "https://finandfeatherflyfishing.com/",
       "facebook": null,
       "instagram": null,
@@ -20,7 +24,9 @@
     {
       "name": "Rouse Fly Fishing (Jamie Rouse)",
       "kind": "guide",
-      "rivers": ["greers_ferry"],
+      "rivers": [
+        "greers_ferry"
+      ],
       "website": "https://www.rouseflyfishing.com/",
       "facebook": "https://www.facebook.com/RouseFlyFishing",
       "instagram": "https://instagram.com/rouseflyfish",
@@ -35,7 +41,9 @@
     {
       "name": "Little Red River Fly Fishing Trips (Mike Winkler)",
       "kind": "guide",
-      "rivers": ["greers_ferry"],
+      "rivers": [
+        "greers_ferry"
+      ],
       "website": "https://littleredflyfishingtrips.com/",
       "facebook": "https://www.facebook.com/LittleRedRiverGuide",
       "instagram": "https://www.instagram.com/mike.winkler.106",
@@ -50,7 +58,9 @@
     {
       "name": "Sore Lip 'Em All Guide Service",
       "kind": "guide",
-      "rivers": ["greers_ferry"],
+      "rivers": [
+        "greers_ferry"
+      ],
       "website": "https://sorelipemall.com/",
       "facebook": null,
       "instagram": null,
@@ -65,7 +75,10 @@
     {
       "name": "Flys & Guides",
       "kind": "shop",
-      "rivers": ["bull_shoals", "norfork"],
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
       "website": "https://flysandguides.com/",
       "facebook": null,
       "instagram": "https://www.instagram.com/flysandguides/",
@@ -80,7 +93,9 @@
     {
       "name": "Gaston's White River Resort",
       "kind": "lodge",
-      "rivers": ["bull_shoals"],
+      "rivers": [
+        "bull_shoals"
+      ],
       "website": "https://www.gastons.com/",
       "facebook": "https://www.facebook.com/gastonswhiteriverresort",
       "instagram": null,
@@ -95,7 +110,10 @@
     {
       "name": "Steve Dally Outfitters",
       "kind": "guide",
-      "rivers": ["bull_shoals", "norfork"],
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
       "website": "https://stevedallyoutfitters.com/",
       "facebook": "https://www.facebook.com/steven.dally/",
       "instagram": "https://www.instagram.com/steve_dally_flyfish/",
@@ -110,7 +128,10 @@
     {
       "name": "Cranor's Guide Service",
       "kind": "guide",
-      "rivers": ["bull_shoals", "norfork"],
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
       "website": "https://whiterivertroutfishing.net/",
       "facebook": "https://www.facebook.com/pages/Cranors-Guide-Service/172995439466460",
       "instagram": null,
@@ -125,7 +146,10 @@
     {
       "name": "White River Fly Anglers",
       "kind": "guide",
-      "rivers": ["bull_shoals", "norfork"],
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
       "website": "https://whiteriverflyanglers.com/",
       "facebook": "https://www.facebook.com/White-River-Fly-Anglers-101215138369614/",
       "instagram": "https://www.instagram.com/whiteriverflyanglers_",
@@ -140,7 +164,10 @@
     {
       "name": "Rising River Guides",
       "kind": "guide",
-      "rivers": ["bull_shoals", "norfork"],
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
       "website": "https://risingriverguides.com/",
       "facebook": "https://www.facebook.com/Rising-River-Guides-175336393003474/",
       "instagram": "https://www.instagram.com/risingriverguides/",
@@ -151,6 +178,214 @@
       "verified": false,
       "source": "https://risingriverguides.com/contact-us/",
       "checked": "2026-12-10"
+    },
+    {
+      "name": "Red River Trout Dock Resort",
+      "kind": "lodge",
+      "rivers": [
+        "greers_ferry"
+      ],
+      "website": "https://www.redrivertroutdock.com/",
+      "facebook": "https://www.facebook.com/redrivertroutdock/",
+      "instagram": null,
+      "booking": "https://www.redrivertroutdock.com/book-online",
+      "phone": "501-362-2197",
+      "town": "Heber Springs",
+      "note": "Trout dock: boat and kayak rentals, cabins, RV sites, guided trips, bait and tackle.",
+      "verified": false,
+      "source": "https://www.redrivertroutdock.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Cotter Trout Dock",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "http://www.cottertroutdock.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": "870-435-6525",
+      "town": "Cotter",
+      "note": "Trout dock and guide service since 1954, beside the Cotter public access.",
+      "verified": false,
+      "source": "http://www.cottertroutdock.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "White Hole Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://whiteholeresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Flippin",
+      "note": "Guide-owned lodge: riverfront cabins, guided trips, boat rentals.",
+      "verified": false,
+      "source": "https://whiteholeresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Wildcat Shoals Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://wildcatshoalsresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": "870-453-2321",
+      "town": "Flippin",
+      "note": null,
+      "verified": false,
+      "source": "https://arkansas.mydigitalpublication.com/article/FLOAT+ADVENTURES++RIVER+OUTFITTERS/4541239/786919/article.html",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Rim Shoals Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://rimshoals.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Mountain Home",
+      "note": null,
+      "verified": false,
+      "source": "https://rimshoals.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Stetson's on the White",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://stetsons-resort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Flippin",
+      "note": "Riverfront log cabins and guided trips.",
+      "verified": false,
+      "source": "https://stetsons-resort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Rainbow Drive Resort",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://www.rainbowdriveresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://www.rainbowdriveresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Cranor's White River Lodge",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://cranorswhiteriverlodge.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://cranorswhiteriverlodge.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Norfork Resort & Trout Docks (Norfork and Rose's)",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://norforkresort.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Norfork",
+      "note": "Two trout docks, on the White and the North Fork: guided trips, boat rentals, riverfront lodging.",
+      "verified": false,
+      "source": "https://norforkresort.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "PJ's White River Lodge",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://www.pjslodge.com/",
+      "facebook": "https://www.facebook.com/pjslodge/",
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Norfork",
+      "note": "Fishing lodge and River Run restaurant.",
+      "verified": false,
+      "source": "https://www.pjslodge.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Calico Rock Trout Dock",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://calicorocktroutdock.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Calico Rock",
+      "note": "Guide service, boat rentals and boat tours.",
+      "verified": false,
+      "source": "https://calicorocktroutdock.com/",
+      "checked": "2026-12-11"
+    },
+    {
+      "name": "Bull Shoals-White River State Park",
+      "kind": "lodge",
+      "rivers": [
+        "bull_shoals"
+      ],
+      "website": "https://www.arkansas.com/state-parks/explore/parks/bull-shoals-white-river-state-park",
+      "facebook": null,
+      "instagram": null,
+      "booking": null,
+      "phone": null,
+      "town": "Lakeview",
+      "note": "Campground and trout dock (marina, boat rentals) at the dam.",
+      "verified": false,
+      "source": "https://www.arkansas.com/state-parks/explore/parks/bull-shoals-white-river-state-park",
+      "checked": "2026-12-11"
     }
   ]
 }

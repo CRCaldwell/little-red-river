@@ -162,7 +162,7 @@ struct PinEditor: View {
                 .padding(6)
                 .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 4) {
-                Label(pin.mile.map { String(format: "About mile %.1f below the dam", $0) } ?? "Off the mapped river", systemImage: "mappin.and.ellipse")
+                Label(pin.mile.map { String(format: "About mile %.1f below %@", $0, RiverMap.load(pin.river)?.damTitle ?? "the dam") } ?? "Off the mapped river", systemImage: "mappin.and.ellipse")
                 Label("When saved: \(pin.conditionsLine)", systemImage: "water.waves")
             }
             .font(.caption).foregroundStyle(Theme.muted)

@@ -1,0 +1,159 @@
+{
+ "official_map": [
+  {
+   "title": "AGFC Ouachita River tailwaters map",
+   "url": "https://drive.google.com/file/d/10HuGY0hjKe9vKPALKTO20b0k1HBFsVaG/view"
+  }
+ ],
+ "reaches": [
+  {
+   "id": "blakely",
+   "name": "Below Blakely Mountain Dam (Lake Hamilton headwaters)",
+   "from": [
+    -93.19501,
+    34.57301
+   ],
+   "dam": "Blakely Mountain Dam (USACE)",
+   "generation_phone": "501-767-2401"
+  },
+  {
+   "id": "carpenter",
+   "name": "Below Carpenter Dam (Lake Catherine headwaters)",
+   "from": [
+    -93.0258,
+    34.4445
+   ],
+   "dam": "Carpenter Dam (Entergy)",
+   "generation_phone": "501-844-2125"
+  },
+  {
+   "id": "remmel",
+   "name": "Below Remmel Dam (Ouachita River)",
+   "from": [
+    -92.8908,
+    34.4261
+   ],
+   "dam": "Remmel Dam (Entergy)",
+   "generation_phone": "501-844-2125"
+  }
+ ],
+ "points": [
+  {
+   "name": "Blakely Mountain Dam",
+   "type": "landmark",
+   "coord": [
+    -93.19501,
+    34.57301
+   ],
+   "source": "USACE National Inventory of Dams (AR00150)",
+   "note": "Generation info: 501-767-2401."
+  },
+  {
+   "name": "Avery Recreation Area",
+   "type": "walkin",
+   "coord": [
+    -93.1905,
+    34.5695
+   ],
+   "approx": true,
+   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "note": "USACE park just below Blakely Dam; bank access to the tailwater."
+  },
+  {
+   "name": "Stephens Park",
+   "type": "walkin",
+   "coord": [
+    -93.196,
+    34.564
+   ],
+   "approx": true,
+   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "note": "Bank access below Blakely Dam."
+  },
+  {
+   "name": "Carpenter Dam",
+   "type": "landmark",
+   "coord": [
+    -93.0258,
+    34.4445
+   ],
+   "source": "USGS / Entergy public facility location",
+   "note": "Within 100 yards below the dam: life jacket required; leave when the siren sounds. Generation info: 501-844-2125."
+  },
+  {
+   "name": "Carpenter Dam access",
+   "type": "walkin",
+   "coord": [
+    -93.0235,
+    34.443
+   ],
+   "approx": true,
+   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "note": "Entergy access off Carpenter Dam Rd / Hwy 128; walkways along the tailwater."
+  },
+  {
+   "name": "Remmel Dam",
+   "type": "landmark",
+   "coord": [
+    -92.8908,
+    34.4261
+   ],
+   "source": "USGS / Entergy public facility location",
+   "note": "Within 100 yards below the dam: life jacket required; leave when the siren sounds."
+  },
+  {
+   "name": "Remmel Dam access",
+   "type": "walkin",
+   "coord": [
+    -92.889,
+    34.4245
+   ],
+   "approx": true,
+   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "note": "Off Remmel Dam Rd from Hwy 270 at Jones Mill."
+  }
+ ],
+ "areas": [],
+ "gauges": [
+  {
+   "usgs": "07359002",
+   "name": "Ouachita River at Remmel Dam",
+   "params": [
+    "flow_cfs",
+    "stage_ft",
+    "water_temp_c"
+   ]
+  },
+  {
+   "usgs": "07358500",
+   "name": "Lake Hamilton",
+   "params": [
+    "lake_level_ft"
+   ]
+  },
+  {
+   "usgs": "07359000",
+   "name": "Lake Catherine",
+   "params": [
+    "lake_level_ft"
+   ]
+  }
+ ],
+ "weather_anchor": {
+  "name": "Carpenter Dam",
+  "lat": 34.4445,
+  "lon": -93.0258,
+  "radar": "KLZK"
+ },
+ "links": [
+  {
+   "title": "Entergy hydro operations (lake and release data)",
+   "url": "https://www.entergy.com/operations/hydro/data"
+  },
+  {
+   "title": "Entergy hydro safety and info",
+   "url": "https://www.entergy.com/operations/hydro"
+  }
+ ],
+ "note": "Our own map: points placed by coordinate from public sources. Positions are approximate; use the official AGFC map and posted signs. Blakely releases have no public gauge; call the generation line."
+}

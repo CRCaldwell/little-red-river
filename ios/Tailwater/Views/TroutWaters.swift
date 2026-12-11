@@ -1,0 +1,359 @@
+import SwiftUI
+import Charts
+
+// "More trout water": the Ouachita tailwaters and the Spring River. No SWPA schedule exists for these, so
+// instead of generation they show live USGS gauges (flow, stage, water temperature, lake levels),
+// weather, the map and regulations.
+
+// MARK: - USGS instantaneous values (waterservices.usgs.gov, public, no key)
+
+struct GaugeSeries: Identifiable {
+    var id: String { site + param }
+    let site: String
+    let siteName: String
+    let param: String          // 00060 flow, 00065 gage height, 00010 water temperature
+    let points: [(Date, Double)]
+
+    var latest: (Date, Double)? { points.last }
+}
+
+enum USGSClient {
+    private static var cache: [String: (Date, [GaugeSeries])] = [:]
+    private static let iso: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+
+    private struct Response: Decodable {
+        struct Value: Decodable { let timeSeries: [TS] }
+        struct TS: Decodable {
+            struct Source: Decodable { struct Code: Decodable { let value: String }; let siteName: String; let siteCode: [Code] }
+            struct Variable: Decodable { struct Code: Decodable { let value: String }; let variableCode: [Code]; let noDataValue: Double? }
+            struct Values: Decodable { struct V: Decodable { let value: String; let dateTime: String }; let value: [V] }
+            let sourceInfo: Source
+            let variable: Variable
+            let values: [Values]
+        }
+        let value: Value
+    }
+
+    /// Last two days of flow, stage and water temperature for the given USGS sites. Cached 10 minutes.
+    static func series(sites: [String]) async throws -> [GaugeSeries] {
+        let key = sites.joined(separator: ",")
+        if let (t, s) = cache[key], Date().timeIntervalSince(t) < 600 { return s }
+        var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
+        c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: key),
+                        .init(name: "parameterCd", value: "00060,00065,00010"), .init(name: "period", value: "P2D"),
+                        .init(name: "siteStatus", value: "all")]
+        var req = URLRequest(url: c.url!)
+        req.setValue("Tailwater/0.1 (github.com/CRCaldwell/little-red-river)", forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        let r = try JSONDecoder().decode(Response.self, from: data)
+        let out: [GaugeSeries] = r.value.timeSeries.compactMap { ts in
+            let noData = ts.variable.noDataValue ?? -999999
+            let pts: [(Date, Double)] = (ts.values.first?.value ?? []).compactMap { v in
+                guard let d = iso.date(from: v.dateTime) ?? ISO8601DateFormatter().date(from: v.dateTime),
+                      let x = Double(v.value), x != noData else { return nil }
+                return (d, x)
+            }
+            guard !pts.isEmpty, let site = ts.sourceInfo.siteCode.first?.value,
+                  let p = ts.variable.variableCode.first?.value else { return nil }
+            return GaugeSeries(site: site, siteName: ts.sourceInfo.siteName, param: p, points: pts)
+        }
+        cache[key] = (Date(), out)
+        return out
+    }
+}
+
+// MARK: - Home card
+
+/// Smaller home card for a trout water: outline art, season, and the main gauge's flow.
+struct TroutWaterCard: View {
+    @Environment(FeedStore.self) private var store
+    let id: String
+    @State private var gauges: [GaugeSeries] = []
+
+    var body: some View {
+        let map = RiverMap.load(id)
+        let w = store.troutWaters[id]
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [Color(red: 0.07, green: 0.15, blue: 0.21), Color(red: 0.09, green: 0.10, blue: 0.14)],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+            RadialGradient(colors: [Theme.water.opacity(0.18), .clear], center: .topLeading, startRadius: 10, endRadius: 300)
+            if let map {
+                GeometryReader { g in
+                    RiverOutline(map: map, lineWidth: 2.4)
+                        .frame(width: g.size.width * 0.42, height: g.size.height * 0.78)
+                        .position(x: g.size.width * 0.76, y: g.size.height * 0.5)
+                        .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 10)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(w?.name ?? map?.river ?? id).font(.system(.title2, design: .serif).weight(.bold))
+                Text(w?.subtitle ?? "").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+                    .lineLimit(1).frame(maxWidth: 300, alignment: .leading)
+                if let s = w?.season {
+                    Label(s, systemImage: "calendar")
+                        .font(.system(.caption, design: .rounded).bold())
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Theme.water.opacity(0.18), in: Capsule())
+                        .foregroundStyle(RiverPalette.lakeEdge)
+                }
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom, spacing: 22) {
+                    if let f = flow {
+                        BigStat(label: "Flow", value: Int(f.1).formatted(), unit: "cfs")
+                    }
+                    if let t = temp {
+                        BigStat(label: "Water", value: "\(Int((t.1 * 9 / 5 + 32).rounded()))", unit: "°F")
+                    }
+                    if flow == nil && temp == nil {
+                        Text("Live USGS gauge").font(.caption).foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+            .padding(Spacing.l - 4)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
+        .overlay(RoundedRectangle(cornerRadius: Spacing.radius).stroke(Theme.water.opacity(0.3), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 5)
+        .contentShape(RoundedRectangle(cornerRadius: Spacing.radius))
+        .task(id: id) {
+            let sites = map?.gauges?.map(\.usgs) ?? []
+            if !sites.isEmpty { gauges = (try? await USGSClient.series(sites: sites)) ?? [] }
+        }
+    }
+
+    private var flow: (Date, Double)? { gauges.first { $0.param == "00060" }?.latest }
+    private var temp: (Date, Double)? { gauges.first { $0.param == "00010" }?.latest }
+}
+
+// MARK: - Detail screen
+
+enum TroutTab: String, CaseIterable, Identifiable {
+    case now = "Now", weather = "Weather", maps = "Map", regulations = "Regulations"
+    var id: String { rawValue }
+}
+
+struct TroutWaterView: View {
+    @Environment(FeedStore.self) private var store
+    let id: String
+    @State private var tab: TroutTab = .now
+
+    var body: some View {
+        let map = RiverMap.load(id)
+        let w = store.troutWaters[id]
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(w?.name ?? map?.river ?? id).font(.system(size: 30, weight: .bold, design: .serif))
+                    HStack(spacing: 10) {
+                        Text(w?.subtitle ?? "").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+                        if let s = w?.season {
+                            Label(s, systemImage: "calendar")
+                                .font(.system(.caption, design: .rounded).bold())
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Theme.water.opacity(0.18), in: Capsule())
+                                .foregroundStyle(RiverPalette.lakeEdge)
+                        }
+                    }
+                }
+                Spacer()
+                if let map {
+                    Button { tab = .maps } label: {
+                        RiverOutline(map: map, lineWidth: 2.2).frame(width: 190, height: 76)
+                            .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
+                    }
+                    .buttonStyle(.plain).focusEffectDisabled().help("Open the river map")
+                }
+            }
+            .padding(.horizontal, Spacing.l).padding(.vertical, 12)
+            .background {
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.06, green: 0.16, blue: 0.22), Color(red: 0.07, green: 0.10, blue: 0.15)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    ContourTexture().opacity(0.18)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
+            }
+            .padding(.horizontal).padding(.top, 8)
+
+            HStack(spacing: 8) {
+                ForEach(TroutTab.allCases) { t in
+                    Button { tab = t } label: {
+                        Text(t.rawValue).font(.system(.subheadline, design: .rounded).weight(tab == t ? .semibold : .medium))
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(tab == t ? AnyShapeStyle(LinearGradient(colors: [RiverPalette.lakeEdge, Theme.water], startPoint: .top, endPoint: .bottom))
+                                                 : AnyShapeStyle(Color.white.opacity(0.06)), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(tab == t ? 0 : 0.08), lineWidth: 1))
+                            .foregroundStyle(tab == t ? Color.black : Color.white.opacity(0.85))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer()
+            }
+            .padding(.horizontal).padding(.top, 8)
+
+            ScrollView {
+                Group {
+                    switch tab {
+                    case .now: TroutNowView(id: id)
+                    case .weather: WeatherView(damId: id)
+                    case .maps: RiverMapView(river: .constant(id), showPicker: false)
+                    case .regulations:
+                        if let r = store.fishing[id]?.regulations { RegulationsSection(regs: r) }
+                        else { ProgressView("Loading regulations…").frame(maxWidth: .infinity) }
+                    }
+                }
+                .padding()
+            }
+        }
+        .background(Theme.bg)
+        .task { await store.loadFishing() }
+        .navigationTitle(w?.name ?? map?.river ?? "")
+    }
+}
+
+/// Now: NWS alerts, live gauges with a 48-hour chart, the dams along the way, and links.
+struct TroutNowView: View {
+    @Environment(FeedStore.self) private var store
+    let id: String
+    @State private var gauges: [GaugeSeries] = []
+    @State private var failed = false
+
+    var body: some View {
+        let map = RiverMap.load(id)
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            AlertsBanner(damId: id, expanded: false)
+            if let regs = store.fishing[id]?.regulations, let s = regs.summary {
+                Panel("On the water", symbol: "figure.fishing") {
+                    Text(s).font(.callout)
+                }
+            }
+            ForEach((map?.gauges ?? []).filter { $0.params?.contains("lake_level_ft") != true }) { g in gaugePanel(g) }
+            let lakes = (map?.gauges ?? []).filter { $0.params?.contains("lake_level_ft") == true }
+            if !lakes.isEmpty {
+                Panel("Lake levels", subtitle: "Change over the last 48 hours", symbol: "water.waves") {
+                    HStack(spacing: Spacing.m) {
+                        ForEach(lakes) { g in
+                            let s = gauges.first { $0.site == g.usgs && $0.param == "00065" }
+                            let change = s.flatMap { s in s.points.first.map { s.points.last!.1 - $0.1 } }
+                            StatCard(label: g.name, value: s?.latest.map { String(format: "%.1f", $0.1) } ?? "–", unit: "ft",
+                                     symbol: "ruler", note: change.map { abs($0) < 0.05 ? "Steady over 48 h" : String(format: "%+.1f ft in 48 h", $0) })
+                        }
+                    }
+                }
+            }
+            if failed {
+                Text("Couldn't reach the USGS gauges. Pull to refresh or try again later.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            if let reaches = map?.reaches, reaches.count > 1 || reaches.first?.generationPhone != nil {
+                Panel("Dams and generation", subtitle: "Call before you go: water rises fast when they generate",
+                      symbol: "bolt.horizontal") {
+                    ForEach(reaches) { r in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.name).font(.system(.callout, design: .rounded).weight(.semibold))
+                                if let d = r.dam { Text(d).font(.caption).foregroundStyle(Theme.muted) }
+                            }
+                            Spacer()
+                            if let p = r.generationPhone, let url = URL(string: "tel:\(p.filter(\.isNumber))") {
+                                Link(destination: url) { Label(p, systemImage: "phone") }
+                                    .font(.system(.callout, design: .rounded).weight(.semibold))
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            if let links = map?.links, !links.isEmpty {
+                Panel("Links", symbol: "link") {
+                    ForEach(links, id: \.self) { l in
+                        if let u = l.url.flatMap(URL.init(string:)) {
+                            Link(destination: u) { Label(l.title, systemImage: "arrow.up.forward.square") }
+                        }
+                    }
+                }
+            }
+            Text("Gauges: U.S. Geological Survey, provisional data. Not an official AGFC, USGS or dam-operator product. Always watch the water, not just your phone.")
+                .font(.caption).foregroundStyle(Theme.muted)
+        }
+        .task(id: id) { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        let sites = RiverMap.load(id)?.gauges?.map(\.usgs) ?? []
+        guard !sites.isEmpty else { return }
+        do { gauges = try await USGSClient.series(sites: sites); failed = false } catch { failed = true }
+    }
+
+    @ViewBuilder private func gaugePanel(_ g: MapGauge) -> some View {
+        let mine = gauges.filter { $0.site == g.usgs }
+        let flow = mine.first { $0.param == "00060" }
+        let stage = mine.first { $0.param == "00065" }
+        let temp = mine.first { $0.param == "00010" }
+        let isLake = g.params?.contains("lake_level_ft") == true
+        let updated = (flow ?? stage ?? temp)?.latest?.0
+        Panel(g.name, subtitle: updated.map { "USGS \(g.usgs) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "USGS \(g.usgs)",
+              symbol: isLake ? "water.waves" : "gauge.with.dots.needle.33percent") {
+            if mine.isEmpty {
+                Text(g.note ?? (gauges.isEmpty && !failed ? "Loading…" : "No recent readings."))
+                    .font(.callout).foregroundStyle(Theme.muted)
+            } else {
+                HStack(spacing: Spacing.m) {
+                    if let f = flow?.latest { StatCard(label: "Flow", value: Int(f.1).formatted(), unit: "cfs", symbol: "water.waves") }
+                    if let s = stage?.latest {
+                        StatCard(label: isLake ? "Lake level" : "Gauge height", value: String(format: isLake ? "%.1f" : "%.2f", s.1),
+                                 unit: "ft", symbol: "ruler")
+                    }
+                    if let t = temp?.latest {
+                        StatCard(label: "Water temp", value: "\(Int((t.1 * 9 / 5 + 32).rounded()))", unit: "°F", symbol: "thermometer.medium")
+                    }
+                }
+                if let s = flow ?? stage, s.points.count > 4 {
+                    Chart {
+                        ForEach(Array(s.points.enumerated()), id: \.offset) { _, p in
+                            if s.param == "00060" {
+                                AreaMark(x: .value("Time", p.0), y: .value("Value", p.1))
+                                    .foregroundStyle(LinearGradient(colors: [Theme.water.opacity(0.45), Theme.water.opacity(0.02)],
+                                                                    startPoint: .top, endPoint: .bottom))
+                            }
+                            LineMark(x: .value("Time", p.0), y: .value("Value", p.1))
+                                .foregroundStyle(RiverPalette.lakeEdge)
+                        }
+                    }
+                    .chartYScale(domain: .automatic(includesZero: s.param == "00060"))
+                    .chartYAxisLabel(s.param == "00060" ? "cfs" : "ft")
+                    .frame(height: 140)
+                    Text("Last 48 hours").font(.caption2).foregroundStyle(Theme.muted)
+                }
+                if let n = g.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
+            }
+        }
+    }
+}
+
+// MARK: - Home section
+
+/// "More trout water" row on the home screen.
+struct MoreTroutWater: View {
+    let columns: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("More trout water").font(.system(.title3, design: .serif).weight(.bold))
+                Text("No generation schedule · live gauges, weather, maps and regulations")
+                    .font(.system(.caption, design: .rounded)).foregroundStyle(Theme.muted)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: columns), spacing: Spacing.m) {
+                ForEach(Rivers.troutWaterIds, id: \.self) { id in
+                    NavigationLink(value: RiverRoute.troutWater(id)) {
+                        TroutWaterCard(id: id).frame(height: 170)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
