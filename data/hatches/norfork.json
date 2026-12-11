@@ -1,0 +1,155 @@
+{
+ "river": "norfork",
+ "status": "DRAFT for Charles to review. Windows are from published hatch charts and shop reports, summarized in our own words; they are planning guides, not forecasts.",
+ "updated": "2026-12-11",
+ "sources": {
+  "aotf": {
+   "title": "Arkansas On The Fly: Arkansas Tailwater Hatch Guide",
+   "url": "https://www.arkansasonthefly.com/pages/arkansas-tailwater-hatch-guide"
+  },
+  "flydeal_nf": {
+   "title": "Fly Deal Flies: Best flies for the Norfork tailwater",
+   "url": "https://www.flydealflies.com/knowledge-base/blog/best-flies-for-the-norfork-tailwater-north-fork-river/"
+  }
+ },
+ "hatches": [
+  {
+   "name": "Midges",
+   "kind": "aquatic",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [
+    12,
+    1,
+    2
+   ],
+   "size": "18-24",
+   "flies": {
+    "subsurface": "Zebra Midge, small midge pupa (black, red, cream)",
+    "surface": "Griffith's Gnat, midge cluster"
+   },
+   "time_of_day": "Often midday in winter",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Caddis",
+   "kind": "aquatic",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "peak": [
+    4,
+    5
+   ],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Caddis pupa (often the best stage)",
+    "surface": "Elk Hair Caddis"
+   },
+   "time_of_day": "Afternoon",
+   "note": "A real hatch here from spring into fall.",
+   "sources": [
+    "aotf",
+    "flydeal_nf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Mayflies (sulphurs and others)",
+   "kind": "aquatic",
+   "months": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "peak": [
+    5,
+    6
+   ],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Small mayfly nymph",
+    "surface": "Comparadun or parachute to match"
+   },
+   "note": "Doesn't always hatch on the White's schedule.",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Sowbugs & scuds",
+   "kind": "crustacean",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Sowbug (gray/tan), scud (olive/gray)"
+   },
+   "note": "Not a hatch: year-round food, best on low water.",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Ants, beetles & hoppers",
+   "kind": "terrestrial",
+   "months": [
+    7,
+    8,
+    9
+   ],
+   "peak": [
+    8
+   ],
+   "size": "8-18",
+   "flies": {
+    "surface": "Foam ant, beetle, hopper"
+   },
+   "time_of_day": "Breezy afternoons along grassy banks",
+   "note": "Land insects that fall or blow in.",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  }
+ ],
+ "water_temp_note": "Right below the dams water temperature barely changes through the year; downstream gauges show more seasonal warming. Watch the bugs and the fish, not just the calendar."
+}

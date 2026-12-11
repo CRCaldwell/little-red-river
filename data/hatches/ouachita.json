@@ -1,0 +1,65 @@
+{
+ "river": "ouachita",
+ "status": "DRAFT for Charles to review. Windows are from published hatch charts and shop reports, summarized in our own words; they are planning guides, not forecasts.",
+ "updated": "2026-12-11",
+ "sources": {
+  "agfc": {
+   "title": "AGFC trout program and weekly fishing reports",
+   "url": "https://www.agfc.com/fishing/where-to-fish/trout-waters/"
+  }
+ },
+ "hatches": [
+  {
+   "name": "Midges",
+   "kind": "aquatic",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [],
+   "size": "18-24",
+   "flies": {
+    "subsurface": "Zebra Midge, small midge pupa (black, red, cream)",
+    "surface": "Griffith's Gnat, midge cluster"
+   },
+   "time_of_day": "Often midday in winter",
+   "sources": [
+    "agfc"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Stocker fare",
+   "kind": "other",
+   "months": [
+    11,
+    12,
+    1,
+    2,
+    3,
+    4
+   ],
+   "peak": [],
+   "size": "",
+   "flies": {
+    "subsurface": "Egg patterns, San Juan Worm, small jigs; PowerBait for spin anglers"
+   },
+   "note": "Put-and-take winter fishery; hatches matter little.",
+   "sources": [
+    "agfc"
+   ],
+   "confidence": "general"
+  }
+ ],
+ "water_temp_note": "Right below the dams water temperature barely changes through the year; downstream gauges show more seasonal warming. Watch the bugs and the fish, not just the calendar."
+}

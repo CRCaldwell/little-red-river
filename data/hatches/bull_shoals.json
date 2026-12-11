@@ -1,0 +1,178 @@
+{
+ "river": "bull_shoals",
+ "status": "DRAFT for Charles to review. Windows are from published hatch charts and shop reports, summarized in our own words; they are planning guides, not forecasts.",
+ "updated": "2026-12-11",
+ "sources": {
+  "aotf": {
+   "title": "Arkansas On The Fly: Arkansas Tailwater Hatch Guide",
+   "url": "https://www.arkansasonthefly.com/pages/arkansas-tailwater-hatch-guide"
+  },
+  "bigy_white": {
+   "title": "Big Y Fly Co: White River hatch chart",
+   "url": "https://bigyflyco.com/pages/white-river-arkansas-hatch-chart"
+  },
+  "fng_sulphur": {
+   "title": "Flys & Guides: The Sulphur Hatch on the White River (2025)",
+   "url": "https://flysandguides.com/sunday-special-fly-pattern-the-go-to-caddis-nymph-for-the-white-river-hatch-2/"
+  }
+ },
+ "hatches": [
+  {
+   "name": "Midges",
+   "kind": "aquatic",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [
+    12,
+    1,
+    2
+   ],
+   "size": "18-24",
+   "flies": {
+    "subsurface": "Zebra Midge, small midge pupa (black, red, cream)",
+    "surface": "Griffith's Gnat, midge cluster"
+   },
+   "time_of_day": "Often midday in winter",
+   "sources": [
+    "aotf",
+    "bigy_white"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Caddis",
+   "kind": "aquatic",
+   "months": [
+    3,
+    4,
+    5
+   ],
+   "peak": [
+    4,
+    5
+   ],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Caddis larva/pupa, soft hackle",
+    "surface": "Elk Hair Caddis"
+   },
+   "time_of_day": "Afternoon",
+   "note": "Timing shifts by reach; usually starts lower on the river and moves up.",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Sulphurs",
+   "kind": "aquatic",
+   "months": [
+    5,
+    6,
+    7
+   ],
+   "peak": [
+    6
+   ],
+   "size": "14-18 (16 most days)",
+   "flies": {
+    "subsurface": "Small mayfly nymph",
+    "emerger": "Cripple, film floater, soft-hackle emerger",
+    "surface": "CDC dun, Comparadun"
+   },
+   "time_of_day": "Trickles from noon; heaviest 3-6 PM; risers until 7-8 PM",
+   "note": "Holds up even on high water; fish soft seams, foam lines and eddies. Long leader, 5X-6X.",
+   "sources": [
+    "fng_sulphur",
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Blue-winged olives",
+   "kind": "aquatic",
+   "months": [
+    4,
+    5,
+    8,
+    9,
+    10
+   ],
+   "peak": [],
+   "size": "18-22",
+   "flies": {
+    "subsurface": "Olive nymph",
+    "surface": "BWO parachute"
+   },
+   "time_of_day": "Overcast days",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Sowbugs & scuds",
+   "kind": "crustacean",
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "peak": [],
+   "size": "14-18",
+   "flies": {
+    "subsurface": "Sowbug (gray/tan), scud (olive/gray)"
+   },
+   "note": "Not a hatch: year-round food, best on low water.",
+   "sources": [
+    "aotf"
+   ],
+   "confidence": "published"
+  },
+  {
+   "name": "Ants, beetles & hoppers",
+   "kind": "terrestrial",
+   "months": [
+    7,
+    8,
+    9
+   ],
+   "peak": [
+    8
+   ],
+   "size": "8-18",
+   "flies": {
+    "surface": "Foam ant, beetle, hopper"
+   },
+   "time_of_day": "Breezy afternoons along grassy banks",
+   "note": "Land insects that fall or blow in.",
+   "sources": [
+    "aotf",
+    "bigy_white"
+   ],
+   "confidence": "published"
+  }
+ ],
+ "water_temp_note": "Right below the dams water temperature barely changes through the year; downstream gauges show more seasonal warming. Watch the bugs and the fish, not just the calendar."
+}
