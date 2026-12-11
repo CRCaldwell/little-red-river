@@ -2,7 +2,7 @@ name: Collect data and publish
 
 on:
   schedule:
-    - cron: "11,41 * * * *"  # twice an hour; GitHub may delay scheduled runs (re-registered 2026-12-11)
+    - cron: "11,41 * * * *"  # twice an hour (re-registered by owner 2026-12-11)
   workflow_dispatch:
     inputs:
       retrain:
