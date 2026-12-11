@@ -173,6 +173,135 @@
    "source": "Eddy (eddy.guide) access list, river mile",
    "mile": 90,
    "note": "Downstream end of the trout regulations."
+  },
+  {
+   "name": "Forrest and Nina Wood State Park Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 0.8,
+   "approx": true
+  },
+  {
+   "name": "Cane Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 4.5,
+   "approx": true
+  },
+  {
+   "name": "Wildcat Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 11.3,
+   "approx": true
+  },
+  {
+   "name": "Rainbow Hole",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 12.5,
+   "approx": true
+  },
+  {
+   "name": "Bayless Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 16.0,
+   "approx": true,
+   "note": "Just above Cotter and the Hwy 62B bridge."
+  },
+  {
+   "name": "Roundhouse Shoal",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 17.9,
+   "approx": true
+  },
+  {
+   "name": "Rim Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 22.4,
+   "approx": true
+  },
+  {
+   "name": "Shoestring Shoal",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 25.12,
+   "approx": true
+  },
+  {
+   "name": "Crane Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 28.14,
+   "approx": true
+  },
+  {
+   "name": "Buffalo Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 30.43,
+   "approx": true
+  },
+  {
+   "name": "Buffalo River mouth",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 31.4,
+   "approx": true
+  },
+  {
+   "name": "Matney Knob",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 40.5,
+   "approx": true
+  },
+  {
+   "name": "Steamboat Shoal",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 47.0,
+   "approx": true,
+   "note": "Below the North Fork confluence."
+  },
+  {
+   "name": "Racetrack Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 58.33,
+   "approx": true
+  },
+  {
+   "name": "Boswell Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 68.3,
+   "approx": true
+  },
+  {
+   "name": "Bone Island Picnic Area",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 71.0,
+   "approx": true
+  },
+  {
+   "name": "Mirror Lake",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 78.46,
+   "approx": true,
+   "note": "Backwater near Sylamore and North Sylamore Creek."
+  },
+  {
+   "name": "Round Bottom Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 82.62,
+   "approx": true
   }
  ],
  "areas": [

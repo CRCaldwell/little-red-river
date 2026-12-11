@@ -41,6 +41,34 @@
    "type": "ramp",
    "source": "AGFC tailwater map mile marker",
    "mile": 4.8
+  },
+  {
+   "name": "Ace in the Hole",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 2.5,
+   "approx": true
+  },
+  {
+   "name": "Mill Dam Eddy",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 3.0,
+   "approx": true
+  },
+  {
+   "name": "Admiral Hole",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 3.3,
+   "approx": true
+  },
+  {
+   "name": "Leonard B. Smith Norfork Overlook",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 3.9,
+   "approx": true
   }
  ],
  "areas": [

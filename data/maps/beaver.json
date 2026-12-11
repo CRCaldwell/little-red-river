@@ -45,6 +45,35 @@
    "source": "AGFC tailwater map mile marker",
    "mile": 7,
    "note": "Downstream end of the tailwater regulations."
+  },
+  {
+   "name": "Crane Roost Bluff",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 1.3,
+   "approx": true
+  },
+  {
+   "name": "Wallace Bluff",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 2.0,
+   "approx": true,
+   "note": "Near Dick's Creek and Parker Bend."
+  },
+  {
+   "name": "Parker Bottoms Camping Area",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 1.6,
+   "approx": true
+  },
+  {
+   "name": "Cedar Creek mouth",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 5.8,
+   "approx": true
   }
  ],
  "areas": [
