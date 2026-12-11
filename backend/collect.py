@@ -372,13 +372,22 @@ def main():
         json.dump({"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
                    "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])},
                   open(OUT / "fishing" / f"{d['id']}.json", "w"), separators=(",", ":"))
+    # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
+    tw_path = ROOT / "data" / "trout_waters.json"
+    trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
+    for w in trout_waters:
+        mp = ROOT / "data" / "maps" / f"{w['id']}.json"
+        json.dump({"water": w, "regulations": curated("regulations", w["id"]),
+                   "map": json.load(open(mp)) if mp.exists() else None},
+                  open(OUT / "fishing" / f"{w['id']}.json", "w"), separators=(",", ":"))
     for dam in dams:
         doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))
         index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
         c = doc["current"]
         print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
-    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index}, open(OUT / "index.json", "w"), indent=1)
+    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
+               "trout_waters": [{k: w[k] for k in ("id", "name", "subtitle", "kind", "season", "lat", "lon")} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
 
 
 if __name__ == "__main__":
