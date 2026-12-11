@@ -125,7 +125,7 @@ private struct HomeHeader: View {
 }
 
 /// Soft topographic lines, drawn once; decoration only.
-private struct ContourTexture: View {
+struct ContourTexture: View {
     var body: some View {
         Canvas { ctx, size in
             for i in 0..<14 {
@@ -163,7 +163,7 @@ private struct HomeFooter: View {
 }
 
 /// Home card: the river's own outline (lake + tailwater) as art, live status, and today's run of the dam.
-private struct RiverCard: View {
+struct RiverCard: View {
     let id: String
     let feed: DamFeed?
     let schedule: [Int]?
@@ -290,9 +290,11 @@ private struct BigStat: View {
 }
 
 /// Today and tomorrow, hour by hour: SWPA's schedule where posted (solid), otherwise our likely units (faded).
-private struct TwoDayStrip: View {
+struct TwoDayStrip: View {
     let feed: DamFeed
     let todaySchedule: [Int]?
+    var barHeight: CGFloat = 22
+    var showLabels = false
 
     var body: some View {
         let today = Dates.todayString()
@@ -308,20 +310,43 @@ private struct TwoDayStrip: View {
                     let u = cell.units
                     RoundedRectangle(cornerRadius: 1.5)
                         .fill(u > 0 ? Theme.gen.opacity(cell.scheduled ? 1 : 0.5) : .white.opacity(0.10))
-                        .frame(height: u > 0 ? 6 + 22 * min(1, Double(u) / Double(top)) : 3)
+                        .frame(height: u > 0 ? 6 + barHeight * min(1, Double(u) / Double(top)) : 3)
+                        .overlay(alignment: .top) {
+                            if showLabels && u > 0 { Text("\(u)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.black.opacity(0.7)).padding(.top, 2) }
+                        }
                         .opacity(i < now ? 0.45 : 1)
                         .overlay(alignment: .bottom) {
-                            if i == now { Rectangle().fill(.white).frame(width: 2, height: 30).offset(y: 2) }
+                            if i == now { Rectangle().fill(.white).frame(width: 2, height: barHeight + 8).offset(y: 2) }
                         }
-                    if i == 23 { Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: 26) }
+                    if i == 23 { Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: barHeight + 4) }
                 }
             }
-            .frame(height: 30, alignment: .bottom)
-            HStack {
-                Text("Today"); Spacer(); Text("Tomorrow"); Spacer()
-                Text("solid = SWPA schedule · faded = likely").foregroundStyle(Theme.muted)
+            .frame(height: barHeight + 8, alignment: .bottom)
+            if showLabels {
+                GeometryReader { g in
+                    ForEach([0, 6, 12, 18, 24, 30, 36, 42], id: \.self) { i in
+                        Text(i % 24 == 0 ? (i == 0 ? "Today" : "Tomorrow") : Dates.hourLabel(i % 24))
+                            .font(.system(size: 10, weight: i % 24 == 0 ? .semibold : .regular, design: .rounded))
+                            .foregroundStyle(i % 24 == 0 ? Color.white : Theme.muted)
+                            .position(x: g.size.width * CGFloat(i) / 48 + 22, y: 6)
+                    }
+                }
+                .frame(height: 12)
+                HStack(spacing: 14) {
+                    Label("SWPA schedule", systemImage: "square.fill").foregroundStyle(Theme.gen)
+                    Label("Likely (our forecast)", systemImage: "square.fill").foregroundStyle(Theme.gen.opacity(0.5))
+                    Label("Now", systemImage: "line.diagonal").foregroundStyle(.white)
+                    Spacer()
+                    Text("Bar height = units running").foregroundStyle(Theme.muted)
+                }
+                .font(.system(size: 11, design: .rounded))
+            } else {
+                HStack {
+                    Text("Today"); Spacer(); Text("Tomorrow"); Spacer()
+                    Text("solid = SWPA schedule · faded = likely").foregroundStyle(Theme.muted)
+                }
+                .font(.system(size: 10, design: .rounded))
             }
-            .font(.system(size: 10, design: .rounded))
         }
     }
 
@@ -336,6 +361,89 @@ private struct TwoDayStrip: View {
             return lu.map { Cell(units: $0, scheduled: false) }
         }
         return Array(repeating: Cell(units: 0, scheduled: false), count: 24)
+    }
+}
+
+/// Titled card used for every section on the river screens.
+struct Panel<Content: View>: View {
+    let title: String?
+    var subtitle: String? = nil
+    var symbol: String? = nil
+    @ViewBuilder var content: Content
+
+    init(_ title: String? = nil, subtitle: String? = nil, symbol: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title; self.subtitle = subtitle; self.symbol = symbol; self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let title {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let symbol { Image(systemName: symbol).foregroundStyle(RiverPalette.lakeEdge) }
+                    Text(title).font(.system(.title3, design: .serif).weight(.semibold))
+                    Spacer()
+                    if let subtitle { Text(subtitle).font(.caption).foregroundStyle(Theme.muted) }
+                }
+            }
+            content
+        }
+        .padding(Spacing.m + 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [Color(red: 0.11, green: 0.14, blue: 0.19), Color(red: 0.09, green: 0.10, blue: 0.14)],
+                           startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: Spacing.radius - 6))
+        .overlay(RoundedRectangle(cornerRadius: Spacing.radius - 6).stroke(.white.opacity(0.06), lineWidth: 1))
+    }
+}
+
+/// Header for a river screen: name, dam, live status and the river's outline.
+struct RiverHero: View {
+    let damId: String
+    let feed: DamFeed?
+    var openMap: () -> Void = {}
+
+    var body: some View {
+        let map = RiverMap.load(damId)
+        let status = feed?.genStatus
+        let tint = status?.color ?? Theme.water
+        HStack(alignment: .center, spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(RiverCard.title(damId, map?.river)).font(.system(size: 30, weight: .bold, design: .serif))
+                HStack(spacing: 10) {
+                    Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+                    if let status {
+                        Label(status.label, systemImage: status.symbol)
+                            .font(.system(.caption, design: .rounded).bold())
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(status.color.opacity(0.2), in: Capsule())
+                            .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
+                            .foregroundStyle(status.color)
+                    }
+                }
+            }
+            Spacer()
+            if let map {
+                Button(action: openMap) {
+                    RiverOutline(map: map, lineWidth: 2.2)
+                        .frame(width: 190, height: 76)
+                        .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .help("Open the river map")
+            }
+        }
+        .padding(.horizontal, Spacing.l).padding(.vertical, 12)
+        .background {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.06, green: 0.16, blue: 0.22), Color(red: 0.07, green: 0.10, blue: 0.15)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [tint.opacity(0.18), .clear], center: .leading, startRadius: 10, endRadius: 420)
+                ContourTexture().opacity(0.18)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
+        }
     }
 }
 
