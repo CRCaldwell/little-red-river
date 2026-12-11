@@ -362,6 +362,12 @@ struct RiverMapCanvas: View {
             for p in order {
                 label(Text(p.name).font(labelFont).foregroundStyle(.white), at: proj.point(p.coord), gap: dm * 0.62 + 4)
             }
+            // Named places (islands, holes, fords) last, dimmer and in italics: they only appear
+            // where they fit, so more show up as the user zooms in.
+            for p in map.points where p != selected && p.type == "landmark" {
+                label(Text(p.name).font(labelFont.italic()).foregroundStyle(.white.opacity(0.72)),
+                      at: proj.point(p.coord), gap: dm * 0.5 + 3)
+            }
         }
     }
 
