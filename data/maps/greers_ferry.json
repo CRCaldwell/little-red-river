@@ -63,15 +63,6 @@
    "mile": 10.0
   },
   {
-   "name": "Helms Ford",
-   "type": "landmark",
-   "source": "USGS GNIS (public domain) coordinate",
-   "coord": [
-    -91.98654,
-    35.48203
-   ]
-  },
-  {
    "name": "Moss Dam Shoal",
    "type": "shoal",
    "source": "USACE/Heber Springs Little Red River map, river mile",
@@ -93,20 +84,16 @@
    "name": "Pangburn Access",
    "type": "ramp",
    "source": "AGFC tailwater map mile marker",
-   "mile": 22.1
+   "mile": 22.1,
+   "note": "End of the trout water on the Little Red."
   },
   {
-   "name": "Ramsey Access",
+   "name": "Dripping Springs Access",
    "type": "ramp",
-   "source": "AGFC tailwater map mile marker",
-   "mile": 27.1
-  },
-  {
-   "name": "Dripping Springs Access (Hwy 305)",
-   "type": "ramp",
-   "source": "AGFC tailwater map mile marker",
-   "mile": 30.4,
-   "note": "Downstream end of the trout regulations."
+   "mile": 21.3,
+   "approx": true,
+   "source": "Local angler report and Little Red River map (Dec 2026); position estimated by Claude",
+   "note": "Boat ramp just below Horseshoe Bend, above Pangburn."
   },
   {
    "name": "Beech Island",
@@ -209,7 +196,8 @@
    "type": "shoal",
    "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
    "mile": 22.8,
-   "approx": true
+   "approx": true,
+   "note": "Last shoal of the trout water."
   }
  ],
  "areas": [
