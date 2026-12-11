@@ -72,6 +72,9 @@ targets:
       base:
         PRODUCT_NAME: Tailwater
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.mac
+        # The Mac build stays "Sign to Run Locally" until a Mac distribution is set up (Developer ID + notarization).
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_IDENTITY: "-"
     scheme:
       testTargets: [TailwaterMacTests]
     info:
@@ -137,5 +140,7 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_MODULE_NAME: TailwaterMacTests
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_IDENTITY: "-"
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Tailwater.app/Contents/MacOS/Tailwater
         BUNDLE_LOADER: $(TEST_HOST)
