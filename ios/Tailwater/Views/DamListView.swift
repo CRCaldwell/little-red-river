@@ -12,36 +12,44 @@ struct DamListView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if case .failed(let msg) = store.state {
-                        Label(msg, systemImage: "wifi.exclamationmark")
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Text("Arkansas trout tailwaters").font(.subheadline).foregroundStyle(Theme.muted)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16)], spacing: 16) {
-                        ForEach(Rivers.fishingIds, id: \.self) { id in
-                            NavigationLink(value: route(id)) { RiverCard(id: id, feed: store.feeds[id]) }
-                                .buttonStyle(.plain)
+            GeometryReader { geo in
+                let wide = geo.size.width >= 900
+                let cols = geo.size.width >= 700 ? 2 : 1
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.m) {
+                        HomeHeader(showAbout: $showAbout)
+                        if case .failed(let msg) = store.state {
+                            Label(msg, systemImage: "wifi.exclamationmark")
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
+                        let cardH = wide ? max(280, (geo.size.height - 230) / 2) : 300
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: cols),
+                                  spacing: Spacing.m) {
+                            ForEach(Rivers.fishingIds, id: \.self) { id in
+                                NavigationLink(value: route(id)) {
+                                    RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id))
+                                        .frame(height: cardH)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        HomeFooter()
                     }
-                    if store.index == nil && store.state == .loading {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
-                    }
-                    StatusKey().padding(.top, 4)
+                    .padding(.horizontal, Spacing.l)
+                    .padding(.bottom, Spacing.m)
+                    .frame(minHeight: geo.size.height, alignment: .top)
                 }
-                .padding()
             }
-            .background(Theme.bg)
-            .navigationTitle("Tailwaters")
+            .background(Theme.bg.ignoresSafeArea())
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
+            .navigationTitle("Tailwater")
             .navigationDestination(for: RiverRoute.self) { r in
                 switch r {
                 case .dam(let d): DamView(damId: d.id, title: d.name)
                 case .riverOnly(let id, let title): RiverOnlyView(id: id, title: title)
                 }
-            }
-            .toolbar {
-                Button { showAbout = true } label: { Image(systemName: "info.circle") }
             }
             .refreshable { await store.refreshAll() }
             .task { await store.loadFishing() }
@@ -49,65 +57,242 @@ struct DamListView: View {
         }
     }
 
+    private func todaySchedule(_ id: String) -> [Int]? { store.schedule(dam: id, date: Dates.todayString()) }
+
     private func route(_ id: String) -> RiverRoute {
         if let d = store.index?.dams.first(where: { $0.id == id }) { return .dam(d) }
         return .riverOnly(id: id, title: RiverMap.load(id)?.name ?? id)
     }
 }
 
-/// Home card: the river's own outline (lake + tailwater) with live status laid over it.
+/// Spacing and radius tokens for the home dashboard.
+enum Spacing {
+    static let s: CGFloat = 8
+    static let m: CGFloat = 16
+    static let l: CGFloat = 24
+    static let radius: CGFloat = 22
+}
+
+/// Title band: app name, coverage, last update and refresh, over a faint contour texture.
+private struct HomeHeader: View {
+    @Environment(FeedStore.self) private var store
+    @Binding var showAbout: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Tailwater")
+                    .font(.system(size: 38, weight: .bold, design: .serif))
+                    .foregroundStyle(LinearGradient(colors: [.white, RiverPalette.lakeEdge], startPoint: .leading, endPoint: .trailing))
+                Text("Arkansas trout tailwaters · Little Red, White, Norfork")
+                    .font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 10) {
+                    Button { Task { await store.refreshAll() } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(store.state == .loading)
+                    Button { showAbout = true } label: { Image(systemName: "info.circle") }
+                }
+                .buttonStyle(.borderless)
+                .font(.title3)
+                if store.state == .loading {
+                    ProgressView().controlSize(.small)
+                } else if let t = store.lastRefresh {
+                    Text("Updated \(t.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.l).padding(.vertical, 18)
+        .background {
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.06, green: 0.16, blue: 0.22), Color(red: 0.07, green: 0.10, blue: 0.15)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                ContourTexture().opacity(0.22)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
+        }
+        .padding(.top, Spacing.m)
+    }
+}
+
+/// Soft topographic lines, drawn once; decoration only.
+private struct ContourTexture: View {
+    var body: some View {
+        Canvas { ctx, size in
+            for i in 0..<14 {
+                var p = Path()
+                let y0 = CGFloat(i) * size.height / 10 - size.height * 0.2
+                p.move(to: CGPoint(x: 0, y: y0))
+                var x: CGFloat = 0
+                while x <= size.width {
+                    let y = y0 + 10 * sin(x / 90 + CGFloat(i) * 0.7) + 6 * sin(x / 37 + CGFloat(i))
+                    p.addLine(to: CGPoint(x: x, y: y))
+                    x += 8
+                }
+                ctx.stroke(p, with: .color(RiverPalette.lakeEdge), lineWidth: 0.8)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HomeFooter: View {
+    var body: some View {
+        HStack(spacing: Spacing.m) {
+            ForEach([GenStatus.off, .minimum, .soon, .on], id: \.label) { s in
+                Label(s.short, systemImage: "circle.fill").foregroundStyle(s.color)
+            }
+            Spacer()
+            Text("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers · Weather: NWS")
+                .foregroundStyle(Theme.muted)
+        }
+        .font(.caption)
+        .labelStyle(.titleAndIcon)
+        .padding(.horizontal, 4)
+    }
+}
+
+/// Home card: the river's own outline (lake + tailwater) as art, live status, and today's run of the dam.
 private struct RiverCard: View {
     let id: String
     let feed: DamFeed?
+    let schedule: [Int]?
 
     var body: some View {
         let map = RiverMap.load(id)
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(red: 0.06, green: 0.12, blue: 0.18), Theme.card], startPoint: .topTrailing, endPoint: .bottomLeading)
+        let status = feed?.genStatus
+        let tint = status?.color ?? Theme.water
+        ZStack(alignment: .topLeading) {
+            // Backdrop: deep water gradient with a glow in the status colour.
+            LinearGradient(colors: [Color(red: 0.07, green: 0.15, blue: 0.21), Color(red: 0.09, green: 0.10, blue: 0.14)],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+            RadialGradient(colors: [tint.opacity(0.22), .clear], center: .topLeading, startRadius: 10, endRadius: 360)
             if let map {
-                RiverOutline(map: map, lineWidth: 2.5)
-                    .padding(.leading, 120).padding(.vertical, 10).padding(.trailing, 10)
-                    .opacity(0.95)
+                GeometryReader { g in
+                    RiverOutline(map: map, lineWidth: 3)
+                        .frame(width: g.size.width * 0.56, height: g.size.height * 0.66)
+                        .position(x: g.size.width * 0.70, y: g.size.height * 0.38)
+                        .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 12)
+                }
             }
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(map?.river ?? id).font(.title3.bold())
-                    Text("\(map?.name ?? "") Dam").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(map?.river ?? "River")
+                        .font(.system(.title, design: .serif).weight(.bold))
+                    Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
                 }
-                Spacer(minLength: 0)
-                if let feed {
-                    let s = feed.genStatus
-                    Label(s.label, systemImage: s.symbol)
-                        .font(.caption.bold())
+                if let feed, let status {
+                    Label(status.label, systemImage: status.symbol)
+                        .font(.system(.caption, design: .rounded).bold())
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(s.color.opacity(0.22), in: Capsule())
-                        .foregroundStyle(s.color)
-                    HStack(spacing: 14) {
-                        if let cfs = feed.current.releaseCfs {
-                            MiniStat(label: "Release", value: "\(Int(cfs).formatted()) cfs")
-                        }
-                        if let ft = feed.current.lakeFt {
-                            MiniStat(label: "Lake", value: String(format: "%.1f ft", ft))
-                        }
+                        .background(status.color.opacity(0.2), in: Capsule())
+                        .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
+                        .foregroundStyle(status.color)
+                    Spacer(minLength: 0)
+                    HStack(alignment: .bottom, spacing: 22) {
+                        BigStat(label: "Release", value: feed.current.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs")
+                        BigStat(label: "Units", value: feed.current.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–",
+                                unit: "of \(feed.dam.units)")
+                        BigStat(label: "Lake", value: feed.current.lakeFt.map { String(format: "%.1f", $0) } ?? "–", unit: "ft",
+                                note: feed.current.lakeVsTopConservationFt.map { String(format: "%+.1f vs full", $0) })
                     }
-                    if let w = feed.nextGeneration() {
-                        Text("Next: \(w.summary())").font(.caption).foregroundStyle(Theme.muted)
+                    if let w = feed.nextGeneration(liveToday: schedule) {
+                        Label("Next: \(w.summary())", systemImage: "clock")
+                            .font(.system(.callout, design: .rounded).weight(.medium))
                     }
+                    TwoDayStrip(feed: feed, todaySchedule: schedule)
                 } else {
-                    Label("Map, regulations, research", systemImage: "map")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Theme.water.opacity(0.18), in: Capsule())
-                        .foregroundStyle(Theme.water)
-                    Text("Live generation coming soon").font(.caption).foregroundStyle(Theme.muted)
+                    // Skeleton while the feed loads.
+                    Capsule().fill(.white.opacity(0.08)).frame(width: 140, height: 22)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 22) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.07)).frame(width: 70, height: 38)
+                        }
+                    }
+                    RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.06)).frame(height: 34)
                 }
             }
-            .padding()
+            .padding(Spacing.l - 4)
         }
-        .frame(height: 190)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke((feed?.genStatus.color ?? Theme.water).opacity(0.35), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
+        .overlay(RoundedRectangle(cornerRadius: Spacing.radius).stroke(tint.opacity(0.35), lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: Spacing.radius))
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct BigStat: View {
+    let label: String
+    let value: String
+    let unit: String
+    var note: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label.uppercased()).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
+                Text(unit).font(.caption).foregroundStyle(Theme.muted)
+            }
+            if let note { Text(note).font(.caption2).foregroundStyle(Theme.muted) }
+        }
+    }
+}
+
+/// Today and tomorrow, hour by hour: SWPA's schedule where posted (solid), otherwise our likely units (faded).
+private struct TwoDayStrip: View {
+    let feed: DamFeed
+    let todaySchedule: [Int]?
+
+    var body: some View {
+        let today = Dates.todayString()
+        let tomorrow = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date())
+        let a = hours(for: today, schedule: todaySchedule)
+        let b = hours(for: tomorrow, schedule: nil)
+        let now = Dates.currentHour()
+        let top = max(1, feed.dam.units)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 1.5) {
+                ForEach(0..<48, id: \.self) { i in
+                    let cell = i < 24 ? a[i] : b[i - 24]
+                    let u = cell.units
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(u > 0 ? Theme.gen.opacity(cell.scheduled ? 1 : 0.5) : .white.opacity(0.10))
+                        .frame(height: u > 0 ? 6 + 22 * min(1, Double(u) / Double(top)) : 3)
+                        .opacity(i < now ? 0.45 : 1)
+                        .overlay(alignment: .bottom) {
+                            if i == now { Rectangle().fill(.white).frame(width: 2, height: 30).offset(y: 2) }
+                        }
+                    if i == 23 { Rectangle().fill(.white.opacity(0.25)).frame(width: 1, height: 26) }
+                }
+            }
+            .frame(height: 30, alignment: .bottom)
+            HStack {
+                Text("Today"); Spacer(); Text("Tomorrow"); Spacer()
+                Text("solid = SWPA schedule · faded = likely").foregroundStyle(Theme.muted)
+            }
+            .font(.system(size: 10, design: .rounded))
+        }
+    }
+
+    private struct Cell { let units: Int; let scheduled: Bool }
+
+    private func hours(for date: String, schedule live: [Int]?) -> [Cell] {
+        let sched = live ?? feed.schedule.first(where: { $0.date == date })?.scheduledMw
+        if let s = sched, s.count == 24 {
+            return s.map { Cell(units: Double($0) >= feed.dam.unitMw / 2 ? max(1, Int((Double($0) / feed.dam.unitMw).rounded())) : 0, scheduled: true) }
+        }
+        if let lu = feed.forecast.first(where: { $0.date == date })?.likelyUnits, lu.count == 24 {
+            return lu.map { Cell(units: $0, scheduled: false) }
+        }
+        return Array(repeating: Cell(units: 0, scheduled: false), count: 24)
     }
 }
 
@@ -129,18 +314,6 @@ struct RiverStrip: View {
         }
         .background(Color(red: 0.05, green: 0.07, blue: 0.10), in: RoundedRectangle(cornerRadius: 16))
         .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-private struct StatusKey: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            ForEach([GenStatus.off, .soon, .on], id: \.label) { s in
-                Label(s.short, systemImage: "circle.fill").foregroundStyle(s.color)
-            }
-        }
-        .font(.caption)
-        .labelStyle(.titleAndIcon)
     }
 }
 
