@@ -10,6 +10,10 @@
   {
    "title": "2026-27 Arkansas Fishing Guidebook",
    "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+  },
+  {
+   "title": "Arkansas Fishing Guidebook: special regulations for flowing waters",
+   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters"
   }
  ],
  "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
@@ -46,11 +50,12 @@
    "area": "From its source at Norfork National Fish Hatchery to the North Fork River",
    "youth": true,
    "rules": [
-    "Youths and mobility-impaired anglers only (mobility-impaired from the accessible pier or boardwalk, with a mobility-impaired card).",
+    "Only youths under 16 and mobility-impaired anglers may fish (mobility-impaired from the accessible pier or boardwalk only, with a mobility-impaired card).",
     "Catch and release only; all trout released immediately.",
     "Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
     "One rod or pole, attended. Sunrise to sunset only."
-   ]
+   ],
+   "age": "Under 16 (age 15 and younger). No minimum age. Adults may not fish unless mobility impaired."
   }
  ]
 }

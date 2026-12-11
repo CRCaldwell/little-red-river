@@ -10,6 +10,10 @@
   {
    "title": "2026-27 Arkansas Fishing Guidebook",
    "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+  },
+  {
+   "title": "Arkansas Fishing Guidebook: special regulations for flowing waters",
+   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters"
   }
  ],
  "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
@@ -68,13 +72,13 @@
    "area": "From its source in John F. Kennedy Park to the Little Red River",
    "youth": true,
    "rules": [
+    "Upstream of the wooden vehicle bridge in JFK Park: only youths under 16 may fish.",
+    "Downstream of the bridge to the Little Red: youths under 16; anglers 16 and older only while accompanying a youth under 16 who is actively fishing (with a fishing license and trout permit); and mobility-impaired anglers (from the piers only, with a mobility-impaired card).",
     "Catch and release only; all trout released immediately.",
     "Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
-    "One rod or pole, attended.",
-    "Fishing sunrise to sunset only.",
-    "Upstream of the wooden vehicle bridge in JFK Park: youths only.",
-    "Downstream of the bridge: youths under 16, licensed adults with a trout permit who are accompanying a youth under 16 who is fishing, and mobility-impaired anglers (from the accessible piers only, with a mobility-impaired card)."
-   ]
+    "One rod or pole, attended. Sunrise to sunset only."
+   ],
+   "age": "Under 16 (age 15 and younger). No minimum age."
   }
  ]
 }
