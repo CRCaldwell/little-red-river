@@ -39,27 +39,12 @@
    "note": "Small shoal just below the first hairpin bend; a common reference point on the river."
   },
   {
-   "name": "John's Pocket",
-   "type": "shoal",
-   "source": "Local angler knowledge: small shoal below the first hairpin bend; a common reference point.",
-   "coord": [
-    -91.93811,
-    35.49857
-   ],
-   "note": "Small shoal and common reference point. Position approximate.",
-   "approx": true
-  },
-  {
    "name": "Richey Shoal",
    "type": "shoal",
    "mile": 7.75,
    "approx": true,
-   "source": "Local angler knowledge: just past the second hairpin bend. USGS GNIS lists a 'Ritchie Shoal' about 2.5 mi upstream near Canoe Creek.",
-   "note": "Just past the second hairpin bend, about mile 7.8. Position approximate.",
-   "coord": [
-    -91.94418,
-    35.50224
-   ]
+   "source": "Local angler report (Dec 2026); position estimated by Claude",
+   "note": "Just past the second hairpin bend. USGS lists a \"Ritchie Shoal\" about 2.5 miles upstream near Canoe Creek; local anglers put Richey Shoal here."
   },
   {
    "name": "Canoe Creek mouth",
