@@ -31,7 +31,7 @@
    "note": "AGFC lists it at about mile 5.3; shown at the head of Cow Shoals on our river line."
   },
   {
-   "name": "John's Pocket",
+   "name": "Jon's Pocket",
    "type": "shoal",
    "mile": 6.85,
    "approx": true,
@@ -39,12 +39,12 @@
    "note": "Small shoal just below the first hairpin bend; a common reference point on the river."
   },
   {
-   "name": "Richey Shoal",
+   "name": "Ritchey Shoal",
    "type": "shoal",
    "mile": 7.75,
    "approx": true,
    "source": "Local angler report (Dec 2026); position estimated by Claude",
-   "note": "Just past the second hairpin bend. USGS lists a \"Ritchie Shoal\" about 2.5 miles upstream near Canoe Creek; local anglers put Richey Shoal here."
+   "note": "Just past the second hairpin bend. USGS lists a \"Ritchie Shoal\" about 2.5 miles upstream near Canoe Creek; local anglers put Richey Shoal here. Also spelled Richey."
   },
   {
    "name": "Canoe Creek mouth",
@@ -107,6 +107,109 @@
    "source": "AGFC tailwater map mile marker",
    "mile": 30.4,
    "note": "Downstream end of the trout regulations."
+  },
+  {
+   "name": "Beech Island",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 1.8,
+   "approx": true,
+   "note": "Islands in the first long bend below JFK Park."
+  },
+  {
+   "name": "Winkley Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 10.45,
+   "approx": true
+  },
+  {
+   "name": "Red Banks",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 10.8,
+   "approx": true,
+   "note": "High bank on the outside of the big western bend."
+  },
+  {
+   "name": "Charlie's Island",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 11.0,
+   "approx": true
+  },
+  {
+   "name": "Baker's Ford",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 11.3,
+   "approx": true
+  },
+  {
+   "name": "Round Hole",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 11.6,
+   "approx": true
+  },
+  {
+   "name": "Scroncher Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 12.5,
+   "approx": true
+  },
+  {
+   "name": "Zeb Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 14.2,
+   "approx": true
+  },
+  {
+   "name": "Egypt Slough",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 14.45,
+   "approx": true,
+   "note": "Side channel off the main river."
+  },
+  {
+   "name": "Libby Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 15.0,
+   "approx": true
+  },
+  {
+   "name": "Dunham Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 18.5,
+   "approx": true,
+   "note": "Upper end of the Mossy Shoals catch-and-release area."
+  },
+  {
+   "name": "Rainbow Island",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 20.35,
+   "approx": true
+  },
+  {
+   "name": "Horseshoe Bend",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 20.65,
+   "approx": true,
+   "note": "Hairpin bend below Mossy Shoal."
+  },
+  {
+   "name": "Pangburn Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 22.8,
+   "approx": true
   }
  ],
  "areas": [
