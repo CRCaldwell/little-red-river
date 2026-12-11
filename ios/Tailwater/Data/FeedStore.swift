@@ -116,12 +116,4 @@ final class FeedStore {
         guard let data = try? Data(contentsOf: cacheDir.appendingPathComponent(name)) else { return nil }
         return try? decoder.decode(T.self, from: data)
     }
-
-    func rawJSON(dam id: String) -> String {
-        guard let data = try? Data(contentsOf: cacheDir.appendingPathComponent("\(id).json")),
-              let obj = try? JSONSerialization.jsonObject(with: data),
-              let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
-              let s = String(data: pretty, encoding: .utf8) else { return "No data saved yet." }
-        return s
-    }
 }

@@ -1,47 +1,70 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-enum DataMode: String, CaseIterable, Identifiable {
-    case table = "Table", raw = "Raw JSON"
-    var id: String { rawValue }
+/// The hourly table as a CSV file, built only when the user actually shares it.
+struct HourlyCSV: Transferable {
+    let damName: String
+    let hours: [HourObs]
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { Data($0.text.utf8) }
+            .suggestedFileName { "\($0.damName) hourly.csv" }
+    }
+
+    var text: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = Dates.central
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        func n(_ v: Double?, _ nd: Int) -> String { v.map { String(format: "%.\(nd)f", $0) } ?? "" }
+        var s = "time_central,generation_mwh,turbine_cfs,spill_cfs,release_cfs,lake_ft,tailwater_ft\n"
+        for r in hours {
+            s += [f.string(from: r.start), n(r.genMwh, 1), n(r.turbineCfs, 0), n(r.spillCfs, 0),
+                  n(r.releaseCfs, 0), n(r.lakeFt, 2), n(r.tailwaterFt, 2)].joined(separator: ",") + "\n"
+        }
+        return s
+    }
 }
 
 struct DataView: View {
-    @Environment(FeedStore.self) private var store
     let feed: DamFeed
     let damId: String
-    @State private var mode: DataMode = .table
+
+    private static let sourceLinks: [(String, String, String)] = [
+        ("Generation schedules", "Southwestern Power Administration", "https://www.energy.gov/swpa"),
+        ("Generation, releases, lake and tailwater", "U.S. Army Corps of Engineers (CWMS)", "https://water.usace.army.mil"),
+        ("Rain forecast", "National Weather Service", "https://www.weather.gov"),
+    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Mode", selection: $mode) {
-                ForEach(DataMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-
             HStack {
                 Text("Hourly, last 30 days (Central time)").font(.footnote).foregroundStyle(Theme.muted)
                 Spacer()
-                ShareLink(item: csv, preview: SharePreview("\(feed.dam.name) hourly.csv")) {
-                    Label("CSV", systemImage: "square.and.arrow.up")
+                ShareLink(item: HourlyCSV(damName: feed.dam.name, hours: feed.hours),
+                          preview: SharePreview("\(feed.dam.name) hourly.csv")) {
+                    Label("Export", systemImage: "square.and.arrow.up")
                 }
-                .font(.footnote)
+                .font(.footnote.bold())
             }
 
-            switch mode {
-            case .table: table
-            case .raw:
-                Text(store.rawJSON(dam: damId))
-                    .font(.system(size: 11, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(feed.sources.sorted(by: { $0.key < $1.key }), id: \.key) { k, v in
-                    Text("\(k.capitalized): \(v)")
+            table
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Data sources").font(.subheadline.bold())
+                ForEach(Self.sourceLinks, id: \.0) { what, who, url in
+                    if let u = URL(string: url) {
+                        Link(destination: u) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(who).font(.footnote)
+                                Text(what).font(.caption2).foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
                 }
-                Text("Feed updated \(feed.generatedAt)")
+                Text("Feed updated \(feed.generatedAt)").font(.caption2).foregroundStyle(Theme.muted)
             }
-            .font(.caption2).foregroundStyle(Theme.muted)
+            .padding(.top, 8)
         }
     }
 
@@ -77,14 +100,6 @@ struct DataView: View {
     private func fmt(_ v: Double?, _ nd: Int) -> String {
         guard let v else { return "–" }
         return String(format: "%.\(nd)f", v)
-    }
-
-    private var csv: String {
-        var s = feed.hourly.columns.joined(separator: ",") + "\n"
-        for r in feed.hourly.rows {
-            s += r.map { $0.string ?? "" }.joined(separator: ",") + "\n"
-        }
-        return s
     }
 }
 

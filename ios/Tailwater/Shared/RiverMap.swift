@@ -161,29 +161,40 @@ enum RiverPalette {
 }
 
 enum GenStatus {
-    case off, soon, on
+    case off, minimum, soon, on
 
     var label: String {
         switch self {
         case .off: "Not generating"
+        case .minimum: "Minimum flow only"
         case .soon: "Generation later today"
         case .on: "Generating"
         }
     }
     var short: String {
-        switch self { case .off: "Off"; case .soon: "Later today"; case .on: "Generating" }
+        switch self { case .off: "Off"; case .minimum: "Min flow"; case .soon: "Later today"; case .on: "Generating" }
     }
     var color: Color {
-        switch self { case .off: RiverPalette.statusOff; case .soon: RiverPalette.statusSoon; case .on: RiverPalette.statusOn }
+        switch self {
+        case .off: RiverPalette.statusOff
+        case .minimum: Color(red: 0.40, green: 0.72, blue: 0.95)
+        case .soon: RiverPalette.statusSoon
+        case .on: RiverPalette.statusOn
+        }
     }
     var symbol: String {
-        switch self { case .off: "checkmark.circle.fill"; case .soon: "clock.fill"; case .on: "bolt.fill" }
+        switch self { case .off: "checkmark.circle.fill"; case .minimum: "drop.fill"; case .soon: "clock.fill"; case .on: "bolt.fill" }
     }
 }
 
 extension DamFeed {
+    /// A trickle of generation (under half a unit, e.g. Bull Shoals' minimum-flow releases)
+    /// is reported as "minimum flow" rather than "generating".
     var genStatus: GenStatus {
-        if isGenerating { return .on }
+        if isGenerating {
+            if let u = current.unitsEquiv, u < 0.5 { return .minimum }
+            return .on
+        }
         if let w = nextGeneration(), w.date == Dates.day.string(from: Date()) { return .soon }
         return .off
     }
