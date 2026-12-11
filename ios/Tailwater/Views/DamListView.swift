@@ -44,7 +44,7 @@ struct DamListView: View {
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .navigationTitle("Tailwater")
+            .navigationTitle("Arkansas Tailwaters")
             .navigationDestination(for: RiverRoute.self) { r in
                 switch r {
                 case .dam(let d): DamView(damId: d.id, title: d.name)
@@ -81,10 +81,10 @@ private struct HomeHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.m) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Tailwater")
+                Text("Arkansas Tailwaters")
                     .font(.system(size: 38, weight: .bold, design: .serif))
                     .foregroundStyle(LinearGradient(colors: [.white, RiverPalette.lakeEdge], startPoint: .leading, endPoint: .trailing))
-                Text("Arkansas trout tailwaters · Little Red · White · Norfork · Beaver")
+                Text("Generation, flows & trout fishing · Little Red · White · Norfork · Beaver")
                     .font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
             }
             Spacer()
@@ -96,7 +96,7 @@ private struct HomeHeader: View {
                     .help("Refresh")
                     .disabled(store.state == .loading)
                     Button { showAbout = true } label: { Image(systemName: "info.circle.fill") }
-                        .help("About Tailwater")
+                        .help("About Arkansas Tailwaters")
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()

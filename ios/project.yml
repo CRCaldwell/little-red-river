@@ -20,7 +20,7 @@ targets:
     info:
       path: Tailwater/Info.plist
       properties:
-        CFBundleDisplayName: Tailwater
+        CFBundleDisplayName: Arkansas Tailwaters
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
@@ -50,7 +50,7 @@ targets:
     info:
       path: TailwaterTV/Info.plist
       properties:
-        CFBundleDisplayName: Tailwater
+        CFBundleDisplayName: Arkansas Tailwaters
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
   TailwaterMac:
@@ -72,7 +72,8 @@ targets:
     info:
       path: TailwaterMac/Info.plist
       properties:
-        CFBundleDisplayName: Tailwater
+        CFBundleDisplayName: Arkansas Tailwaters
+        CFBundleName: Arkansas Tailwaters
         LSApplicationCategoryType: public.app-category.weather
         NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
         NSLocationUsageDescription: Shows where you are on the river map. Your location stays on your device.
@@ -95,7 +96,7 @@ targets:
     info:
       path: TailwaterWatch/Info.plist
       properties:
-        CFBundleDisplayName: Tailwater
+        CFBundleDisplayName: AR Tailwaters
         WKApplication: true
         WKWatchOnly: true
         ITSAppUsesNonExemptEncryption: false
@@ -114,7 +115,7 @@ targets:
     info:
       path: TailwaterWatchWidget/Info.plist
       properties:
-        CFBundleDisplayName: Tailwater
+        CFBundleDisplayName: AR Tailwaters
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   TailwaterMacTests:

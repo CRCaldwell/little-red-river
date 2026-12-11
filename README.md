@@ -1,4 +1,6 @@
-# Tailwater: Arkansas trout tailwater generation and lake levels
+# Arkansas Tailwaters: generation, flows & trout fishing
+
+The app is named **Arkansas Tailwaters** ("AR Tailwaters" on Apple Watch). The Xcode project and targets keep the short name `Tailwater`.
 
 An iPhone app (SwiftUI) plus a small free data backend for **Greers Ferry Dam / Little Red River**. Bull Shoals (White River), Norfork and Beaver are next.
 
