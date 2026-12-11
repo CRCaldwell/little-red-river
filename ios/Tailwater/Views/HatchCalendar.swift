@@ -37,6 +37,7 @@ struct HatchFile: Codable {
 /// 12-month grid, one row per insect: shaded when active, darker at peak, this month outlined.
 /// Tap a row for sizes, flies by stage, time of day and sources.
 struct HatchCalendar: View {
+    @Environment(FeedStore.self) private var store
     let river: String
     @State private var open: String?
     @State private var waterNow: Double?
@@ -85,7 +86,7 @@ struct HatchCalendar: View {
                 Text("Shaded: active · darker: peak · outlined: this month. Tap an insect for sizes and flies.")
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
-            .task(id: river) { await loadWater() }
+            .task(id: "\(river)-\(store.refreshCount)") { await loadWater() }
         }
     }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import WidgetKit
+import WatchKit
 
 @main
 struct TailwaterWatchApp: App {
@@ -15,8 +16,21 @@ struct TailwaterWatchApp: App {
                     if p == .active, (store.lastRefresh ?? .distantPast).timeIntervalSinceNow < -300 {
                         Task { await refresh() }
                     }
+                    if p == .background { Self.scheduleRefresh() }
                 }
         }
+        // Background refresh about every 30 minutes (watchOS picks the time); also reloads the complication.
+        .backgroundTask(.appRefresh(Self.refreshId)) {
+            await refresh()
+            Self.scheduleRefresh()
+        }
+    }
+
+    static let refreshId = "com.crcaldwell.Tailwater.watch.refresh"
+
+    static func scheduleRefresh() {
+        WKApplication.shared().scheduleBackgroundRefresh(withPreferredDate: Date(timeIntervalSinceNow: 30 * 60),
+                                                         userInfo: refreshId as NSString) { _ in }
     }
 
     private func refresh() async {

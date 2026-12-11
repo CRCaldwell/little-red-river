@@ -41,6 +41,7 @@ enum WaterTemp {
 /// Now-tab panel: each gauge's water temperature now, against the normal range for today, with the last
 /// 7 days drawn over that band; plus the typical temperature through the year (when hatches come on).
 struct WaterTempPanel: View {
+    @Environment(FeedStore.self) private var store
     let damId: String
     @State private var series: [GaugeSeries] = []
 
@@ -55,7 +56,7 @@ struct WaterTempPanel: View {
                 Text("Live readings are provisional. Normal range = the middle 80% of readings for this date (10th to 90th percentile).")
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
-            .task(id: damId) {
+            .task(id: "\(damId)-\(store.refreshCount)") {
                 // USGS can take 10+ s for a week of readings: show today's first, then the week.
                 // Detached so a redraw of the screen doesn't cancel the slow request.
                 let ids = file.sites.map(\.usgs)

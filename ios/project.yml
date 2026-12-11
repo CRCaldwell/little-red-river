@@ -25,6 +25,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.crcaldwell.Tailwater.refresh]
   TailwaterTests:
     type: bundle.unit-test
     platform: iOS

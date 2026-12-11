@@ -108,8 +108,8 @@ private struct HomeHeader: View {
                 .font(.system(size: 24))
                 if store.state == .loading {
                     ProgressView().controlSize(.small)
-                } else if let t = store.lastRefresh {
-                    Text("Updated \(t.formatted(date: .omitted, time: .shortened))")
+                } else if store.feedGeneratedAt != nil {
+                    FreshnessLabel(generatedAt: store.feedGeneratedAt)
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             }

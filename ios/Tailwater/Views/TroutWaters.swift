@@ -39,7 +39,7 @@ enum USGSClient {
     /// Last two days of flow, stage and water temperature for the given USGS sites. Cached 10 minutes.
     static func series(sites: [String], period: String = "P2D", params: String = "00060,00065,00010") async throws -> [GaugeSeries] {
         let key = sites.joined(separator: ",") + period + params
-        if let (t, s) = cache[key], Date().timeIntervalSince(t) < 600 { return s }
+        if let (t, s) = cache[key], Date().timeIntervalSince(t) < 300 { return s }
         var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
         c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: sites.joined(separator: ",")),
                         .init(name: "parameterCd", value: params), .init(name: "period", value: period),
@@ -127,7 +127,7 @@ struct TroutWaterCard: View {
         .overlay(RoundedRectangle(cornerRadius: Spacing.radius).stroke(Theme.water.opacity(0.3), lineWidth: 1))
         .shadow(color: .black.opacity(0.3), radius: 12, y: 5)
         .contentShape(RoundedRectangle(cornerRadius: Spacing.radius))
-        .task(id: id) {
+        .task(id: "\(id)-\(store.refreshCount)") {
             let sites = map?.gauges?.map(\.usgs) ?? []
             if !sites.isEmpty { gauges = (try? await USGSClient.series(sites: sites)) ?? [] }
         }
@@ -294,7 +294,7 @@ struct TroutNowView: View {
             Text("Gauges: U.S. Geological Survey, provisional data. Not an official AGFC, USGS or dam-operator product. Always watch the water, not just your phone.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
-        .task(id: id) { await load() }
+        .task(id: "\(id)-\(store.refreshCount)") { await load() }
         .refreshable { await load() }
     }
 

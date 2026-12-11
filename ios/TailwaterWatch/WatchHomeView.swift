@@ -22,6 +22,8 @@ struct WatchHomeView: View {
                             if let u = f.current.unitsEquiv {
                                 Text(String(format: "%.1f of %d units", u, f.dam.units)).font(.caption).foregroundStyle(.secondary)
                             }
+                            FreshnessLabel(generatedAt: Dates.iso.date(from: f.generatedAt), compact: true)
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                     } header: { Text(f.dam.river) }
 

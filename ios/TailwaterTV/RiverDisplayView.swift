@@ -140,7 +140,7 @@ struct RiverDisplayView: View {
             }
 
             HStack {
-                Text("Updated \(Dates.iso.date(from: f.generatedAt)?.formatted(date: .omitted, time: .shortened) ?? "–")")
+                FreshnessLabel(generatedAt: Dates.iso.date(from: f.generatedAt))
                 Spacer()
                 Text("SWPA · U.S. Army Corps of Engineers · NWS. Not an official product. Water rises fast below the dam.")
             }

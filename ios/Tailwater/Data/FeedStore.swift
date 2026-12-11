@@ -2,7 +2,9 @@ import Foundation
 import Observation
 
 enum Config {
-    /// Where the GitHub Pages feed lives (backend/collect.py output).
+    /// Where the data feed lives (backend/collect.py output). The ONLY place the address appears: iPhone, iPad,
+    /// Mac, Apple TV, Watch and the complication all read it. To move to your own domain, change this one line,
+    /// e.g. https://data.arkansastailwaters.com/ (keep the trailing slash).
     static let feedBase = URL(string: "https://crcaldwell.github.io/little-red-river/data/")!
     static let userAgent = "Tailwater-iOS (github.com/CRCaldwell/little-red-river)"
 }
@@ -26,6 +28,15 @@ final class FeedStore {
     var troutWaters: [String: TroutWater] = [:]
     var state: LoadState = .idle
     var lastRefresh: Date?
+    /// Bumps after every refresh attempt so live panels (USGS gauges, water temperature) reload on the same timer.
+    var refreshCount = 0
+    /// When the server last built the feed (index.json generated_at).
+    var feedGeneratedAt: Date? { index.flatMap { Dates.iso.date(from: $0.generatedAt) } }
+
+    /// Refresh only if the last successful refresh is older than `maxAge` seconds.
+    func refreshIfStale(_ maxAge: TimeInterval) async {
+        if (lastRefresh ?? .distantPast).timeIntervalSinceNow < -maxAge { await refreshAll() }
+    }
 
     private let decoder: JSONDecoder = {
         let d = JSONDecoder()
@@ -43,6 +54,7 @@ final class FeedStore {
     }
 
     func refreshAll() async {
+        defer { refreshCount += 1 }
         state = .loading
         do {
             let i: FeedIndex = try await fetch("index.json")

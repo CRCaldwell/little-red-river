@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import BackgroundTasks
+#endif
 
 @main
 struct TailwaterApp: App {
@@ -11,14 +14,40 @@ struct TailwaterApp: App {
                 .environment(store)
                 .preferredColorScheme(.dark)
                 .tint(Theme.water)
-                .task { await store.refreshAll() }
-                .onChange(of: phase) { _, p in
-                    if p == .active, (store.lastRefresh ?? .distantPast).timeIntervalSinceNow < -300 {
-                        Task { await store.refreshAll() }
+                .task {
+                    // Load now, then every 10 minutes while the app is running. iOS pauses this loop in the
+                    // background; on the Mac it keeps the open window current.
+                    await store.refreshAll()
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(600))
+                        await store.refreshIfStale(540)
                     }
                 }
+                .onChange(of: phase) { _, p in
+                    if p == .active { Task { await store.refreshIfStale(300) } }
+                    #if os(iOS)
+                    if p == .background { Self.scheduleAppRefresh() }
+                    #endif
+                }
         }
+        #if os(iOS)
+        // Background refresh about every 30 minutes (iOS picks the actual time), so the app opens to recent data.
+        .backgroundTask(.appRefresh(Self.refreshTaskId)) {
+            Self.scheduleAppRefresh()
+            await store.refreshAll()
+        }
+        #endif
     }
+
+    #if os(iOS)
+    static let refreshTaskId = "com.crcaldwell.Tailwater.refresh"
+
+    static func scheduleAppRefresh() {
+        let r = BGAppRefreshTaskRequest(identifier: refreshTaskId)
+        r.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+    #endif
 }
 
 enum Theme {
