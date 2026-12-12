@@ -7,6 +7,7 @@ struct RegulationsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Regulations").font(.headline)
+            verifiedBanner
             if let s = regs.summary { Text(s).font(.subheadline) }
             ForEach(regs.sections ?? []) { sec in
                 VStack(alignment: .leading, spacing: 6) {
@@ -50,9 +51,46 @@ struct RegulationsSection: View {
                     Link("AGFC regulations", destination: url).font(.footnote.weight(.semibold))
                 }
                 Spacer()
-                if let up = regs.updated { Text("Checked \(up)").font(.caption).foregroundStyle(Theme.muted) }
+                if let n = regs.nextReview { Text("Next review \(n)").font(.caption).foregroundStyle(Theme.muted) }
             }
             Text("Always confirm current rules with AGFC before fishing.").font(.caption).foregroundStyle(Theme.muted)
+        }
+    }
+
+    /// "Verified Dec 12, 2026 against the 2026-27 Arkansas Fishing Guidebook", with a link to the AGFC source.
+    @ViewBuilder private var verifiedBanner: some View {
+        if regs.updated != nil || regs.verifiedAgainst != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Label {
+                    Text(verifiedText).font(.footnote.weight(.semibold))
+                } icon: {
+                    Image(systemName: "checkmark.seal")
+                }
+                .foregroundStyle(Theme.water)
+                if let u = regs.sourceUrl, let url = URL(string: u) {
+                    Link(destination: url) {
+                        Label("Read the official AGFC regulations", systemImage: "arrow.up.forward.square")
+                    }
+                    .font(.footnote)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.water.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var verifiedText: String {
+        var day = regs.updated ?? ""
+        if let u = regs.updated {
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
+            if let d = f.date(from: u) { day = d.formatted(date: .abbreviated, time: .omitted) }
+        }
+        switch (day.isEmpty, regs.verifiedAgainst) {
+        case (false, let src?): return "Verified \(day) against the \(src)"
+        case (false, nil): return "Last verified \(day)"
+        case (true, let src?): return "Verified against the \(src)"
+        default: return ""
         }
     }
 }

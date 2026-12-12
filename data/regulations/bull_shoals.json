@@ -1,68 +1,68 @@
 {
- "updated": "2026-12-10",
+ "updated": "2026-12-12",
  "next_review": "2027-06-15",
- "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+ "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
   {
-   "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+   "title": "AGFC: 2026-27 regulation changes (effective July 1, 2026)",
    "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
   },
   {
-   "title": "2026-27 Arkansas Fishing Guidebook",
-   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
-  },
-  {
-   "title": "Arkansas Fishing Guidebook: special regulations for flowing waters",
-   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters"
+   "title": "AGFC Code of Regulations (legal text)",
+   "url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31"
   }
  ],
- "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
  "watch": [
-  "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
+  "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "White River from 100 yards below Bull Shoals Dam to the Hwy 58 bridge at Guion. Upper river (dam to Norfork Access): keep 2 rainbows under 14 inches, release all other trout. Lower river: 2 trout, only 1 over 14 inches.",
+ "summary": "White River from 100 yards below Bull Shoals Dam to the Hwy 58 bridge at Guion. Dam to Norfork Access: keep 2 rainbows, release every trout 14 inches or longer. Norfork Access to Guion: 2 trout, only 1 over 14 inches. Trout permit required to fish.",
  "sections": [
   {
    "name": "Dam to Norfork Access",
-   "area": "100 yards below Bull Shoals Dam to the boat ramp at Norfork Access",
+   "area": "100 yards below Bull Shoals Dam to the Norfork Access boat ramp",
    "youth": false,
    "rules": [
-    "Daily limit 2 rainbow trout, each under 14 inches; all other trout species released immediately.",
-    "No fishing, boating or wading within 100 yards of the dam.",
-    "One rod or pole per angler, attended at all times.",
-    "Bait fishing only with a single hooking point per pole.",
-    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
-   ]
+    "Daily limit 2 rainbow trout; all trout 14 inches and longer must be released immediately.",
+    "No fishing within 100 yards of Bull Shoals Dam.",
+    "A trout permit is required to fish in this area.",
+    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
+    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
+   ],
+   "notes": "Reduced limit adopted because of trout hatchery production losses; in effect until further notice (AGFC, July 1, 2026)."
   },
   {
    "name": "Norfork Access to Guion",
-   "area": "Boat ramp at Norfork Access to the Arkansas Hwy 58 bridge at Guion",
+   "area": "Norfork Access boat ramp to the Arkansas Hwy 58 bridge at Guion",
    "youth": false,
    "rules": [
-    "Daily limit 2 trout; only 1 may be longer than 14 inches.",
-    "Brown, cutthroat and tiger trout: 24-inch minimum, 1 per day. Brook trout: 14-inch minimum, 1 per day.",
-    "One rod or pole per angler, attended at all times.",
-    "Bait fishing only with a single hooking point per pole.",
-    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+    "Daily limit 2 trout; only 1 may be over 14 inches.",
+    "The limit may be 2 rainbows under 14 inches, or 1 rainbow under 14 inches plus one of: a rainbow or brook trout 14 inches or longer, or a cutthroat, brown or tiger trout 24 inches or longer.",
+    "A trout permit is required to fish in this area.",
+    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
+    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
    ]
   },
   {
    "name": "Bull Shoals Dam Catch-and-Release Area",
-   "area": "100 yards below the dam to the upstream boundary of Bull Shoals-White River State Park, as signed. Open Feb 1 to Oct 31.",
+   "area": "100 yards below the dam to the upstream boundary of Bull Shoals-White River State Park, as signed. Catch and release Feb 1 to Oct 31.",
    "youth": false,
    "rules": [
     "All trout must be released immediately.",
-    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
-    "No chumming."
+    "Artificial lures or flies only; all hooks barbless; no natural or scented bait.",
+    "No chumming. Catching bait with bait tackle is not allowed."
    ]
   },
   {
-   "name": "Bull Shoals Dam Closed Area",
+   "name": "Bull Shoals Dam Closed Area (Nov 1 to Jan 31)",
    "area": "100 yards below the dam to the wing dike at the state park trout dock",
    "youth": false,
    "rules": [
-    "Closed to fishing and wading Nov 1 to Jan 31."
+    "Closed to fishing Nov 1 to Jan 31."
    ]
   },
   {
@@ -70,31 +70,41 @@
    "area": "Wing dike at the state park trout dock to the downstream boundary of the state park, Nov 1 to Jan 31",
    "youth": false,
    "rules": [
-    "All brown trout released immediately.",
-    "Artificial lures or flies only; all hooks barbless. No natural or scented bait. No chumming.",
+    "Brown trout must be released immediately.",
+    "Artificial lures or flies only; all hooks barbless; no natural or scented bait. No chumming. Catching bait with bait tackle is not allowed.",
     "No fishing from 30 minutes after sunset to 30 minutes before sunrise."
    ]
   },
   {
    "name": "Rim Shoals Catch-and-Release Area",
-   "area": "Sign just above the mouth of Jenkins Creek to the first power line downstream, as signed",
+   "area": "Sign immediately above the mouth of Jenkins Creek to the first electric power line downstream, as signed (near Cotter)",
    "youth": false,
    "rules": [
     "All trout must be released immediately.",
-    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
-    "No chumming."
+    "Artificial lures or flies only; all hooks barbless; no natural or scented bait.",
+    "No chumming. Catching bait with bait tackle is not allowed."
    ]
   },
   {
    "name": "Big Spring at Cotter (youth and disabled)",
    "area": "From its source to the White River",
+   "age": "Under 16, accompanied by an adult, plus adults who are 100% permanently and totally disabled.",
    "youth": true,
    "rules": [
-    "Only youths under 16 accompanied by an adult, and adults who are 100% permanently and totally disabled (with proof, a fishing license and a trout permit), may fish.",
-    "All fish released. Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
-    "Sunrise to sunset. No fishing in the swimming hole at the upstream end. No motorized boats."
-   ],
-   "age": "Under 16 (age 15 and younger), accompanied by an adult. No minimum age."
+    "Only youths under 16 accompanied by an adult, and adults who are 100% permanently and totally disabled (carrying proof, a fishing license and a trout permit), may fish.",
+    "Trout must be released immediately. Artificial lures with a single barbless hooking point only; no natural or scented bait. No chumming. Catching bait with bait tackle is not allowed.",
+    "One rod or pole, attended; no other devices. Sunrise to sunset only.",
+    "No fishing in the swimming hole at the upstream end. No motorized boats."
+   ]
+  },
+  {
+   "name": "Smallmouth bass (Blue Ribbon Stream)",
+   "area": "White River from 100 yards below Bull Shoals Dam to Guion",
+   "youth": false,
+   "rules": [
+    "Smallmouth bass daily limit 1, and it must be at least 15 inches long."
+   ]
   }
- ]
+ ],
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
 }

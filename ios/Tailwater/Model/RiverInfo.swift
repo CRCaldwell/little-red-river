@@ -12,6 +12,8 @@ struct Regulations: Codable {
     let sections: [RegSection]?
     let disclaimer: String?
     let otherSources: [LinkRef]?
+    /// What the summary was checked against, e.g. "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)".
+    let verifiedAgainst: String?
 }
 
 struct LinkRef: Codable, Hashable {

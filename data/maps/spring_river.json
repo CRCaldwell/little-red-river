@@ -18,7 +18,7 @@
  ],
  "points": [
   {
-   "name": "Mammoth Spring / Dam #1",
+   "name": "Mammoth Spring / Dam No. 1",
    "type": "landmark",
    "mile": 0,
    "coord": [
@@ -26,7 +26,7 @@
     36.495
    ],
    "source": "USGS / National Inventory of Dams (AR01156)",
-   "note": "Spring puts out about 9.8 million gallons an hour of 58°F water. Trout zone starts 100 yards below the dam."
+   "note": "Mammoth Spring, about 9 million gallons an hour of 58°F water, flows into Spring Lake and over Dam No. 1, a hand-laid stone mill dam built in 1887-88. It powered a mill and later a small hydro plant (until 1972) and no longer generates: the river runs at whatever the spring puts out. Trout zone starts 100 yards below the dam."
   },
   {
    "name": "Lassiter Walk-in",
@@ -44,14 +44,15 @@
    "note": "Handicap-accessible fishing."
   },
   {
-   "name": "Dam #3",
+   "name": "Dam No. 3",
    "type": "landmark",
    "mile": 2.6,
    "coord": [
     -91.53,
     36.46667
    ],
-   "source": "National Inventory of Dams (AR01157)"
+   "source": "National Inventory of Dams (AR01157)",
+   "note": "Old low dam from the Arkansas-Missouri Power days (power ended in 1972). It doesn't generate; water spills over it. Use care around it."
   },
   {
    "name": "Jim Hinkle Spring River Hatchery",
@@ -117,5 +118,5 @@
   "radar": "KPAH"
  },
  "links": [],
- "note": "Not a tailwater: spring-fed, steady flow (typically ~200-700 cfs). Positions approximate; use the official AGFC map and posted signs."
+ "note": "Not a tailwater: spring-fed, so flow is steady (typically ~200-700 cfs) with no generation schedule. The old dams on this stretch don't generate. Positions approximate; use the official AGFC map and posted signs."
 }

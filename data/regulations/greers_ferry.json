@@ -1,49 +1,47 @@
 {
- "updated": "2026-12-10",
+ "updated": "2026-12-12",
  "next_review": "2027-06-15",
- "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+ "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
   {
-   "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+   "title": "AGFC: 2026-27 regulation changes (effective July 1, 2026)",
    "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
   },
   {
-   "title": "2026-27 Arkansas Fishing Guidebook",
-   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
-  },
-  {
-   "title": "Arkansas Fishing Guidebook: special regulations for flowing waters",
-   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters"
+   "title": "AGFC Code of Regulations (legal text)",
+   "url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31"
   }
  ],
- "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
  "watch": [
-  "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
+  "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: keep 2 trout a day, any species, all under 14 inches. Three catch-and-release areas and the Collins Creek youth stream have extra rules.",
+ "summary": "Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: keep 2 trout a day, and release every trout 14 inches or longer. Trout permit required to fish. Three catch-and-release areas and the Collins Creek youth stream have extra rules.",
  "sections": [
   {
    "name": "Greers Ferry Tailwater (whole river)",
-   "area": "100 yards below the dam to the Arkansas Hwy 305 bridge",
+   "area": "100 yards below Greers Ferry Dam to the Arkansas Hwy 305 bridge",
    "youth": false,
    "rules": [
-    "Daily limit 2 trout (all species combined); any trout 14 inches or longer must be released.",
-    "No fishing, boating or wading within 100 yards of the dam.",
-    "One rod or pole per angler, attended at all times.",
-    "Bait fishing only with a single hooking point per pole.",
-    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+    "Daily limit 2 trout; all trout 14 inches and longer must be released immediately.",
+    "No fishing within 100 yards of Greers Ferry Dam.",
+    "A trout permit is required to fish in this area.",
+    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
+    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
    ],
-   "notes": "Reduced limits adopted because of hatchery losses; in effect until further notice."
+   "notes": "Reduced limit adopted because of trout hatchery production losses; in effect until further notice (AGFC, July 1, 2026)."
   },
   {
    "name": "JFK Catch-and-Release Area",
-   "area": "100 yards below the dam to about 0.5 mile downstream (last hatchery outfall in John F. Kennedy Park), as signed",
+   "area": "100 yards below the dam to about 0.5 mile downstream (last Greers Ferry National Fish Hatchery outfall in John F. Kennedy Park), as signed",
    "youth": false,
    "rules": [
     "All trout must be released immediately.",
-    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
-    "No chumming."
+    "Artificial lures or flies only; no natural or scented bait. Multiple-point hooks allowed, all barbless.",
+    "No chumming. Catching bait with bait tackle is not allowed."
    ]
   },
   {
@@ -52,33 +50,34 @@
    "youth": false,
    "rules": [
     "All trout must be released immediately.",
-    "Artificial lures with a single barbless hook only. No natural or scented bait.",
-    "No chumming.",
-    "Closed to night fishing Oct 1 to Dec 31 (half hour after sunset to half hour before sunrise)."
+    "Artificial lures with a single barbless hooking point per pole only; no natural or scented bait.",
+    "No chumming. Catching bait with bait tackle is not allowed.",
+    "Closed to fishing from 30 minutes after sunset to 30 minutes before sunrise (year-round)."
    ]
   },
   {
    "name": "Mossy Shoals Catch-and-Release Area",
-   "area": "Head of Dunham Shoals to the end of Mossy Shoals, as signed",
+   "area": "Upstream end of Dunham Shoals to the downstream end of Mossy Shoals, as signed",
    "youth": false,
    "rules": [
     "All trout must be released immediately.",
-    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
-    "No chumming."
+    "Artificial lures or flies only; no natural or scented bait. Multiple-point hooks allowed, all barbless.",
+    "No chumming. Catching bait with bait tackle is not allowed."
    ]
   },
   {
    "name": "Collins Creek (youth stream)",
    "area": "From its source in John F. Kennedy Park to the Little Red River",
+   "age": "Under 16. Below the JFK Park wooden bridge, also adults fishing with an actively fishing youth under 16, and mobility-impaired anglers (piers only).",
    "youth": true,
    "rules": [
-    "Upstream of the wooden vehicle bridge in JFK Park: only youths under 16 may fish.",
-    "Downstream of the bridge to the Little Red: youths under 16; anglers 16 and older only while accompanying a youth under 16 who is actively fishing (with a fishing license and trout permit); and mobility-impaired anglers (from the piers only, with a mobility-impaired card).",
-    "Catch and release only; all trout released immediately.",
-    "Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
-    "One rod or pole, attended. Sunrise to sunset only."
-   ],
-   "age": "Under 16 (age 15 and younger). No minimum age."
+    "Source to the wooden vehicle bridge in JFK Park: only youths under 16 may fish.",
+    "Wooden vehicle bridge to the Little Red: youths under 16, anglers over 16 accompanying a youth under 16 who is actively fishing, and mobility-impaired anglers (from the piers only, with a mobility-impaired card).",
+    "All trout must be released immediately.",
+    "Artificial lures with a single barbless hooking point only; no natural or scented bait. No chumming. Catching bait with bait tackle is not allowed.",
+    "One rod or pole, attended; no other devices. Sunrise to sunset only."
+   ]
   }
- ]
+ ],
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
 }

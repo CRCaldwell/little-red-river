@@ -8,6 +8,8 @@ struct WeatherView: View {
     @State private var radarTime: Date?
 
     private var site: [Double] { RiverMap.load(damId)?.weatherSite ?? [-92, 35.5] }
+    /// Where the forecast is for: "at the dam" on the tailwaters, "at Mammoth Spring" on the spring-fed Spring River.
+    private var placeLabel: String { RiverMap.load(damId)?.weatherAnchor?.name.map { "at \($0)" } ?? "at the dam" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -70,7 +72,7 @@ struct WeatherView: View {
     }
 
     private func hourly(_ w: DamWeather) -> some View {
-        Panel("Next 24 hours", subtitle: "NWS hourly forecast at the dam", symbol: "clock") {
+        Panel("Next 24 hours", subtitle: "NWS hourly forecast \(placeLabel)", symbol: "clock") {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(w.hourly) { p in
@@ -107,7 +109,7 @@ struct WeatherView: View {
                     Label("NWS radar (\(site))", systemImage: "arrow.up.forward.square")
                 }
                 Spacer()
-                Text("Orange line: the tailwater").font(.caption).foregroundStyle(Theme.muted)
+                Text(RiverMap.load(damId)?.isTailwater == false ? "Orange line: the river" : "Orange line: the tailwater").font(.caption).foregroundStyle(Theme.muted)
             }
             .font(.system(.subheadline, design: .rounded).weight(.semibold))
             Text("Radar data: RainViewer.com · Map: Apple Maps").font(.caption2).foregroundStyle(Theme.muted)
