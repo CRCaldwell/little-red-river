@@ -178,4 +178,30 @@ final class TailwaterTests: XCTestCase {
             XCTAssertLessThan(ring.count, 1000, id)
         }
     }
+
+    /// Corps posts generation for the newest hour before the release: fill the release from plant + spill,
+    /// and never swap in a live block that has no release or isn't newer than the feed.
+    func testCorpsLiveOutOfStep() throws {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let noon = Date(timeIntervalSince1970: 1_800_000_000), eleven = noon.addingTimeInterval(-3600)
+        // Generation and plant flow posted through noon; Res Out only through 11:00; no spill series.
+        let c = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [eleven: 8.4, noon: 8.5], plant: [eleven: 766, noon: 752],
+                                             spill: [:], out: [eleven: 766], elev: [noon: 651.37], tail: [noon: 450.78]))
+        XCTAssertEqual(c.releaseCfs, 752)
+        XCTAssertEqual(c.hourStart, Dates.iso.string(from: eleven))
+        XCTAssertEqual(c.liveFromCorps, true)
+        // Nothing to fill from: no release, so the feed's block is kept.
+        let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:],
+                                                elev: [noon: 651.37], tail: [:]))
+        XCTAssertNil(bare.releaseCfs)
+        XCTAssertNil(CorpsLive.merged(feed, live: bare).current.liveFromCorps)
+        // Newer and complete: swapped in.
+        XCTAssertEqual(CorpsLive.merged(feed, live: c).current.liveFromCorps, true)
+        // Not newer than the feed's hour: kept.
+        let old = Current(hourStart: "2000-01-01T00:00:00Z", genMwh: 1, unitsEquiv: 0.1, turbineCfs: 1, spillCfs: 0, releaseCfs: 1,
+                      lakeFt: nil, lakeAt: nil, tailwaterFt: nil, lakeVsTopConservationFt: nil, liveFromCorps: true)
+        XCTAssertNil(CorpsLive.merged(feed, live: old).current.liveFromCorps)
+    }
 }

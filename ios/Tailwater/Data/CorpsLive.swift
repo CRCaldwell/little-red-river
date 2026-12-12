@@ -5,7 +5,9 @@ import Foundation
 /// collector uses. So "is it generating right now?" keeps working even if our server stops updating.
 /// Mirrors backend/cwms.py SERIES and the `current` block in backend/collect.py.
 enum CorpsLive {
-    static let staleAfter: TimeInterval = 2 * 3600
+    /// The feed's newest hour normally runs 1.5–2.5 h behind (the Corps stamps hourly values at the end of the
+    /// hour and posts them late), so only call it stale well past that.
+    static let staleAfter: TimeInterval = 4 * 3600
 
     /// cwms_prefix from backend/dams.json. Kept here so the fallback works even when the feed can't be reached.
     static let prefix = [
@@ -21,8 +23,14 @@ enum CorpsLive {
         let feedHour = feed.current.hourStart.flatMap { Dates.iso.date(from: $0) }
         guard (feedHour ?? .distantPast).timeIntervalSinceNow < -staleAfter,
               let live = try? await current(for: feed.dam) else { return feed }
-        let liveHour = live.hourStart.flatMap { Dates.iso.date(from: $0) }
-        guard let lh = liveHour, lh > (feedHour ?? .distantPast) else { return feed }
+        return merged(feed, live: live)
+    }
+
+    /// Use the live block only if it is newer than the feed's hour and has a release; otherwise keep the feed.
+    static func merged(_ feed: DamFeed, live: Current) -> DamFeed {
+        let feedHour = feed.current.hourStart.flatMap { Dates.iso.date(from: $0) }
+        guard let lh = live.hourStart.flatMap({ Dates.iso.date(from: $0) }), lh > (feedHour ?? .distantPast),
+              live.releaseCfs != nil else { return feed }
         var f = feed
         f.current = live
         return f
@@ -38,11 +46,22 @@ enum CorpsLive {
         async let tw = series("\(p)-Tailwater.Elev-Downstream.Inst.1Hour.0.Decodes-rev")
         let g = (try? await gen) ?? [:], pl = (try? await plant) ?? [:], sp = (try? await spill) ?? [:]
         let o = (try? await out) ?? [:], e = (try? await elev) ?? [:], t = (try? await tw) ?? [:]
+        guard let c = build(dam: dam, gen: g, plant: pl, spill: sp, out: o, elev: e, tail: t) else {
+            throw URLError(.zeroByteResource)
+        }
+        return c
+    }
+
+    /// Turns the Corps series into a `current` block. Pure, so it can be tested.
+    static func build(dam: DamInfo, gen g: [Date: Double], plant pl: [Date: Double], spill sp: [Date: Double],
+                      out o: [Date: Double], elev e: [Date: Double], tail t: [Date: Double]) -> Current? {
 
         // Hourly generation and flows are stamped at the END of the hour; the feed labels the hour by its start.
         let gEnd = g.keys.max()
         let lakeAt = e.keys.max()
-        guard gEnd != nil || lakeAt != nil else { throw URLError(.zeroByteResource) }
+        guard gEnd != nil || lakeAt != nil else { return nil }
+        // Generation often posts before the release (Res Out) for the same hour: fall back to plant + spill.
+        let release = gEnd.flatMap { h in o[h] ?? pl[h].map { $0 + (sp[h] ?? 0) } }
         let genMwh = gEnd.flatMap { g[$0] }
         let lake = lakeAt.flatMap { e[$0] }
         return Current(
@@ -51,7 +70,7 @@ enum CorpsLive {
             unitsEquiv: genMwh.map { ($0 / dam.unitMw * 100).rounded() / 100 },
             turbineCfs: gEnd.flatMap { pl[$0] },
             spillCfs: gEnd.flatMap { sp[$0] },
-            releaseCfs: gEnd.flatMap { o[$0] },
+            releaseCfs: release,
             lakeFt: lake.map { ($0 * 100).rounded() / 100 },
             lakeAt: lakeAt.map { Dates.iso.string(from: $0) },
             tailwaterFt: t.keys.max().flatMap { t[$0] }.map { ($0 * 100).rounded() / 100 },
