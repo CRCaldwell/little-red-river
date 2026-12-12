@@ -2,5 +2,57 @@
   "dam_id": "beaver",
   "updated": "2026-12-12",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
-  "entries": []
+  "entries": [
+    {
+      "name": "McLellan's Fly Shop",
+      "kind": "shop",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://mcflyshop.com/",
+      "facebook": "https://www.facebook.com/McLellans-Fly-Shop-106935525121",
+      "instagram": "https://www.instagram.com/mcflyshop/",
+      "booking": null,
+      "phone": "479-251-7037",
+      "town": "Fayetteville",
+      "note": "Northwest Arkansas fly shop: gear, flies and tying supplies. The nearest dedicated fly shop to the Beaver tailwater.",
+      "verified": false,
+      "source": "https://mcflyshop.com/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Busch Mountain Fishing Guide Service",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://buschmountainfishing.net/",
+      "facebook": "https://www.facebook.com/Buschmountainfishingguide",
+      "instagram": null,
+      "booking": "https://buschmountainfishing.net/fishing-trip-availability/",
+      "phone": "479-244-0039",
+      "town": "Eureka Springs",
+      "note": "Fly and spin trips on the Beaver tailwater, plus Beaver Lake.",
+      "verified": false,
+      "source": "https://buschmountainfishing.net/beaver-tailwaters-fishing-guide/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "NWATROUT Fly Fishing Guide (Erik Kraps)",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://nwatrout.com/",
+      "facebook": "https://www.facebook.com/nwatrout",
+      "instagram": "https://www.instagram.com/nwatrout_fly_fishing_guide",
+      "booking": null,
+      "phone": "479-426-6827",
+      "town": "Eureka Springs",
+      "note": "Fly fishing trips on the Beaver tailwater.",
+      "verified": false,
+      "source": "https://nwatrout.com/",
+      "checked": "2026-12-12"
+    }
+  ]
 }
