@@ -16,19 +16,25 @@
    "name": "Dam Site walk-in access",
    "type": "walkin",
    "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 1
+   "mile": 1,
+   "note": "Walk-in access points along Dam Site Park (Riverview and The Pines camping areas).",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Parker Bend Access",
-   "type": "ramp",
+   "type": "walkin",
    "source": "AGFC tailwater map mile marker",
-   "mile": 2
+   "mile": 2,
+   "note": "Walk-in and handicap access at about mile 2, by Wallace Bluff and Dick's Creek.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Bertrand Access",
    "type": "ramp",
    "source": "AGFC tailwater map mile marker",
-   "mile": 3.2
+   "mile": 3.2,
+   "note": "Boat ramp at about mile 3.2, with walk-in paths to the river nearby.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Blue Spring",
@@ -44,7 +50,8 @@
    "type": "ramp",
    "source": "AGFC tailwater map mile marker",
    "mile": 7,
-   "note": "Downstream end of the tailwater regulations."
+   "note": "Boat ramp at about mile 7. Downstream end of the tailwater regulations.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Crane Roost Bluff",

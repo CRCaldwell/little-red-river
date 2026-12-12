@@ -14,7 +14,9 @@
    "name": "Jim Griffin Access",
    "type": "walkin",
    "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 1
+   "mile": 1,
+   "note": "Walk-in and handicap access just below the dam, beside the state park.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Bull Shoals-White River State Park ramp",
@@ -378,6 +380,22 @@
    "source": "Business's own website (sits beside the public access of the same name); position approximate",
    "mile": 61.1,
    "approx": true
+  },
+  {
+   "name": "Rim Shoals Walk-in Access",
+   "type": "walkin",
+   "mile": 22.8,
+   "approx": true,
+   "source": "AGFC tailwater map; position estimated by Claude",
+   "note": "Walk-in access to the Rim Shoals catch-and-release area, below Rim Shoals Access."
+  },
+  {
+   "name": "Cartney Walk-in Access",
+   "type": "walkin",
+   "mile": 34.8,
+   "approx": true,
+   "source": "AGFC tailwater map; position estimated by Claude",
+   "note": "Walk-in access just above Cartney Access."
   }
  ],
  "areas": [
