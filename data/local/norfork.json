@@ -47,5 +47,17 @@
   "flow_source": "USACE CWMS release data (Norfork Flow-Res Out, Jun-Dec 2026); Steve Dally Outfitters on wading levels."
  },
  "cell_coverage": null,
- "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab."
+ "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab.",
+ "services": {
+  "camping": [
+   {
+    "name": "Dam Quarry campground (USACE)",
+    "where": "Below Norfork Dam on the North Fork River and Dry Run Creek, 170 Picnic Drive",
+    "note": "Electric sites, showers, boat ramp; open year-round (lower winter rates Nov-Mar, some water shut off from Nov 1). Reserve on Recreation.gov.",
+    "phone": "870-499-7216",
+    "url": "https://www.recreation.gov/camping/campgrounds/232565",
+    "source": "Recreation.gov listing, checked 2026-12-12"
+   }
+  ]
+ }
 }

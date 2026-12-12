@@ -120,5 +120,16 @@
   "flow_source": "USACE CWMS release data (Bull Shoals Flow-Res Out, Jun-Dec 2026: lowest hourly release 590 cfs); Steve Dally Outfitters (600 cfs replaced the old 50 cfs low in July 2013)."
  },
  "cell_coverage": null,
- "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab."
+ "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab.",
+ "services": {
+  "camping": [
+   {
+    "name": "Bull Shoals-White River State Park campground",
+    "where": "Below Bull Shoals Dam on the White River",
+    "note": "109 campsites (tent and RV) and a marina with boat rentals.",
+    "url": "https://www.arkansasstateparks.com/bullshoalswhiteriver/",
+    "source": "Arkansas State Parks, checked 2026-12-12"
+   }
+  ]
+ }
 }
