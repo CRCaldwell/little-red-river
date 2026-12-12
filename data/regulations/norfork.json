@@ -12,50 +12,63 @@
    "url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31"
   }
  ],
- "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
+ "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
  "watch": [
   "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "North Fork River from 100 yards below Norfork Dam to the White River: keep 2 rainbows, release every trout 14 inches or longer. Trout permit required to fish. Dry Run Creek is for youths and mobility-impaired anglers only.",
+ "summary": "North Fork River from 100 yards below Norfork Dam to the White River: daily limit of 2 rainbow trout, and all trout 14 inches and longer must be released. A trout permit is required to fish. Dry Run Creek is limited to youths under 16 and mobility-impaired anglers. Full AGFC wording below.",
  "sections": [
   {
    "name": "Norfork Tailwater (whole river)",
-   "area": "100 yards below Norfork Dam to the confluence with the White River",
+   "area": "From 100 yards below Norfork Dam to its confluence with the White River",
    "youth": false,
    "rules": [
-    "Daily limit 2 rainbow trout; all trout 14 inches and longer must be released immediately.",
     "No fishing within 100 yards of Norfork Dam.",
     "A trout permit is required to fish in this area.",
-    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
-    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
-    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
+    "Anglers may use no more than one fishing rod or pole at a time and must attend it at all times.",
+    "No other devices may be used to catch fish, except bait tackle to catch baitfish.",
+    "Multiple point hooks with barbs are allowed, unless fishing with bait or inside the Catch-and-Release Area.",
+    "Baitfishing only allowed with a single hooking point.",
+    "Daily limit of 2 rainbow trout; all trout 14 inches and longer must be released immediately.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, harvest of any trout other than rainbow trout is prohibited."
    ],
-   "notes": "Reduced limit adopted because of trout hatchery production losses; in effect until further notice (AGFC, July 1, 2026)."
+   "notes": "AGFC (July 1, 2026): “As a continued response to trout production losses at the Jim Hinkle Spring River State Fish Hatchery and the Norfork National Fish Hatchery, the following regulations were adopted until further notice.” Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Norfork Tailwater (North Fork River)."
   },
   {
    "name": "Norfork Catch-and-Release Area",
-   "area": "Downstream end of Long Hole to the Bill Ackerman/River Ridge Walk-in Access, as signed",
+   "area": "From downstream end of Long Hole to Bill Ackerman/River Ridge Walk-in Access, as indicated by signs.",
    "youth": false,
    "rules": [
-    "All trout must be released immediately.",
-    "Artificial lures or flies only; all hooks barbless; no natural or scented bait.",
-    "No chumming. Catching bait with bait tackle is not allowed."
-   ]
+    "Trout must be released immediately.",
+    "Only artificial lures or flies may be used (natural or scented baits are not allowed).",
+    "All hooking points must be barbless.",
+    "Chumming is not allowed.",
+    "Catching bait with bait tackle is not allowed."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Norfork Tailwater (North Fork River)."
   },
   {
    "name": "Dry Run Creek (youth stream)",
-   "area": "From its source at Norfork National Fish Hatchery to the Norfork Tailwater, as signed",
-   "age": "Under 16, plus mobility-impaired anglers (piers and boardwalk only).",
+   "area": "From its source to the confluence with the Norfork Tailwater, as indicated by signs",
    "youth": true,
    "rules": [
-    "Only youths under 16 and mobility-impaired anglers may fish (mobility-impaired from the piers and boardwalk only, with a mobility-impaired card).",
-    "All trout must be released immediately.",
-    "Artificial lures with a single barbless hooking point per pole only; no natural or scented bait. No chumming. Catching bait with bait tackle is not allowed.",
-    "One rod or pole, attended; no other devices. Sunrise to sunset only."
-   ]
+    "Only youths under 16 and mobility-impaired anglers may fish Dry Run Creek.",
+    "Trout must be released immediately.",
+    "Only artificial lures with a single, barbless hooking point per pole may be used (natural or scented baits are not allowed).",
+    "Chumming is not allowed.",
+    "Anglers may use no more than one fishing rod or pole at a time, and must attend it at all times.",
+    "No other devices may be used to catch fish.",
+    "Catching bait with bait tackle is not allowed.",
+    "Fishing is only permitted from sunrise to sunset.",
+    "Mobility-impaired anglers may fish only from the piers and boardwalk.",
+    "Mobility-impaired card required for mobility-impaired adult anglers."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Dry Run Creek (Outflow from Norfork National Fish Hatchery).",
+   "age": "Under 16, plus mobility-impaired anglers (piers and boardwalk only)."
   }
  ],
- "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)",
+ "quoted": true
 }

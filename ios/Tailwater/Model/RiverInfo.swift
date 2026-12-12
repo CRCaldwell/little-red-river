@@ -14,6 +14,8 @@ struct Regulations: Codable {
     let otherSources: [LinkRef]?
     /// What the summary was checked against, e.g. "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)".
     let verifiedAgainst: String?
+    /// True when every rule is AGFC's own wording, quoted word for word.
+    let quoted: Bool?
 }
 
 struct LinkRef: Codable, Hashable {
