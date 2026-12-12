@@ -8,6 +8,10 @@ ios/Tailwater/Resources/Guides/guides_<dam_id>.json so the app works offline.
 Rules: fill fields only from the business's own website; leave a field blank
 when unsure; keep "verified": false until the business confirms its listing.
 Links only: never embed or scrape Facebook or Instagram content.
+
+Order: guides, then shops, then lodges, by name. An entry with "top_on": [dam_id, ...]
+is listed first on those rivers (Charles' call: Fin & Feather heads the Little Red list
+as its fly shop and main source of gear and river information).
 """
 import json, pathlib
 
@@ -21,8 +25,10 @@ out_dirs = [ROOT / "data/guides", ROOT / "ios/Tailwater/Resources/Guides"]
 for d in out_dirs:
     d.mkdir(parents=True, exist_ok=True)
 for dam in DAMS:
-    entries = [{k: e.get(k) for k in FIELDS} for e in src["entries"] if dam in e["rivers"]]
-    entries.sort(key=lambda e: ({"guide": 0, "shop": 1, "lodge": 2}.get(e["kind"], 3), e["name"]))
+    picked = [e for e in src["entries"] if dam in e["rivers"]]
+    picked.sort(key=lambda e: (dam not in e.get("top_on", []),
+                               {"guide": 0, "shop": 1, "lodge": 2}.get(e["kind"], 3), e["name"]))
+    entries = [{k: e.get(k) for k in FIELDS} for e in picked]
     doc = {"dam_id": dam, "updated": src["updated"], "disclaimer": src["disclaimer"], "entries": entries}
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
     (out_dirs[0] / f"{dam}.json").write_text(text)
