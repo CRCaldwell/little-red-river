@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-11",
+ "updated": "2026-12-12",
  "next_review": "2027-06-15",
  "source_url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters",
  "other_sources": [
@@ -21,20 +21,21 @@
   "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters",
   "https://www.agfc.com/fishing/where-to-fish/trout-waters/spring-river/"
  ],
- "summary": "AGFC manages the Spring River trout fishery from 100 yards below Dam #1 at Mammoth Spring State Park to the mouth of Myatt Creek (about 12 miles). Daily limit 5 trout, only 1 over 14 inches.",
+ "summary": "Spring-fed, not a tailwater: there is no generating dam and no release schedule. AGFC's trout zone runs from 100 yards below Dam No. 1 (the small 1888 mill dam that holds Spring Lake in Mammoth Spring State Park) to the mouth of Myatt Creek, about 12 miles. Trout permit required to fish; daily limit 5 trout, only 1 over 14 inches.",
  "sections": [
   {
    "name": "Spring River trout water",
-   "area": "100 yards below Dam #1 (Mammoth Spring State Park) to the mouth of Myatt Creek, Fulton County",
+   "area": "100 yards below Dam No. 1 (the historic mill dam at Spring Lake, Mammoth Spring State Park) to the mouth of Myatt Creek, Fulton County",
    "youth": false,
    "rules": [
+    "A trout permit is required to fish in this area.",
+    "One fishing rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
     "Daily limit 5 trout; only one trout over 14 inches may be kept.",
-    "The limit may be 5 rainbows under 14 inches, or 4 rainbows under 14 inches plus one larger fish (rainbow or brook 14 inches or longer; cutthroat, brown or tiger 24 inches or longer).",
+    "The limit may be 5 rainbows under 14 inches, or 4 rainbows under 14 inches plus one rainbow or one brown 14 inches or longer.",
     "Cutthroat trout daily limit 2; all trout count toward the statewide 5.",
-    "Game fish daily limit is half the statewide limit.",
-    "A trout permit is required to keep trout."
+    "Handicap-accessible fishing pier at Cold Springs Access."
    ],
-   "notes": "Spring-fed: Mammoth Spring releases about 9.8 million gallons an hour of 58°F water, so flows stay steady (usually about 200-700 cfs)."
+   "notes": "Spring-fed: Mammoth Spring puts out about 9 million gallons an hour of 58°F water, so flows stay steady (usually about 200-700 cfs) and rise mainly after heavy rain. Dam No. 1 and Dam No. 3 are old low dams from the mill and early hydropower days (power ended in 1972); water simply spills over them, and nothing is scheduled."
   }
  ]
 }
