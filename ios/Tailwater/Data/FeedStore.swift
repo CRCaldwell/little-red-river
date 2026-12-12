@@ -21,6 +21,10 @@ final class FeedStore {
     var histories: [String: History] = [:]
     /// Today's schedule fetched straight from SWPA, used when it is newer than the feed's copy.
     var liveSchedule: [String: SWPASchedule] = [:]
+    /// All seven SWPA weekday pages read on the device, keyed by the date printed on each page, then project code.
+    /// Lets the Schedule tab show tomorrow (and the weekend) as soon as SWPA posts it, even before our feed catches up.
+    var livePages: [String: [String: [Int]]] = [:]
+    private var livePagesAt: Date?
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
     var guides: [String: GuideDirectory] = [:]
     var fishing: [String: FishingInfo] = [:]
@@ -79,9 +83,26 @@ final class FeedStore {
         if let f: DamFeed = try? await fetch("\(id).json") { feeds[id] = f }
         // If our feed's readings are over 2 hours old, read current conditions straight from the Corps.
         if let f = feeds[id] { feeds[id] = await CorpsLive.freshen(f) }
-        if let f = feeds[id], let live = try? await SWPAClient.today(code: f.dam.swpaCode) {
-            liveSchedule[id] = live
+        if let f = feeds[id] {
+            await refreshLivePages()
+            let today = Dates.todayString()
+            if let mw = livePages[today]?[f.dam.swpaCode] { liveSchedule[id] = SWPASchedule(date: today, mw: mw) }
         }
+    }
+
+    /// Reads SWPA's seven pages at most once every few minutes, shared by every river (one page holds all dams).
+    private func refreshLivePages() async {
+        if let at = livePagesAt, at.timeIntervalSinceNow > -240 { return }
+        #if os(watchOS)
+        // The Watch only shows today: one page, not seven.
+        let pages = await SWPAClient.allPages([SWPAClient.days[Dates.calendar.component(.weekday, from: Date()) - 1]])
+        #else
+        let pages = await SWPAClient.allPages()
+        #endif
+        livePagesAt = Date()
+        // Keep what we already had for any page that failed this time; drop dates more than two weeks old.
+        let cutoff = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: -14, to: Date()) ?? Date())
+        livePages = livePages.merging(pages) { _, new in new }.filter { $0.key >= cutoff }
     }
 
     func loadFishing() async {
@@ -121,8 +142,10 @@ final class FeedStore {
     }
 
     /// Schedule for a date, preferring a live SWPA copy fetched by the phone.
+    /// Only ever returns a schedule whose SWPA page is dated for `date`; nil means SWPA has not posted that day.
     func schedule(dam id: String, date: String) -> [Int]? {
         if let live = liveSchedule[id], live.date == date { return live.mw }
+        if let code = feeds[id]?.dam.swpaCode, let mw = livePages[date]?[code] { return mw }
         return feeds[id]?.schedule.first(where: { $0.date == date })?.scheduledMw
     }
 
