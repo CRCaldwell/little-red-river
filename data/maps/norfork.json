@@ -11,8 +11,9 @@
    "type": "ramp",
    "source": "AGFC regulations (area description); position estimated by Claude",
    "mile": 0.3,
-   "note": "USACE park just below the dam.",
-   "approx": true
+   "note": "USACE park just below the dam: boat ramp, handicap access, campground.",
+   "approx": true,
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Dry Run Creek (Norfork National Fish Hatchery)",
@@ -34,13 +35,17 @@
    "name": "Bill Ackerman / River Ridge Walk-in",
    "type": "walkin",
    "source": "AGFC tailwater map mile marker",
-   "mile": 3.5
+   "mile": 3.5,
+   "note": "Walk-in and handicap access off River Ridge Road, about mile 3.5.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Norfork Access (White River confluence)",
    "type": "ramp",
    "source": "AGFC tailwater map mile marker",
-   "mile": 4.8
+   "mile": 4.8,
+   "note": "Boat ramp, handicap boater transfer lift and picnic area at the White River confluence (about mile 4.8).",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
    "name": "Ace in the Hole",

@@ -297,6 +297,10 @@ struct PointDetail: View {
             .font(.subheadline.weight(.semibold))
             Text("Position \(point.approx == true ? "estimated" : "from \(point.source ?? "public data")"). Check posted signs and the official AGFC map.")
                 .font(.caption2).foregroundStyle(Theme.muted)
+            if let u = Feedback.correctionURL(point.name) {
+                Link(destination: u) { Label("Suggest a correction", systemImage: "square.and.pencil") }
+                    .font(.caption.weight(.semibold))
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -103,6 +103,10 @@ struct ScheduleView: View {
                     }
                     VStack(spacing: Spacing.m) { chartPanel(mw: mw, day: day); tablePanel(mw: mw, day: day); ScheduleReliability(feed: feed) }
                 }
+                ShareLink(item: ScheduleShare.text(damName: feed.dam.name, river: feed.dam.river, longDate: longDate(selected),
+                                                   mw: mw, unitMw: feed.dam.unitMw)) {
+                    Label("Share this day's schedule", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold))
+                }
             } else {
                 Panel(longDate(selected), symbol: selected > Dates.todayString() ? "calendar.badge.clock" : "calendar") {
                     noSchedule

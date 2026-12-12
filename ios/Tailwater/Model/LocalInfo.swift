@@ -84,3 +84,16 @@ enum Phone {
         return (digits.count >= 10 || digits == "911") ? URL(string: "tel:\(digits)") : nil
     }
 }
+
+enum Feedback {
+    static let address = "CRCaldwell@CRCaldwell.net"
+    /// mailto: link that opens a correction email with the place already named in the subject.
+    static func correctionURL(_ what: String) -> URL? {
+        var c = URLComponents()
+        c.scheme = "mailto"
+        c.path = address
+        c.queryItems = [URLQueryItem(name: "subject", value: "Arkansas Tailwaters correction: \(what)"),
+                        URLQueryItem(name: "body", value: "What's wrong or missing (parking, ramp, wading levels, cell service, a closed business):\n\n")]
+        return c.url
+    }
+}
