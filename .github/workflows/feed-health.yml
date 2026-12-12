@@ -1,0 +1,51 @@
+name: Feed health check
+
+# Opens a GitHub issue (which emails the repo owner) when the public feed is more than 90 minutes old,
+# and the collector closes it again on its next good run. Started by GitHub's schedule (best effort); can also be run by hand.
+# Healthchecks.io (OPERATIONS.md) is the independent alarm that works even if GitHub
+# Actions itself is down.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: feed-health
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend/feed_health.py
+          sparse-checkout-cone-mode: false
+      - name: Check feed age
+        id: check
+        run: |
+          set +e
+          msg="$(python3 backend/feed_health.py check)"; code=$?
+          echo "$msg"
+          { echo "stale=$([ $code -ne 0 ] && echo true || echo false)"; echo "msg=$msg"; } >> "$GITHUB_OUTPUT"
+      - name: Open an issue if stale (once)
+        if: steps.check.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MSG: ${{ steps.check.outputs.msg }}
+        run: |
+          repo="${{ github.repository }}"
+          gh api "repos/$repo/labels" -f name=feed-stale -f color=d93f0b -f description="Public data feed is out of date" > /dev/null 2>&1 || true
+          open="$(gh api "repos/$repo/issues?state=open&labels=feed-stale" --jq 'length')"
+          if [ "$open" = "0" ]; then
+            body="$(printf '%s\n\nWhat to check, in order:\n1. Actions tab: did \"Collect data and publish\" run recently, and did it fail? Open the latest run for the error.\n2. cron-job.org: is the job enabled, and is its last response 204? A 401 means the GitHub token expired: make a new one (OPERATIONS.md).\n3. To refresh right now: Actions > Collect data and publish > Run workflow (tick \"force\").\n\nThis issue closes itself after the next good run.' "$MSG")"
+            gh api "repos/$repo/issues" -f title="Data feed is stale" -f body="$body" -f "labels[]=feed-stale" > /dev/null
+            echo "Opened an issue."
+          else
+            echo "An open feed-stale issue already exists."
+          fi
