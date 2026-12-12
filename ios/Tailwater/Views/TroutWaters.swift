@@ -243,7 +243,7 @@ struct TroutNowView: View {
             }
             if id == "spring_river" {
                 Panel("Water temperature", symbol: "thermometer.medium") {
-                    Text("Spring-fed, about 58°F at Mammoth Spring year-round. No USGS temperature gauge on this river.")
+                    Text("Spring-fed, about 58°F at Mammoth Spring year-round, warming or cooling with distance downstream. No USGS temperature gauge on this river.")
                         .font(.callout)
                 }
             }
@@ -292,7 +292,9 @@ struct TroutNowView: View {
                     }
                 }
             }
-            Text("Gauges: U.S. Geological Survey, provisional data. Not an official AGFC, USGS or dam-operator product. Always watch the water, not just your phone.")
+            Text(map?.isTailwater == false
+                 ? "Gauges: U.S. Geological Survey, provisional data. Not an official AGFC or USGS product. Heavy rain can still raise the river fast: watch the water, not just your phone."
+                 : "Gauges: U.S. Geological Survey, provisional data. Not an official AGFC, USGS or dam-operator product. Always watch the water, not just your phone.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
         .task(id: "\(id)-\(store.refreshCount)") { await load() }

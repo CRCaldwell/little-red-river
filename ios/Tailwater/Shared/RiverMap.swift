@@ -29,6 +29,9 @@ struct RiverMap: Codable, Identifiable {
     let weatherAnchor: WeatherAnchor?
 
     var damTitle: String { damLabel ?? "\(name) Dam" }
+    /// False for the spring-fed Spring River: its flow comes from Mammoth Spring, not from dam releases, so
+    /// nothing should talk about generation or "below the dam" there.
+    var isTailwater: Bool { id != "spring_river" }
     /// Where to ask the NWS for weather: the anchor when given (e.g. Carpenter Dam), else the dam.
     var weatherSite: [Double] { weatherAnchor.map { [$0.lon, $0.lat] } ?? dam }
 
