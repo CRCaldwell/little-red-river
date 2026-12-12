@@ -234,6 +234,9 @@ struct RiverCard: View {
                             Text(heading)
                                 .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
                             Text(flies).font(.system(.callout, design: .rounded)).lineLimit(2)
+                                // A soft dark halo keeps the fly names crisp where they cross the lake outline.
+                                .shadow(color: Color(red: 0.04, green: 0.07, blue: 0.10), radius: 2)
+                                .shadow(color: Color(red: 0.04, green: 0.07, blue: 0.10).opacity(0.8), radius: 6)
                                 .frame(maxWidth: compact ? 190 : 260, alignment: .leading)
                         }
                         .padding(.top, 4)
