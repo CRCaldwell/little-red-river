@@ -18,6 +18,19 @@ final class TailwaterTests: XCTestCase {
         XCTAssertNotNil(feed.forecastMeta?.backtest?.dayAccuracy)
     }
 
+    func testDecodesLocalInfo() throws {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let info = try d.decode(LocalInfo.self, from: fixture("local_bull_shoals", "json"))
+        XCTAssertEqual(info.emergency?.callFirst, "911")
+        XCTAssertNotNil(Phone.url(info.emergency?.agfc?.phone))
+        XCTAssertEqual(info.safety?.riseTimes?.first(where: { $0.place == "Cotter" })?.hours, 4.5)
+        XCTAssertEqual(info.safety?.riseTimes?.first?.hoursLabel, "45 min")
+        XCTAssertFalse(info.services?.camping?.isEmpty ?? true)
+        XCTAssertNotNil(Phone.url("911"))
+        XCTAssertNil(Phone.url("12"))
+    }
+
     func testParsesSWPAPage() throws {
         let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
         let s = try SWPAClient.parse(page: page, code: "NFD")

@@ -34,6 +34,7 @@ struct RiverMapView: View {
             if let map = RiverMap.load(river) {
                 mapCard(map)
                 locationLine(map)
+                if let info = store.local[river] { KnowBeforeYouGoSection(info: info) }
                 if let p = selected { PointDetail(point: p, regs: store.fishing[river]?.regulations, below: map.damTitle) }
                 RiverMapLegend(map: map)
                 mySpots(map)
@@ -48,6 +49,7 @@ struct RiverMapView: View {
             }
         }
         .onChange(of: river) { selected = nil; zoom = 1; lastZoom = 1; pan = .zero; lastPan = .zero }
+        .task { await store.loadLocal() }
         .onDisappear { if location.active { location.stop() } }
         .sheet(item: $editing) { p in PinEditor(pin: p, isNew: editingIsNew) }
     }

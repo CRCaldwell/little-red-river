@@ -28,6 +28,8 @@ final class FeedStore {
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
     var guides: [String: GuideDirectory] = [:]
     var fishing: [String: FishingInfo] = [:]
+    /// Know before you go (emergency, safety, rise times, camping) per river, from local/<id>.json.
+    var local: [String: LocalInfo] = [:]
     /// Ouachita and Spring River: name, subtitle and season (from fishing/<id>.json).
     var troutWaters: [String: TroutWater] = [:]
     var state: LoadState = .idle
@@ -159,6 +161,14 @@ final class FeedStore {
         }
         mapsVersion += 1
         #endif
+    }
+
+    func loadLocal() async {
+        for id in Rivers.fishingIds + Rivers.troutWaterIds {
+            let name = "local/\(id).json"
+            if local[id] == nil, let cached: LocalInfo = loadCached(name) { local[id] = cached }
+            if let l: LocalInfo = try? await fetch(name) { local[id] = l }
+        }
     }
 
     func loadHistory(dam id: String) async {
