@@ -13,6 +13,9 @@ struct DamView: View {
     @State private var tab: DamTab = .now
     /// River shown on the Fishing and Research tabs (any of the four tailwaters); defaults to this dam.
     @State private var river = ""
+    /// Width of this screen's content area. Narrow (folded Duo, split view): the tab row stops at the same
+    /// edge as the cards, so the floating back button in the side column never covers a tab.
+    @State private var contentWidth: CGFloat = 1000
 
     private var riverBinding: Binding<String> {
         Binding(get: { river.isEmpty ? damId : river }, set: { river = $0 })
@@ -47,6 +50,7 @@ struct DamView: View {
                     withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(t, anchor: .center) }
                 }
                 .onAppear { proxy.scrollTo(tab, anchor: .center) }
+                .clipped(contentWidth < 600)
             }
             .padding(.top, 8)
 
@@ -77,6 +81,7 @@ struct DamView: View {
             }
         }
         .background(Theme.bg)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         .task { await store.loadFishing(); await store.loadGuides() }
         .navigationTitle(RiverCard.title(damId, RiverMap.load(damId)?.river))
         #if os(iOS)
@@ -276,5 +281,12 @@ struct GenChart: View {
         }
         .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(.white.opacity(0.08)); AxisValueLabel() } }
         .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 6)) { _ in AxisGridLine().foregroundStyle(.white.opacity(0.05)); AxisValueLabel(format: .dateTime.weekday(.abbreviated).hour()) } }
+    }
+}
+
+private extension View {
+    /// Clips only when asked, so wide layouts keep their look.
+    @ViewBuilder func clipped(_ on: Bool) -> some View {
+        if on { self.clipped() } else { self }
     }
 }
