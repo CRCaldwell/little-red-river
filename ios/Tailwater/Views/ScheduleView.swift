@@ -65,10 +65,16 @@ struct ScheduleView: View {
                         VStack(spacing: 2) {
                             Text(weekday(d)).font(.system(.caption, design: .rounded).weight(.semibold))
                                 .foregroundStyle(on ? Color.black.opacity(0.7) : Theme.muted)
+                                .lineLimit(1).minimumScaleFactor(0.6)
                             Text(dayNum(d)).font(.system(.title2, design: .rounded).weight(.bold))
-                            Text(total.map { $0 > 0 ? "\($0) MWh" : "off" } ?? "–")
-                                .font(.system(size: 10, design: .rounded))
-                                .foregroundStyle(on ? Color.black.opacity(0.7) : ((total ?? 0) > 0 ? Theme.gen : Theme.muted))
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                            // Narrow strip (folded Duo, split view): drop the unit rather than break the number.
+                            ViewThatFits(in: .horizontal) {
+                                Text(total.map { $0 > 0 ? "\($0) MWh" : "off" } ?? "–")
+                                Text(total.map { $0 > 0 ? "\($0)" : "off" } ?? "–").lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                            .font(.system(size: 10, design: .rounded))
+                            .foregroundStyle(on ? Color.black.opacity(0.7) : ((total ?? 0) > 0 ? Theme.gen : Theme.muted))
                         }
                         .frame(maxWidth: .infinity, minHeight: 62)
                         .background(on ? AnyShapeStyle(LinearGradient(colors: [RiverPalette.lakeEdge, Theme.water], startPoint: .top, endPoint: .bottom))
@@ -115,8 +121,8 @@ struct ScheduleView: View {
             .accessibilityLabel("Previous week")
             Spacer(minLength: 0)
             VStack(spacing: 0) {
-                Text(weekTitle).font(.system(.headline, design: .rounded))
-                Text(weekRangeLabel).font(.caption).foregroundStyle(Theme.muted)
+                Text(weekTitle).font(.system(.headline, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(weekRangeLabel).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 0)
             Button { goToWeek(weekOffset + 1) } label: {
