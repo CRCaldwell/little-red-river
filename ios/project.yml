@@ -18,6 +18,9 @@ targets:
     type: application
     platform: iOS
     sources: [Tailwater]
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Tailwater/Info.plist
       properties:
