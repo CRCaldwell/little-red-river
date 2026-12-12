@@ -1,59 +1,57 @@
 {
- "updated": "2026-12-11",
+ "updated": "2026-12-12",
  "next_review": "2027-06-15",
- "source_url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters",
+ "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
   {
-   "title": "2026-27 Arkansas Fishing Guidebook",
-   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+   "title": "AGFC: 2026-27 regulation changes (effective July 1, 2026)",
+   "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
   },
   {
    "title": "AGFC: Ouachita River Tailwaters",
    "url": "https://www.agfc.com/fishing/where-to-fish/trout-waters/ouachita-river-tailwaters/"
-  },
-  {
-   "title": "Arkansas Fishing Guidebook: lake regulations",
-   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-arkansas-lakes"
   }
  ],
- "disclaimer": "Summary for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license, and a trout permit is required to keep trout anywhere in Arkansas. See the guidebook for permit exemptions.",
  "watch": [
-  "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters",
+  "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
+  "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/where-to-fish/trout-waters/ouachita-river-tailwaters/"
  ],
- "summary": "Winter put-and-take trout below Blakely, Carpenter and Remmel dams: AGFC stocks catchable rainbows November through April. Statewide trout limit of 5 (no more than 2 browns); wear a life jacket and leave when the siren sounds within 100 yards below Carpenter and Remmel dams.",
+ "summary": "Winter put-and-take trout below Blakely, Carpenter and Remmel dams. Daily limit 5 trout, with no more than 2 each of brown, cutthroat and brook trout (statewide limit); trout permit required to keep trout. Boaters within 100 yards below Carpenter and Remmel dams must wear a life jacket and leave when the siren sounds.",
  "sections": [
   {
    "name": "Trout limit (all three tailwaters)",
    "area": "Below Blakely Dam (Lake Hamilton), Carpenter Dam (Lake Catherine) and Remmel Dam (Ouachita River)",
    "youth": false,
    "rules": [
-    "Daily limit 5 trout; no more than 2 brown trout (statewide limit).",
-    "A trout permit is required to keep trout.",
-    "Rainbow trout are stocked November through April; most are caught within weeks of stocking."
-   ]
+    "Daily limit 5 trout; no more than 2 brown trout, 2 cutthroat trout and 2 brook trout (statewide limit).",
+    "A trout permit is required to keep trout."
+   ],
+   "notes": "AGFC stocks catchable rainbow trout here in winter (roughly November through April); most are caught within weeks of stocking."
   },
   {
    "name": "Below Carpenter Dam",
-   "area": "Within 100 yards below Carpenter Dam (head of Lake Catherine)",
+   "area": "Within 100 yards below Carpenter Dam (the dam that forms Lake Hamilton; this reach is the head of Lake Catherine)",
    "youth": false,
    "rules": [
     "Every boater must wear a personal flotation device in this reach.",
-    "Boaters must leave the area immediately when the siren sounds before generation.",
+    "Boaters must leave the area immediately when the siren sounds before hydropower generation.",
     "Lake Catherine: smallmouth bass must be released immediately."
    ]
   },
   {
    "name": "Below Remmel Dam",
-   "area": "Within 100 yards below Remmel Dam, and the Ouachita River downstream",
+   "area": "Within 100 yards below Remmel Dam (the dam that forms Lake Catherine), and the Ouachita River downstream",
    "youth": false,
    "rules": [
-    "Every boater must wear a personal flotation device within 100 yards of the dam.",
-    "Boaters must leave the area immediately when the siren sounds before generation.",
-    "Downstream from Remmel Dam: smallmouth bass 12 inches minimum, daily limit 2.",
-    "Remmel Dam to Sandy Beach Access (Camden): flathead catfish 20 inches minimum.",
-    "Ouachita River (Ouachita Zone Quality Stream): trout daily limit 5."
+    "Every boater must wear a personal flotation device within 100 yards below the dam.",
+    "Boaters must leave the area immediately when the siren sounds before hydropower generation.",
+    "Ouachita River: trout daily limit 5; a trout permit is required to keep trout.",
+    "Downstream from Remmel Dam: smallmouth bass must be 12 inches or longer; daily limit 2.",
+    "Remmel Dam to Sandy Beach Access (Camden): flathead catfish must be 20 inches or longer."
    ]
   }
- ]
+ ],
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
 }

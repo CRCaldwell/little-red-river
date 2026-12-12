@@ -1,11 +1,11 @@
 {
  "updated": "2026-12-12",
  "next_review": "2027-06-15",
- "source_url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters",
+ "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
   {
-   "title": "2026-27 Arkansas Fishing Guidebook",
-   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+   "title": "AGFC: 2026-27 regulation changes (effective July 1, 2026)",
+   "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
   },
   {
    "title": "AGFC: Spring River",
@@ -16,12 +16,13 @@
    "url": "https://drive.google.com/file/d/15aO5ZC-U6mLDNEpPaxZViTzOUfTWuBaL/view"
   }
  ],
- "disclaimer": "Summary for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
  "watch": [
-  "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters",
+  "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
+  "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/where-to-fish/trout-waters/spring-river/"
  ],
- "summary": "Spring-fed, not a tailwater: there is no generating dam and no release schedule. AGFC's trout zone runs from 100 yards below Dam No. 1 (the small 1888 mill dam that holds Spring Lake in Mammoth Spring State Park) to the mouth of Myatt Creek, about 12 miles. Trout permit required to fish; daily limit 5 trout, only 1 over 14 inches.",
+ "summary": "Spring-fed, not a tailwater: there is no generating dam and no release schedule. AGFC's trout zone runs from 100 yards below Dam No. 1 (the small 1888 mill dam that holds Spring Lake in Mammoth Spring State Park) to the mouth of Myatt Creek, about 12 miles. Trout permit required to fish. Daily limit 5 trout, only 1 over 14 inches; a brown trout must be 16 inches or longer to keep.",
  "sections": [
   {
    "name": "Spring River trout water",
@@ -29,13 +30,24 @@
    "youth": false,
    "rules": [
     "A trout permit is required to fish in this area.",
-    "One fishing rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
-    "Daily limit 5 trout; only one trout over 14 inches may be kept.",
-    "The limit may be 5 rainbows under 14 inches, or 4 rainbows under 14 inches plus one rainbow or one brown 14 inches or longer.",
-    "Cutthroat trout daily limit 2; all trout count toward the statewide 5.",
-    "Handicap-accessible fishing pier at Cold Springs Access."
+    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
+    "Daily limit 5 trout; only 1 trout over 14 inches may be kept.",
+    "The limit may be 5 rainbows under 14 inches, or 4 rainbows under 14 inches plus one rainbow 14 inches or longer or one brown trout 16 inches or longer.",
+    "Cutthroat trout daily limit 2; cutthroat and other trout count toward the statewide 5 per day.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept.",
+    "Crayfish fishing is closed.",
+    "Mobility-impaired fishing pier at Cold Springs Access."
    ],
    "notes": "Spring-fed: Mammoth Spring puts out about 9 million gallons an hour of 58°F water, so flows stay steady (usually about 200-700 cfs) and rise mainly after heavy rain. Dam No. 1 and Dam No. 3 are old low dams from the mill and early hydropower days (power ended in 1972); water simply spills over them, and nothing is scheduled."
+  },
+  {
+   "name": "Smallmouth bass (Blue Ribbon Stream)",
+   "area": "Spring River, Fulton County",
+   "youth": false,
+   "rules": [
+    "Smallmouth bass daily limit 1, and it must be at least 15 inches long."
+   ]
   }
- ]
+ ],
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
 }
