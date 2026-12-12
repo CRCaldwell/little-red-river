@@ -12,72 +12,94 @@
    "url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31"
   }
  ],
- "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
+ "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
  "watch": [
   "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: keep 2 trout a day, and release every trout 14 inches or longer. Trout permit required to fish. Three catch-and-release areas and the Collins Creek youth stream have extra rules.",
+ "summary": "Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: daily limit of 2 trout, and all trout 14 inches and longer must be released. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "Greers Ferry Tailwater (whole river)",
-   "area": "100 yards below Greers Ferry Dam to the Arkansas Hwy 305 bridge",
+   "area": "From 100 yards below Greers Ferry Dam to the Highway 305 bridge",
    "youth": false,
    "rules": [
-    "Daily limit 2 trout; all trout 14 inches and longer must be released immediately.",
     "No fishing within 100 yards of Greers Ferry Dam.",
     "A trout permit is required to fish in this area.",
-    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
-    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
-    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
+    "Anglers may use no more than one fishing rod or pole at a time and must attend it at all times.",
+    "Multiple point hooks with barbs are allowed, unless fishing with bait or inside the Catch-and-Release areas (see below).",
+    "Baitfishing only allowed with a single hooking point.",
+    "No other devices may be used to catch fish, except bait tackle to catch baitfish.",
+    "Daily limit of 2 trout, all trout 14 inches and longer must be released immediately.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, harvest of any trout other than rainbow trout is prohibited."
    ],
-   "notes": "Reduced limit adopted because of trout hatchery production losses; in effect until further notice (AGFC, July 1, 2026)."
+   "notes": "AGFC (July 1, 2026): “As a continued response to trout production losses at the Jim Hinkle Spring River State Fish Hatchery and the Norfork National Fish Hatchery, the following regulations were adopted until further notice.” Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Little Red River (Greers Ferry Tailwater)."
   },
   {
    "name": "JFK Catch-and-Release Area",
-   "area": "100 yards below the dam to about 0.5 mile downstream (last Greers Ferry National Fish Hatchery outfall in John F. Kennedy Park), as signed",
+   "area": "100 yards below Greers Ferry Dam downstream to approximately 0.5 miles downstream to the last Greers Ferry National Fish Hatchery effluent outflow in John F. Kennedy Park, as indicated by signs.",
    "youth": false,
    "rules": [
-    "All trout must be released immediately.",
-    "Artificial lures or flies only; no natural or scented bait. Multiple-point hooks allowed, all barbless.",
-    "No chumming. Catching bait with bait tackle is not allowed."
-   ]
+    "In the following areas, all trout must be released immediately.",
+    "Only artificial lures or flies may be used (natural or scented baits are not allowed).",
+    "In JFK and Mossy Catch-and-Release Areas, multiple point barbless hooks may be used.",
+    "In Cow Shoals Catch-and-Release Area, only artificial lures with a single, barbless hooking point per pole shall be used.",
+    "Chumming is not allowed.",
+    "Catching bait with bait tackle is not allowed."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Greers Ferry Tailwater Catch-and-Release Areas."
   },
   {
    "name": "Cow Shoals Catch-and-Release Area",
-   "area": "Head of Cow Shoals to the mouth of Canoe Creek, as signed",
+   "area": "Head of Cow Shoals to mouth of Canoe Creek, as indicated by signs.",
    "youth": false,
    "rules": [
-    "All trout must be released immediately.",
-    "Artificial lures with a single barbless hooking point per pole only; no natural or scented bait.",
-    "No chumming. Catching bait with bait tackle is not allowed.",
-    "Closed to fishing from 30 minutes after sunset to 30 minutes before sunrise (year-round)."
-   ]
+    "In the following areas, all trout must be released immediately.",
+    "Only artificial lures or flies may be used (natural or scented baits are not allowed).",
+    "In JFK and Mossy Catch-and-Release Areas, multiple point barbless hooks may be used.",
+    "In Cow Shoals Catch-and-Release Area, only artificial lures with a single, barbless hooking point per pole shall be used.",
+    "Chumming is not allowed.",
+    "Catching bait with bait tackle is not allowed.",
+    "This area is closed to fishing from 30 minutes after sunset to 30 minutes before sunrise"
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Greers Ferry Tailwater Catch-and-Release Areas."
   },
   {
    "name": "Mossy Shoals Catch-and-Release Area",
-   "area": "Upstream end of Dunham Shoals to the downstream end of Mossy Shoals, as signed",
+   "area": "Upstream end of Dunham Shoals to downstream end of Mossy Shoals, as indicated by signs.",
    "youth": false,
    "rules": [
-    "All trout must be released immediately.",
-    "Artificial lures or flies only; no natural or scented bait. Multiple-point hooks allowed, all barbless.",
-    "No chumming. Catching bait with bait tackle is not allowed."
-   ]
+    "In the following areas, all trout must be released immediately.",
+    "Only artificial lures or flies may be used (natural or scented baits are not allowed).",
+    "In JFK and Mossy Catch-and-Release Areas, multiple point barbless hooks may be used.",
+    "In Cow Shoals Catch-and-Release Area, only artificial lures with a single, barbless hooking point per pole shall be used.",
+    "Chumming is not allowed.",
+    "Catching bait with bait tackle is not allowed."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Greers Ferry Tailwater Catch-and-Release Areas."
   },
   {
    "name": "Collins Creek (youth stream)",
-   "area": "From its source in John F. Kennedy Park to the Little Red River",
-   "age": "Under 16. Below the JFK Park wooden bridge, also adults fishing with an actively fishing youth under 16, and mobility-impaired anglers (piers only).",
+   "area": "From its source in JFK Park to the confluence of the Little Red River.",
    "youth": true,
    "rules": [
-    "Source to the wooden vehicle bridge in JFK Park: only youths under 16 may fish.",
-    "Wooden vehicle bridge to the Little Red: youths under 16, anglers over 16 accompanying a youth under 16 who is actively fishing, and mobility-impaired anglers (from the piers only, with a mobility-impaired card).",
-    "All trout must be released immediately.",
-    "Artificial lures with a single barbless hooking point only; no natural or scented bait. No chumming. Catching bait with bait tackle is not allowed.",
-    "One rod or pole, attended; no other devices. Sunrise to sunset only."
-   ]
+    "Trout must be released immediately.",
+    "Only artificial lures with a single, barbless hooking point shall be used (natural or scented baits are not allowed).",
+    "Chumming is not allowed.",
+    "Catching bait with bait tackle is not allowed.",
+    "Anglers may use no more than one fishing rod or pole, and must attend it at all times.",
+    "No other devices may be used to catch fish.",
+    "Fishing is allowed from sunrise to sunset.",
+    "Only youths under 16 may fish on Collins Creek from its source to the wooden vehicle bridge in JFK Park.",
+    "From the wooden vehicle bridge to the Little Red River, fishing is restricted to youths under 16, anglers over 16 accompanied by an actively fishing youth under 16, and mobility-impaired anglers.",
+    "Mobility-impaired anglers may fish from only the piers.",
+    "Mobility-impaired card required for mobility-impaired adult anglers."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Collins Creek, from its source in JFK Park to the confluence of the Little Red River.",
+   "age": "Under 16. Below the JFK Park wooden bridge, also adults fishing with an actively fishing youth under 16, and mobility-impaired anglers (piers only)."
   }
  ],
- "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)",
+ "quoted": true
 }
