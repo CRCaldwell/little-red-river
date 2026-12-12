@@ -31,7 +31,8 @@ struct GenProvider: TimelineProvider {
         guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
-        guard let f = try? d.decode(DamFeed.self, from: data) else { return nil }
+        guard let decoded = try? d.decode(DamFeed.self, from: data) else { return nil }
+        let f = await CorpsLive.freshen(decoded)
         return GenEntry(date: .now, generating: f.isGenerating, releaseCfs: f.current.releaseCfs, next: f.nextGeneration())
     }
 }

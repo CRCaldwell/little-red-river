@@ -63,7 +63,10 @@ final class FeedStore {
             state = .loaded
             lastRefresh = Date()
         } catch {
-            if index != nil {
+            if let i = index {
+                // Feed unreachable: still load each river's saved copy, today's SWPA schedule and, if the saved
+                // readings are old, live Corps readings, so the app keeps working while our server is down.
+                for d in i.dams { await refresh(dam: d.id) }
                 state = .failed("Showing saved data. \(error.localizedDescription)")
             } else {
                 state = .failed(error.localizedDescription)
@@ -74,6 +77,8 @@ final class FeedStore {
     func refresh(dam id: String) async {
         if feeds[id] == nil, let cached: DamFeed = loadCached("\(id).json") { feeds[id] = cached }
         if let f: DamFeed = try? await fetch("\(id).json") { feeds[id] = f }
+        // If our feed's readings are over 2 hours old, read current conditions straight from the Corps.
+        if let f = feeds[id] { feeds[id] = await CorpsLive.freshen(f) }
         if let f = feeds[id], let live = try? await SWPAClient.today(code: f.dam.swpaCode) {
             liveSchedule[id] = live
         }

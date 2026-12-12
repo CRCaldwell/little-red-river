@@ -18,7 +18,7 @@ struct DamFeed: Codable {
     let schema: Int
     let generatedAt: String
     let dam: DamInfo
-    let current: Current
+    var current: Current   // var: CorpsLive may swap in live readings when the feed is stale
     let schedule: [ScheduleDay]
     let forecast: [ForecastDay]
     let forecastMeta: ForecastMeta?
@@ -58,6 +58,8 @@ struct Current: Codable {
     let lakeAt: String?
     let tailwaterFt: Double?
     let lakeVsTopConservationFt: Double?
+    /// true when these readings came straight from the Corps because our feed was behind (never in the feed).
+    var liveFromCorps: Bool? = nil
 }
 
 struct ScheduleDay: Codable, Identifiable {

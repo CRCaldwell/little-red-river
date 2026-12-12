@@ -187,7 +187,8 @@ struct NowView: View {
     private var asOf: String {
         guard let s = feed.current.hourStart, let d = Dates.iso.date(from: s) else { return "" }
         let end = d.addingTimeInterval(3600)
-        return "Readings for the hour ending \(end.formatted(date: .abbreviated, time: .shortened))"
+        let src = feed.current.liveFromCorps == true ? " · read directly from the Corps (our feed is behind)" : ""
+        return "Readings for the hour ending \(end.formatted(date: .abbreviated, time: .shortened))\(src)"
     }
 }
 
