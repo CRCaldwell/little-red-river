@@ -26,10 +26,11 @@
   "tip": "Tell the dispatcher the river, the nearest access or landmark, and which bank you are on."
  },
  "generation_line": {
-  "name": "USACE generation information (Bull Shoals and Norfork)",
+  "name": "Corps: current generation at Norfork",
   "phone": "870-431-5311",
-  "source": "https://www.swl-wc.usace.army.mil/pages/PowerhouseTelephones.htm",
-  "note": "Corps recording for current generation. Listed on a Corps page last reviewed in 2012."
+  "alt_phone": "866-494-1993",
+  "note": "Projected generation: Southwestern Power Administration, 866-494-1993.",
+  "source": "AGFC tailwater map (current generation conditions, COE; projected, SWPA)"
  },
  "safety": {
   "tips": [
