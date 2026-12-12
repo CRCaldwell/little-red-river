@@ -5,7 +5,8 @@ struct WeatherView: View {
     let damId: String
     @State private var weather: DamWeather?
     @State private var error: String?
-    @State private var radarTime: Date?
+    /// Held here (not inside the radar panel) so a layout change doesn't throw the loaded frames away.
+    @StateObject private var radarModel = RadarModel()
 
     private var site: [Double] { RiverMap.load(damId)?.weatherSite ?? [-92, 35.5] }
     /// Where the forecast is for: "at the dam" on the tailwaters, "at Mammoth Spring" on the spring-fed Spring River.
@@ -37,6 +38,9 @@ struct WeatherView: View {
             }
         }
         .task(id: damId) { await load() }
+        .onAppear { if let m = RiverMap.load(damId) { radarModel.start(map: m) } }
+        .onChange(of: damId) { _, id in if let m = RiverMap.load(id) { radarModel.start(map: m) } }
+        .onDisappear { radarModel.pause() }
     }
 
     private func load() async {
@@ -97,12 +101,13 @@ struct WeatherView: View {
 
     private func radar(_ w: DamWeather) -> some View {
         let site = w.radarStation
-        return Panel("Radar", subtitle: radarTime.map { "Last 90 min · frame \($0.formatted(date: .omitted, time: .shortened))" } ?? "Last 90 min",
-                     symbol: "dot.radiowaves.left.and.right") {
+        return Panel("Radar", subtitle: "Latest, or play the last 2 hours", symbol: "dot.radiowaves.left.and.right") {
             if let map = RiverMap.load(damId) {
-                RadarMap(map: map) { t in radarTime = t }
+                RadarMap(map: map, model: radarModel)
+                    .id(damId)
                     .frame(height: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                RadarControls(model: radarModel)
             }
             HStack {
                 Link(destination: URL(string: "https://radar.weather.gov/station/\(site.lowercased())/standard")!) {

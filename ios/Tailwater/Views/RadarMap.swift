@@ -1,8 +1,20 @@
 import SwiftUI
 import MapKit
+import QuartzCore
 
-// Animated precipitation radar over Apple Maps, centred on the river.
-// Radar frames: RainViewer (free API, attribution required), past ~2 hours in 10-minute steps.
+// Precipitation radar over Apple Maps, centred on the river.
+//
+// Radar frames come from RainViewer's free Weather Maps API (attribution required). Since 1 Jan 2026 that API
+// serves zoom 0–7 only, one colour scheme (2, Universal Blue) and allows about 100 requests per IP per minute.
+// The old version gave MapKit one tile overlay per frame and flipped their opacity on a timer: MapKit fetched
+// tiles lazily for whichever frame was visible (each deeper tile re-fetching its zoom-7 parent), so a few
+// screens of panning blew through the rate limit, most frames came back empty and the radar only "flashed".
+//
+// Now: a fixed 3×3 block of zoom-7 tiles around the river is fetched once per frame (9 requests), stitched into
+// one image and cached. The map shows that image on a layer that follows the map, so it never has to reload.
+// By default the newest frame stays on screen; Play loops the last two hours (20-minute steps) with crossfades.
+
+// MARK: - Model
 
 struct RainViewerFrames: Decodable {
     struct Frame: Decodable { let time: Int; let path: String }
@@ -11,61 +23,269 @@ struct RainViewerFrames: Decodable {
     let radar: Radar
 }
 
-/// RainViewer serves zoom 0–7; deeper tiles are cut from their zoom-7 parent.
-final class RadarTileOverlay: MKTileOverlay {
-    static let maxZ = 7
-    private let base: String
+/// A square block of RainViewer zoom-7 tiles centred on the river.
+struct RadarGrid: Equatable {
+    static let z = 7
+    static let n = 3
+    let x0: Int
+    let y0: Int
 
-    init(host: String, path: String) {
-        base = "\(host)\(path)/256"
-        super.init(urlTemplate: nil)
-        canReplaceMapContent = false
-        tileSize = CGSize(width: 256, height: 256)
+    init(center: CLLocationCoordinate2D) {
+        let scale = Double(1 << Self.z)
+        let x = Int((center.longitude + 180) / 360 * scale)
+        let lat = center.latitude * .pi / 180
+        let y = Int((1 - log(tan(lat) + 1 / cos(lat)) / .pi) / 2 * scale)
+        x0 = x - Self.n / 2
+        y0 = y - Self.n / 2
     }
 
-    override func url(forTilePath p: MKTileOverlayPath) -> URL {
-        URL(string: "\(base)/\(p.z)/\(p.x)/\(p.y)/2/1_1.png")!
+    /// MapKit map points use the same Web Mercator grid as the tiles: the world is 2^28 points wide.
+    var mapRect: MKMapRect {
+        let side = MKMapSize.world.width / Double(1 << Self.z)
+        return MKMapRect(x: Double(x0) * side, y: Double(y0) * side, width: side * Double(Self.n), height: side * Double(Self.n))
     }
 
-    override func loadTile(at p: MKTileOverlayPath, result: @escaping (Data?, Error?) -> Void) {
-        guard p.z > Self.maxZ else { return super.loadTile(at: p, result: result) }
-        let d = p.z - Self.maxZ, f = 1 << d
-        var parent = p
-        parent.z = Self.maxZ; parent.x = p.x >> d; parent.y = p.y >> d
-        URLSession.shared.dataTask(with: url(forTilePath: parent)) { data, _, err in
-            guard let data, let src = CGImageSourceCreateWithData(data as CFData, nil),
-                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return result(nil, err) }
-            let side = img.width / f
-            let rect = CGRect(x: (p.x % f) * side, y: (p.y % f) * side, width: side, height: side)
-            guard let part = img.cropping(to: rect),
-                  let ctx = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else { return result(nil, err) }
-            ctx.interpolationQuality = .medium
-            ctx.draw(part, in: CGRect(x: 0, y: 0, width: 256, height: 256))
-            guard let out = ctx.makeImage() else { return result(nil, nil) }
-            let buf = NSMutableData()
-            guard let dest = CGImageDestinationCreateWithData(buf, "public.png" as CFString, 1, nil) else { return result(nil, nil) }
-            CGImageDestinationAddImage(dest, out, nil)
-            CGImageDestinationFinalize(dest)
-            result(buf as Data, nil)
-        }.resume()
+    var key: String { "\(x0)-\(y0)" }
+}
+
+struct RadarFrame: Identifiable {
+    let time: Date
+    let image: CGImage
+    var id: Date { time }
+}
+
+/// Keeps every request inside RainViewer's per-IP limit and caches stitched frames for the whole app,
+/// so switching tabs or rivers doesn't download anything twice.
+actor RadarFetcher {
+    static let shared = RadarFetcher()
+
+    private var sent: [Date] = []
+    private var images: [String: CGImage] = [:]
+    private var index: (fetched: Date, value: RainViewerFrames)?
+    private let maxPerMinute = 80
+
+    func frames() async throws -> RainViewerFrames {
+        if let index, Date().timeIntervalSince(index.fetched) < 120 { return index.value }
+        let data = try await get(URL(string: "https://api.rainviewer.com/public/weather-maps.json")!)
+        let value = try JSONDecoder().decode(RainViewerFrames.self, from: data)
+        index = (Date(), value)
+        return value
+    }
+
+    func image(host: String, path: String, grid: RadarGrid) async -> CGImage? {
+        let key = "\(path)|\(grid.key)"
+        if let cached = images[key] { return cached }
+        let tile = 256, side = tile * RadarGrid.n
+        guard let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        var got = 0
+        await withTaskGroup(of: (Int, Int, CGImage?).self) { group in
+            for dy in 0..<RadarGrid.n {
+                for dx in 0..<RadarGrid.n {
+                    let url = URL(string: "\(host)\(path)/\(tile)/\(RadarGrid.z)/\(grid.x0 + dx)/\(grid.y0 + dy)/2/1_1.png")!
+                    group.addTask {
+                        guard let data = try? await self.get(url),
+                              let src = CGImageSourceCreateWithData(data as CFData, nil),
+                              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return (dx, dy, nil) }
+                        return (dx, dy, img)
+                    }
+                }
+            }
+            for await (dx, dy, img) in group {
+                guard let img else { continue }
+                got += 1
+                // CoreGraphics' origin is bottom-left; tile row 0 is the top.
+                ctx.draw(img, in: CGRect(x: dx * tile, y: (RadarGrid.n - 1 - dy) * tile, width: tile, height: tile))
+            }
+        }
+        // A frame with missing tiles would show a hole, so it isn't cached and the caller can try again later.
+        guard got == RadarGrid.n * RadarGrid.n, let out = ctx.makeImage() else { return nil }
+        images[key] = out
+        if images.count > 40 { images = [key: out] }
+        return out
+    }
+
+    /// One HTTP GET, waiting first if the last minute already used the request budget. Retries once after a 429.
+    private func get(_ url: URL, retry: Bool = true) async throws -> Data {
+        while true {
+            let now = Date()
+            sent.removeAll { now.timeIntervalSince($0) > 60 }
+            if sent.count < maxPerMinute { break }
+            let wait = 60 - now.timeIntervalSince(sent[0]) + 0.2
+            try await Task.sleep(nanoseconds: UInt64(max(wait, 0.2) * 1_000_000_000))
+        }
+        sent.append(Date())
+        let (data, response) = try await URLSession.shared.data(from: url)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        if status == 429, retry {
+            try await Task.sleep(nanoseconds: 20_000_000_000)
+            return try await get(url, retry: false)
+        }
+        guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+        return data
     }
 }
 
+@MainActor
+final class RadarModel: ObservableObject {
+    /// Oldest first; the last frame is the newest.
+    @Published private(set) var frames: [RadarFrame] = []
+    @Published private(set) var index = 0
+    @Published private(set) var playing = false
+    @Published private(set) var status: String? = "Loading radar…"
+
+    /// Two hours of past radar in 20-minute steps (7 frames = 63 tile requests, inside the per-minute limit).
+    static let loopFrames = 7
+    static let step = 2
+
+    private(set) var grid: RadarGrid?
+    private var refreshTask: Task<Void, Never>?
+    private var playTask: Task<Void, Never>?
+
+    var current: RadarFrame? { frames.indices.contains(index) ? frames[index] : nil }
+    var isLatest: Bool { index == frames.count - 1 }
+
+    func start(map: RiverMap) {
+        let b = map.bbox
+        let g = RadarGrid(center: .init(latitude: (b[1] + b[3]) / 2, longitude: (b[0] + b[2]) / 2))
+        guard g != grid || refreshTask == nil else { return }
+        if g != grid { frames = []; index = 0; stop() }
+        grid = g
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
+            }
+        }
+    }
+
+    func pause() { refreshTask?.cancel(); refreshTask = nil; stop() }
+
+    private func refresh() async {
+        guard let grid else { return }
+        do {
+            let f = try await RadarFetcher.shared.frames()
+            let past = Array(f.radar.past)
+            guard let newest = past.last else { status = "No radar available right now"; return }
+            // Every second frame counting back from the newest.
+            let wanted: [RainViewerFrames.Frame] = Array(stride(from: past.count - 1, through: 0, by: -Self.step)
+                .prefix(Self.loopFrames).map { past[$0] }.reversed())
+            // The newest frame first, so something useful is on screen within a second or two.
+            var loaded: [Date: CGImage] = Dictionary(uniqueKeysWithValues: frames.map { ($0.time, $0.image) })
+            for frame in [newest] + wanted.dropLast() {
+                let t = Date(timeIntervalSince1970: TimeInterval(frame.time))
+                if loaded[t] != nil { continue }
+                guard let img = await RadarFetcher.shared.image(host: f.host, path: frame.path, grid: grid) else { continue }
+                if Task.isCancelled || grid != self.grid { return }
+                loaded[t] = img
+                apply(wanted.compactMap { w in
+                    let t = Date(timeIntervalSince1970: TimeInterval(w.time))
+                    return loaded[t].map { RadarFrame(time: t, image: $0) }
+                })
+            }
+            status = frames.isEmpty ? "Radar didn't load. It will try again in a few minutes." : nil
+        } catch {
+            if frames.isEmpty { status = "Radar didn't load. It will try again in a few minutes." }
+        }
+    }
+
+    /// Swap in a new frame list while keeping the view on the same frame (or on the newest if it was there).
+    private func apply(_ new: [RadarFrame]) {
+        let wasLatest = frames.isEmpty || isLatest
+        let shownTime = current?.time
+        frames = new
+        if wasLatest || shownTime == nil {
+            index = max(new.count - 1, 0)
+        } else {
+            index = new.firstIndex { $0.time == shownTime } ?? max(new.count - 1, 0)
+        }
+    }
+
+    func togglePlay() { playing ? stop() : play() }
+
+    func show(_ i: Int) {
+        stop()
+        index = min(max(i, 0), max(frames.count - 1, 0))
+    }
+
+    private func play() {
+        guard frames.count > 1 else { return }
+        playing = true
+        if isLatest { index = 0 }
+        playTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                // Linger on the newest frame so the loop reads as "this is where it is now".
+                try? await Task.sleep(nanoseconds: self.isLatest ? 1_800_000_000 : 850_000_000)
+                if Task.isCancelled { return }
+                self.index = (self.index + 1) % max(self.frames.count, 1)
+            }
+        }
+    }
+
+    private func stop() {
+        playTask?.cancel(); playTask = nil
+        playing = false
+    }
+}
+
+// MARK: - Map view
+
+/// Container: the map plus a non-interactive radar layer on top that tracks the map's visible region.
+#if os(macOS)
+final class RadarMapContainer: NSView {
+    let map = MKMapView()
+    let radar = CALayer()
+    let host = PassThroughView(frame: .zero)
+    var onLayout: () -> Void = {}
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        map.frame = bounds
+        map.autoresizingMask = [.width, .height]
+        addSubview(map)
+        host.frame = bounds
+        host.autoresizingMask = [.width, .height]
+        host.wantsLayer = true
+        host.layer?.addSublayer(radar)
+        addSubview(host)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layout() { super.layout(); onLayout() }
+    final class PassThroughView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+#else
+final class RadarMapContainer: UIView {
+    let map = MKMapView()
+    let radar = CALayer()
+    let host = UIView(frame: .zero)
+    var onLayout: () -> Void = {}
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        map.frame = bounds
+        map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(map)
+        host.frame = bounds
+        host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.isUserInteractionEnabled = false
+        host.layer.addSublayer(radar)
+        addSubview(host)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { super.layoutSubviews(); onLayout() }
+}
+#endif
+
 final class RadarCoordinator: NSObject, MKMapViewDelegate {
-    var overlays: [RadarTileOverlay] = []
-    var times: [Date] = []
-    var index = 0
-    var timer: Timer?
-    var onFrame: (Date) -> Void = { _ in }
+    weak var container: RadarMapContainer?
+    var grid: RadarGrid?
+    private var shown: CGImage?
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-        if let t = overlay as? MKTileOverlay {
-            let r = MKTileOverlayRenderer(tileOverlay: t)
-            r.alpha = 0.75
-            return r
-        }
         if let line = overlay as? MKPolyline {
             let r = MKPolylineRenderer(polyline: line)
             r.strokeColor = .init(red: 0.98, green: 0.62, blue: 0.2, alpha: 1)
@@ -75,34 +295,37 @@ final class RadarCoordinator: NSObject, MKMapViewDelegate {
         return MKOverlayRenderer(overlay: overlay)
     }
 
-    func load(into map: MKMapView) {
-        Task { @MainActor in
-            guard let url = URL(string: "https://api.rainviewer.com/public/weather-maps.json"),
-                  let (data, _) = try? await URLSession.shared.data(from: url),
-                  let f = try? JSONDecoder().decode(RainViewerFrames.self, from: data) else { return }
-            let frames = f.radar.past.suffix(10)
-            overlays = frames.map { RadarTileOverlay(host: f.host, path: $0.path) }
-            times = frames.map { Date(timeIntervalSince1970: TimeInterval($0.time)) }
-            // Add every frame once so tiles preload; show only one at a time.
-            for o in overlays { map.addOverlay(o, level: .aboveRoads) }
-            index = overlays.count - 1
-            show(on: map)
-            timer?.invalidate()
-            timer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self, weak map] _ in
-                guard let self, let map, !self.overlays.isEmpty else { return }
-                // Pause a moment on the newest frame each loop.
-                self.index = (self.index + 1) % (self.overlays.count + 2)
-                self.show(on: map)
-            }
-        }
+    func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { position() }
+    func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) { position() }
+
+    /// Pin the radar image to its tiles' place on the map. No implicit animation, so it moves with the map.
+    func position() {
+        guard let c = container, let grid else { return }
+        let rect = grid.mapRect
+        // Convert straight into the radar host's own coordinates (AppKit's bottom-up or UIKit's top-down).
+        let a = c.map.convert(MKMapPoint(x: rect.minX, y: rect.minY).coordinate, toPointTo: c.host)
+        let b = c.map.convert(MKMapPoint(x: rect.maxX, y: rect.maxY).coordinate, toPointTo: c.host)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        c.radar.frame = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
+        CATransaction.commit()
     }
 
-    private func show(on map: MKMapView) {
-        let i = min(index, overlays.count - 1)
-        for (k, o) in overlays.enumerated() {
-            (map.renderer(for: o) as? MKTileOverlayRenderer)?.alpha = k == i ? 0.75 : 0
+    /// Show a frame, crossfading from the one before so the loop looks like motion rather than flicker.
+    func show(_ image: CGImage?, fade: Bool) {
+        guard let layer = container?.radar, image !== shown else { return }
+        shown = image
+        if fade, layer.contents != nil {
+            let t = CATransition()
+            t.type = .fade
+            t.duration = 0.5
+            t.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(t, forKey: "frame")
         }
-        if i >= 0, i < times.count { onFrame(times[i]) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(!fade)
+        layer.contents = image
+        CATransaction.commit()
     }
 }
 
@@ -114,40 +337,99 @@ typealias PlatformRepresentable = UIViewRepresentable
 
 struct RadarMap: PlatformRepresentable {
     let map: RiverMap
-    var onFrame: (Date) -> Void = { _ in }
+    @ObservedObject var model: RadarModel
 
     func makeCoordinator() -> RadarCoordinator { RadarCoordinator() }
 
-    private func make(_ c: RadarCoordinator) -> MKMapView {
-        let v = MKMapView()
+    private func make(_ c: RadarCoordinator) -> RadarMapContainer {
+        let container = RadarMapContainer(frame: CGRect(x: 0, y: 0, width: 400, height: 420))
+        let v = container.map
+        c.container = container
+        container.onLayout = { [weak c] in c?.position() }
         v.delegate = c
-        c.onFrame = onFrame
+        v.isRotateEnabled = false
+        v.isPitchEnabled = false
         let b = map.bbox
         let center = CLLocationCoordinate2D(latitude: (b[1] + b[3]) / 2, longitude: (b[0] + b[2]) / 2)
         v.setRegion(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: 2.6, longitudeDelta: 3.2)), animated: false)
-        v.setCameraZoomRange(MKMapView.CameraZoomRange(minCenterCoordinateDistance: 40_000, maxCenterCoordinateDistance: 1_500_000), animated: false)
+        // Keep the view over the block of radar we fetched (about 840 km across).
+        v.setCameraZoomRange(MKMapView.CameraZoomRange(minCenterCoordinateDistance: 40_000, maxCenterCoordinateDistance: 900_000), animated: false)
+        let grid = RadarGrid(center: center)
+        c.grid = grid
+        let r = grid.mapRect
+        v.setCameraBoundary(MKMapView.CameraBoundary(mapRect: r.insetBy(dx: r.width * 0.2, dy: r.height * 0.2)), animated: false)
         v.pointOfInterestFilter = .excludingAll
         let coords = map.riverLine.map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]) }
         v.addOverlay(MKPolyline(coordinates: coords, count: coords.count), level: .aboveLabels)
-        c.load(into: v)
-        return v
+        container.radar.opacity = 0.72
+        container.radar.contentsGravity = .resize
+        container.radar.magnificationFilter = .linear
+        c.show(model.current?.image, fade: false)
+        return container
+    }
+
+    private func update(_ c: RadarCoordinator) {
+        c.show(model.current?.image, fade: true)
+        c.position()
     }
 
     #if os(macOS)
-    func makeNSView(context: Context) -> MKMapView {
+    func makeNSView(context: Context) -> RadarMapContainer {
         let v = make(context.coordinator)
-        v.appearance = NSAppearance(named: .darkAqua)
+        v.map.appearance = NSAppearance(named: .darkAqua)
         return v
     }
-    func updateNSView(_ v: MKMapView, context: Context) {}
-    static func dismantleNSView(_ v: MKMapView, coordinator: RadarCoordinator) { coordinator.timer?.invalidate() }
+    func updateNSView(_ v: RadarMapContainer, context: Context) { update(context.coordinator) }
     #else
-    func makeUIView(context: Context) -> MKMapView {
+    func makeUIView(context: Context) -> RadarMapContainer {
         let v = make(context.coordinator)
-        v.overrideUserInterfaceStyle = .dark
+        v.map.overrideUserInterfaceStyle = .dark
         return v
     }
-    func updateUIView(_ v: MKMapView, context: Context) {}
-    static func dismantleUIView(_ v: MKMapView, coordinator: RadarCoordinator) { coordinator.timer?.invalidate() }
+    func updateUIView(_ v: RadarMapContainer, context: Context) { update(context.coordinator) }
     #endif
+}
+
+// MARK: - Controls
+
+/// Play/pause plus a frame strip: the newest frame by default, tap a tick to look at an earlier one.
+struct RadarControls: View {
+    @ObservedObject var model: RadarModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { model.togglePlay() } label: {
+                Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color.white.opacity(0.12)))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.frames.count < 2)
+            .accessibilityLabel(model.playing ? "Pause radar loop" : "Play last two hours")
+
+            HStack(spacing: 3) {
+                ForEach(Array(model.frames.enumerated()), id: \.element.id) { i, _ in
+                    Capsule()
+                        .fill(i == model.index ? Color.white : Color.white.opacity(0.25))
+                        .frame(height: i == model.index ? 6 : 4)
+                        .frame(maxWidth: .infinity, minHeight: 22)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.show(i) }
+                }
+            }
+            .frame(maxWidth: 220)
+
+            Spacer(minLength: 4)
+            if let f = model.current {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(f.time.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                    Text(model.isLatest ? "Latest" : "\(Int(Date().timeIntervalSince(f.time) / 60)) min ago")
+                        .font(.caption2).foregroundStyle(Theme.muted)
+                }
+                .font(.system(.subheadline, design: .rounded).weight(.semibold))
+            } else if let s = model.status {
+                Text(s).font(.caption).foregroundStyle(Theme.muted)
+            }
+        }
+    }
 }
