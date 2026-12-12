@@ -140,8 +140,10 @@ final class RadarModel: ObservableObject {
     static let step = 2
 
     private(set) var grid: RadarGrid?
-    /// Set by the map view: zooms the map by a factor (< 1 in, > 1 out).
-    var zoom: (Double) -> Void = { _ in }
+    /// A zoom the map views apply on their next update (< 1 in, > 1 out). A request, not a closure: SwiftUI's
+    /// ViewThatFits can build more than one map, and a closure would end up pointing at the hidden one.
+    @Published private(set) var zoomRequest: (id: Int, factor: Double) = (0, 1)
+    func zoom(_ factor: Double) { zoomRequest = (zoomRequest.id + 1, factor) }
     private var refreshTask: Task<Void, Never>?
     private var playTask: Task<Void, Never>?
 
@@ -286,6 +288,7 @@ final class RadarCoordinator: NSObject, MKMapViewDelegate {
     weak var container: RadarMapContainer?
     var grid: RadarGrid?
     private var shown: CGImage?
+    var appliedZoom = 0
 
     func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
         if let line = overlay as? MKPolyline {
@@ -301,11 +304,10 @@ final class RadarCoordinator: NSObject, MKMapViewDelegate {
     /// with a mouse (no trackpad) has no easy gesture to zoom out.
     func zoom(by factor: Double) {
         guard let map = container?.map else { return }
-        let cam = map.camera.copy() as! MKMapCamera
-        let lo = map.cameraZoomRange?.minCenterCoordinateDistance ?? 25_000
-        let hi = map.cameraZoomRange?.maxCenterCoordinateDistance ?? 1_400_000
-        cam.centerCoordinateDistance = min(max(cam.centerCoordinateDistance * factor, lo), hi)
-        map.setCamera(cam, animated: true)
+        var region = map.region
+        region.span.latitudeDelta = min(max(region.span.latitudeDelta * factor, 0.15), 14)
+        region.span.longitudeDelta = min(max(region.span.longitudeDelta * factor, 0.15), 18)
+        map.setRegion(region, animated: true)
     }
 
     func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { position() }
@@ -369,8 +371,9 @@ struct RadarMap: PlatformRepresentable {
         v.setCameraZoomRange(MKMapView.CameraZoomRange(minCenterCoordinateDistance: 25_000, maxCenterCoordinateDistance: 1_400_000), animated: false)
         let grid = RadarGrid(center: center)
         c.grid = grid
-        let r = grid.mapRect
-        v.setCameraBoundary(MKMapView.CameraBoundary(mapRect: r.insetBy(dx: r.width * 0.25, dy: r.height * 0.25)), animated: false)
+        // Keep the centre over the radar block. The boundary is the whole block: a smaller one made MapKit refuse
+        // to zoom out, since it keeps the visible area inside it.
+        v.setCameraBoundary(MKMapView.CameraBoundary(mapRect: grid.mapRect), animated: false)
         v.pointOfInterestFilter = .excludingAll
         let coords = map.riverLine.map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]) }
         v.addOverlay(MKPolyline(coordinates: coords, count: coords.count), level: .aboveLabels)
@@ -378,11 +381,15 @@ struct RadarMap: PlatformRepresentable {
         container.radar.contentsGravity = .resize
         container.radar.magnificationFilter = .linear
         c.show(model.current?.image, fade: false)
-        model.zoom = { [weak c] f in c?.zoom(by: f) }
+        c.appliedZoom = model.zoomRequest.id
         return container
     }
 
     private func update(_ c: RadarCoordinator) {
+        if model.zoomRequest.id != c.appliedZoom {
+            c.appliedZoom = model.zoomRequest.id
+            c.zoom(by: model.zoomRequest.factor)
+        }
         c.show(model.current?.image, fade: true)
         c.position()
     }
