@@ -140,6 +140,8 @@ final class RadarModel: ObservableObject {
     static let step = 2
 
     private(set) var grid: RadarGrid?
+    /// Set by the map view: zooms the map by a factor (< 1 in, > 1 out).
+    var zoom: (Double) -> Void = { _ in }
     private var refreshTask: Task<Void, Never>?
     private var playTask: Task<Void, Never>?
 
@@ -295,6 +297,17 @@ final class RadarCoordinator: NSObject, MKMapViewDelegate {
         return MKOverlayRenderer(overlay: overlay)
     }
 
+    /// Zoom about the centre, staying inside the map's allowed range. Used by the + and − buttons, since a Mac
+    /// with a mouse (no trackpad) has no easy gesture to zoom out.
+    func zoom(by factor: Double) {
+        guard let map = container?.map else { return }
+        let cam = map.camera.copy() as! MKMapCamera
+        let range = map.cameraZoomRange
+        cam.centerCoordinateDistance = min(max(cam.centerCoordinateDistance * factor, range.minCenterCoordinateDistance),
+                                           range.maxCenterCoordinateDistance)
+        map.setCamera(cam, animated: true)
+    }
+
     func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) { position() }
     func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) { position() }
 
@@ -352,12 +365,12 @@ struct RadarMap: PlatformRepresentable {
         let b = map.bbox
         let center = CLLocationCoordinate2D(latitude: (b[1] + b[3]) / 2, longitude: (b[0] + b[2]) / 2)
         v.setRegion(MKCoordinateRegion(center: center, span: MKCoordinateSpan(latitudeDelta: 2.6, longitudeDelta: 3.2)), animated: false)
-        // Keep the view over the block of radar we fetched (about 840 km across).
-        v.setCameraZoomRange(MKMapView.CameraZoomRange(minCenterCoordinateDistance: 40_000, maxCenterCoordinateDistance: 900_000), animated: false)
+        // Zoomed all the way out the radar block (about 840 km across) roughly fills the map.
+        v.setCameraZoomRange(MKMapView.CameraZoomRange(minCenterCoordinateDistance: 25_000, maxCenterCoordinateDistance: 1_400_000), animated: false)
         let grid = RadarGrid(center: center)
         c.grid = grid
         let r = grid.mapRect
-        v.setCameraBoundary(MKMapView.CameraBoundary(mapRect: r.insetBy(dx: r.width * 0.2, dy: r.height * 0.2)), animated: false)
+        v.setCameraBoundary(MKMapView.CameraBoundary(mapRect: r.insetBy(dx: r.width * 0.25, dy: r.height * 0.25)), animated: false)
         v.pointOfInterestFilter = .excludingAll
         let coords = map.riverLine.map { CLLocationCoordinate2D(latitude: $0[1], longitude: $0[0]) }
         v.addOverlay(MKPolyline(coordinates: coords, count: coords.count), level: .aboveLabels)
@@ -365,6 +378,7 @@ struct RadarMap: PlatformRepresentable {
         container.radar.contentsGravity = .resize
         container.radar.magnificationFilter = .linear
         c.show(model.current?.image, fade: false)
+        model.zoom = { [weak c] f in c?.zoom(by: f) }
         return container
     }
 
@@ -431,5 +445,33 @@ struct RadarControls: View {
                 Text(s).font(.caption).foregroundStyle(Theme.muted)
             }
         }
+    }
+}
+
+/// + and − buttons for the upper-right corner of the radar map.
+struct RadarZoomButtons: View {
+    let model: RadarModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            button("plus", label: "Zoom in") { model.zoom(0.5) }
+            Divider().frame(width: 34).overlay(Color.white.opacity(0.2))
+            button("minus", label: "Zoom out") { model.zoom(2) }
+        }
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 9))
+        .environment(\.colorScheme, .dark)
+        .padding(10)
+    }
+
+    private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 38, height: 38)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .accessibilityLabel(label)
     }
 }

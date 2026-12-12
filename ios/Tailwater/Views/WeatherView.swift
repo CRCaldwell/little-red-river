@@ -105,6 +105,7 @@ struct WeatherView: View {
             if let map = RiverMap.load(damId) {
                 RadarMap(map: map, model: radarModel)
                     .id(damId)
+                    .overlay(alignment: .topTrailing) { RadarZoomButtons(model: radarModel) }
                     .frame(height: 420)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 RadarControls(model: radarModel)
