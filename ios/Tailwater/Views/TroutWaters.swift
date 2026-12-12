@@ -361,15 +361,21 @@ struct MoreTroutWater: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("More trout water").font(.system(.title3, design: .serif).weight(.bold))
-                Text("No generation schedule · live gauges, weather, maps and regulations")
-                    .font(.system(.caption, design: .rounded)).foregroundStyle(Theme.muted)
+            let heading = Text("More trout water").font(.system(.title3, design: .serif).weight(.bold))
+            let note = Text("No generation schedule · live gauges, weather, maps and regulations")
+                .font(.system(.caption, design: .rounded)).foregroundStyle(Theme.muted)
+            // Side by side when it fits on one line; otherwise the note goes under the heading.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) { heading; note }
+                VStack(alignment: .leading, spacing: 2) { heading; note.fixedSize(horizontal: false, vertical: true) }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: columns), spacing: Spacing.m) {
                 ForEach(Rivers.troutWaterIds, id: \.self) { id in
                     NavigationLink(value: RiverRoute.troutWater(id)) {
-                        TroutWaterCard(id: id).frame(height: 170)
+                        TroutWaterCard(id: id)
+                            // One column: grow with large text. Two or more: equal heights.
+                            .frame(minHeight: columns == 1 ? 170 : nil)
+                            .frame(height: columns == 1 ? nil : 170)
                     }
                     .buttonStyle(.plain)
                 }

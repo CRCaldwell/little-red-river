@@ -96,9 +96,13 @@ struct NowView: View {
         let c = feed.current
         VStack(alignment: .leading, spacing: Spacing.m) {
             AlertsBanner(damId: damId)
+            // Four across when there's room, then two by two, then one column (folded Duo, split view).
+            let cards = statCards(c)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { statCards(c) }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) { statCards(c) }
+                HStack(spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+                    .frame(minWidth: 352)
+                VStack(spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }
             }
             Panel("Today and tomorrow", subtitle: asOf, symbol: "calendar.day.timeline.left") {
                 if let w = feed.nextGeneration(liveToday: store.schedule(dam: damId, date: Dates.todayString())) {
@@ -173,15 +177,15 @@ struct NowView: View {
         return d.pGenerate >= 0.5 ? "Generation likely" : d.pGenerate >= 0.2 ? "Possible generation" : "Likely calm"
     }
 
-    @ViewBuilder private func statCards(_ c: Current) -> some View {
-        StatCard(label: "Release", value: c.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs", symbol: "water.waves",
-                 note: "Turbine \(c.turbineCfs.map { Int($0).formatted() } ?? "–") · spill \(c.spillCfs.map { Int($0).formatted() } ?? "–")")
-        StatCard(label: "Units running", value: c.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–", unit: "of \(feed.dam.units)",
-                 symbol: "bolt.fill", note: c.genMwh.map { "\(Int($0.rounded())) MWh this hour" })
-        StatCard(label: "Lake level", value: c.lakeFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "drop.fill",
-                 note: c.lakeVsTopConservationFt.map { String(format: "%+.1f ft vs. full pool", $0) })
-        StatCard(label: "Tailwater", value: c.tailwaterFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "ruler",
-                 note: "Stage below the dam")
+    private func statCards(_ c: Current) -> [StatCard] {
+        [StatCard(label: "Release", value: c.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs", symbol: "water.waves",
+                 note: "Turbine \(c.turbineCfs.map { Int($0).formatted() } ?? "–") · spill \(c.spillCfs.map { Int($0).formatted() } ?? "–")"),
+         StatCard(label: "Units running", value: c.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–", unit: "of \(feed.dam.units)",
+                 symbol: "bolt.fill", note: c.genMwh.map { "\(Int($0.rounded())) MWh this hour" }),
+         StatCard(label: "Lake level", value: c.lakeFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "drop.fill",
+                 note: c.lakeVsTopConservationFt.map { String(format: "%+.1f ft vs. full pool", $0) }),
+         StatCard(label: "Tailwater", value: c.tailwaterFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "ruler",
+                 note: "Stage below the dam")]
     }
 
     private var asOf: String {
@@ -210,7 +214,7 @@ struct StatCard: View {
                     .minimumScaleFactor(0.6).lineLimit(1)
                 Text(unit).font(.callout).foregroundStyle(Theme.muted)
             }
-            if let note { Text(note).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
+            if let note { Text(note).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8) }
         }
         .padding(16)
         .frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)

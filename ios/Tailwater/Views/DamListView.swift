@@ -175,18 +175,37 @@ struct ContourTexture: View {
 }
 
 private struct HomeFooter: View {
+    private let statuses: [GenStatus] = [.off, .minimum, .soon, .on]
+    private let sources = "Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS"
+
     var body: some View {
-        HStack(spacing: Spacing.m) {
-            ForEach([GenStatus.off, .minimum, .soon, .on], id: \.label) { s in
-                Label(s.short, systemImage: "circle.fill").foregroundStyle(s.color)
+        // One line when it fits; otherwise the legend stacks above the sources (folded Duo, split view).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.m) {
+                legend
+                Spacer()
+                Text(sources).foregroundStyle(Theme.muted)
             }
-            Spacer()
-            Text("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS")
-                .foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.m) { legend }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: Spacing.m) { item(statuses[0]); item(statuses[1]) }
+                        HStack(spacing: Spacing.m) { item(statuses[2]); item(statuses[3]) }
+                    }
+                }
+                Text(sources).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(.caption)
         .labelStyle(.titleAndIcon)
         .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder private var legend: some View { ForEach(statuses, id: \.label) { item($0) } }
+
+    private func item(_ s: GenStatus) -> some View {
+        Label(s.short, systemImage: "circle.fill").foregroundStyle(s.color).fixedSize()
     }
 }
 
@@ -464,34 +483,35 @@ struct RiverHero: View {
         let map = RiverMap.load(damId)
         let status = feed?.genStatus
         let tint = status?.color ?? Theme.water
-        HStack(alignment: .center, spacing: Spacing.m) {
+        let title = RiverCard.title(damId, map?.river)
+        let damName = Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+        // Wide: name and status on the left, the outline on the right. Narrow (folded Duo, split view):
+        // stack it, and shrink or drop the outline, so no word ever breaks mid-letter.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.system(size: 30, weight: .bold, design: .serif))
+                    HStack(spacing: 10) { damName; pill(status) }
+                }
+                Spacer()
+                if let map { outline(map, width: 190, height: 76) }
+            }
+            .padding(.horizontal, Spacing.l)
             VStack(alignment: .leading, spacing: 6) {
-                Text(RiverCard.title(damId, map?.river)).font(.system(size: 30, weight: .bold, design: .serif))
-                HStack(spacing: 10) {
-                    Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
-                    if let status {
-                        Label(status.label, systemImage: status.symbol)
-                            .font(.system(.caption, design: .rounded).bold())
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(status.color.opacity(0.2), in: Capsule())
-                            .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
-                            .foregroundStyle(status.color)
-                    }
+                HStack(alignment: .center, spacing: Spacing.s) {
+                    Text(title).font(.system(size: 26, weight: .bold, design: .serif))
+                        .lineLimit(2).minimumScaleFactor(0.6).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if let map { outline(map, width: 96, height: 40) }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { damName.fixedSize(); pill(status) }
+                    VStack(alignment: .leading, spacing: 6) { damName.lineLimit(2).minimumScaleFactor(0.8); pill(status) }
                 }
             }
-            Spacer()
-            if let map {
-                Button(action: openMap) {
-                    RiverOutline(map: map, lineWidth: 2.2)
-                        .frame(width: 190, height: 76)
-                        .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .help("Open the river map")
-            }
+            .padding(.horizontal, Spacing.m)
         }
-        .padding(.horizontal, Spacing.l).padding(.vertical, 12)
+        .padding(.vertical, 12)
         .background {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.06, green: 0.16, blue: 0.22), Color(red: 0.07, green: 0.10, blue: 0.15)],
@@ -501,6 +521,31 @@ struct RiverHero: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
         }
+    }
+}
+
+extension RiverHero {
+    @ViewBuilder fileprivate func pill(_ status: GenStatus?) -> some View {
+        if let status {
+            Label(status.label, systemImage: status.symbol)
+                .font(.system(.caption, design: .rounded).bold())
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(status.color.opacity(0.2), in: Capsule())
+                .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
+                .foregroundStyle(status.color)
+                .fixedSize()
+        }
+    }
+
+    fileprivate func outline(_ map: RiverMap, width: CGFloat, height: CGFloat) -> some View {
+        Button(action: openMap) {
+            RiverOutline(map: map, lineWidth: width > 120 ? 2.2 : 1.6)
+                .frame(width: width, height: height)
+                .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .help("Open the river map")
     }
 }
 
