@@ -27,6 +27,16 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(try SWPAClient.parse(page: page, code: "GFD").mw.reduce(0, +), 0)
     }
 
+    /// Upcoming days are keyed by the date printed on each page, so a stale page can never pose as a later day.
+    func testParsesAllProjectsWithPageDate() throws {
+        let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
+        let p = try SWPAClient.parseAll(page: page)
+        XCTAssertEqual(p.date, "2026-12-10")
+        XCTAssertEqual(p.columns["NFD"]?.reduce(0, +), 200)
+        XCTAssertEqual(p.columns["GFD"]?.count, 24)
+        XCTAssertTrue(p.columns.values.allSatisfy { $0.count == 24 })
+    }
+
     func testDecodesFlyReport() throws {
         let json = """
         {"season": "Winter", "summary": "Cold, clear water.",

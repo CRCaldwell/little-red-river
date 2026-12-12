@@ -7,19 +7,58 @@ struct ScheduleView: View {
     let feed: DamFeed
     let damId: String
     @State private var selected: String = Dates.todayString()
+    /// 0 = the Sunday-to-Saturday week that holds today; -1 last week, +1 next week.
+    @State private var weekOffset = 0
+    /// Our feed keeps about two weeks of saved schedules, and SWPA never posts more than a few days ahead.
+    private let weekRange = -2...1
 
-    /// The last seven dates (oldest first), Monday-first buttons like SWPA's pages.
-    private var week: [String] {
+    /// The seven dates (Sunday first) of the week `weekOffset` away from this one.
+    private func week(_ offset: Int) -> [String] {
         let cal = Dates.calendar
-        return (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: Date()) }.map { Dates.day.string(from: $0) }
+        let today = cal.startOfDay(for: Date())
+        let sunday = cal.date(byAdding: .day, value: 1 - cal.component(.weekday, from: today) + 7 * offset, to: today) ?? today
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }.map { Dates.day.string(from: $0) }
+    }
+
+    private func goToWeek(_ offset: Int) {
+        guard weekRange.contains(offset), offset != weekOffset else { return }
+        let days = week(offset)
+        withAnimation(.easeInOut(duration: 0.2)) {
+            weekOffset = offset
+            let today = Dates.todayString()
+            if days.contains(today) { selected = today }
+            else if offset > 0 { selected = days[0] }     // next week: start with its Sunday
+            else { selected = days[6] }                   // past weeks: start with their Saturday
+        }
+    }
+
+    private var weekTitle: String {
+        switch weekOffset {
+        case 0: return "This week"
+        case 1: return "Next week"
+        case -1: return "Last week"
+        default: return "\(-weekOffset) weeks ago"
+        }
+    }
+
+    private var weekRangeLabel: String {
+        let days = week(weekOffset)
+        guard let a = Dates.day.date(from: days[0]), let b = Dates.day.date(from: days[6]) else { return "" }
+        return "\(a.formatted(.dateTime.month(.abbreviated).day())) – \(b.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+
+    /// True if SWPA has posted any day of next week (shown as a dot on the Next arrow).
+    private var nextWeekPosted: Bool {
+        week(weekOffset + 1).contains { $0 > Dates.todayString() && store.schedule(dam: damId, date: $0) != nil }
     }
 
     var body: some View {
         let day = feed.schedule.first(where: { $0.date == selected })
         let mw = store.schedule(dam: damId, date: selected)
         VStack(alignment: .leading, spacing: Spacing.m) {
+            weekHeader
             HStack(spacing: 8) {
-                ForEach(week, id: \.self) { d in
+                ForEach(week(weekOffset), id: \.self) { d in
                     let on = d == selected
                     let total = store.schedule(dam: damId, date: d)?.reduce(0, +)
                     Button { selected = d } label: {
@@ -36,11 +75,18 @@ struct ScheduleView: View {
                                        : AnyShapeStyle(Color.white.opacity(0.05)), in: RoundedRectangle(cornerRadius: 14))
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(on ? 0 : 0.07), lineWidth: 1))
                         .foregroundStyle(on ? .black : .white)
+                        .opacity(total == nil && d > Dates.todayString() && !on ? 0.6 : 1)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(longDate(d))
+                    .accessibilityLabel(dayLabel(d, posted: total != nil))
                 }
             }
+            .contentShape(Rectangle())
+            // Swipe the day strip left for next week, right for last week.
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { g in
+                guard abs(g.translation.width) > max(40, abs(g.translation.height)) else { return }
+                goToWeek(weekOffset + (g.translation.width < 0 ? 1 : -1))
+            })
 
             if let mw {
                 ViewThatFits(in: .horizontal) {
@@ -52,17 +98,62 @@ struct ScheduleView: View {
                     VStack(spacing: Spacing.m) { chartPanel(mw: mw, day: day); tablePanel(mw: mw, day: day); ScheduleReliability(feed: feed) }
                 }
             } else {
-                Panel(longDate(selected), symbol: "calendar") {
-                    Text("No SWPA schedule saved for this day yet. SWPA posts each day's schedule the same morning and overwrites it a week later. This app keeps a copy.")
-                        .foregroundStyle(Theme.muted)
+                Panel(longDate(selected), symbol: selected > Dates.todayString() ? "calendar.badge.clock" : "calendar") {
+                    noSchedule
                 }
                 ScheduleReliability(feed: feed)
             }
         }
     }
 
+    private var weekHeader: some View {
+        HStack(spacing: 8) {
+            Button { goToWeek(weekOffset - 1) } label: {
+                Image(systemName: "chevron.left").font(.headline).frame(width: 36, height: 32)
+            }
+            .disabled(weekOffset <= weekRange.lowerBound)
+            .accessibilityLabel("Previous week")
+            Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                Text(weekTitle).font(.system(.headline, design: .rounded))
+                Text(weekRangeLabel).font(.caption).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+            Button { goToWeek(weekOffset + 1) } label: {
+                Image(systemName: "chevron.right").font(.headline).frame(width: 36, height: 32)
+                    .overlay(alignment: .topTrailing) {
+                        if nextWeekPosted { Circle().fill(Theme.gen).frame(width: 7, height: 7).offset(x: -4, y: 4) }
+                    }
+            }
+            .disabled(weekOffset >= weekRange.upperBound)
+            .accessibilityLabel(nextWeekPosted ? "Next week, schedule posted" : "Next week")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.water)
+    }
+
+    /// What to say when SWPA has no schedule dated for the selected day. Never falls back to an older page.
+    @ViewBuilder private var noSchedule: some View {
+        let today = Dates.todayString()
+        if selected > today {
+            Text("No schedule posted yet").font(.headline)
+            Text("SWPA usually posts each day's schedule the day before, and posts the weekend and Monday on Friday. The app checks SWPA every time it refreshes.")
+                .foregroundStyle(Theme.muted)
+            if let f = feed.forecast.first(where: { $0.date == selected }) {
+                Text("Our forecast: \(Int((f.pGenerate * 100).rounded()))% chance of generation. See the Generation tab for the hour-by-hour odds.")
+                    .foregroundStyle(Theme.muted)
+            }
+        } else if selected == today {
+            Text("SWPA hasn't posted today's schedule yet.").font(.headline)
+            Text("Check back later, or see the Generation tab for our forecast.").foregroundStyle(Theme.muted)
+        } else {
+            Text("No SWPA schedule saved for this day. SWPA overwrites each day's page a week later, and this app only has the days it saved.")
+                .foregroundStyle(Theme.muted)
+        }
+    }
+
     private func chartPanel(mw: [Int], day: ScheduleDay?) -> some View {
-        Panel(longDate(selected), subtitle: "Scheduled vs. metered, MW per hour", symbol: "calendar") {
+        Panel(longDate(selected), subtitle: selected > Dates.todayString() ? "SWPA schedule, MW per hour" : "Scheduled vs. metered, MW per hour", symbol: "calendar") {
             ScheduleChart(bars: bars(mw: mw, day: day), nowHour: selected == Dates.todayString() ? Dates.currentHour() : nil)
             .frame(height: 240)
             totals(mw: mw, day: day)
@@ -141,7 +232,8 @@ struct ScheduleView: View {
     }
 
     private func totals(mw: [Int], day: ScheduleDay?) -> some View {
-        let act = day?.actualMwh.compactMap { $0 }.reduce(0, +)
+        let metered = day?.actualMwh.compactMap { $0 } ?? []
+        let act: Double? = metered.isEmpty ? nil : metered.reduce(0, +)
         return HStack {
             Text("Total").bold()
             Spacer()
@@ -149,6 +241,11 @@ struct ScheduleView: View {
             if let act { Text("· \(Int(act.rounded())) actual").monospacedDigit().foregroundStyle(Theme.muted) }
         }
         .font(.subheadline)
+    }
+
+    private func dayLabel(_ d: String, posted: Bool) -> String {
+        if posted { return longDate(d) }
+        return longDate(d) + (d > Dates.todayString() ? ", no schedule posted yet" : ", no schedule saved")
     }
 
     private func letter(_ d: String) -> String {
