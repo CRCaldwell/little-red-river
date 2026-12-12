@@ -33,7 +33,8 @@ struct DataView: View {
     private static let sourceLinks: [(String, String, String)] = [
         ("Generation schedules", "Southwestern Power Administration", "https://www.energy.gov/swpa"),
         ("Generation, releases, lake and tailwater", "U.S. Army Corps of Engineers (CWMS)", "https://water.usace.army.mil"),
-        ("Rain forecast", "National Weather Service", "https://www.weather.gov"),
+        ("Weather forecasts, observations and alerts", "National Weather Service", "https://www.weather.gov"),
+        ("Weather radar", "RainViewer", "https://www.rainviewer.com"),
     ]
 
     var body: some View {

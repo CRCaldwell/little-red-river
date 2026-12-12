@@ -24,8 +24,13 @@ struct WeatherView: View {
                     VStack(spacing: Spacing.m) { current(w); radar(w); daily(w, columns: 1) }
                 }
                 hourly(w)
-                Text("Forecasts and observations: National Weather Service (weather.gov). Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Link("Forecasts, observations and alerts: National Weather Service (weather.gov)",
+                         destination: URL(string: "https://www.weather.gov")!)
+                    Text("Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.")
+                        .foregroundStyle(Theme.muted)
+                }
+                .font(.caption)
             } else if let error {
                 Panel("Weather", symbol: "cloud.sun") {
                     Text(error).foregroundStyle(Theme.muted)
@@ -118,7 +123,12 @@ struct WeatherView: View {
                 Text(RiverMap.load(damId)?.isTailwater == false ? "Orange line: the river" : "Orange line: the tailwater").font(.caption).foregroundStyle(Theme.muted)
             }
             .font(.system(.subheadline, design: .rounded).weight(.semibold))
-            Text("Radar data: RainViewer.com · Map: Apple Maps").font(.caption2).foregroundStyle(Theme.muted)
+            HStack(spacing: 4) {
+                Text("Radar data:")
+                Link("RainViewer", destination: URL(string: "https://www.rainviewer.com")!)
+                Text("· Map: Apple Maps")
+            }
+            .font(.caption2).foregroundStyle(Theme.muted)
         }
     }
 

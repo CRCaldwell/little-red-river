@@ -31,7 +31,7 @@ targets:
         # All orientations so the app resizes freely (iPad multitasking, iPhone Duo inner display).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
+        NSLocationWhenInUseUsageDescription: Shows where you are on the river map relative to access points, docks, services and landmarks. Your location stays on your device.
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.crcaldwell.Tailwater.refresh]
@@ -98,8 +98,8 @@ targets:
         CFBundleDisplayName: Arkansas Tailwaters
         CFBundleName: Arkansas Tailwaters
         LSApplicationCategoryType: public.app-category.weather
-        NSLocationWhenInUseUsageDescription: Shows where you are on the river map. Your location stays on your device.
-        NSLocationUsageDescription: Shows where you are on the river map. Your location stays on your device.
+        NSLocationWhenInUseUsageDescription: Shows where you are on the river map relative to access points, docks, services and landmarks. Your location stays on your device.
+        NSLocationUsageDescription: Shows where you are on the river map relative to access points, docks, services and landmarks. Your location stays on your device.
         ITSAppUsesNonExemptEncryption: false
   TailwaterWatch:
     type: application

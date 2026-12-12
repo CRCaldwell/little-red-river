@@ -176,7 +176,7 @@ struct ContourTexture: View {
 
 private struct HomeFooter: View {
     private let statuses: [GenStatus] = [.off, .minimum, .soon, .on]
-    private let sources = "Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS"
+    private let sources = "Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · Radar: RainViewer"
 
     var body: some View {
         // One line when it fits; otherwise the legend stacks above the sources (folded Duo, split view).
