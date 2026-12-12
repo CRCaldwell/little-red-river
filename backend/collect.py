@@ -243,6 +243,18 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
+def _release(h, out: dict, plant: dict, spill: dict):
+    """Total release for hour h. The Corps often posts generation before Res Out for the same hour
+    (Beaver showed "–" on 2026-12-12), so fall back to turbine + spill, as the apps' live fallback does."""
+    if h is None:
+        return None
+    if out.get(h) is not None:
+        return out[h]
+    if plant.get(h) is not None:
+        return round(plant[h] + (spill.get(h) or 0))
+    return None
+
+
 def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
     p = dam["cwms_prefix"]
     begin = now - pd.Timedelta(days=45)
@@ -280,7 +292,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "units_equiv": round(g / dam["unit_mw"], 2) if g is not None else None,
         "turbine_cfs": plant.get(tg) if tg is not None else None,
         "spill_cfs": spill.get(tg) if tg is not None else None,
-        "release_cfs": out.get(tg) if tg is not None else None,
+        "release_cfs": _release(tg, out, plant, spill),
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
         "tailwater_ft": last(tw)[1],
