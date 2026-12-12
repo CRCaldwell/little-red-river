@@ -372,6 +372,11 @@ def main():
         json.dump({"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
                    "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])},
                   open(OUT / "fishing" / f"{d['id']}.json", "w"), separators=(",", ":"))
+    # Guides & lodges directory (built by tools/build_guides.py), so listing changes go live without an app update.
+    (OUT / "guides").mkdir(parents=True, exist_ok=True)
+    for g in sorted((ROOT / "data" / "guides").glob("*.json")):
+        if g.name != "directory.json":
+            (OUT / "guides" / g.name).write_text(g.read_text())
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
     trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
