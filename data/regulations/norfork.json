@@ -1,61 +1,61 @@
 {
- "updated": "2026-12-10",
+ "updated": "2026-12-12",
  "next_review": "2027-06-15",
- "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+ "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
   {
-   "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+   "title": "AGFC: 2026-27 regulation changes (effective July 1, 2026)",
    "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
   },
   {
-   "title": "2026-27 Arkansas Fishing Guidebook",
-   "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
-  },
-  {
-   "title": "Arkansas Fishing Guidebook: special regulations for flowing waters",
-   "url": "https://www.eregulations.com/arkansas/fishing/regulations-for-flowing-waters"
+   "title": "AGFC Code of Regulations (legal text)",
+   "url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31"
   }
  ],
- "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+ "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
  "watch": [
-  "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
+  "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "North Fork River from 100 yards below Norfork Dam to the White River: keep 2 rainbows under 14 inches, release all other trout. Dry Run Creek is for youths and mobility-impaired anglers only.",
+ "summary": "North Fork River from 100 yards below Norfork Dam to the White River: keep 2 rainbows, release every trout 14 inches or longer. Trout permit required to fish. Dry Run Creek is for youths and mobility-impaired anglers only.",
  "sections": [
   {
    "name": "Norfork Tailwater (whole river)",
    "area": "100 yards below Norfork Dam to the confluence with the White River",
    "youth": false,
    "rules": [
-    "Daily limit 2 rainbow trout, each under 14 inches; all other trout species released immediately.",
-    "No fishing, boating or wading within 100 yards below the dam.",
-    "One rod or pole per angler, attended at all times.",
-    "Bait fishing only with a single hooking point per pole.",
-    "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
-   ]
+    "Daily limit 2 rainbow trout; all trout 14 inches and longer must be released immediately.",
+    "No fishing within 100 yards of Norfork Dam.",
+    "A trout permit is required to fish in this area.",
+    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish.",
+    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
+   ],
+   "notes": "Reduced limit adopted because of trout hatchery production losses; in effect until further notice (AGFC, July 1, 2026)."
   },
   {
    "name": "Norfork Catch-and-Release Area",
-   "area": "Downstream end of Long Hole to the Bill Ackerman River Ridge Walk-in Access (about 1-2 miles), as signed",
+   "area": "Downstream end of Long Hole to the Bill Ackerman/River Ridge Walk-in Access, as signed",
    "youth": false,
    "rules": [
     "All trout must be released immediately.",
-    "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
-    "No chumming."
+    "Artificial lures or flies only; all hooks barbless; no natural or scented bait.",
+    "No chumming. Catching bait with bait tackle is not allowed."
    ]
   },
   {
    "name": "Dry Run Creek (youth stream)",
-   "area": "From its source at Norfork National Fish Hatchery to the North Fork River",
+   "area": "From its source at Norfork National Fish Hatchery to the Norfork Tailwater, as signed",
+   "age": "Under 16 (age 15 and younger). No minimum age. Adults may not fish unless mobility impaired.",
    "youth": true,
    "rules": [
-    "Only youths under 16 and mobility-impaired anglers may fish (mobility-impaired from the accessible pier or boardwalk only, with a mobility-impaired card).",
-    "Catch and release only; all trout released immediately.",
-    "Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
-    "One rod or pole, attended. Sunrise to sunset only."
-   ],
-   "age": "Under 16 (age 15 and younger). No minimum age. Adults may not fish unless mobility impaired."
+    "Only youths under 16 and mobility-impaired anglers may fish (mobility-impaired from the piers and boardwalk only, with a mobility-impaired card).",
+    "All trout must be released immediately.",
+    "Artificial lures with a single barbless hooking point per pole only; no natural or scented bait. No chumming. Catching bait with bait tackle is not allowed.",
+    "One rod or pole, attended; no other devices. Sunrise to sunset only."
+   ]
   }
- ]
+ ],
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
 }
