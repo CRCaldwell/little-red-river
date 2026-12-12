@@ -33,6 +33,10 @@ struct KnowBeforeYouGoSection: View {
                 if let camps = info.services?.camping, !camps.isEmpty { camping(camps) }
                 if let c = info.cellCoverage { block("Cell coverage") { Text(c).font(.subheadline) } }
                 if let d = info.disclaimer { Text(d).font(.caption).foregroundStyle(Theme.muted) }
+                if let u = Feedback.correctionURL("know before you go, \(info.river)") {
+                    Link(destination: u) { Label("Know something we don't? Suggest a correction", systemImage: "pencil.and.list.clipboard") }
+                        .font(.caption.weight(.semibold))
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
