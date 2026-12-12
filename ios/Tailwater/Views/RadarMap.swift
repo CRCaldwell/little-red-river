@@ -302,9 +302,9 @@ final class RadarCoordinator: NSObject, MKMapViewDelegate {
     func zoom(by factor: Double) {
         guard let map = container?.map else { return }
         let cam = map.camera.copy() as! MKMapCamera
-        let range = map.cameraZoomRange
-        cam.centerCoordinateDistance = min(max(cam.centerCoordinateDistance * factor, range.minCenterCoordinateDistance),
-                                           range.maxCenterCoordinateDistance)
+        let lo = map.cameraZoomRange?.minCenterCoordinateDistance ?? 25_000
+        let hi = map.cameraZoomRange?.maxCenterCoordinateDistance ?? 1_400_000
+        cam.centerCoordinateDistance = min(max(cam.centerCoordinateDistance * factor, lo), hi)
         map.setCamera(cam, animated: true)
     }
 
