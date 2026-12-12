@@ -45,7 +45,7 @@
     ],
     "rise_times": [],
     "rise_source": "USACE release data and USGS gauge 07076517 (Little Red River near Dewey), analyzed by Arkansas Tailwaters; Ozark Anglers forum (2008) for Libby Shoal.",
-    "rise_note": "We don't have reliable per-access rise times for the Little Red yet. Measured: after the dam starts generating, the river at the USGS gauge near Dewey (below the trout water) starts rising a median of about 14 hours later (44 generation starts, Aug-Dec 2026), so rising water moves roughly 2 miles an hour, slower than on the White. One local report puts rising water at Libby Shoal about 6.5 hours after both units start. Treat any time as a rough guide. AGFC has published rise times for major Little Red access points, which vary with the number of units running. We're adding them once we have the map.",
+    "rise_note": "We don't have reliable per-access rise times for the Little Red yet. Measured: after the dam starts generating, the river at the USGS gauge near Dewey (below the trout water) starts rising a median of about 14 hours later (44 generation starts, Aug-Dec 2026), so rising water moves roughly 2 miles an hour, slower than on the White. One local report puts rising water at Libby Shoal about 6.5 hours after both units start. Treat any time as a rough guide. AGFC has published rise times for major Little Red access points, which vary with the number of units running. Check the AGFC tailwater map for those.",
     "flow_note": "Units off: shoals are wadeable. One unit (about 3,400 cfs) makes the shoals too deep and fast to wade. Two units is a fast float only.",
     "flow_source": "Unit flows from Corps generation data (feed); wading guidance is general local practice."
   },
