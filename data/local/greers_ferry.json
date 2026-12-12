@@ -1,65 +1,66 @@
 {
- "river": "greers_ferry",
- "updated": "2026-12-12",
- "emergency": {
-  "call_first": "911",
-  "counties": [
-   "Cleburne County (dam to about Lobo)",
-   "White County (lower river, Pangburn)"
-  ],
-  "agfc": {
-   "name": "AGFC: report a boating accident, wildlife emergency or violation (24/7)",
-   "phone": "833-356-0824",
-   "alt_phone": "501-255-3475",
-   "text": "Text AGFC and your tip to 847411 (TIP411)",
-   "source": "https://www.agfc.com/contact-us/",
-   "checked": "2026-12-12"
+  "river": "greers_ferry",
+  "updated": "2026-12-12",
+  "emergency": {
+    "call_first": "911",
+    "counties": [
+      "Cleburne County (dam to about Lobo)",
+      "White County (lower river, Pangburn)"
+    ],
+    "agfc": {
+      "name": "AGFC: report a boating accident, wildlife emergency or violation (24/7)",
+      "phone": "833-356-0824",
+      "alt_phone": "501-255-3475",
+      "text": "Text AGFC and your tip to 847411 (TIP411)",
+      "source": "https://www.agfc.com/contact-us/",
+      "checked": "2026-12-12"
+    },
+    "hospitals": [
+      {
+        "name": "Baptist Health Medical Center-Heber Springs",
+        "address": "1800 Bypass Road",
+        "town": "Heber Springs",
+        "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
+        "checked": "2026-12-12"
+      }
+    ],
+    "tip": "Tell the dispatcher the river, the nearest access or landmark, and which bank you are on."
   },
-  "hospitals": [
-   {
-    "name": "Baptist Health Medical Center-Heber Springs",
-    "address": "1800 Bypass Road",
-    "town": "Heber Springs",
-    "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
-    "checked": "2026-12-12"
-   }
-  ],
-  "tip": "Tell the dispatcher the river, the nearest access or landmark, and which bank you are on."
- },
- "generation_line": {
-  "name": "Corps: current generation at Greers Ferry",
-  "phone": "501-362-5150",
-  "alt_phone": "866-494-1993",
-  "note": "Projected generation: Southwestern Power Administration, 866-494-1993.",
-  "source": "AGFC tailwater map (current generation conditions, COE; projected, SWPA)"
- },
- "safety": {
-  "tips": [
-   "Check the schedule before you wade, and again while you fish. The Corps can start generating without notice.",
-   "Pick a landmark at the waterline when you arrive. If it starts to go under, head for the bank you came in on.",
-   "Plan your way out before you cross to an island or gravel bar.",
-   "If other anglers leave in a hurry, find out why.",
-   "The water is in the 40s and 50s year-round. A spill can bring on hypothermia fast, even in summer. Wear a wading belt.",
-   "Some dams sound a horn or siren before generating. Never count on hearing one: watch the water."
-  ],
-  "rise_times": [],
-  "rise_source": "USACE release data and USGS gauge 07076517 (Little Red River near Dewey), analyzed by Arkansas Tailwaters; Ozark Anglers forum (2008) for Libby Shoal.",
-  "rise_note": "We don't have reliable per-access rise times for the Little Red yet. Measured: after the dam starts generating, the river at the USGS gauge near Dewey (below the trout water) starts rising a median of about 14 hours later (44 generation starts, Aug-Dec 2026), so rising water moves roughly 2 miles an hour, slower than on the White. One local report puts rising water at Libby Shoal about 6.5 hours after both units start. Treat any time as a rough guide.",
-  "flow_note": "Units off: shoals are wadeable. One unit (about 3,400 cfs) makes the shoals too deep and fast to wade. Two units is a fast float only.",
-  "flow_source": "Unit flows from Corps generation data (feed); wading guidance is general local practice."
- },
- "cell_coverage": null,
- "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab.",
- "services": {
-  "camping": [
-   {
-    "name": "John F. Kennedy Park campground (USACE)",
-    "where": "Below Greers Ferry Dam, on the river at mile 0.4, 375 Hatchery Road, Heber Springs",
-    "note": "68 electric sites (44 with water), showers, dump station, boat ramp. Reserve on Recreation.gov.",
-    "phone": "501-250-0481",
-    "url": "https://www.recreation.gov/camping/campgrounds/232613",
-    "source": "Recreation.gov listing, checked 2026-12-12"
-   }
-  ]
- }
+  "generation_line": {
+    "name": "Corps: current generation at Greers Ferry",
+    "phone": "501-362-5150",
+    "alt_phone": "866-494-1993",
+    "note": "Projected generation: Southwestern Power Administration, 866-494-1993.",
+    "source": "AGFC tailwater map (current generation conditions, COE; projected, SWPA)"
+  },
+  "safety": {
+    "tips": [
+      "Check the schedule before you wade, and again while you fish. The Corps can start generating without notice.",
+      "Pick a landmark at the waterline when you arrive. If it starts to go under, head for the bank you came in on.",
+      "Plan your way out before you cross to an island or gravel bar.",
+      "If other anglers leave in a hurry, find out why.",
+      "The water is in the 40s and 50s year-round. A spill can bring on hypothermia fast, even in summer. Wear a wading belt.",
+      "Greers Ferry Dam sounds a horn before generation starts. You'll only hear it near the dam, so downstream, watch the water.",
+      "Some dams sound a horn or siren before generating. Never count on hearing one: watch the water."
+    ],
+    "rise_times": [],
+    "rise_source": "USACE release data and USGS gauge 07076517 (Little Red River near Dewey), analyzed by Arkansas Tailwaters; Ozark Anglers forum (2008) for Libby Shoal.",
+    "rise_note": "We don't have reliable per-access rise times for the Little Red yet. Measured: after the dam starts generating, the river at the USGS gauge near Dewey (below the trout water) starts rising a median of about 14 hours later (44 generation starts, Aug-Dec 2026), so rising water moves roughly 2 miles an hour, slower than on the White. One local report puts rising water at Libby Shoal about 6.5 hours after both units start. Treat any time as a rough guide. AGFC has published rise times for major Little Red access points, which vary with the number of units running. We're adding them once we have the map.",
+    "flow_note": "Units off: shoals are wadeable. One unit (about 3,400 cfs) makes the shoals too deep and fast to wade. Two units is a fast float only.",
+    "flow_source": "Unit flows from Corps generation data (feed); wading guidance is general local practice."
+  },
+  "cell_coverage": null,
+  "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab.",
+  "services": {
+    "camping": [
+      {
+        "name": "John F. Kennedy Park campground (USACE)",
+        "where": "Below Greers Ferry Dam, on the river at mile 0.4, 375 Hatchery Road, Heber Springs",
+        "note": "68 electric sites (44 with water), showers, dump station, boat ramp. Reserve on Recreation.gov.",
+        "phone": "501-250-0481",
+        "url": "https://www.recreation.gov/camping/campgrounds/232613",
+        "source": "Recreation.gov listing, checked 2026-12-12"
+      }
+    ]
+  }
 }
