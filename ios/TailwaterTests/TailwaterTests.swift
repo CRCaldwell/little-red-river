@@ -31,6 +31,17 @@ final class TailwaterTests: XCTestCase {
         XCTAssertNil(Phone.url("12"))
     }
 
+    func testScheduleShareText() {
+        var mw = Array(repeating: 0, count: 24)
+        for h in 14..<18 { mw[h] = 96 }
+        let t = ScheduleShare.text(damName: "Greers Ferry", river: "Little Red River", longDate: "Saturday, December 13", mw: mw, unitMw: 48)
+        XCTAssertTrue(t.contains("generating 2pm–6pm, up to 2 units (384 MWh scheduled)"), t)
+        let off = ScheduleShare.text(damName: "Beaver", river: "White River", longDate: "Sunday", mw: Array(repeating: 0, count: 24), unitMw: 56)
+        XCTAssertTrue(off.contains("no generation scheduled"), off)
+        var late = Array(repeating: 0, count: 24); late[23] = 40
+        XCTAssertTrue(ScheduleShare.text(damName: "N", river: "R", longDate: "D", mw: late, unitMw: 41).contains("11pm–12am"))
+    }
+
     func testParsesSWPAPage() throws {
         let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
         let s = try SWPAClient.parse(page: page, code: "NFD")
