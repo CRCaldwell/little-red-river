@@ -61,6 +61,8 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+        # Same ID as the iPhone/iPad app: one App Store listing with tvOS added (universal purchase).
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater
     info:
       path: TailwaterTV/Info.plist
       properties:
