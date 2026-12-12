@@ -34,6 +34,8 @@ final class FeedStore {
     var lastRefresh: Date?
     /// Bumps after every refresh attempt so live panels (USGS gauges, water temperature) reload on the same timer.
     var refreshCount = 0
+    /// Bumps after river maps are checked on the server, so open map screens redraw with any new points.
+    var mapsVersion = 0
     /// When the server last built the feed (index.json generated_at).
     var feedGeneratedAt: Date? { index.flatMap { Dates.iso.date(from: $0.generatedAt) } }
 
@@ -64,6 +66,7 @@ final class FeedStore {
             let i: FeedIndex = try await fetch("index.json")
             index = i
             for d in i.dams { await refresh(dam: d.id) }
+            await loadMapsIfStale()
             state = .loaded
             lastRefresh = Date()
         } catch {
@@ -133,6 +136,29 @@ final class FeedStore {
             if let cached: GuideDirectory = loadCached(name) { guides[id] = cached }
             if let g: GuideDirectory = try? await fetch(name) { guides[id] = g }
         }
+    }
+
+    /// River maps (access points, docks, zones, notes) from the server; RiverMap falls back to the bundled copy.
+    /// Not on the Watch, which only draws the bundled outline.
+    func loadMapsIfStale() async {
+        if let at = mapsCheckedAt, at.timeIntervalSinceNow > -3600 { return }
+        await loadMaps()
+    }
+    private var mapsCheckedAt: Date?
+
+    func loadMaps() async {
+        #if !os(watchOS)
+        mapsCheckedAt = Date()
+        for id in Rivers.fishingIds + Rivers.troutWaterIds {
+            var req = URLRequest(url: Config.feedBase.appendingPathComponent("maps/\(id).json"))
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
+            guard let result = try? await URLSession.shared.data(for: req),
+                  (result.1 as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            RiverMap.storeDownloaded(result.0, id: id)
+        }
+        mapsVersion += 1
+        #endif
     }
 
     func loadHistory(dam id: String) async {

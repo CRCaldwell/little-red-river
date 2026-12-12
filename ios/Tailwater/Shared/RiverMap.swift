@@ -37,14 +37,43 @@ struct RiverMap: Codable, Identifiable {
 
     private static var cache: [String: RiverMap] = [:]
 
+    /// Where FeedStore saves the server's copy (maps/<id>.json), so access points, docks and notes can change
+    /// without an app update. The bundled copy is the fallback (first launch, offline, or a bad download).
+    static func downloadedURL(_ id: String) -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("feed/maps/\(id).json")
+    }
+
     static func load(_ id: String) -> RiverMap? {
         if let m = cache[id] { return m }
+        if let data = try? Data(contentsOf: downloadedURL(id)), let m = decodeChecked(data, id: id) {
+            cache[id] = m
+            return m
+        }
         let url = Bundle.main.url(forResource: id, withExtension: "json", subdirectory: "Rivers")
             ?? Bundle.main.url(forResource: id, withExtension: "json")
         guard let url, let data = try? Data(contentsOf: url),
               let m = try? JSONDecoder().decode(RiverMap.self, from: data) else { return nil }
         cache[id] = m
         return m
+    }
+
+    /// A downloaded map is used only if it decodes, is for this river and still has its river line and points,
+    /// so a broken server file can never blank the map.
+    static func decodeChecked(_ data: Data, id: String) -> RiverMap? {
+        guard let m = try? JSONDecoder().decode(RiverMap.self, from: data),
+              m.id == id, m.riverLine.count > 10, !m.points.isEmpty else { return nil }
+        return m
+    }
+
+    /// Saves a newer server copy and drops the in-memory one so the next screen shows it.
+    static func storeDownloaded(_ data: Data, id: String) {
+        guard decodeChecked(data, id: id) != nil else { return }
+        let dest = downloadedURL(id)
+        if (try? Data(contentsOf: dest)) == data { return }
+        try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: dest, options: .atomic)
+        cache[id] = nil
     }
 }
 

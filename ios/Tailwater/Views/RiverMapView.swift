@@ -29,6 +29,8 @@ struct RiverMapView: View {
                 Spacer()
                 if showPicker { RiverPicker(river: $river) }
             }
+            // Reading mapsVersion redraws this screen when a newer map arrives from the server.
+            let _ = store.mapsVersion
             if let map = RiverMap.load(river) {
                 mapCard(map)
                 locationLine(map)
