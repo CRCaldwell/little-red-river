@@ -18,6 +18,10 @@ targets:
     type: application
     platform: iOS
     sources: [Tailwater]
+    dependencies:
+      # The watch app ships inside the iPhone app (TestFlight/App Store), and still runs on its own.
+      - target: TailwaterWatch
+        embed: true
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -86,10 +90,15 @@ targets:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_NAME: Tailwater
-        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.mac
-        # The Mac build stays "Sign to Run Locally" until a Mac distribution is set up (Developer ID + notarization).
-        DEVELOPMENT_TEAM: ""
-        CODE_SIGN_IDENTITY: "-"
+        # Same ID as the iPhone/iPad app: one App Store listing with macOS added (universal purchase).
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater
+        ENABLE_HARDENED_RUNTIME: YES
+    entitlements:
+      path: TailwaterMac/TailwaterMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.personal-information.location: true
     scheme:
       testTargets: [TailwaterMacTests]
     info:
@@ -127,7 +136,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: AR Tailwaters
         WKApplication: true
-        WKWatchOnly: true
+        WKCompanionAppBundleIdentifier: com.crcaldwell.Tailwater
+        WKRunsIndependentlyOfCompanionApp: true
         ITSAppUsesNonExemptEncryption: false
   TailwaterWatchWidget:
     type: app-extension
@@ -163,7 +173,5 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_MODULE_NAME: TailwaterMacTests
-        DEVELOPMENT_TEAM: ""
-        CODE_SIGN_IDENTITY: "-"
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Tailwater.app/Contents/MacOS/Tailwater
         BUNDLE_LOADER: $(TEST_HOST)
