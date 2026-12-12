@@ -55,6 +55,10 @@ targets:
       - Tailwater/Data
       - Tailwater/Shared
       - Tailwater/Resources
+      - IconsTV
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
     info:
       path: TailwaterTV/Info.plist
       properties:
@@ -71,8 +75,10 @@ targets:
       - Tailwater/Views
       - Tailwater/Shared
       - Tailwater/Resources
+      - IconsMac
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_NAME: Tailwater
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.mac
         # The Mac build stays "Sign to Run Locally" until a Mac distribution is set up (Developer ID + notarization).
@@ -98,8 +104,10 @@ targets:
       - Tailwater/Data
       - Tailwater/Shared
       - Tailwater/Resources
+      - IconsWatch
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_NAME: Tailwater
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.watch
     dependencies:
