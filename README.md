@@ -15,6 +15,8 @@ An iPhone app (SwiftUI) plus a small free data backend for **Greers Ferry Dam / 
 | `backend/dams.json` | One entry per dam (enable more dams here) |
 | `data/swpa-archive/` | Our copy of every SWPA schedule (SWPA keeps none) |
 | `.github/workflows/collect.yml` | Runs the collector, retrains weekly, publishes `docs/` to GitHub Pages |
+| `.github/workflows/feed-health.yml` | Opens an issue if the public feed is over 90 minutes old |
+| `OPERATIONS.md` | What starts the collector, the alarms, and the one-time cron-job.org / Healthchecks.io setup |
 | `ios/` | SwiftUI app (XcodeGen project) |
 
 ## Data sources (all public)

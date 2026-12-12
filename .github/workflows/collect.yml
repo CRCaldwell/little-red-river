@@ -1,12 +1,21 @@
 name: Collect data and publish
 
+# Who starts this (any of them is enough; the gate below skips a run if the feed was rebuilt in the last
+# 20 minutes, so stacking triggers costs nothing):
+#   1. cron-job.org (primary, hosted, reliable): POSTs workflow_dispatch at :11 and :41. See OPERATIONS.md.
+#   2. GitHub's own schedule (free but best effort: GitHub often delays or drops scheduled runs).
+#   3. Optional: the launchd timer on the home Mac mini. Nothing depends on it any more.
 on:
   schedule:
-    - cron: "11,41 * * * *"  # twice an hour (re-registered by owner 2026-12-11)
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
     inputs:
       retrain:
         description: "Retrain the forecast model now"
+        type: boolean
+        default: false
+      force:
+        description: "Run even if the feed was rebuilt in the last 20 minutes"
         type: boolean
         default: false
 
@@ -21,7 +30,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.age.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend/feed_health.py
+          sparse-checkout-cone-mode: false
+      - id: age
+        run: |
+          age="$(python3 backend/feed_health.py age || true)"
+          echo "Live feed age: ${age:-unreadable} min"
+          if [ "${{ inputs.force }}" != "true" ] && [ "${{ inputs.retrain }}" != "true" ] && [ -n "$age" ] && [ "$age" -lt 20 ]; then
+            echo "Feed rebuilt ${age} min ago; skipping this run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   collect:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -87,3 +119,28 @@ jobs:
           path: site
       - if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
+
+      # Dead-man's switch: Healthchecks.io emails Charles if these pings stop (feed older than ~90 min).
+      # Set the repo secret HEALTHCHECK_PING_URL to enable; harmless when unset.
+      - name: Ping Healthchecks.io
+        if: success() && steps.pages.outcome == 'success'
+        env:
+          PING: ${{ secrets.HEALTHCHECK_PING_URL }}
+        run: |
+          if [ -n "$PING" ]; then curl -fsS -m 10 --retry 3 "$PING" > /dev/null || echo "ping failed"; fi
+      - name: Report failure to Healthchecks.io
+        if: failure()
+        env:
+          PING: ${{ secrets.HEALTHCHECK_PING_URL }}
+        run: |
+          if [ -n "$PING" ]; then curl -fsS -m 10 --retry 3 "$PING/fail" > /dev/null || true; fi
+
+      - name: Close any open "feed is stale" issue
+        if: success() && steps.pages.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh api "repos/${{ github.repository }}/issues?state=open&labels=feed-stale" --jq '.[].number'); do
+            gh api "repos/${{ github.repository }}/issues/$n/comments" -f body="Recovered: the feed was rebuilt at $(date -u +%FT%H:%MZ) (run ${{ github.run_id }})." > /dev/null
+            gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed > /dev/null
+          done
