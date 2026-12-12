@@ -1,0 +1,414 @@
+{
+ "official_map": [
+  {
+   "title": "AGFC Bull Shoals Tailwater map (upper)",
+   "url": "https://drive.google.com/file/d/1-e-8JDPlgIyUxaNZFVRcLFFWyHSbiFPH/view"
+  },
+  {
+   "title": "AGFC Bull Shoals Tailwater map (lower)",
+   "url": "https://drive.google.com/file/d/1-sxZoZH5TRMnG72_KB80oMyHvt7cW2ou/view"
+  }
+ ],
+ "points": [
+  {
+   "name": "Jim Griffin Access",
+   "type": "walkin",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 1
+  },
+  {
+   "name": "Bull Shoals-White River State Park ramp",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 2
+  },
+  {
+   "name": "Dews Ford",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.59045,
+    36.34869
+   ]
+  },
+  {
+   "name": "Gaston's Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 4
+  },
+  {
+   "name": "Trammels Shute",
+   "type": "shoal",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.53489,
+    36.35091
+   ]
+  },
+  {
+   "name": "White Hole Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 7
+  },
+  {
+   "name": "Bronie Yurkonis Walk-in (The Narrows)",
+   "type": "walkin",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 9
+  },
+  {
+   "name": "Wildcat Shoals Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 11
+  },
+  {
+   "name": "Cotter Access (Big Spring Park)",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 17
+  },
+  {
+   "name": "Big Spring at Cotter",
+   "type": "youth",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 17.1,
+   "note": "Youth and disabled anglers only.",
+   "reg_section": "Big Spring at Cotter (youth and disabled)",
+   "approx": true
+  },
+  {
+   "name": "Roundhouse Shoals Walk-in",
+   "type": "walkin",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 18
+  },
+  {
+   "name": "Jenkins Creek mouth",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.47933,
+    36.25758
+   ],
+   "note": "Upper end of the Rim Shoals catch-and-release area."
+  },
+  {
+   "name": "Rim Shoals Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 22
+  },
+  {
+   "name": "Ranchette Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 27
+  },
+  {
+   "name": "Buffalo City Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 31
+  },
+  {
+   "name": "Cartney Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 35
+  },
+  {
+   "name": "Shipp's Ferry Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 37
+  },
+  {
+   "name": "Norfork Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 43
+  },
+  {
+   "name": "Red's Landing Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 51
+  },
+  {
+   "name": "Chesmond Ferry Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 57
+  },
+  {
+   "name": "Calico Rock City Park Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 61
+  },
+  {
+   "name": "Boswell Shoals Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 68
+  },
+  {
+   "name": "Mount Olive Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 73
+  },
+  {
+   "name": "Sylamore Access",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 78
+  },
+  {
+   "name": "Guion Access (Hwy 58)",
+   "type": "ramp",
+   "source": "Eddy (eddy.guide) access list, river mile",
+   "mile": 90,
+   "note": "Downstream end of the trout regulations."
+  },
+  {
+   "name": "Forrest and Nina Wood State Park Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 0.8,
+   "approx": true
+  },
+  {
+   "name": "Cane Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 4.5,
+   "approx": true
+  },
+  {
+   "name": "Wildcat Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 11.3,
+   "approx": true
+  },
+  {
+   "name": "Rainbow Hole",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 12.5,
+   "approx": true
+  },
+  {
+   "name": "Bayless Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 16.0,
+   "approx": true,
+   "note": "Just above Cotter and the Hwy 62B bridge."
+  },
+  {
+   "name": "Roundhouse Shoal",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 17.9,
+   "approx": true
+  },
+  {
+   "name": "Rim Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 22.4,
+   "approx": true
+  },
+  {
+   "name": "Shoestring Shoal",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 25.12,
+   "approx": true
+  },
+  {
+   "name": "Crane Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 28.14,
+   "approx": true
+  },
+  {
+   "name": "Buffalo Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 30.43,
+   "approx": true
+  },
+  {
+   "name": "Buffalo River mouth",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 31.4,
+   "approx": true
+  },
+  {
+   "name": "Matney Knob",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 40.5,
+   "approx": true
+  },
+  {
+   "name": "Steamboat Shoal",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 47.0,
+   "approx": true,
+   "note": "Below the North Fork confluence."
+  },
+  {
+   "name": "Racetrack Island",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 58.33,
+   "approx": true
+  },
+  {
+   "name": "Boswell Shoals",
+   "type": "shoal",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 68.3,
+   "approx": true
+  },
+  {
+   "name": "Bone Island Picnic Area",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 71.0,
+   "approx": true
+  },
+  {
+   "name": "Mirror Lake",
+   "type": "landmark",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 78.46,
+   "approx": true,
+   "note": "Backwater near Sylamore and North Sylamore Creek."
+  },
+  {
+   "name": "Round Bottom Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
+   "mile": 82.62,
+   "approx": true
+  },
+  {
+   "name": "State Park Trout Dock",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 0.54,
+   "approx": true,
+   "note": "Bull Shoals-White River State Park marina: boat rentals, store. Nov 1-Jan 31 the river from below the dam to the trout dock wing dike is closed to fishing."
+  },
+  {
+   "name": "Gaston's White River Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 4.1,
+   "approx": true,
+   "note": "Resort, restaurant and boat dock; family-run since 1958."
+  },
+  {
+   "name": "White Hole Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 7.1,
+   "approx": true,
+   "note": "Guide-owned lodge since 1972; cabins, boat rentals."
+  },
+  {
+   "name": "Stetson's Resort",
+   "type": "lodge",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 5.5,
+   "approx": true,
+   "note": "Riverfront cabins."
+  },
+  {
+   "name": "Wildcat Shoals Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 11.1,
+   "approx": true
+  },
+  {
+   "name": "Rainbow Drive Resort",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 12.41,
+   "approx": true
+  },
+  {
+   "name": "Cotter Trout Dock",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 17.03,
+   "approx": true,
+   "note": "Guide service since 1954, beside the Cotter public access."
+  },
+  {
+   "name": "Rim Shoals Resort",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 22.1,
+   "approx": true
+  },
+  {
+   "name": "Norfork Trout Dock",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 43.1,
+   "approx": true,
+   "note": "Norfork Resort's White River dock, at the North Fork confluence."
+  },
+  {
+   "name": "Calico Rock Trout Dock",
+   "type": "dock",
+   "source": "Business's own website (sits beside the public access of the same name); position approximate",
+   "mile": 61.1,
+   "approx": true
+  }
+ ],
+ "areas": [
+  {
+   "name": "Bull Shoals Dam catch-and-release (Feb 1-Oct 31)",
+   "kind": "cr",
+   "from_mile": 0.06,
+   "to_mile": 1.5,
+   "reg_section": "Bull Shoals Dam Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Seasonal brown trout catch-and-release (Nov 1-Jan 31)",
+   "kind": "seasonal",
+   "from_mile": 1.9,
+   "to_mile": 2.6,
+   "reg_section": "Seasonal Brown Trout Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Rim Shoals catch-and-release",
+   "kind": "cr",
+   "from_mile": "Jenkins Creek mouth",
+   "to_mile": null,
+   "reg_section": "Rim Shoals Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "note": "From just above Jenkins Creek to the first power line, about 1 mile."
+  }
+ ],
+ "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs."
+}

@@ -389,6 +389,19 @@ def main():
     for g in sorted((ROOT / "data" / "guides").glob("*.json")):
         if g.name != "directory.json":
             (OUT / "guides" / g.name).write_text(g.read_text())
+    # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
+    # over their bundled one, so access points, docks and notes go live without an app update. Only files that
+    # parse and still have a river line and points are published.
+    (OUT / "maps").mkdir(parents=True, exist_ok=True)
+    for m in sorted((ROOT / "data" / "rivermaps").glob("*.json")):
+        try:
+            mp = json.loads(m.read_text())
+            if mp.get("id") == m.stem and len(mp.get("riverLine", [])) > 10 and mp.get("points"):
+                (OUT / "maps" / m.name).write_text(json.dumps(mp, separators=(",", ":")))
+            else:
+                print(f"warn: map {m.name} failed checks; not published")
+        except Exception as e:
+            print(f"warn: map {m.name}: {e}")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
     trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
