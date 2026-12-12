@@ -67,6 +67,10 @@ struct RegulationsSection: View {
                     Image(systemName: "checkmark.seal")
                 }
                 .foregroundStyle(Theme.water)
+                Text(regs.quoted == true
+                     ? "Rules are quoted word for word from AGFC. AGFC's official regulations take precedence over this app."
+                     : "AGFC's official regulations take precedence over this app.")
+                    .font(.caption)
                 if let u = regs.sourceUrl, let url = URL(string: u) {
                     Link(destination: url) {
                         Label("Read the official AGFC regulations", systemImage: "arrow.up.forward.square")

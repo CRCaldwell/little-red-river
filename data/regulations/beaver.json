@@ -12,56 +12,65 @@
    "url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31"
   }
  ],
- "disclaimer": "Summary for convenience only; the official AGFC regulations govern, so check them before you fish. Anglers 16 and older need a fishing license. A trout permit is required to fish this water at all, not just to keep trout. See the guidebook for permit exemptions.",
+ "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
  "watch": [
   "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "White River from 100 yards below Beaver Dam to Houseman Access: keep 2 trout a day, and release every trout 14 inches or longer. Trout permit required to fish. Artificial lures and flies only, barbless, in the special regulation area.",
+ "summary": "White River from 100 yards below Beaver Dam to Houseman Access: daily limit of 2 trout, and all trout 14 inches and longer must be released. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "Beaver Tailwater (whole river)",
-   "area": "100 yards below Beaver Dam to the AGFC boat ramp at Houseman Access",
+   "area": "From 100 yards below Beaver Dam to AGFC boat ramp at Houseman Access",
    "youth": false,
    "rules": [
-    "Daily limit 2 trout; all trout 14 inches and longer must be released immediately.",
     "No fishing within 100 yards of Beaver Dam.",
     "A trout permit is required to fish in this area.",
-    "One rod or pole at a time, attended at all times. No other devices, except bait tackle to catch baitfish and snagging in season (below).",
-    "Multiple-point hooks with barbs are allowed except when fishing with bait or inside the special areas; bait fishing only with a single hooking point.",
-    "From 30 minutes after sunset to 30 minutes before sunrise, only rainbow trout may be kept."
+    "Anglers may use no more than one fishing rod or pole at a time and must attend it at all times.",
+    "No other devices may be used to catch fish, except bait tackle to catch baitfish and as specified for the paddlefish-snagging season (see below).",
+    "Multiple point hooks with barbs are allowed, unless fishing with bait or inside the Special Regulations Area (see below).",
+    "Baitfishing is only allowed with a single hooking point.",
+    "Daily limit of 2 trout; all trout 14 inches and longer must be released immediately.",
+    "From 30 minutes after sunset to 30 minutes before sunrise, harvest of any trout other than rainbow trout is prohibited."
    ],
-   "notes": "Reduced limit adopted because of trout hatchery production losses; in effect until further notice (AGFC, July 1, 2026)."
+   "notes": "AGFC (July 1, 2026): “As a continued response to trout production losses at the Jim Hinkle Spring River State Fish Hatchery and the Norfork National Fish Hatchery, the following regulations were adopted until further notice.” Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River: Beaver Tailwater."
   },
   {
    "name": "Special Regulation Area (artificial lures only)",
-   "area": "About 0.5 mile below Beaver Dam to about 100 yards upstream of Parker Bend Access, as signed",
+   "area": "Approximately 0.5 miles below Beaver Dam to approximately 100 yards upstream of Parker Bend Access as indicated by signs.",
    "youth": false,
    "rules": [
-    "Artificial lures or flies only; all hooks barbless; no natural or scented bait.",
-    "No chumming. Catching bait with bait tackle is not allowed.",
-    "Not a catch-and-release area: the river-wide trout limit applies."
-   ]
+    "Artificial lures-only area/no bait zone.",
+    "Only artificial lures or flies shall be used.",
+    "All hooking points must be barbless.",
+    "Natural or scented baits are not allowed.",
+    "Chumming is not allowed.",
+    "Catching bait with bait tackle is not allowed."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River: Beaver Tailwater Special Regulation Area."
   },
   {
    "name": "Snagging season below the dam",
-   "area": "From the Corps 'No Fishing Beyond This Point' sign below Beaver Dam to the first Corps boat ramp on the left descending bank",
+   "area": "From Beaver Lake Dam (from the Corps of Engineers “No Fishing Beyond This Point” sign downstream) to the first Corps boat ramp on the left descending bank",
    "youth": false,
    "rules": [
-    "Snagging game fish is legal April 15 to June 15.",
-    "Stop snagging once 2 trout have been taken.",
+    "From April 15 to June 15, snagging game fish is legal.",
+    "Snagging must be discontinued once 2 trout have been taken.",
     "Snagged fish may not be released."
-   ]
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River."
   },
   {
    "name": "Walleye",
-   "area": "Beaver Dam downstream to Table Rock Lake, including tributaries",
+   "area": "From Beaver Lake Dam downstream to Table Rock Lake (including all of its tributaries)",
    "youth": false,
    "rules": [
-    "Walleye must be at least 18 inches long; daily limit 4."
-   ]
+    "Walleye must be at 18 inches or longer with a daily limit of 4."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River."
   }
  ],
- "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)"
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)",
+ "quoted": true
 }
