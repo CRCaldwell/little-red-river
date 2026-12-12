@@ -1,0 +1,124 @@
+{
+ "river": "bull_shoals",
+ "updated": "2026-12-12",
+ "emergency": {
+  "call_first": "911",
+  "counties": [
+   "Marion County (dam to about Wildcat Shoals)",
+   "Baxter County (Cotter, Rim Shoals)",
+   "Izard and Stone counties (lower river)"
+  ],
+  "agfc": {
+   "name": "AGFC: report a boating accident, wildlife emergency or violation (24/7)",
+   "phone": "833-356-0824",
+   "alt_phone": "501-255-3475",
+   "text": "Text AGFC and your tip to 847411 (TIP411)",
+   "source": "https://www.agfc.com/contact-us/",
+   "checked": "2026-12-12"
+  },
+  "hospitals": [
+   {
+    "name": "Baxter Health (Baxter Regional Medical Center)",
+    "address": "624 Hospital Drive",
+    "town": "Mountain Home",
+    "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
+    "checked": "2026-12-12"
+   },
+   {
+    "name": "Izard County Medical Center",
+    "address": "61 Grasse Street",
+    "town": "Calico Rock",
+    "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
+    "checked": "2026-12-12",
+    "note": "Lower river"
+   },
+   {
+    "name": "Stone County Medical Center",
+    "address": "2106 East Main Street",
+    "town": "Mountain View",
+    "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
+    "checked": "2026-12-12",
+    "note": "Lower river"
+   }
+  ],
+  "tip": "Tell the dispatcher the river, the nearest access or landmark, and which bank you are on."
+ },
+ "generation_line": {
+  "name": "USACE generation information (Bull Shoals and Norfork)",
+  "phone": "870-431-5311",
+  "source": "https://www.swl-wc.usace.army.mil/pages/PowerhouseTelephones.htm",
+  "note": "Corps recording for current generation. Listed on a Corps page last reviewed in 2012."
+ },
+ "safety": {
+  "tips": [
+   "Check the schedule before you wade, and again while you fish. The Corps can start generating without notice.",
+   "Pick a landmark at the waterline when you arrive. If it starts to go under, head for the bank you came in on.",
+   "Plan your way out before you cross to an island or gravel bar.",
+   "If other anglers leave in a hurry, find out why.",
+   "The water is in the 40s and 50s year-round. A spill can bring on hypothermia fast, even in summer. Wear a wading belt.",
+   "Some dams sound a horn or siren before generating. Never count on hearing one: watch the water."
+  ],
+  "rise_times": [
+   {
+    "place": "Gaston's",
+    "miles": 5,
+    "hours": 0.75
+   },
+   {
+    "place": "White Hole",
+    "miles": 8,
+    "hours": 1.5
+   },
+   {
+    "place": "Wildcat Shoals",
+    "miles": 11,
+    "hours": 3
+   },
+   {
+    "place": "Cotter",
+    "miles": 18,
+    "hours": 4.5
+   },
+   {
+    "place": "Rim Shoals",
+    "miles": 24,
+    "hours": 6
+   },
+   {
+    "place": "Ranchette",
+    "miles": 29,
+    "hours": 7
+   },
+   {
+    "place": "Buffalo City",
+    "miles": 31,
+    "hours": 9
+   },
+   {
+    "place": "Shipp's Ferry",
+    "hours": 10
+   },
+   {
+    "place": "Norfork",
+    "miles": 49,
+    "hours": 14
+   },
+   {
+    "place": "Calico Rock",
+    "miles": 62,
+    "hours": 24
+   },
+   {
+    "place": "Sylamore",
+    "miles": 79,
+    "hours": 35
+   }
+  ],
+  "rise_source": "Ozark Anglers White River overview (local guides), after an overnight shutdown with 3 to 8 units. Steve Dally Outfitters gives the same 3 hours to Wildcat and 6 to Rim Shoals, and uses about 4 miles an hour as a guide on rising water.",
+  "rise_note": "Times are rough and depend on how many units run and how low the river was. A big rise can go from 3,000 to over 10,000 cfs in a couple of hours.",
+  "flow_note": "The White never drops to a trickle any more: since the White River Minimum Flows project (2013), Corps data show Bull Shoals releasing at least about 600 cfs even with no generation.",
+  "flow_source": "USACE CWMS release data (Bull Shoals Flow-Res Out, Jun-Dec 2026: lowest hourly release 590 cfs); Steve Dally Outfitters (600 cfs replaced the old 50 cfs low in July 2013)."
+ },
+ "cell_coverage": null,
+ "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab."
+}

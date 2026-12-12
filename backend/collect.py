@@ -389,6 +389,13 @@ def main():
     for g in sorted((ROOT / "data" / "guides").glob("*.json")):
         if g.name != "directory.json":
             (OUT / "guides" / g.name).write_text(g.read_text())
+    # Know before you go: emergency contacts, safety, rise times and flow notes per river (hand-curated, sourced).
+    (OUT / "local").mkdir(parents=True, exist_ok=True)
+    for g in sorted((ROOT / "data" / "local").glob("*.json")):
+        try:
+            (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+        except Exception as e:
+            print(f"warn: local {g.name}: {e}")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
     trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []

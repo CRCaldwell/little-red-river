@@ -1,0 +1,58 @@
+{
+ "river": "beaver",
+ "updated": "2026-12-12",
+ "emergency": {
+  "call_first": "911",
+  "counties": [
+   "Carroll County"
+  ],
+  "agfc": {
+   "name": "AGFC: report a boating accident, wildlife emergency or violation (24/7)",
+   "phone": "833-356-0824",
+   "alt_phone": "501-255-3475",
+   "text": "Text AGFC and your tip to 847411 (TIP411)",
+   "source": "https://www.agfc.com/contact-us/",
+   "checked": "2026-12-12"
+  },
+  "hospitals": [
+   {
+    "name": "Eureka Springs Hospital",
+    "address": "24 Norris Street",
+    "town": "Eureka Springs",
+    "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
+    "checked": "2026-12-12"
+   },
+   {
+    "name": "Mercy Hospital Berryville",
+    "address": "214 Carter Street",
+    "town": "Berryville",
+    "source": "https://healthy.arkansas.gov/wp-content/uploads/Arkansas_Hospitals_List.pdf",
+    "checked": "2026-12-12"
+   }
+  ],
+  "tip": "Tell the dispatcher the river, the nearest access or landmark, and which bank you are on."
+ },
+ "generation_line": {
+  "name": "USACE generation information",
+  "phone": "866-494-1993",
+  "source": "https://www.swl-wc.usace.army.mil/pages/PowerhouseTelephones.htm",
+  "note": "Corps recording for current generation. Listed on a Corps page last reviewed in 2012."
+ },
+ "safety": {
+  "tips": [
+   "Check the schedule before you wade, and again while you fish. The Corps can start generating without notice.",
+   "Pick a landmark at the waterline when you arrive. If it starts to go under, head for the bank you came in on.",
+   "Plan your way out before you cross to an island or gravel bar.",
+   "If other anglers leave in a hurry, find out why.",
+   "The water is in the 40s and 50s year-round. A spill can bring on hypothermia fast, even in summer. Wear a wading belt.",
+   "Some dams sound a horn or siren before generating. Never count on hearing one: watch the water."
+  ],
+  "rise_times": [],
+  "rise_source": null,
+  "rise_note": "We don't have rise times for the Beaver tailwater yet.",
+  "flow_note": "The Beaver tailwater is the head of Table Rock Lake. When Table Rock is high, it backs water up the river and there is very little wadeable water, even with no generation. Bank fishing stays possible at the Dam Site ramp, the Bathhouse access and Parker Bottoms.",
+  "flow_source": "Ozark Anglers forum, 'First time to Beaver' thread (local angler, 2010)."
+ },
+ "cell_coverage": null,
+ "disclaimer": "Rise times and wading levels are approximate and come from local guides and anglers. Always watch the water. Regulations: AGFC only, see the Regulations tab."
+}
