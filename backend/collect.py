@@ -389,6 +389,13 @@ def main():
     for g in sorted((ROOT / "data" / "guides").glob("*.json")):
         if g.name != "directory.json":
             (OUT / "guides" / g.name).write_text(g.read_text())
+    # Know before you go: emergency contacts, safety, rise times and flow notes per river (hand-curated, sourced).
+    (OUT / "local").mkdir(parents=True, exist_ok=True)
+    for g in sorted((ROOT / "data" / "local").glob("*.json")):
+        try:
+            (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+        except Exception as e:
+            print(f"warn: local {g.name}: {e}")
     # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
     # over their bundled one, so access points, docks and notes go live without an app update. Only files that
     # parse and still have a river line and points are published.
