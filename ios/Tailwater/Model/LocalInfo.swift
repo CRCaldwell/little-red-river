@@ -52,8 +52,11 @@ struct LocalInfo: Codable, Hashable {
         let place: String
         let miles: Double?
         let hours: Double
+        /// Optional printed range, e.g. "2–4 h", shown instead of the single estimate.
+        let hoursText: String?
 
         var hoursLabel: String {
+            if let hoursText, !hoursText.isEmpty { return hoursText }
             if hours < 1 { return "\(Int((hours * 60).rounded())) min" }
             let h = (hours * 2).rounded() / 2
             return h == h.rounded() ? "\(Int(h)) h" : String(format: "%.1f h", h)
