@@ -5,6 +5,9 @@ import SwiftUI
 struct FreshnessLabel: View {
     let generatedAt: Date?
     var compact = false
+    /// When the app last checked the server. The feed itself is rebuilt about every 30 minutes, so a refresh
+    /// often finds nothing newer; saying "checked just now" shows the tap worked.
+    var checkedAt: Date? = nil
 
     static let amber = Color(red: 0.98, green: 0.74, blue: 0.30)
 
@@ -16,6 +19,8 @@ struct FreshnessLabel: View {
                     Label(compact ? "Delayed · \(Self.ago(mins))" : "Data may be delayed · updated \(Self.ago(mins))",
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Self.amber)
+                } else if let c = checkedAt, ctx.date.timeIntervalSince(c) < 120, mins >= 1 {
+                    Text("Updated \(Self.ago(mins)) · checked just now")
                 } else {
                     Text("Updated \(Self.ago(mins))")
                 }

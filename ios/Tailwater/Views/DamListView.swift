@@ -30,7 +30,7 @@ struct DamListView: View {
                         let cardH: CGFloat = wide ? max(compact ? 320 : 280, (geo.size.height - 430) / 2) : (compact ? 330 : 300)
                         CardGrid(ids: Rivers.fishingIds, columns: cols) { id in
                             NavigationLink(value: route(id)) {
-                                RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id), compact: compact)
+                                RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id), compact: compact, artInHeader: cols == 1)
                                     .frame(minHeight: cardH, maxHeight: .infinity, alignment: .top)
                             }
                             .buttonStyle(.plain)
@@ -163,7 +163,7 @@ private struct HomeHeader: View {
         if store.state == .loading {
             ProgressView().controlSize(.small)
         } else if store.feedGeneratedAt != nil {
-            FreshnessLabel(generatedAt: store.feedGeneratedAt)
+            FreshnessLabel(generatedAt: store.feedGeneratedAt, checkedAt: store.lastRefresh)
                 .font(.caption).foregroundStyle(Theme.muted)
         }
     }
@@ -232,6 +232,9 @@ struct RiverCard: View {
     let feed: DamFeed?
     let schedule: [Int]?
     var compact = false
+    /// One column (phones): the outline sits small beside the title instead of behind the text, so large text
+    /// and long fly names can never run into it.
+    var artInHeader = false
 
     var body: some View {
         let map = RiverMap.load(id)
@@ -242,7 +245,7 @@ struct RiverCard: View {
             LinearGradient(colors: [Color(red: 0.07, green: 0.15, blue: 0.21), Color(red: 0.09, green: 0.10, blue: 0.14)],
                            startPoint: .topTrailing, endPoint: .bottomLeading)
             RadialGradient(colors: [tint.opacity(0.22), .clear], center: .topLeading, startRadius: 10, endRadius: 360)
-            if let map {
+            if let map, !artInHeader {
                 GeometryReader { g in
                     RiverOutline(map: map, lineWidth: 3)
                         .frame(width: g.size.width * (compact ? 0.44 : 0.56), height: g.size.height * (compact ? 0.40 : 0.66))
@@ -252,11 +255,20 @@ struct RiverCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.title(id, map?.river))
-                        .font(.system(compact ? .title2 : .title, design: .serif).weight(.bold))
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+                HStack(alignment: .top, spacing: Spacing.s) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Self.title(id, map?.river))
+                            .font(.system(compact ? .title2 : .title, design: .serif).weight(.bold))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+                    }
+                    if artInHeader, let map {
+                        Spacer(minLength: 0)
+                        RiverOutline(map: map, lineWidth: 2)
+                            .frame(width: 88, height: 60)
+                            .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
+                            .accessibilityHidden(true)
+                    }
                 }
                 if let feed, let status {
                     Label(status.label, systemImage: status.symbol)

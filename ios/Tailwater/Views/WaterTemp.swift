@@ -158,10 +158,21 @@ struct WaterTempPanel: View {
                     }
                 }
                 RuleMark(x: .value("Today", today)).foregroundStyle(.white.opacity(0.5))
-                    .annotation(position: .top, alignment: .leading) { Text("Today").font(.caption2).foregroundStyle(Theme.muted) }
+                    // Inside the plot, beside the line, so it never runs into the title above.
+                    .annotation(position: .trailing, alignment: .top, spacing: 3,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Text("Today").font(.caption2).foregroundStyle(Theme.muted)
+                    }
             }
             .chartForegroundStyleScale(range: [RiverPalette.lakeEdge, RiverPalette.dock, RiverPalette.seasonal, RiverPalette.walkin])
-            .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+            .chartXScale(domain: jan1...cal.date(byAdding: .day, value: 364, to: jan1)!)
+            // Grid line every month; labels every third month so they never crowd (phones, large text).
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month)) { _ in AxisGridLine() }
+                AxisMarks(values: .stride(by: .month, count: 3)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.abbreviated), collisionResolution: .greedy)
+                }
+            }
             .chartYScale(domain: .automatic(includesZero: false))
             .chartLegend(position: .bottom, alignment: .leading)
             .frame(height: 160)
