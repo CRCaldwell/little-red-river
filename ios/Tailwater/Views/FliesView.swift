@@ -27,7 +27,10 @@ struct FliesView: View {
             if let items = feed.riverReport?.items, !items.isEmpty {
                 RiverReportSection(items: items)
             }
-            Text(FlyReport.draftLabel).font(.footnote).foregroundStyle(Theme.gen)
+            if let hot = feed.flyReport?.hotFly {
+                HotFlyCard(hot: hot)
+            }
+            Text(FlyReport.draftLabel).font(.footnote).foregroundStyle(Theme.muted)
             if let r = feed.flyReport {
                 if let season = r.season {
                     VStack(alignment: .leading, spacing: 6) {
@@ -41,6 +44,10 @@ struct FliesView: View {
                 FlyListCard(title: "Low water (no generation)", color: Theme.calm, items: r.lowWater ?? [])
                 FlyListCard(title: "During generation", color: Theme.gen, items: r.generation ?? [])
                 FlyListCard(title: "Spin / lures", color: Theme.water, items: r.spin ?? [])
+                if let also = r.alsoReported, !also.isEmpty {
+                    FlyListCard(title: "Also in recent reports", color: Theme.water,
+                                items: also.map(Self.reportedItem))
+                }
                 if let reg = r.regulationsNote {
                     Text(reg).font(.footnote).foregroundStyle(Theme.muted)
                 }
@@ -64,6 +71,13 @@ struct FliesView: View {
                 Text("No fly list in the feed yet.").foregroundStyle(Theme.muted)
             }
         }
+    }
+
+    static func reportedItem(_ r: ReportedFly) -> FlyItem {
+        var note: [String] = []
+        if let s = r.source { note.append(s) }
+        if let d = r.date { note.append(shortDate(d)) }
+        return FlyItem(name: r.name, size: r.size, note: note.joined(separator: " · "), src: nil, seeIt: r.seeIt)
     }
 
     private func sourceLabel(_ s: FlySource) -> some View {
@@ -98,14 +112,28 @@ struct FlyListCard: View {
     let color: Color
     let items: [FlyItem]
 
+    static func inReportsText(_ r: InReports) -> String {
+        var parts: [String] = []
+        if let s = r.source { parts.append(s) }
+        if let d = r.date { parts.append(shortDate(d)) }
+        return parts.isEmpty ? "In reports" : "In reports: " + parts.joined(separator: ", ")
+    }
+
     var body: some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.headline).foregroundStyle(color)
                 ForEach(items) { f in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(f.label).font(.body.weight(.semibold))
-                        if let n = f.note, !n.isEmpty { Text(n).font(.caption).foregroundStyle(Theme.muted) }
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.label).font(.body.weight(.semibold))
+                            if let n = f.note, !n.isEmpty { Text(n).font(.caption).foregroundStyle(Theme.muted) }
+                            if let r = f.inReports {
+                                Text(Self.inReportsText(r)).font(.caption2.weight(.semibold)).foregroundStyle(Theme.calm)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        SeeItButton(links: f.seeIt ?? [])
                     }
                 }
             }
@@ -257,3 +285,75 @@ private struct FlowButtons: View {
     }
 }
 #endif
+
+
+/// "Mar 3" from "2026-03-03"; the input unchanged if it isn't a date.
+func shortDate(_ iso: String) -> String {
+    let p = DateFormatter(); p.dateFormat = "yyyy-MM-dd"; p.locale = Locale(identifier: "en_US_POSIX")
+    guard let d = p.date(from: iso) else { return iso }
+    let f = DateFormatter(); f.dateFormat = "MMM d"
+    return f.string(from: d)
+}
+
+/// Opens the fly on a fly shop's own online store (photos, sizes, prices). One shop: a button; several: a menu.
+struct SeeItButton: View {
+    let links: [SeeIt]
+
+    var body: some View {
+        #if os(tvOS) || os(watchOS)
+        EmptyView()
+        #else
+        if links.count == 1, let l = links.first, let url = URL(string: l.url) {
+            Link(destination: url) { label }
+                .accessibilityLabel("See it at \(l.shop)")
+        } else if links.count > 1 {
+            Menu {
+                ForEach(links) { l in
+                    if let url = URL(string: l.url) { Link("See it at \(l.shop)", destination: url) }
+                }
+            } label: { label }
+        }
+        #endif
+    }
+
+    private var label: some View {
+        Label("See it", systemImage: "photo").font(.caption.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Theme.water.opacity(0.16), in: Capsule())
+    }
+}
+
+/// The fly a guide or shop says is working right now, with who said it, when, and a link to the report.
+struct HotFlyCard: View {
+    let hot: HotFly
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: hot.label == "Top pick" ? "star.fill" : "flame.fill").foregroundStyle(Theme.gen)
+                Text((hot.label ?? "Hot fly").uppercased())
+                    .font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Theme.gen)
+                Spacer()
+                SeeItButton(links: hot.seeIt ?? [])
+            }
+            Text(hot.title).font(.system(.title3, design: .serif).weight(.bold))
+            if let c = hot.color, !c.isEmpty, c != "variety" { Text(c.capitalized).font(.subheadline) }
+            if let w = hot.why { Text(w).font(.subheadline) }
+            if let also = hot.also, !also.isEmpty {
+                Text("Also: " + also.joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted)
+            }
+            HStack {
+                Text([hot.source, hot.date.map(shortDate)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(Theme.muted)
+                Spacer()
+                if let u = hot.url, let url = URL(string: u) {
+                    Link("Read the report", destination: url).font(.footnote.weight(.semibold))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .cardStyle()
+        .overlay(RoundedRectangle(cornerRadius: Spacing.radius).stroke(Theme.gen.opacity(0.45), lineWidth: 1))
+    }
+}
