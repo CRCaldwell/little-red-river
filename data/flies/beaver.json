@@ -1,8 +1,8 @@
 {
  "dam": "beaver",
  "river": "White River below Beaver Dam",
- "status": "DRAFT for Charles to review. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
- "updated": "2026-12-12",
+ "status": "Reviewed and approved by Charles 2026-12-13. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
+ "updated": "2026-12-13",
  "seasons": [
   {
    "id": "winter",
