@@ -12,7 +12,7 @@ struct KnowBeforeYouGoSection: View {
                 HStack {
                     Label("Know before you go", systemImage: "exclamationmark.shield").font(.headline)
                     Spacer()
-                    Text(open ? "Hide" : "Emergency, rising water, camping")
+                    Text(open ? "Hide" : "Emergency, rising water, stocking")
                         .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -31,6 +31,7 @@ struct KnowBeforeYouGoSection: View {
                     }
                 }
                 if let camps = info.services?.camping, !camps.isEmpty { camping(camps) }
+                if let st = info.stocking, let rows = st.rows, !rows.isEmpty { stocking(st, rows) }
                 if let c = info.cellCoverage { block("Cell coverage") { Text(c).font(.subheadline) } }
                 if let d = info.disclaimer { Text(d).font(.caption).foregroundStyle(Theme.muted) }
                 if let u = Feedback.correctionURL("know before you go, \(info.river)") {
@@ -42,6 +43,33 @@ struct KnowBeforeYouGoSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .cardStyle()
+    }
+
+    private func stocking(_ st: LocalInfo.Stocking, _ rows: [LocalInfo.Stocking.Row]) -> some View {
+        block(st.year.map { "Trout stocked in \(String($0))" } ?? "Trout stocked") {
+            ForEach(rows) { r in
+                HStack {
+                    Text(r.what).font(.subheadline)
+                    Spacer()
+                    Text(r.count.formatted()).font(.subheadline.monospacedDigit())
+                }
+            }
+            if let t = st.total {
+                HStack {
+                    Text("Total").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(t.formatted()).font(.subheadline.weight(.semibold).monospacedDigit())
+                }
+            }
+            if let n = st.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
+            if let src = st.source {
+                if let u = src.url.flatMap(URL.init(string:)) {
+                    Link(src.name, destination: u).font(.caption)
+                } else {
+                    Text(src.name).font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var emergency: some View {

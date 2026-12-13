@@ -11,7 +11,26 @@ struct LocalInfo: Codable, Hashable {
     let safety: Safety?
     let cellCoverage: String?
     let services: Services?
+    let stocking: Stocking?
     let disclaimer: String?
+
+    /// Trout stocked in one year, from the AGFC Trout Program Annual Report.
+    struct Stocking: Codable, Hashable {
+        let year: Int?
+        let rows: [Row]?
+        let total: Int?
+        let note: String?
+        let source: Source?
+        struct Row: Codable, Hashable, Identifiable {
+            var id: String { what }
+            let what: String
+            let count: Int
+        }
+        struct Source: Codable, Hashable {
+            let name: String
+            let url: String?
+        }
+    }
 
     struct Emergency: Codable, Hashable {
         let callFirst: String?
