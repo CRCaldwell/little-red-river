@@ -40,6 +40,9 @@ enum USGSClient {
     static func series(sites: [String], period: String = "P2D", params: String = "00060,00065,00010") async throws -> [GaugeSeries] {
         let key = sites.joined(separator: ",") + period + params
         if let (t, s) = cache[key], Date().timeIntervalSince(t) < 300 { return s }
+        // First choice: our server's copy (gauges/<site>.json, 7 days, from the new USGS API). The old
+        // waterservices.usgs.gov service below shuts down in early 2027 and is only the fallback now.
+        if let s = await fromFeed(sites: sites, period: period, params: params) { cache[key] = (Date(), s); return s }
         var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
         c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: sites.joined(separator: ",")),
                         .init(name: "parameterCd", value: params), .init(name: "period", value: period),
@@ -70,6 +73,41 @@ enum USGSClient {
             return GaugeSeries(site: site, siteName: ts.sourceInfo.siteName, param: p, points: pts)
         }
         cache[key] = (Date(), out)
+        return out
+    }
+}
+
+extension USGSClient {
+    /// gauges/<site>.json from our feed (backend/gauges.py): {"generated_at", "series": {param: [[epoch s, value]]}}.
+    private struct FeedGauge: Decodable {
+        let generated_at: String
+        let series: [String: [[Double]]]
+    }
+
+    /// Every requested site from the feed, trimmed to `period` (P1D, P2D, P7D) and `params`, or nil if any site
+    /// is missing or its file is over 75 minutes old (then the caller asks USGS directly).
+    static func fromFeed(sites: [String], period: String, params: String) async -> [GaugeSeries]? {
+        let days = Double(period.filter(\.isNumber)) ?? 2
+        let since = Date().addingTimeInterval(-days * 86_400)
+        let wanted = Set(params.split(separator: ",").map(String.init))
+        var out: [GaugeSeries] = []
+        for site in sites {
+            var r = URLRequest(url: Config.feedBase.appendingPathComponent("gauges/\(site).json"), timeoutInterval: 15)
+            r.cachePolicy = .reloadIgnoringLocalCacheData
+            guard let (data, resp) = try? await URLSession.shared.data(for: r),
+                  (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let g = try? JSONDecoder().decode(FeedGauge.self, from: data),
+                  let built = ISO8601DateFormatter().date(from: g.generated_at),
+                  built.timeIntervalSinceNow > -75 * 60 else { return nil }
+            for (param, raw) in g.series where wanted.contains(param) {
+                let pts = raw.compactMap { p -> (Date, Double)? in
+                    guard p.count == 2 else { return nil }
+                    let d = Date(timeIntervalSince1970: p[0])
+                    return d >= since ? (d, p[1]) : nil
+                }
+                if !pts.isEmpty { out.append(GaugeSeries(site: site, siteName: site, param: param, points: pts)) }
+            }
+        }
         return out
     }
 }

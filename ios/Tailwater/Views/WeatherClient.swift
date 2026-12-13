@@ -118,6 +118,9 @@ enum WeatherClient {
 
     static func weather(at c: [Double], key: String) async throws -> DamWeather {
         if let (t, w) = cache[key], t.timeIntervalSinceNow > -600 { return w }
+        // First choice: our server's copy (weather/<river>.json, fetched from NWS once per collector run for
+        // everyone). Asking NWS ourselves is the fallback when that copy is missing or over 75 minutes old.
+        if let w = await fromFeed(key: key) { cache[key] = (Date(), w); return w }
         let lat = String(format: "%.4f", c[1]), lon = String(format: "%.4f", c[0])
         let point: NWSPoint = try await get("https://api.weather.gov/points/\(lat),\(lon)")
         async let hourly: NWSForecast = get(point.properties.forecastHourly)
@@ -152,6 +155,43 @@ enum WeatherClient {
             radarStation: point.properties.radarStation ?? "KLZK")
         cache[key] = (Date(), w)
         return w
+    }
+
+    /// weather/<id>.json from our feed (backend/weather.py): the same NWS pieces, already chosen and trimmed.
+    private struct FeedWeather: Decodable {
+        struct Station: Decodable { let id: String; let name: String; let miles: Double }
+        let generated_at: String
+        let station: Station?
+        let observation: NWSObservation.Props?
+        let hourly: [NWSPeriod]
+        let daily: [NWSPeriod]
+        let radar_station: String?
+    }
+
+    private static func fromFeed(key: String) async -> DamWeather? {
+        var r = URLRequest(url: Config.feedBase.appendingPathComponent("weather/\(key).json"), timeoutInterval: 15)
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, resp) = try? await URLSession.shared.data(for: r),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let f = try? JSONDecoder().decode(FeedWeather.self, from: data),
+              let built = ISO8601DateFormatter().date(from: f.generated_at), built.timeIntervalSinceNow > -75 * 60,
+              !f.hourly.isEmpty, !f.daily.isEmpty else { return nil }
+        let o = f.observation
+        return DamWeather(
+            stationName: f.station?.name ?? "No nearby station reporting",
+            stationId: f.station?.id ?? "",
+            stationMiles: f.station?.miles ?? 0,
+            observedAt: o.flatMap { ISO8601DateFormatter().date(from: $0.timestamp) },
+            description: o?.textDescription,
+            tempF: o?.temperature.value.map { $0 * 9 / 5 + 32 },
+            windMph: o?.windSpeed.value.map { $0 * 0.621371 },
+            gustMph: o?.windGust.value.map { $0 * 0.621371 },
+            windFrom: o?.windDirection.value,
+            humidity: o?.relativeHumidity.value,
+            pressureInHg: o?.barometricPressure.value.map { $0 / 3386.39 },
+            hourly: Array(f.hourly.prefix(24)),
+            daily: Array(f.daily.prefix(14)),
+            radarStation: f.radar_station ?? "KLZK")
     }
 
     static func alerts(at c: [Double]) async -> [NWSAlert] {

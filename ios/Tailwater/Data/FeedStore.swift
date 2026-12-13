@@ -9,6 +9,12 @@ enum Config {
     static let userAgent = "Tailwater-iOS (github.com/CRCaldwell/little-red-river)"
 }
 
+/// swpa.json: every SWPA page the server holds, {date: {project code: [24 MW]}}.
+struct SWPAFeed: Decodable {
+    let generatedAt: String
+    let pages: [String: [String: [Int]]]
+}
+
 enum LoadState: Equatable {
     case idle, loading, loaded, failed(String)
 }
@@ -98,6 +104,15 @@ final class FeedStore {
     /// Reads SWPA's seven pages at most once every few minutes, shared by every river (one page holds all dams).
     private func refreshLivePages() async {
         if let at = livePagesAt, at.timeIntervalSinceNow > -240 { return }
+        // First choice: our server's copy of every SWPA page (swpa.json, rebuilt every 30 min). Thousands of phones
+        // then cost SWPA nothing. Only when that copy is over 45 minutes old do we read energy.gov ourselves.
+        if let f: SWPAFeed = try? await fetch("swpa.json"),
+           let at = ISO8601DateFormatter().date(from: f.generatedAt), at.timeIntervalSinceNow > -45 * 60 {
+            livePagesAt = Date()
+            let cutoff = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: -14, to: Date()) ?? Date())
+            livePages = livePages.merging(f.pages) { _, new in new }.filter { $0.key >= cutoff }
+            return
+        }
         #if os(watchOS)
         // The Watch only shows today: one page, not seven.
         let pages = await SWPAClient.allPages([SWPAClient.days[Dates.calendar.component(.weekday, from: Date()) - 1]])
