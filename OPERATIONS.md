@@ -1,0 +1,80 @@
+# Keeping the data feed running
+
+Every app (iPhone, iPad, Mac, Apple TV, Watch, the web display) reads one public feed:
+`https://data.arkansastailwaters.com/data/`. It is rebuilt about every 30 minutes by the
+**Collect data and publish** workflow in GitHub Actions and served by GitHub Pages. No computer of ours is
+in that path. This page is how it stays up.
+
+## What feeds what
+
+| What users see | Where it comes from | Needs our server? |
+|---|---|---|
+| Current generation, units, release, lake, tailwater | Feed (Corps CWMS). If the feed is over 2 h behind, the apps read the Corps CWMS API directly | No (falls back) |
+| Today's SWPA schedule | Feed, and each app also reads energy.gov directly | No (falls back) |
+| Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows last saved copy with its age |
+| River reports (Orvis, AGFC weekly, Flys & Guides), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
+| Weather, alerts | Apple WeatherKit and api.weather.gov, straight from the device | No |
+| Radar | RainViewer, straight from the device | No |
+| Water temperature gauges | USGS, straight from the device | No |
+
+Every app caches the last feed it got, so a feed outage shows slightly old data with an
+"Updated … ago" label, which turns amber ("Data may be delayed") after 90 minutes.
+
+## What starts the collector
+
+Any one is enough. The workflow's first job checks the live feed and skips the run if it was rebuilt
+in the last 20 minutes, so extra triggers cost nothing.
+
+1. **cron-job.org** (primary). Calls GitHub's API at :11 and :41 every hour.
+2. **GitHub's own schedule** (every 10 min). Free, but GitHub often delays or drops scheduled runs.
+3. **The home Mac mini's launchd timer** (optional). Nothing depends on it. Leave it as a third backup or
+   remove it.
+
+## Alarms
+
+- **Healthchecks.io**: each successful run pings it. If no ping arrives for 90 minutes it emails you.
+  This works even if GitHub Actions itself is down.
+- **GitHub issue**: the *Feed health check* workflow opens a "Data feed is stale" issue (GitHub emails you)
+  when the feed is over 90 minutes old. The next good collector run closes it.
+- **cron-job.org** can email you when its call fails (for example an expired token).
+
+## One-time setup (about 10 minutes)
+
+### 1. GitHub token for cron-job.org
+1. github.com > your photo > **Settings** > **Developer settings** > **Personal access tokens** >
+   **Fine-grained tokens** > **Generate new token**.
+2. Name: `cron-job.org collector`. Expiration: the longest offered. Put a reminder on your calendar a week before.
+3. Repository access: **Only select repositories** > `little-red-river`.
+4. Permissions > Repository permissions > **Actions: Read and write**. Nothing else.
+5. **Generate token** and copy it (starts with `github_pat_`).
+
+### 2. cron-job.org job
+1. Sign up free at https://cron-job.org and click **Create cronjob**.
+2. Title: `Arkansas Tailwaters collector`.
+   URL: `https://api.github.com/repos/CRCaldwell/little-red-river/actions/workflows/collect.yml/dispatches`
+3. Execution schedule: **Custom** > Minutes `11,41`, every hour, every day. Time zone doesn't matter.
+4. **Advanced** tab:
+   - Request method: **POST**
+   - Headers (add three):
+     `Accept` = `application/vnd.github+json`
+     `Authorization` = `Bearer github_pat_…` (your token)
+     `X-GitHub-Api-Version` = `2022-11-28`
+   - Request body: `{"ref":"main"}`
+5. **Notifications** tab: tick "execution of the cronjob fails" (and "is disabled due to too many failures").
+6. Save, then **Test run**. A good response is `204 No Content`, and a new run appears in the repo's
+   Actions tab. `401` = bad or expired token. `404` = token can't see the repo, or a typo in the URL.
+
+### 3. Healthchecks.io alarm
+1. Sign up free at https://healthchecks.io (use the email you want alerts at).
+2. **Add Check**. Name: `Arkansas Tailwaters feed`. Schedule: **Period 30 minutes, Grace 1 hour**.
+3. Copy the ping URL (`https://hc-ping.com/…`).
+4. GitHub repo > **Settings** > **Secrets and variables** > **Actions** > **New repository secret**.
+   Name `HEALTHCHECK_PING_URL`, value = the ping URL.
+
+## When the token expires
+cron-job.org starts getting `401` and emails you, GitHub's schedule keeps limping along, and Healthchecks
+emails you if the feed falls 90 minutes behind. Make a new token (step 1) and paste it into the cron-job.org
+job's `Authorization` header.
+
+## Refresh by hand
+Actions > **Collect data and publish** > **Run workflow** > tick **force** > Run.

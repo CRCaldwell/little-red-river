@@ -20,6 +20,7 @@ SERIES = {
     "tw":     "{p}-Tailwater.Elev-Downstream.Inst.1Hour.0.Decodes-rev",# tailwater ft
     "inflow": "{p}.Flow-Res In.Ave.~1Day.1Day.Adj",                    # daily cfs
     "precip": "{p}.Precip-Basin.Total.~1Day.1Day.Comp-7a",             # daily in
+    "fcout":  "{p}.Flow-Res Out.Ave.~1Day.1Day.Forecast",             # USACE daily release forecast, cfs (~5 days ahead, overwritten daily)
 }
 
 

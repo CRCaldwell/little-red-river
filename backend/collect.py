@@ -213,6 +213,27 @@ def watch_sources(now: pd.Timestamp) -> list[str]:
 
 
 # ---------- per dam ----------
+USACE_ARCHIVE = ROOT / "data" / "usace-forecast-archive"
+
+
+def archive_usace_forecast(dam: dict, fD: pd.Series, now: pd.Timestamp) -> list[dict]:
+    """The Corps' daily release forecast (cfs, ~5 days ahead). CWMS overwrites it daily, so keep each
+    day's issue (one file per dam per month) to measure later how good a 2-5 day issue is."""
+    today = now.tz_convert(TZ).normalize()
+    fut = fD[fD.index >= today].dropna()
+    rows = [{"date": str(t.date()), "release_cfs": round(float(v)),
+             "approx_unit_hours": round(float(v) * 24 / dam["unit_cfs"], 1)} for t, v in fut.items()]
+    if rows:
+        USACE_ARCHIVE.mkdir(parents=True, exist_ok=True)
+        f = USACE_ARCHIVE / f"{dam['id']}-{today:%Y-%m}.json"
+        arc = json.load(open(f)) if f.exists() else {}
+        key = str(today.date())
+        if key not in arc:  # first issue seen each day
+            arc[key] = {"fetched_at": now.isoformat(timespec="minutes"), "forecast": {r["date"]: r["release_cfs"] for r in rows}}
+            json.dump(arc, open(f, "w"), indent=0, sort_keys=True)
+    return rows
+
+
 def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     s = s.copy()
     if shift_end_stamp:
@@ -222,10 +243,29 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
+def _release(h, out: dict, plant: dict, spill: dict):
+    """Total release for hour h. The Corps often posts generation before Res Out for the same hour
+    (Beaver showed "–" on 2026-12-12), so fall back to turbine + spill, as the apps' live fallback does."""
+    if h is None:
+        return None
+    if out.get(h) is not None:
+        return out[h]
+    if plant.get(h) is not None:
+        return round(plant[h] + (spill.get(h) or 0))
+    return None
+
+
 def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
     p = dam["cwms_prefix"]
     begin = now - pd.Timedelta(days=45)
     raw = {k: cwms.series(p, k, begin, now) for k in ("gen", "plant", "spill", "out", "elev", "tw", "precip", "inflow")}
+    try:
+        fc_raw = cwms.series(p, "fcout", now - pd.Timedelta(days=3), now + pd.Timedelta(days=10))
+    except Exception as e:
+        print(f"warn: usace forecast {dam['id']}: {e}")
+        fc_raw = None
+    fD = model.usace_forecast(fc_raw)
+    usace_fc = archive_usace_forecast(dam, fD, now)
 
     gen = _hourly_list(raw["gen"], shift_end_stamp=True)
     plant = _hourly_list(raw["plant"], shift_end_stamp=True, nd=0)
@@ -252,7 +292,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "units_equiv": round(g / dam["unit_mw"], 2) if g is not None else None,
         "turbine_cfs": plant.get(tg) if tg is not None else None,
         "spill_cfs": spill.get(tg) if tg is not None else None,
-        "release_cfs": out.get(tg) if tg is not None else None,
+        "release_cfs": _release(tg, out, plant, spill),
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
         "tailwater_ft": last(tw)[1],
@@ -283,6 +323,19 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         try:
             forecast = model.predict(m, fr, now.tz_convert(TZ))
             fmeta = {"trained_through": m["trained_through"]}
+            if "units_model" in m:
+                today = now.tz_convert(TZ).normalize()
+                fr2 = fr if today in fr["D"].index else dict(fr, D=fr["D"].reindex(
+                    pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)))
+                fr2 = dict(fr2, eD=fr["eD"].reindex(fr2["D"].index).ffill(), pD=fr["pD"].reindex(fr2["D"].index).fillna(0),
+                           iD=fr["iD"].reindex(fr2["D"].index).ffill())
+                Um = model.unit_matrix(fr["H"], dam["unit_mw"], dam["units"], fr2["D"].index).values
+                uf = model.predict_units(m["units_model"], fr2, Um, today, fD, dam["unit_cfs"])
+                for day, u in zip(forecast, uf):
+                    if u:
+                        day.update(u)
+                fmeta["units_method"] = ("Unit-equivalents (hourly MWh / one unit's MW, rounded). Each day blends "
+                                         "a model with yesterday's pattern; the weight per day ahead was chosen on held-out years.")
         except Exception as e:
             print(f"warn: forecast {dam['id']}: {e}")
         bt = OUT / f"{dam['id']}_backtest.json"
@@ -298,6 +351,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "schedule": schedule,
         "forecast": forecast,
         "forecast_meta": fmeta,
+        "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
         "river_report": river_report(dam["id"], now, agfc_page if agfc_page is not None else {}),
@@ -309,6 +363,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
             "schedule": "Southwestern Power Administration, energy.gov/swpa (archived hourly by this project)",
             "observed": "U.S. Army Corps of Engineers, Little Rock District, CWMS Data API",
             "rain": "National Weather Service, api.weather.gov",
+            "usace_release_forecast": "U.S. Army Corps of Engineers daily release forecast (CWMS), as published",
         },
     }
 
@@ -329,13 +384,47 @@ def main():
         json.dump({"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
                    "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])},
                   open(OUT / "fishing" / f"{d['id']}.json", "w"), separators=(",", ":"))
+    # Guides & lodges directory (built by tools/build_guides.py), so listing changes go live without an app update.
+    (OUT / "guides").mkdir(parents=True, exist_ok=True)
+    for g in sorted((ROOT / "data" / "guides").glob("*.json")):
+        if g.name != "directory.json":
+            (OUT / "guides" / g.name).write_text(g.read_text())
+    # Know before you go: emergency contacts, safety, rise times and flow notes per river (hand-curated, sourced).
+    (OUT / "local").mkdir(parents=True, exist_ok=True)
+    for g in sorted((ROOT / "data" / "local").glob("*.json")):
+        try:
+            (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+        except Exception as e:
+            print(f"warn: local {g.name}: {e}")
+    # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
+    # over their bundled one, so access points, docks and notes go live without an app update. Only files that
+    # parse and still have a river line and points are published.
+    (OUT / "maps").mkdir(parents=True, exist_ok=True)
+    for m in sorted((ROOT / "data" / "rivermaps").glob("*.json")):
+        try:
+            mp = json.loads(m.read_text())
+            if mp.get("id") == m.stem and len(mp.get("riverLine", [])) > 10 and mp.get("points"):
+                (OUT / "maps" / m.name).write_text(json.dumps(mp, separators=(",", ":")))
+            else:
+                print(f"warn: map {m.name} failed checks; not published")
+        except Exception as e:
+            print(f"warn: map {m.name}: {e}")
+    # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
+    tw_path = ROOT / "data" / "trout_waters.json"
+    trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
+    for w in trout_waters:
+        mp = ROOT / "data" / "maps" / f"{w['id']}.json"
+        json.dump({"water": w, "regulations": curated("regulations", w["id"]),
+                   "map": json.load(open(mp)) if mp.exists() else None},
+                  open(OUT / "fishing" / f"{w['id']}.json", "w"), separators=(",", ":"))
     for dam in dams:
         doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))
         index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
         c = doc["current"]
         print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
-    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index}, open(OUT / "index.json", "w"), indent=1)
+    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
+               "trout_waters": [{k: w[k] for k in ("id", "name", "subtitle", "kind", "season", "lat", "lon")} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@
     -91.92765,
     35.51286
    ],
-   "note": "Lower end of the Cow Shoals catch-and-release area."
+   "note": "Canoe and Wilburn creeks enter together here. Lower end of the Cow Shoals catch-and-release area."
   },
   {
    "name": "Barnett Access (Swinging Bridge)",
@@ -91,7 +91,7 @@
    "type": "walkin",
    "source": "AGFC tailwater map mile marker",
    "mile": 22.1,
-   "note": "Walk-in and handicap access by the Hwy 110 bridge at Pangburn (no boat ramp). End of the trout water on the Little Red.",
+   "note": "Walk-in and handicap access by the Hwy 110 bridge at Pangburn (no boat ramp). End of the year-round trout water; trout hold farther down in cooler months.",
    "access_source": "AGFC tailwater map (access type and amenities)"
   },
   {
@@ -238,6 +238,82 @@
    "approx": true,
    "source": "AGFC tailwater map; position estimated by Claude",
    "note": "Walk-in access just below Libby Shoal."
+  },
+  {
+   "name": "Sulphur Spring Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.93439,
+    35.49789
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Sulphur Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.98621,
+    35.4811
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Gum Springs Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.9077,
+    35.45468
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Cedar Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.88303,
+    35.45796
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Big Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.8335,
+    35.4477
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Brier Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.76032,
+    35.44332
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Ramsey Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 27.1,
+   "note": "Boat access at the end of Ramsey Landing Rd, about mile 27.1. Below the year-round trout water, but trout hold this far down in winter.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Monaghan-Womack Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 30.4,
+   "note": "Boat access just below the highway bridge, about mile 30.4. Winter trout water; mostly warm-water fish in summer.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
   }
  ],
  "areas": [

@@ -37,6 +37,13 @@ def main(ids):
         bt = model.backtest(fr)
         print(json.dumps(bt, indent=1))
         m = model.train(fr)
+        # unit-count forecast (how many units, how many hours at each level)
+        days = fr["D"].index
+        Um = model.unit_matrix(fr["H"], dam["unit_mw"], dam["units"], days).values
+        fD = model.usace_forecast(None)
+        ubt = model.backtest_units(fr, Um, dam["units"], fD, dam["unit_cfs"])
+        print(json.dumps(ubt["by_lead"][1], indent=1))
+        m["units_model"] = model.train_units(fr, Um, dam["units"], fD, dam["unit_cfs"])
         with open(MODELS / f"{dam['id']}.pkl", "wb") as f:
             pickle.dump(m, f)
         # long-range daily history for charts: lake level (noon reading) and daily generation
@@ -49,6 +56,7 @@ def main(ids):
                    "generated_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")},
                   open(OUT / f"{dam['id']}_history.json", "w"), separators=(",", ":"))
         bt["trained_through"] = m["trained_through"]
+        bt["units"] = ubt
         json.dump(bt, open(OUT / f"{dam['id']}_backtest.json", "w"), indent=1)
 
 
