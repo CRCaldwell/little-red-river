@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ["data/guides", "data/local", "data/regulations", "data/research", "data/rivermaps", "data/maps",
-           "data/trout_waters.json"]
+           "data/trout_waters.json", "data/flies/shops.json"]
 SKIP_FILES = {"directory.json"}  # build input for data/guides/<river>.json; its URLs are checked there
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) "
       "Version/17.0 Safari/605.1.15 ArkansasTailwatersLinkCheck/1.0")
@@ -55,6 +55,8 @@ def collect() -> dict[str, list[str]]:
         elif isinstance(node, str):
             for u in URL_RE.findall(node):
                 u = u.rstrip(".,;")
+                if "{q}" in u:  # a shop's search template; its home page is checked instead
+                    continue
                 found.setdefault(u, [])
                 label = f"{where}: {name}" if name else where
                 if label not in found[u]:

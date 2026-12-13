@@ -12,7 +12,7 @@ in that path. This page is how it stays up.
 | Current generation, units, release, lake, tailwater | Feed (Corps CWMS). If the feed is over 2 h behind, the apps read the Corps CWMS API directly | No (falls back) |
 | SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). Apps read energy.gov themselves only when that copy is stale (app update pending) | No (falls back) |
 | Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows last saved copy with its age |
-| River reports (Orvis, AGFC weekly, Flys & Guides), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
+| River reports (Orvis, AGFC weekly, Flys & Guides), hot fly (hidden when no report is under 14 days old), "See it" fly-shop links (data/flies/shops.json), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
 | Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). Apps fall back to api.weather.gov directly (app update pending) | No (falls back) |
 | Weather alerts | api.weather.gov, straight from the device, on purpose (a warning shouldn't wait for the next run) | No |
 | Radar | RainViewer, straight from the device | No |
