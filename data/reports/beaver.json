@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-13T07:41:00+00:00",
+ "checked_at": "2026-12-13T19:41:00+00:00",
  "items": [
   {
    "source": "AGFC weekly fishing report",
@@ -9,9 +9,17 @@
      "reporter": "Guide Austin Kennedy",
      "date": "2026-11-12",
      "flies_and_lures": [
+      "fire bait",
       "spoon",
-      "egg",
-      "worm",
+      "power egg",
+      "fire worm",
+      "crankbait"
+     ],
+     "working": [
+      "fire bait",
+      "spoon",
+      "power egg",
+      "fire worm",
       "crankbait"
      ],
      "generation_mentioned": false

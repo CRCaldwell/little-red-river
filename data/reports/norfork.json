@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-13T07:41:00+00:00",
+ "checked_at": "2026-12-13T19:41:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -11,12 +11,14 @@
     {
      "name": "Rouse's J-Dub Sow Bug",
      "color": "grey",
-     "size": "18-22"
+     "size": "18-22",
+     "orvis_url": "https://www.orvis.com/product/rouses-j-dub-sow-bug/3R7T.html"
     },
     {
      "name": "Bead Head Caddis Pupa",
      "color": "crystal,black",
-     "size": "18-22"
+     "size": "18-22",
+     "orvis_url": "https://www.orvis.com/product/bead-head-caddis-pupa/0416.html"
     },
     {
      "name": "High water-San Juan Worm",
@@ -28,7 +30,8 @@
      "color": "lt roe",
      "size": "10"
     }
-   ]
+   ],
+   "ranked": true
   },
   {
    "source": "AGFC weekly fishing report",
@@ -52,7 +55,14 @@
      "title": "A Long-Overdue Fishing Report: Low Water, Changing Fisheries & Keeping Rods Bent",
      "url": "https://flysandguides.com/a-long-overdue-fishing-report-low-water-changing-fisheries-keeping-rods-bent/"
     }
-   ]
+   ],
+   "post": {
+    "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
+    "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+    "date": "2026-10-31",
+    "reporter": "Lisa Bellue",
+    "rivers": {}
+   }
   }
  ]
 }
