@@ -10,12 +10,13 @@ in that path. This page is how it stays up.
 | What users see | Where it comes from | Needs our server? |
 |---|---|---|
 | Current generation, units, release, lake, tailwater | Feed (Corps CWMS). If the feed is over 2 h behind, the apps read the Corps CWMS API directly | No (falls back) |
-| Today's SWPA schedule | Feed, and each app also reads energy.gov directly | No (falls back) |
+| SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). Apps read energy.gov themselves only when that copy is stale (app update pending) | No (falls back) |
 | Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows last saved copy with its age |
 | River reports (Orvis, AGFC weekly, Flys & Guides), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
-| Weather, alerts | Apple WeatherKit and api.weather.gov, straight from the device | No |
+| Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). Apps fall back to api.weather.gov directly (app update pending) | No (falls back) |
+| Weather alerts | api.weather.gov, straight from the device, on purpose (a warning shouldn't wait for the next run) | No |
 | Radar | RainViewer, straight from the device | No |
-| Water temperature gauges | USGS, straight from the device | No |
+| River gauges: flow, stage, water temperature, lake levels | Feed (`gauges/<site>.json`, 7 days, from the new USGS API at api.waterdata.usgs.gov using repo secret `USGS_API_KEY`). Apps still call the old waterservices.usgs.gov directly until the app update; that service shuts down in Q1 2027 | No (falls back) |
 
 Every app caches the last feed it got, so a feed outage shows slightly old data with an
 "Updated … ago" label, which turns amber ("Data may be delayed") after 90 minutes.
@@ -37,6 +38,11 @@ in the last 20 minutes, so extra triggers cost nothing.
 - **GitHub issue**: the *Feed health check* workflow opens a "Data feed is stale" issue (GitHub emails you)
   when the feed is over 90 minutes old. The next good collector run closes it.
 - **cron-job.org** can email you when its call fails (for example an expired token).
+- **Weekly link check** (`link-check.yml`, Mondays): checks every shop, guide, lodge, dock and source link and
+  keeps one open `link-check` issue listing anything dead, parked or moved. It edits nothing; removals are
+  reviewed changes (every listed business must be verified open).
+- **AGFC source watch** (inside the collector, weekly): opens a review issue when an official AGFC regulation or
+  research page changes. Legal limits are never edited automatically.
 
 ## One-time setup (about 10 minutes)
 

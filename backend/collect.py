@@ -21,6 +21,8 @@ import cwms  # noqa: E402
 import model  # noqa: E402
 import reports  # noqa: E402
 import swpa  # noqa: E402
+import weather  # noqa: E402
+import gauges  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data"
@@ -409,6 +411,16 @@ def main():
                 print(f"warn: map {m.name} failed checks; not published")
         except Exception as e:
             print(f"warn: map {m.name}: {e}")
+    # Every SWPA page we hold (all dams, latest version per date), so phones read SWPA from here and only go to
+    # energy.gov themselves if this copy is stale. Same shape as the apps' own page reader: {date: {code: [24 MW]}}.
+    cutoff = (now.tz_convert(TZ) - pd.Timedelta(days=14)).strftime("%Y-%m-%d")
+    json.dump({"generated_at": now.isoformat(timespec="seconds"),
+               "fetched_at": {d: r["versions"][-1]["fetched_at"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]},
+               "pages": {d: r["versions"][-1]["projects"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]}},
+              open(OUT / "swpa.json", "w"), separators=(",", ":"))
+    # Weather per river from NWS, fetched once here for every user instead of by each phone (alerts stay live).
+    print("weather:", ", ".join(weather.publish(ROOT / "data" / "rivermaps", OUT / "weather")) or "none")
+    print("gauges:", ", ".join(gauges.publish(ROOT, OUT / "gauges")) or "none")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
     trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
