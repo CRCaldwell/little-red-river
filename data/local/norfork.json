@@ -1,6 +1,6 @@
 {
  "river": "norfork",
- "updated": "2026-12-12",
+ "updated": "2026-12-13",
  "emergency": {
   "call_first": "911",
   "counties": [
@@ -82,7 +82,7 @@
    }
   ],
   "total": 70517,
-  "note": "For 2026 AGFC planned rainbows at a 50% rate early in the year, to be revisited in May.",
+  "note": "For 2026 AGFC planned rainbows at a 50% rate early in the year, to be revisited in May. Where trout have been stocked (from angler reports, not an AGFC schedule): by truck at the dam (Quarry Park), McClellan's, and the confluence with the White.",
   "source": {
    "name": "AGFC 2025 Trout Program Annual Report, Table 1.3",
    "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view"
