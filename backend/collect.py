@@ -132,8 +132,14 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
         print(f"warn: agfc {dam_id}: {e}")
     if dam_id in ("bull_shoals", "norfork"):
         try:
-            out["items"].append({"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES,
-                                 "posts": reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))})
+            posts = reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))
+            fg = {"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES, "posts": posts}
+            if posts:  # the newest full report: date, author and which flies are working, per river
+                try:
+                    fg["post"] = reports.parse_flys_and_guides_post(get(posts[0]["url"]).decode("utf-8", "replace"), posts[0]["url"])
+                except Exception as e:
+                    print(f"warn: flys&guides post: {e}")
+            out["items"].append(fg)
         except Exception as e:
             print(f"warn: flys&guides: {e}")
     if not out["items"]:
@@ -143,8 +149,15 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
 
 
 # ---------- flies ----------
-def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
-    """Current season's fly list from data/flies/<dam>.json (reviewed by hand; weekly reports come later)."""
+def _shops() -> list[dict]:
+    f = ROOT / "data" / "flies" / "shops.json"
+    return json.load(open(f))["shops"] if f.exists() else []
+
+
+def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dict | None:
+    """Current season's fly list from data/flies/<dam>.json (reviewed by hand), plus what fresh reports add:
+    a hot fly (hidden when no report is recent), which listed flies recent reports also name, flies reports
+    name that aren't on the list, and "See it" links to fly shops' own online stores."""
     f = ROOT / "data" / "flies" / f"{dam_id}.json"
     if not f.exists():
         return None
@@ -153,12 +166,47 @@ def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
     season = next((s for s in d["seasons"] if month in s["months"]), None)
     if season is None:
         return None
+    shops = _shops()
+    today = now.tz_convert(TZ).date()
+    signals = reports.report_signals(river, dam_id, today)
+    recent = [s for s in signals if s["age_days"] <= reports.RECENT_DAYS]
+    matched: set[str] = set()
+
+    def enrich(items: list[dict]) -> list[dict]:
+        out = []
+        for i in items:
+            i = dict(i)
+            keys = {reports.ALIASES.get(k, k) for k in reports.mentions(i["name"])}
+            hit = next((s for s in recent if s["key"] in keys), None)
+            matched.update(k for k in keys if any(s["key"] == k for s in recent))
+            if hit:
+                i["in_reports"] = {"source": hit.get("reporter") or hit["source"], "date": hit["date"], "url": hit.get("url")}
+            links = reports.see_it(i["name"], dam_id, shops)
+            if links:
+                i["see_it"] = links
+            out.append(i)
+        return out
+
+    low, gen, spin = (enrich(season.get(k, [])) for k in ("low_water", "generation", "spin"))
+    also, seen = [], set()
+    for s in recent:
+        if s["key"] in matched or s["key"] in seen or s["key"] in reports.GENERIC:
+            continue
+        seen.add(s["key"])
+        also.append({"name": s["name"], "size": s.get("size"), "source": s.get("reporter") or s["source"],
+                     "date": s["date"], "url": s.get("url"),
+                     "see_it": reports.see_it(s["name"], dam_id, shops, s.get("orvis_url"))})
+    h = reports.hot_fly(signals)
+    hot = None
+    if h:
+        hot = {k: h.get(k) for k in ("name", "size", "color", "label", "kind", "why", "also", "source", "reporter", "date", "url")}
+        hot["see_it"] = reports.see_it(h["name"], dam_id, shops, h.get("orvis_url"))
     srcs = d.get("sources", {})
     used = {i["src"] for k in ("low_water", "generation", "spin") for i in season.get(k, [])}
     top = [{"name": i["name"] + (f" #{i['size']}" if i.get("size") and not i["size"].endswith("oz") else (f" {i['size']}" if i.get("size") else "")),
             "note": i.get("note", "")} for i in season.get("low_water", [])[:4]]
-    return {"season": season["label"], "summary": season["summary"], "low_water": season.get("low_water", []),
-            "generation": season.get("generation", []), "spin": season.get("spin", []),
+    return {"season": season["label"], "summary": season["summary"], "low_water": low, "generation": gen, "spin": spin,
+            "hot_fly": hot, "also_reported": also[:6],
             "sources": [dict(srcs[k], id=k) for k in sorted(used) if k in srcs],
             "regulations_note": d.get("regulations_note"), "updated": d.get("updated"), "top": top}
 
@@ -344,7 +392,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         if bt.exists() and fmeta:
             fmeta["backtest"] = json.load(open(bt))
 
-    flies = fly_report(dam["id"], now)
+    river = river_report(dam["id"], now, agfc_page if agfc_page is not None else {})
+    flies = fly_report(dam["id"], now, river)
     return {
         "schema": 1,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -356,7 +405,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
-        "river_report": river_report(dam["id"], now, agfc_page if agfc_page is not None else {}),
+        "river_report": river,
         "flies": (flies or {}).get("top", []),
         "regulations": curated("regulations", dam["id"]),
         "research": curated("research", dam["id"]),
