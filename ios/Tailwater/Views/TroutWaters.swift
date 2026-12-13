@@ -369,16 +369,13 @@ struct MoreTroutWater: View {
                 HStack(alignment: .firstTextBaseline) { heading; note }
                 VStack(alignment: .leading, spacing: 2) { heading; note.fixedSize(horizontal: false, vertical: true) }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: columns), spacing: Spacing.m) {
-                ForEach(Rivers.troutWaterIds, id: \.self) { id in
-                    NavigationLink(value: RiverRoute.troutWater(id)) {
-                        TroutWaterCard(id: id)
-                            // One column: grow with large text. Two or more: equal heights.
-                            .frame(minHeight: columns == 1 ? 170 : nil)
-                            .frame(height: columns == 1 ? nil : 170)
-                    }
-                    .buttonStyle(.plain)
+            CardGrid(ids: Rivers.troutWaterIds, columns: columns) { id in
+                NavigationLink(value: RiverRoute.troutWater(id)) {
+                    TroutWaterCard(id: id)
+                        // Never shorter than the content; equal heights within a row.
+                        .frame(minHeight: 170, maxHeight: .infinity, alignment: .top)
                 }
+                .buttonStyle(.plain)
             }
         }
     }

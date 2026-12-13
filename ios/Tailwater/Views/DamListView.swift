@@ -25,18 +25,15 @@ struct DamListView: View {
                             Label(msg, systemImage: "wifi.exclamationmark")
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
-                        let cardH = wide ? max(compact ? 320 : 280, (geo.size.height - 430) / 2) : (compact ? 330 : 300)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.m), count: cols),
-                                  spacing: Spacing.m) {
-                            ForEach(Rivers.fishingIds, id: \.self) { id in
-                                NavigationLink(value: route(id)) {
-                                    RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id), compact: compact)
-                                        // One column (phones, the Duo folded): grow to fit. Two columns: equal heights.
-                                        .frame(minHeight: cols == 1 ? cardH : nil)
-                                        .frame(height: cols == 1 ? nil : cardH)
-                                }
-                                .buttonStyle(.plain)
+                        // Cards never get shorter than their content (build 14 overflowed on iPad landscape).
+                        // Grid rows share the tallest card's height, so a row's cards still line up.
+                        let cardH: CGFloat = wide ? max(compact ? 320 : 280, (geo.size.height - 430) / 2) : (compact ? 330 : 300)
+                        CardGrid(ids: Rivers.fishingIds, columns: cols) { id in
+                            NavigationLink(value: route(id)) {
+                                RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id), compact: compact)
+                                    .frame(minHeight: cardH, maxHeight: .infinity, alignment: .top)
                             }
+                            .buttonStyle(.plain)
                         }
                         MoreTroutWater(columns: cols)
                         HomeFooter()
@@ -69,6 +66,26 @@ struct DamListView: View {
     private func route(_ id: String) -> RiverRoute {
         if let d = store.index?.dams.first(where: { $0.id == id }) { return .dam(d) }
         return .riverOnly(id: id, title: RiverMap.load(id)?.name ?? id)
+    }
+}
+
+/// Equal-height rows of cards: each card grows to fit its content and matches the tallest card in its row.
+struct CardGrid<Card: View>: View {
+    let ids: [String]
+    let columns: Int
+    @ViewBuilder let card: (String) -> Card
+
+    var body: some View {
+        let rows = stride(from: 0, to: ids.count, by: max(columns, 1)).map { Array(ids[$0..<min($0 + max(columns, 1), ids.count)]) }
+        Grid(horizontalSpacing: Spacing.m, verticalSpacing: Spacing.m) {
+            ForEach(rows, id: \.self) { row in
+                GridRow(alignment: .top) {
+                    ForEach(row, id: \.self) { id in card(id) }
+                    // Keep the last row's card at column width when the row isn't full.
+                    ForEach(row.count..<max(columns, 1), id: \.self) { _ in Color.clear.gridCellUnsizedAxes([.vertical]) }
+                }
+            }
+        }
     }
 }
 
