@@ -12,8 +12,23 @@
     2
    ],
    "label": "Winter",
-   "summary": "Cold, clear low water calls for small midges and scuds. Browns finish spawning early in winter, so eggs work below gravel riffles. Heavy generation from January into March can flush shad through the turbines.",
+   "summary": "Browns are on or near their spawning gravel, so eggs and bead rigs lead the way, with a small Sunday Special or midge behind. On generation pulses, throw streamers for big browns. Don't fish to fish on redds. Heavy generation from January into March can flush shad through the turbines.",
    "low_water": [
+    {
+     "name": "Bead rig or egg pattern",
+     "note": "lead fly near spawning areas; leave fish on redds alone",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Sunday Special",
+     "note": "small; caddis or scud profile",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Ruby or Root Beer Midge",
+     "note": "dropper",
+     "src": "fg_oct"
+    },
     {
      "name": "Zebra or Ruby Midge",
      "size": "18-22",
@@ -25,37 +40,33 @@
      "size": "18-22",
      "note": "gray",
      "src": "orvis"
-    },
-    {
-     "name": "Sowbug",
-     "size": "16-18",
-     "note": "gray or tan",
-     "src": "general"
-    },
-    {
-     "name": "Egg pattern",
-     "size": "12-14",
-     "note": "near spawning browns; don't fish to redds",
-     "src": "general"
     }
    ],
    "generation": [
     {
+     "name": "Streamer",
+     "note": "when a generation pulse hits, bigger browns will chase",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Orange Slush Egg or UV2 Egg",
+     "note": "attractor lead fly in bigger water",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Cerise Miracle Fly",
+     "note": "attractor lead fly",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Hot Rib Duracell or Blowtorch",
+     "note": "smaller dropper off the egg",
+     "src": "fg_oct"
+    },
+    {
      "name": "San Juan Worm",
      "size": "12",
      "note": "red or brown, 3/0 shot about 8 ft under the indicator",
-     "src": "orvis"
-    },
-    {
-     "name": "Egg pattern",
-     "size": "10-12",
-     "note": "deep drift on one or two units",
-     "src": "orvis"
-    },
-    {
-     "name": "White shad streamer or articulated white streamer",
-     "size": "4-6",
-     "note": "when shad kills start, Jan to Mar",
      "src": "orvis"
     }
    ],
@@ -182,42 +193,50 @@
     11
    ],
    "label": "Fall",
-   "summary": "Browns move to gravel to spawn in late fall. Low water favors small nymphs; higher flows bring eggs and streamers into play.",
+   "summary": "Low morning water with afternoon generation in fall 2026. The bite was best as the water first came up. Wading the shoals beat fishing slow pools on the upper river. Browns start moving upriver.",
    "low_water": [
+    {
+     "name": "Mega Worm",
+     "note": "low flows",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Miracle Fly",
+     "note": "low flows",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Ruby Midge or Root Beer Midge",
+     "note": "dropper",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Sunday Special",
+     "note": "small dropper",
+     "src": "fg_oct"
+    },
     {
      "name": "Ruby Midge",
      "size": "18-20",
      "src": "orvis"
-    },
-    {
-     "name": "Sowbug",
-     "size": "16-18",
-     "src": "general"
-    },
-    {
-     "name": "Bead Head Pheasant Tail",
-     "size": "16-18",
-     "src": "general"
-    },
-    {
-     "name": "Egg pattern",
-     "size": "14",
-     "note": "peach or orange; give spawning fish room",
-     "src": "general"
     }
    ],
    "generation": [
+    {
+     "name": "Orange Slush Egg, Cerise Miracle Fly or UV2 Egg",
+     "note": "attractor lead fly in bigger water, especially with debris from the night's generation",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Hot Rib Duracell, Blowtorch SpaceX, Sexy Walt, Tailwater Jig or Carotene Jig",
+     "note": "smaller dropper off the attractor",
+     "src": "fg_oct"
+    },
     {
      "name": "Woolly Bugger",
      "size": "8",
      "note": "olive or black",
      "src": "orvis"
-    },
-    {
-     "name": "Streamer (Sculpin, Slump Buster)",
-     "size": "4-6",
-     "note": "sink tip on high water",
-     "src": "general"
     }
    ],
    "spin": [
@@ -245,6 +264,16 @@
    "name": "Common Arkansas tailwater patterns (not tied to one report)",
    "url": null,
    "date": null
+  },
+  "fg_oct": {
+   "name": "Flys and Guides fishing report (Lisa Bellue), end of October 2026",
+   "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+   "date": "2026-10-31"
+  },
+  "fg_dec": {
+   "name": "Flys and Guides fishing report (Jeremy Hunt), December 2026",
+   "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
+   "date": "2026-12-07"
   }
  },
  "regulations_note": "Check AGFC regulations for the catch-and-release and seasonal brown trout areas on the White before keeping fish or using bait."
