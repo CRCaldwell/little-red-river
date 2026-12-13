@@ -16,7 +16,7 @@ in that path. This page is how it stays up.
 | Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). Apps fall back to api.weather.gov directly (app update pending) | No (falls back) |
 | Weather alerts | api.weather.gov, straight from the device, on purpose (a warning shouldn't wait for the next run) | No |
 | Radar | RainViewer, straight from the device | No |
-| Water temperature gauges | USGS, straight from the device | No |
+| River gauges: flow, stage, water temperature, lake levels | Feed (`gauges/<site>.json`, 7 days, from the new USGS API at api.waterdata.usgs.gov using repo secret `USGS_API_KEY`). Apps still call the old waterservices.usgs.gov directly until the app update; that service shuts down in Q1 2027 | No (falls back) |
 
 Every app caches the last feed it got, so a feed outage shows slightly old data with an
 "Updated … ago" label, which turns amber ("Data may be delayed") after 90 minutes.

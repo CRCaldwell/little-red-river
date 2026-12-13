@@ -1,0 +1,130 @@
+"""USGS river gauges (flow, stage, water temperature, lake level), fetched once per collector run.
+
+The apps used to call waterservices.usgs.gov/nwis/iv directly. USGS is retiring that service
+(wind-down Nov 2026 - Feb 2027, gone Q1 2027), so the server now reads the replacement OGC API at
+api.waterdata.usgs.gov and publishes one small file per gauge:
+
+    docs/data/gauges/<site>.json
+    {"site": "07359002", "generated_at": "...", "source": "...",
+     "series": {"00060": [[epoch_seconds, value], ...], "00010": [...], ...}}
+
+Points are 15-minute for the last 48 hours and hourly before that, 7 days in all. A gauge that fails is
+skipped (its previous file is left alone if one exists), and the apps fall back to asking USGS directly.
+
+The API key comes from the USGS_API_KEY environment variable (a repo secret). Without it the API still
+answers, at a much lower rate limit. The key is only ever sent to api.waterdata.usgs.gov.
+"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+UA = "ArkansasTailwaters/1.0 (arkansastailwaters.com; github.com/CRCaldwell/little-red-river)"
+API = "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items"
+KEY_HOST = "api.waterdata.usgs.gov"
+
+# 00060 discharge cfs, 00065 gage height ft, 00010 water temp C, 62614/62615 lake elevation (NGVD29/NAVD88).
+PARAMS = ("00060", "00065", "00010", "62614", "62615")
+DAYS = 7
+FINE_HOURS = 48
+
+
+def _get(url: str) -> dict:
+    headers = {"User-Agent": UA, "Accept": "application/geo+json"}
+    key = os.environ.get("USGS_API_KEY", "").strip()
+    if key and urllib.parse.urlsplit(url).hostname == KEY_HOST and url.startswith("https://"):
+        headers["X-Api-Key"] = key
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def sites(root: Path) -> list[str]:
+    """Every USGS site the apps show: river-map gauges plus water-temperature sites."""
+    out: list[str] = []
+    for f in sorted((root / "data" / "rivermaps").glob("*.json")):
+        for g in json.loads(f.read_text()).get("gauges") or []:
+            if g.get("usgs"):
+                out.append(g["usgs"])
+    for f in sorted((root / "data" / "water_temp").glob("*.json")):
+        for s in json.loads(f.read_text()).get("sites") or []:
+            if s.get("usgs"):
+                out.append(s["usgs"])
+    return list(dict.fromkeys(out))
+
+
+def _url(site: str) -> str:
+    q = {
+        "monitoring_location_id": f"USGS-{site}",
+        "time": f"P{DAYS}D",
+        "skipGeometry": "true",
+        "properties": "time,value,parameter_code",
+        "limit": "50000",
+        "f": "json",
+    }
+    return API + "?" + urllib.parse.urlencode(q)
+
+
+def _parse_time(s: str) -> datetime:
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def thin(points: list[tuple[datetime, float]], now: datetime) -> list[tuple[datetime, float]]:
+    """Keep every point in the last FINE_HOURS, one per clock hour before that (the last in each hour)."""
+    cut = now - timedelta(hours=FINE_HOURS)
+    old: dict[datetime, tuple[datetime, float]] = {}
+    fine = []
+    for t, v in sorted(points):
+        if t >= cut:
+            fine.append((t, v))
+        else:
+            old[t.replace(minute=0, second=0, microsecond=0)] = (t, v)
+    return list(old.values()) + fine
+
+
+def fetch(site: str, now: datetime, get=_get) -> dict[str, list[list[float]]]:
+    raw: dict[str, list[tuple[datetime, float]]] = {}
+    url: str | None = _url(site)
+    pages = 0
+    while url and pages < 10:
+        page = get(url)
+        pages += 1
+        for f in page.get("features") or []:
+            p = f.get("properties") or {}
+            code, val, t = p.get("parameter_code"), p.get("value"), p.get("time")
+            if code not in PARAMS or val is None or not t:
+                continue
+            try:
+                raw.setdefault(code, []).append((_parse_time(t), float(val)))
+            except ValueError:
+                continue
+        url = next((l.get("href") for l in page.get("links") or [] if l.get("rel") == "next"), None)
+    return {code: [[int(t.timestamp()), v] for t, v in thin(pts, now)] for code, pts in raw.items() if pts}
+
+
+def publish(root: Path, out_dir: Path, now: datetime | None = None, get=_get) -> list[str]:
+    now = now or datetime.now(timezone.utc)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    done = []
+    for site in sites(root):
+        try:
+            series = fetch(site, now, get)
+        except Exception as e:  # one bad gauge must not stop the feed
+            print(f"gauges: {site} failed: {e}")
+            continue
+        if not series:
+            print(f"gauges: {site} returned no readings")
+            continue
+        doc = {
+            "site": site,
+            "generated_at": now.isoformat(timespec="seconds"),
+            "source": "USGS Water Data OGC API (api.waterdata.usgs.gov), provisional",
+            "series": series,
+        }
+        (out_dir / f"{site}.json").write_text(json.dumps(doc, separators=(",", ":")))
+        done.append(site)
+    return done
