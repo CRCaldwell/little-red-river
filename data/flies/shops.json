@@ -1,24 +1,27 @@
 {
-  "_note": "Fly shops whose own online stores the app links to from each fly (\"See it\"). Links are product searches on the shop's site, so they keep working as stock changes and send the angler to the shop, not to us. Only shops verified open (project rule). 'local' rivers list the shop first; 'covers' limits a shop to the kinds of flies it sells online ('*' = everything). Checked 2026-12-13.",
+  "_note": "Fly shops whose own online stores the app links to from a fly (\"See it\"). Each link is a hand-checked product page for that exact pattern, listed under the shop's 'products' with the fly list names it serves ('for'). No store searches. Only shops verified open (project rule). 'local' rivers list the shop first.",
   "checked": "2026-12-13",
   "shops": [
     {
       "id": "fin_feather",
       "name": "Fin & Feather Fly Fishing",
       "home": "https://finandfeatherflyfishing.com/",
-      "search": "https://finandfeatherflyfishing.com/search?q={q}&type=product",
-      "local": ["greers_ferry"],
-      "covers": ["streamer", "woolly bugger", "leech", "sculpin", "slump buster", "peanut envy", "zonker", "flatliner", "double deceiver", "minnow", "crayfish"],
-      "note": "Heber Springs. Online store carries streamers, leeches and buggers; nymphs and midges are in the shop."
+      "local": [
+        "greers_ferry"
+      ],
+      "note": "Heber Springs. Online store carries streamers, leeches and buggers; nymphs and midges are in the shop.",
+      "products": []
     },
     {
       "id": "flys_and_guides",
       "name": "Flys & Guides",
       "home": "https://flysandguides.com/",
-      "search": "https://flysandguides.com/?s={q}&post_type=product",
-      "local": ["bull_shoals", "norfork"],
-      "covers": "*",
-      "note": "Mountain Home and Norfork. Large online fly catalog with photos (nymphs, midges, eggs, dries, streamers)."
+      "local": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "note": "Mountain Home and Norfork. Large online fly catalog with photos (nymphs, midges, eggs, dries, streamers).",
+      "products": []
     }
   ]
 }

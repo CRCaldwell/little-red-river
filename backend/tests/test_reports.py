@@ -75,14 +75,12 @@ def test_hot_lure_never_called_a_fly():
     assert h["kind"] == "lure" and h["label"] == "What's working"
 
 
-def test_see_it_links():
-    shops = [{"id": "fin_feather", "name": "Fin & Feather", "search": "https://ff/search?q={q}", "local": ["greers_ferry"],
-              "covers": ["streamer", "woolly bugger", "leech"]},
-             {"id": "flys_and_guides", "name": "Flys & Guides", "search": "https://fg/?s={q}", "local": ["norfork"], "covers": "*"}]
+def test_see_it_links_exact_products_only():
+    shops = [{"id": "ff", "name": "Fin & Feather", "local": ["greers_ferry"],
+              "products": [{"for": ["Woolly Bugger"], "url": "https://ff/p/bugger"}]},
+             {"id": "fg", "name": "Flys & Guides", "local": ["norfork"],
+              "products": [{"for": ["Woolly Bugger", "Zebra Midge"], "url": "https://fg/p/x"}]}]
+    assert [x["shop"] for x in reports.see_it("Woolly Bugger", "greers_ferry", shops)] == ["Fin & Feather", "Flys & Guides"]
+    assert reports.see_it("Sowbug", "greers_ferry", shops) == []                       # no exact product, no link
+    assert reports.see_it("Rouse's J-Dub Sow Bug", "x", shops, "https://orvis/p") == [{"shop": "Orvis", "url": "https://orvis/p"}]
     assert reports.fly_query("Ruby or Root Beer Midge") == "ruby midge"
-    assert reports.fly_query("Elk Hair Caddis (dry)") == "elk hair caddis"
-    assert reports.fly_query("Marabou jig") is None
-    s = reports.see_it("Streamers: Slump Buster, Peanut Envy", "greers_ferry", shops)
-    assert [x["shop"] for x in s] == ["Fin & Feather", "Flys & Guides"] and s[0]["url"] == "https://ff/search?q=streamer"
-    assert [x["shop"] for x in reports.see_it("Zebra Midge", "greers_ferry", shops)] == ["Flys & Guides"]
-    assert reports.see_it("Sowbug", "x", shops, "https://orvis/p")[-1] == {"shop": "Orvis", "url": "https://orvis/p"}
