@@ -1,0 +1,251 @@
+{
+ "dam": "bull_shoals",
+ "river": "White River",
+ "status": "DRAFT for Charles to review. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
+ "updated": "2026-12-12",
+ "seasons": [
+  {
+   "id": "winter",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "label": "Winter",
+   "summary": "Cold, clear low water calls for small midges and scuds. Browns finish spawning early in winter, so eggs work below gravel riffles. Heavy generation from January into March can flush shad through the turbines.",
+   "low_water": [
+    {
+     "name": "Zebra or Ruby Midge",
+     "size": "18-22",
+     "note": "under an indicator, small split shot",
+     "src": "orvis"
+    },
+    {
+     "name": "Bead Body Scud",
+     "size": "18-22",
+     "note": "gray",
+     "src": "orvis"
+    },
+    {
+     "name": "Sowbug",
+     "size": "16-18",
+     "note": "gray or tan",
+     "src": "general"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "12-14",
+     "note": "near spawning browns; don't fish to redds",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "note": "red or brown, 3/0 shot about 8 ft under the indicator",
+     "src": "orvis"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "10-12",
+     "note": "deep drift on one or two units",
+     "src": "orvis"
+    },
+    {
+     "name": "White shad streamer or articulated white streamer",
+     "size": "4-6",
+     "note": "when shad kills start, Jan to Mar",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16-1/8 oz",
+     "note": "olive, black or white",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "spring",
+   "months": [
+    3,
+    4,
+    5
+   ],
+   "label": "Spring",
+   "summary": "Caddis start in April and build into May on the upper river. Midges and scuds stay steady on low water.",
+   "low_water": [
+    {
+     "name": "CDC Emerging Caddis",
+     "size": "18-22",
+     "note": "green",
+     "src": "orvis"
+    },
+    {
+     "name": "Bead Head Caddis Pupa",
+     "size": "14-16",
+     "note": "tan or green",
+     "src": "general"
+    },
+    {
+     "name": "Gold Ribbed Hare's Ear",
+     "size": "12-14",
+     "note": "tan",
+     "src": "orvis"
+    },
+    {
+     "name": "WD-40",
+     "size": "18-20",
+     "note": "olive or gray",
+     "src": "orvis"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Woolly Bugger",
+     "size": "8-12",
+     "note": "olive",
+     "src": "orvis"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "note": "red or pink",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Rooster Tail",
+     "size": "1/16-1/8 oz",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "summer",
+   "months": [
+    6,
+    7,
+    8
+   ],
+   "label": "Summer",
+   "summary": "Long generation days. Sulphurs on low water, and hoppers along grassy banks from midsummer on.",
+   "low_water": [
+    {
+     "name": "Sulphur emerger or Pheasant Tail",
+     "size": "16-18",
+     "note": "yellow sulphurs",
+     "src": "orvis"
+    },
+    {
+     "name": "Midge pupa",
+     "size": "18-20",
+     "src": "general"
+    },
+    {
+     "name": "Hopper",
+     "size": "8-12",
+     "note": "tight to the bank",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Articulated streamer (Flatliner, Double Deceiver)",
+     "size": "1/0-2",
+     "note": "white and olive or brown and yellow; 8-wt with a 330-grain sinking line on two units",
+     "src": "agfc"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Countdown minnow or small spoon",
+     "size": "1/8 oz",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "fall",
+   "months": [
+    9,
+    10,
+    11
+   ],
+   "label": "Fall",
+   "summary": "Browns move to gravel to spawn in late fall. Low water favors small nymphs; higher flows bring eggs and streamers into play.",
+   "low_water": [
+    {
+     "name": "Ruby Midge",
+     "size": "18-20",
+     "src": "orvis"
+    },
+    {
+     "name": "Sowbug",
+     "size": "16-18",
+     "src": "general"
+    },
+    {
+     "name": "Bead Head Pheasant Tail",
+     "size": "16-18",
+     "src": "general"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "14",
+     "note": "peach or orange; give spawning fish room",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Woolly Bugger",
+     "size": "8",
+     "note": "olive or black",
+     "src": "orvis"
+    },
+    {
+     "name": "Streamer (Sculpin, Slump Buster)",
+     "size": "4-6",
+     "note": "sink tip on high water",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16 oz",
+     "note": "brown or olive",
+     "src": "general"
+    }
+   ]
+  }
+ ],
+ "sources": {
+  "orvis": {
+   "name": "Orvis fishing report, White River",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/white-river",
+   "date": "2024-11-21"
+  },
+  "agfc": {
+   "name": "Arkansas Game and Fish weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-302/",
+   "date": "2026-07-02"
+  },
+  "general": {
+   "name": "Common Arkansas tailwater patterns (not tied to one report)",
+   "url": null,
+   "date": null
+  }
+ },
+ "regulations_note": "Check AGFC regulations for the catch-and-release and seasonal brown trout areas on the White before keeping fish or using bait."
+}
