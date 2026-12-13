@@ -335,6 +335,10 @@ extension RiverCard {
 
     /// Up to three fly names suited to the current water.
     func flyPicks(_ feed: DamFeed, _ status: GenStatus) -> (String, String)? {
+        if let hot = feed.flyReport?.hotFly {
+            let head = (hot.label ?? "Hot fly").uppercased() + (hot.date.map { " · " + shortDate($0) } ?? "")
+            return (head, ([hot.title] + (hot.also ?? []).prefix(2)).joined(separator: " · "))
+        }
         let low = status == .off || status == .minimum
         let list = low ? feed.flyReport?.lowWater : feed.flyReport?.generation
         let names = (list ?? []).prefix(3).map(\.name)
