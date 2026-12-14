@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12",
+  "updated": "2026-12-14",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
@@ -479,6 +479,40 @@
       "verified": false,
       "source": "https://www.arkansasonthefly.com/",
       "checked": "2026-12-12"
+    },
+    {
+      "name": "Swinging Bridge Flies",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://www.swingingbridgeflies.com/",
+      "facebook": "https://www.facebook.com/profile.php?id=61575901347808",
+      "instagram": "https://www.instagram.com/swingingbridgeflies/",
+      "booking": "https://www.swingingbridgeflies.com/book-online",
+      "phone": "479-866-6726",
+      "town": null,
+      "note": "Guided fly fishing trips on the Beaver tailwater, plus casting and fly-tying lessons and custom-tied flies.",
+      "verified": false,
+      "source": "https://www.swingingbridgeflies.com/",
+      "checked": "2026-12-14"
+    },
+    {
+      "name": "Checkered Flag Guides & Outfitters",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://www.checkeredflagguidesandoutfitters.com/flyfishingnwarkansas",
+      "facebook": "https://www.facebook.com/Checkered-Flag-Guides-Outfitters-101355975677483/",
+      "instagram": "https://www.instagram.com/checkeredflagguides",
+      "booking": null,
+      "phone": "918-609-2130",
+      "town": "Eureka Springs and Rogers",
+      "note": "Guided fly fishing on the White River below Beaver Dam.",
+      "verified": false,
+      "source": "https://www.checkeredflagguidesandoutfitters.com/flyfishingnwarkansas",
+      "checked": "2026-12-14"
     }
   ]
 }
