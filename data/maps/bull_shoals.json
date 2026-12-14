@@ -396,6 +396,267 @@
    "approx": true,
    "source": "AGFC tailwater map; position estimated by Claude",
    "note": "Walk-in access just above Cartney Access."
+  },
+  {
+   "name": "Crooked Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.47646,
+    36.22757
+   ]
+  },
+  {
+   "name": "Hidden Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.95493,
+    35.93332
+   ]
+  },
+  {
+   "name": "Rocky Bayou mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.99181,
+    35.93022
+   ]
+  },
+  {
+   "name": "Laffoon Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.44178,
+    36.16411
+   ]
+  },
+  {
+   "name": "Blue Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.06731,
+    36.04484
+   ]
+  },
+  {
+   "name": "Goose Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.30631,
+    36.17073
+   ]
+  },
+  {
+   "name": "Pelham Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.0923,
+    35.99558
+   ]
+  },
+  {
+   "name": "Barren Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.36915,
+    36.20157
+   ]
+  },
+  {
+   "name": "Perry Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.38311,
+    36.19204
+   ]
+  },
+  {
+   "name": "Sneeds Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.2259,
+    36.14363
+   ]
+  },
+  {
+   "name": "Sycamore Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.11614,
+    36.06785
+   ]
+  },
+  {
+   "name": "Herrons Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.26293,
+    36.15872
+   ]
+  },
+  {
+   "name": "Old Whitehouse Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.09808,
+    36.0591
+   ]
+  },
+  {
+   "name": "Warner Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.46557,
+    36.17973
+   ]
+  },
+  {
+   "name": "Cunningham Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.42238,
+    36.18362
+   ]
+  },
+  {
+   "name": "Lyons Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.98779,
+    35.93626
+   ]
+  },
+  {
+   "name": "Nelson Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.3938,
+    36.1898
+   ]
+  },
+  {
+   "name": "Moccasin Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.20616,
+    36.13388
+   ]
+  },
+  {
+   "name": "Dry Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.46395,
+    36.22165
+   ]
+  },
+  {
+   "name": "East Twin Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.03823,
+    35.94474
+   ]
+  },
+  {
+   "name": "Livingston Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.08392,
+    35.97473
+   ]
+  },
+  {
+   "name": "Bruce Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.535,
+    36.35095
+   ]
+  },
+  {
+   "name": "Piney Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.07316,
+    36.05145
+   ]
+  },
+  {
+   "name": "Tan Trough Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.19025,
+    36.12211
+   ]
+  },
+  {
+   "name": "Islet Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.07647,
+    36.05421
+   ]
+  },
+  {
+   "name": "Wideman Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.05759,
+    36.03562
+   ]
+  },
+  {
+   "name": "Cat Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.12706,
+    36.08521
+   ]
+  },
+  {
+   "name": "Fallen Ash Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.53204,
+    36.28007
+   ]
+  },
+  {
+   "name": "Hightower Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.53658,
+    36.309
+   ]
   }
  ],
  "areas": [

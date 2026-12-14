@@ -90,6 +90,24 @@
    "mile": 4.6,
    "approx": true,
    "note": "Norfork Resort's North Fork dock, near the White River confluence."
+  },
+  {
+   "name": "Otter Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.25689,
+    36.22601
+   ]
+  },
+  {
+   "name": "Morton Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.28792,
+    36.21223
+   ]
   }
  ],
  "areas": [

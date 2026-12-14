@@ -81,6 +81,33 @@
    "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
    "mile": 5.8,
    "approx": true
+  },
+  {
+   "name": "Clayborn Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -93.82155,
+    36.4357
+   ]
+  },
+  {
+   "name": "Spider Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -93.83718,
+    36.44283
+   ]
+  },
+  {
+   "name": "Dicks Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -93.82204,
+    36.43002
+   ]
   }
  ],
  "areas": [

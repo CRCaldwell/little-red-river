@@ -111,6 +111,24 @@
    "approx": true,
    "source": "AGFC trout-water description and public access listings; position estimated by Claude",
    "note": "Off Remmel Dam Rd from Hwy 270 at Jones Mill."
+  },
+  {
+   "name": "Bayou de Chute mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.85081,
+    34.40789
+   ]
+  },
+  {
+   "name": "Stone Quarry Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -92.85891,
+    34.42779
+   ]
   }
  ],
  "areas": [],
