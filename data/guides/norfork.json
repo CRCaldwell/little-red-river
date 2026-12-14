@@ -1,79 +1,24 @@
 {
   "dam_id": "norfork",
-  "updated": "2026-12-12",
+  "updated": "2026-12-14",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
-      "name": "Cranor's Guide Service",
-      "kind": "guide",
+      "name": "Two Rivers Fly Shop",
+      "kind": "shop",
       "rivers": [
-        "bull_shoals",
         "norfork"
       ],
-      "website": "https://whiterivertroutfishing.net/",
-      "facebook": "https://www.facebook.com/pages/Cranors-Guide-Service/172995439466460",
+      "website": null,
+      "facebook": "https://www.facebook.com/tworiversflyshop/",
       "instagram": null,
-      "booking": "https://whiterivertroutfishing.net/contact/book-trip/",
-      "phone": "870-430-5484",
-      "town": null,
-      "note": null,
+      "booking": null,
+      "phone": "870-499-3060",
+      "town": "Norfork",
+      "note": "Fly shop and guide service on Highway 5 in Norfork, by the Norfork tailwater.",
       "verified": false,
-      "source": "https://whiterivertroutfishing.net/",
-      "checked": "2026-12-10"
-    },
-    {
-      "name": "Rising River Guides",
-      "kind": "guide",
-      "rivers": [
-        "bull_shoals",
-        "norfork"
-      ],
-      "website": "https://risingriverguides.com/",
-      "facebook": "https://www.facebook.com/Rising-River-Guides-175336393003474/",
-      "instagram": "https://www.instagram.com/risingriverguides/",
-      "booking": "https://risingriverguides.com/contact-us/",
-      "phone": "501-691-9285",
-      "town": "Cotter",
-      "note": "White, Norfork and Dry Run Creek.",
-      "verified": false,
-      "source": "https://risingriverguides.com/contact-us/",
-      "checked": "2026-12-10"
-    },
-    {
-      "name": "Steve Dally Outfitters",
-      "kind": "guide",
-      "rivers": [
-        "bull_shoals",
-        "norfork"
-      ],
-      "website": "https://stevedallyoutfitters.com/",
-      "facebook": "https://www.facebook.com/steven.dally/",
-      "instagram": "https://www.instagram.com/steve_dally_flyfish/",
-      "booking": "https://stevedallyoutfitters.com/guide-trips/full-and-half-day-trips/",
-      "phone": "870-435-6166",
-      "town": "Cotter",
-      "note": "Guide service and fly shop.",
-      "verified": false,
-      "source": "https://stevedallyoutfitters.com/",
-      "checked": "2026-12-10"
-    },
-    {
-      "name": "White River Fly Anglers",
-      "kind": "guide",
-      "rivers": [
-        "bull_shoals",
-        "norfork"
-      ],
-      "website": "https://whiteriverflyanglers.com/",
-      "facebook": "https://www.facebook.com/White-River-Fly-Anglers-101215138369614/",
-      "instagram": "https://www.instagram.com/whiteriverflyanglers_",
-      "booking": "https://whiteriverflyanglers.com/book-a-trip",
-      "phone": "417-429-6530",
-      "town": "Cotter",
-      "note": null,
-      "verified": false,
-      "source": "https://whiteriverflyanglers.com/",
-      "checked": "2026-12-10"
+      "source": "https://www.facebook.com/tworiversflyshop/",
+      "checked": "2026-12-12"
     },
     {
       "name": "Fin & Feather Fly Fishing",
@@ -110,7 +55,98 @@
       "note": "Fly shop and guide service on the White and Norfork.",
       "verified": false,
       "source": "https://flysandguides.com/",
-      "checked": "2026-12-10"
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Arkansas On The Fly",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork",
+        "greers_ferry"
+      ],
+      "website": "https://www.arkansasonthefly.com/",
+      "facebook": null,
+      "instagram": null,
+      "booking": "https://www.arkansasonthefly.com/collections/fly-fishing-guided-trips",
+      "phone": "479-366-9696",
+      "town": null,
+      "note": "Guided fly fishing on the White, Norfork and Little Red.",
+      "verified": false,
+      "source": "https://www.arkansasonthefly.com/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Cranor's Guide Service",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://whiterivertroutfishing.net/",
+      "facebook": "https://www.facebook.com/pages/Cranors-Guide-Service/172995439466460",
+      "instagram": null,
+      "booking": "https://whiterivertroutfishing.net/contact/book-trip/",
+      "phone": "870-430-5484",
+      "town": null,
+      "note": null,
+      "verified": false,
+      "source": "https://whiterivertroutfishing.net/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Rising River Guides",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://risingriverguides.com/",
+      "facebook": "https://www.facebook.com/Rising-River-Guides-175336393003474/",
+      "instagram": "https://www.instagram.com/risingriverguides/",
+      "booking": "https://risingriverguides.com/contact-us/",
+      "phone": "501-691-9285",
+      "town": "Cotter",
+      "note": "White, Norfork and Dry Run Creek.",
+      "verified": false,
+      "source": "https://risingriverguides.com/contact-us/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Steve Dally Outfitters",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://stevedallyoutfitters.com/",
+      "facebook": "https://www.facebook.com/steven.dally/",
+      "instagram": "https://www.instagram.com/steve_dally_flyfish/",
+      "booking": "https://stevedallyoutfitters.com/guide-trips/full-and-half-day-trips/",
+      "phone": "870-435-6166",
+      "town": "Cotter",
+      "note": "Guide service and fly shop.",
+      "verified": false,
+      "source": "https://stevedallyoutfitters.com/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "White River Fly Anglers",
+      "kind": "guide",
+      "rivers": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "website": "https://whiteriverflyanglers.com/",
+      "facebook": "https://www.facebook.com/White-River-Fly-Anglers-101215138369614/",
+      "instagram": "https://www.instagram.com/whiteriverflyanglers_",
+      "booking": "https://whiteriverflyanglers.com/book-a-trip",
+      "phone": "417-429-6530",
+      "town": "Cotter",
+      "note": null,
+      "verified": false,
+      "source": "https://whiteriverflyanglers.com/",
+      "checked": "2026-12-12"
     },
     {
       "name": "Cotter Trout Dock",
@@ -128,7 +164,7 @@
       "note": "Trout dock and guide service since 1954, beside the Cotter public access.",
       "verified": false,
       "source": "http://www.cottertroutdock.com/",
-      "checked": "2026-12-11"
+      "checked": "2026-12-12"
     },
     {
       "name": "Cranor's White River Lodge",
@@ -146,7 +182,7 @@
       "note": null,
       "verified": false,
       "source": "https://cranorswhiteriverlodge.com/",
-      "checked": "2026-12-11"
+      "checked": "2026-12-12"
     },
     {
       "name": "Norfork Resort & Trout Docks (Norfork and Rose's)",
@@ -164,7 +200,7 @@
       "note": "Two trout docks, on the White and the North Fork: guided trips, boat rentals, riverfront lodging.",
       "verified": false,
       "source": "https://norforkresort.com/",
-      "checked": "2026-12-11"
+      "checked": "2026-12-12"
     },
     {
       "name": "PJ's White River Lodge",
@@ -182,7 +218,7 @@
       "note": "Fishing lodge and River Run restaurant.",
       "verified": false,
       "source": "https://www.pjslodge.com/",
-      "checked": "2026-12-11"
+      "checked": "2026-12-12"
     }
   ]
 }

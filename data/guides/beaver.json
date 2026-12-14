@@ -1,6 +1,92 @@
 {
   "dam_id": "beaver",
-  "updated": "2026-12-12",
+  "updated": "2026-12-14",
   "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
-  "entries": []
+  "entries": [
+    {
+      "name": "McLellan's Fly Shop",
+      "kind": "shop",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://mcflyshop.com/",
+      "facebook": "https://www.facebook.com/McLellans-Fly-Shop-106935525121",
+      "instagram": "https://www.instagram.com/mcflyshop/",
+      "booking": null,
+      "phone": "479-251-7037",
+      "town": "Fayetteville",
+      "note": "Northwest Arkansas fly shop: gear, flies and tying supplies. The nearest dedicated fly shop to the Beaver tailwater.",
+      "verified": false,
+      "source": "https://mcflyshop.com/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Busch Mountain Fishing Guide Service",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://buschmountainfishing.net/",
+      "facebook": "https://www.facebook.com/Buschmountainfishingguide",
+      "instagram": null,
+      "booking": "https://buschmountainfishing.net/fishing-trip-availability/",
+      "phone": "479-244-0039",
+      "town": "Eureka Springs",
+      "note": "Fly and spin trips on the Beaver tailwater, plus Beaver Lake.",
+      "verified": false,
+      "source": "https://buschmountainfishing.net/beaver-tailwaters-fishing-guide/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Checkered Flag Guides & Outfitters",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://www.checkeredflagguidesandoutfitters.com/flyfishingnwarkansas",
+      "facebook": "https://www.facebook.com/Checkered-Flag-Guides-Outfitters-101355975677483/",
+      "instagram": "https://www.instagram.com/checkeredflagguides",
+      "booking": null,
+      "phone": "918-609-2130",
+      "town": "Eureka Springs and Rogers",
+      "note": "Guided fly fishing on the White River below Beaver Dam.",
+      "verified": false,
+      "source": "https://www.checkeredflagguidesandoutfitters.com/flyfishingnwarkansas",
+      "checked": "2026-12-14"
+    },
+    {
+      "name": "NWATROUT Fly Fishing Guide (Erik Kraps)",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://nwatrout.com/",
+      "facebook": "https://www.facebook.com/nwatrout",
+      "instagram": "https://www.instagram.com/nwatrout_fly_fishing_guide",
+      "booking": null,
+      "phone": "479-426-6827",
+      "town": "Eureka Springs",
+      "note": "Fly fishing trips on the Beaver tailwater.",
+      "verified": false,
+      "source": "https://nwatrout.com/",
+      "checked": "2026-12-12"
+    },
+    {
+      "name": "Swinging Bridge Flies (Ryan Burks)",
+      "kind": "guide",
+      "rivers": [
+        "beaver"
+      ],
+      "website": "https://www.swingingbridgeflies.com/",
+      "facebook": "https://www.facebook.com/profile.php?id=61575901347808",
+      "instagram": "https://www.instagram.com/swingingbridgeflies/",
+      "booking": "https://www.swingingbridgeflies.com/book-online",
+      "phone": "479-866-6726",
+      "town": null,
+      "note": "Guided fly fishing trips on the Beaver tailwater, casting and fly-tying lessons, and custom-tied flies sold online. Posts regular Beaver tailwater fishing reports.",
+      "verified": false,
+      "source": "https://www.swingingbridgeflies.com/",
+      "checked": "2026-12-14"
+    }
+  ]
 }

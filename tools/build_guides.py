@@ -9,7 +9,7 @@ Rules: fill fields only from the business's own website; leave a field blank
 when unsure; keep "verified": false until the business confirms its listing.
 Links only: never embed or scrape Facebook or Instagram content.
 
-Order: guides, then shops, then lodges, by name. An entry with "top_on": [dam_id, ...]
+Order: fly shops, then guides, then lodges, by name. An entry with "top_on": [dam_id, ...]
 is listed first on those rivers (Charles' call: Fin & Feather heads the Little Red list
 as its fly shop and main source of gear and river information).
 """
@@ -27,7 +27,7 @@ for d in out_dirs:
 for dam in DAMS:
     picked = [e for e in src["entries"] if dam in e["rivers"]]
     picked.sort(key=lambda e: (dam not in e.get("top_on", []),
-                               {"guide": 0, "shop": 1, "lodge": 2}.get(e["kind"], 3), e["name"]))
+                               {"shop": 0, "guide": 1, "lodge": 2}.get(e["kind"], 3), e["name"]))
     entries = [{k: e.get(k) for k in FIELDS} for e in picked]
     doc = {"dam_id": dam, "updated": src["updated"], "disclaimer": src["disclaimer"], "entries": entries}
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
