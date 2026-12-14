@@ -85,6 +85,114 @@
    ],
    "source": "AGFC trout-water description and public access listings; position estimated by Claude",
    "note": "Below the trout water."
+  },
+  {
+   "name": "Big Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.51961,
+    36.42923
+   ]
+  },
+  {
+   "name": "Gut Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.51803,
+    36.36522
+   ]
+  },
+  {
+   "name": "Brush Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.51382,
+    36.42617
+   ]
+  },
+  {
+   "name": "Scrabble Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.50939,
+    36.36166
+   ]
+  },
+  {
+   "name": "Dry Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.50587,
+    36.32683
+   ]
+  },
+  {
+   "name": "Warm Fork Spring River mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.53603,
+    36.49475
+   ]
+  },
+  {
+   "name": "Field Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.52827,
+    36.45496
+   ]
+  },
+  {
+   "name": "Tunstil Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.53488,
+    36.49069
+   ]
+  },
+  {
+   "name": "English Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.53025,
+    36.41638
+   ]
+  },
+  {
+   "name": "South Fork Spring River mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.49781,
+    36.31997
+   ]
+  },
+  {
+   "name": "Trace Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.52263,
+    36.48113
+   ]
+  },
+  {
+   "name": "Forty Island Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.47665,
+    36.31385
+   ]
   }
  ],
  "areas": [],
