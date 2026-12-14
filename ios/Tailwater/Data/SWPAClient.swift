@@ -10,19 +10,50 @@ struct SWPASchedule: Equatable {
 enum SWPAClient {
     static let days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] // Calendar weekday 1...7
 
+    /// The page SWPA keeps for one weekday ("sun"..."sat").
+    static func url(_ day: String) -> URL { URL(string: "https://www.energy.gov/swpa/\(day).htm")! }
+
     static func today(code: String) async throws -> SWPASchedule {
         let wd = Dates.calendar.component(.weekday, from: Date())
-        let url = URL(string: "https://www.energy.gov/swpa/\(days[wd - 1]).htm")!
-        var req = URLRequest(url: url)
+        return try parse(page: try await fetch(days[wd - 1]), code: code)
+    }
+
+    /// Every weekday page, keyed by the date printed in each page's own header (yyyy-MM-dd), all projects.
+    /// SWPA reuses one page per weekday and overwrites it when it posts the next one, so until then the
+    /// "sun" page still holds LAST Sunday. Keying by the printed date means a stale page lands on its old
+    /// date and is never shown as the upcoming day. Pages that fail to load or parse are left out.
+    static func allPages(_ which: [String] = days) async -> [String: [String: [Int]]] {
+        await withTaskGroup(of: (String, [String: [Int]])?.self) { group in
+            for d in which {
+                group.addTask {
+                    guard let page = try? await fetch(d), let p = try? parseAll(page: page) else { return nil }
+                    return (p.date, p.columns)
+                }
+            }
+            var out: [String: [String: [Int]]] = [:]
+            for await r in group { if let r { out[r.0] = r.1 } }
+            return out
+        }
+    }
+
+    private static func fetch(_ day: String) async throws -> String {
+        var req = URLRequest(url: url(day))
         req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, _) = try await URLSession.shared.data(for: req)
-        let page = String(decoding: data, as: UTF8.self)
-        return try parse(page: page, code: code)
+        return String(decoding: data, as: UTF8.self)
     }
 
     enum ParseError: Error { case noHeader, noColumn, badRows }
 
     static func parse(page: String, code: String) throws -> SWPASchedule {
+        let p = try parseAll(page: page)
+        guard let mw = p.columns[code] else { throw ParseError.noColumn }
+        return SWPASchedule(date: p.date, mw: mw)
+    }
+
+    /// The page's own date (yyyy-MM-dd) and every project's 24 hourly MW values.
+    static func parseAll(page: String) throws -> (date: String, columns: [String: [Int]]) {
         var text = page.replacingOccurrences(of: "(?is)<script.*?</script>", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&nbsp;", with: " ")
@@ -52,8 +83,10 @@ enum SWPAClient {
                 hours[h] = tok.dropFirst().compactMap { Int($0) }
             }
         }
-        guard let cs = codes, let col = cs.firstIndex(of: code) else { throw ParseError.noColumn }
+        guard let cs = codes else { throw ParseError.noColumn }
         guard hours.count == 24 else { throw ParseError.badRows }
-        return SWPASchedule(date: Dates.day.string(from: date), mw: (1...24).map { hours[$0]?[col] ?? 0 })
+        var columns: [String: [Int]] = [:]
+        for (i, c) in cs.enumerated() { columns[c] = (1...24).map { h in hours[h].flatMap { i < $0.count ? $0[i] : nil } ?? 0 } }
+        return (Dates.day.string(from: date), columns)
     }
 }

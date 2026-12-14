@@ -1,4 +1,6 @@
-# Tailwater: Arkansas trout tailwater generation and lake levels
+# Arkansas Tailwaters: generation, flows & trout fishing
+
+The app is named **Arkansas Tailwaters** ("AR Tailwaters" on Apple Watch). The Xcode project and targets keep the short name `Tailwater`.
 
 An iPhone app (SwiftUI) plus a small free data backend for **Greers Ferry Dam / Little Red River**. Bull Shoals (White River), Norfork and Beaver are next.
 
@@ -40,7 +42,7 @@ pytest backend/tests
 ```
 
 ## Publish the feed (one-time)
-The app reads `https://crcaldwell.github.io/little-red-river/data/`. GitHub Pages needs either a **public** repo or a paid GitHub plan:
+The app reads `https://data.arkansastailwaters.com/data/` (GitHub Pages with a custom domain: a GoDaddy CNAME `data` → `crcaldwell.github.io`, and Pages › Custom domain set to `data.arkansastailwaters.com` with HTTPS enforced; the old github.io address redirects there). To move hosts later, repoint the CNAME; `Config.feedBase` in `ios/Tailwater/Data/FeedStore.swift` is the only address in the app. GitHub Pages needs either a **public** repo or a paid GitHub plan:
 1. Settings › General › Danger zone › Change visibility › Public (everything here is public government data), **or** keep it private on GitHub Pro.
 2. Settings › Pages › Source: **GitHub Actions**.
 3. Actions › "Collect data and publish" › Run workflow.

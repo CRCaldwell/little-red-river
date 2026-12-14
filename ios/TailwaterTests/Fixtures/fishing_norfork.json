@@ -1,0 +1,115 @@
+{
+ "dam": {
+  "id": "norfork",
+  "name": "Norfork",
+  "river": "North Fork River"
+ },
+ "regulations": {
+  "updated": "2026-12-10",
+  "next_review": "2027-06-15",
+  "source_url": "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+  "other_sources": [
+   {
+    "title": "AGFC 2026-27 regulation changes (effective July 1, 2026)",
+    "url": "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/"
+   },
+   {
+    "title": "2026-27 Arkansas Fishing Guidebook",
+    "url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view"
+   }
+  ],
+  "disclaimer": "Summary of AGFC Code N1.03 for convenience only. The official AGFC regulations govern; check them before you fish. A fishing license is required, and anglers 16 and older need a trout permit to keep trout.",
+  "watch": [
+   "https://agfc.app.public.esper.com/policy-library-documents/application/pdf/572a46358bf9e93a16a09460f5281f834518d105c7cf35d9d70f96d3a1855c31",
+   "https://www.agfc.com/fishing/trout/"
+  ],
+  "summary": "North Fork River from 100 yards below Norfork Dam to the White River: keep 2 rainbows under 14 inches, release all other trout. Dry Run Creek is for youths and mobility-impaired anglers only.",
+  "sections": [
+   {
+    "name": "Norfork Tailwater (whole river)",
+    "area": "100 yards below Norfork Dam to the confluence with the White River",
+    "youth": false,
+    "rules": [
+     "Daily limit 2 rainbow trout, each under 14 inches; all other trout species released immediately.",
+     "No fishing, boating or wading within 100 yards below the dam.",
+     "One rod or pole per angler, attended at all times.",
+     "Bait fishing only with a single hooking point per pole.",
+     "Only rainbow trout may be kept from 30 minutes after sunset to 30 minutes before sunrise."
+    ]
+   },
+   {
+    "name": "Norfork Catch-and-Release Area",
+    "area": "Downstream end of Long Hole to the Bill Ackerman River Ridge Walk-in Access (about 1-2 miles), as signed",
+    "youth": false,
+    "rules": [
+     "All trout must be released immediately.",
+     "Artificial lures or flies only; all hooks barbless. No natural or scented bait.",
+     "No chumming."
+    ]
+   },
+   {
+    "name": "Dry Run Creek (youth stream)",
+    "area": "From its source at Norfork National Fish Hatchery to the North Fork River",
+    "youth": true,
+    "rules": [
+     "Youths and mobility-impaired anglers only (mobility-impaired from the accessible pier or boardwalk, with a mobility-impaired card).",
+     "Catch and release only; all trout released immediately.",
+     "Artificial lures with a single barbless hook only. No natural or scented bait. No chumming.",
+     "One rod or pole, attended. Sunrise to sunset only."
+    ]
+   }
+  ]
+ },
+ "research": {
+  "updated": "2026-12-10",
+  "next_review": "2027-04-01",
+  "watch": [
+   "https://www.agfc.com/fishing/trout/"
+  ],
+  "disclaimer": "Summaries of public AGFC and UAPB reports. Survey catch rates are electrofishing trout per hour, an index of relative abundance, not a count of every fish in the river.",
+  "surveys": [
+   {
+    "title": "2025 annual sample skipped",
+    "org": "AGFC Trout Management Program",
+    "date": "2025",
+    "location": "Norfork Tailwater",
+    "method": "None",
+    "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+    "summary": "AGFC skipped the 2025 Norfork sample because poor water quality (low dissolved oxygen, hydrogen sulfide) would have stressed the trout. It plans to sample in 2026, before August. A creel survey started January 2026.",
+    "counts": []
+   },
+   {
+    "title": "2025 Dry Run Creek youth stream sample",
+    "org": "AGFC Trout Management Program",
+    "date": "2025-08",
+    "location": "Dry Run Creek",
+    "method": "Electrofishing",
+    "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
+    "summary": "1,044 trout: 78% rainbow, 19% brown, plus 22 cutthroat and 12 brook. Catch rates for rainbows and browns were near long-term averages, and AGFC calls the fishery stable. Largest fish about 29 inches.",
+    "counts": [
+     {
+      "species": "All trout",
+      "value": 534,
+      "unit": "trout/h"
+     },
+     {
+      "species": "Rainbow",
+      "value": 428,
+      "unit": "trout/h"
+     },
+     {
+      "species": "Brown",
+      "value": 90,
+      "unit": "trout/h"
+     },
+     {
+      "species": "Total trout collected",
+      "value": 1044,
+      "unit": "fish"
+     }
+    ]
+   }
+  ],
+  "studies": []
+ }
+}

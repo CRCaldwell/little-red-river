@@ -18,6 +18,30 @@ final class TailwaterTests: XCTestCase {
         XCTAssertNotNil(feed.forecastMeta?.backtest?.dayAccuracy)
     }
 
+    func testDecodesLocalInfo() throws {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let info = try d.decode(LocalInfo.self, from: fixture("local_bull_shoals", "json"))
+        XCTAssertEqual(info.emergency?.callFirst, "911")
+        XCTAssertNotNil(Phone.url(info.emergency?.agfc?.phone))
+        XCTAssertEqual(info.safety?.riseTimes?.first(where: { $0.place == "Cotter" })?.hours, 4.5)
+        XCTAssertEqual(info.safety?.riseTimes?.first?.hoursLabel, "45 min")
+        XCTAssertFalse(info.services?.camping?.isEmpty ?? true)
+        XCTAssertNotNil(Phone.url("911"))
+        XCTAssertNil(Phone.url("12"))
+    }
+
+    func testScheduleShareText() {
+        var mw = Array(repeating: 0, count: 24)
+        for h in 14..<18 { mw[h] = 96 }
+        let t = ScheduleShare.text(damName: "Greers Ferry", river: "Little Red River", longDate: "Saturday, December 13", mw: mw, unitMw: 48)
+        XCTAssertTrue(t.contains("generating 2pm–6pm, up to 2 units (384 MWh scheduled)"), t)
+        let off = ScheduleShare.text(damName: "Beaver", river: "White River", longDate: "Sunday", mw: Array(repeating: 0, count: 24), unitMw: 56)
+        XCTAssertTrue(off.contains("no generation scheduled"), off)
+        var late = Array(repeating: 0, count: 24); late[23] = 40
+        XCTAssertTrue(ScheduleShare.text(damName: "N", river: "R", longDate: "D", mw: late, unitMw: 41).contains("11pm–12am"))
+    }
+
     func testParsesSWPAPage() throws {
         let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
         let s = try SWPAClient.parse(page: page, code: "NFD")
@@ -25,5 +49,183 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(s.mw.count, 24)
         XCTAssertEqual(s.mw.reduce(0, +), 200)
         XCTAssertEqual(try SWPAClient.parse(page: page, code: "GFD").mw.reduce(0, +), 0)
+    }
+
+    /// Upcoming days are keyed by the date printed on each page, so a stale page can never pose as a later day.
+    func testParsesAllProjectsWithPageDate() throws {
+        let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
+        let p = try SWPAClient.parseAll(page: page)
+        XCTAssertEqual(p.date, "2026-12-10")
+        XCTAssertEqual(p.columns["NFD"]?.reduce(0, +), 200)
+        XCTAssertEqual(p.columns["GFD"]?.count, 24)
+        XCTAssertTrue(p.columns.values.allSatisfy { $0.count == 24 })
+    }
+
+    func testDecodesFlyReport() throws {
+        let json = """
+        {"season": "Winter", "summary": "Cold, clear water.",
+         "low_water": [{"name": "Zebra Midge", "size": "16-18", "note": "black", "src": "orvis"}],
+         "generation": [{"name": "San Juan Worm", "size": "12-14", "src": "orvis"}],
+         "spin": [{"name": "Marabou jig", "size": "1/16-1/8 oz", "src": "agfc"}],
+         "sources": [{"id": "general", "name": "Common patterns", "url": null, "date": null}],
+         "regulations_note": "Check AGFC regulations.", "updated": "2026-12-10",
+         "top": [{"name": "Zebra Midge #16-18", "note": "black"}]}
+        """
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let r = try d.decode(FlyReport.self, from: Data(json.utf8))
+        XCTAssertEqual(r.lowWater?.first?.label, "Zebra Midge #16-18")
+        XCTAssertEqual(r.spin?.first?.label, "Marabou jig 1/16-1/8 oz")
+        XCTAssertNil(r.sources?.first?.url)
+        XCTAssertEqual(r.top?.count, 1)
+        // A feed with no fly fields still decodes (fixture predates them).
+        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        XCTAssertNil(feed.flyReport)
+    }
+
+    func testNextGenerationWindow() throws {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let day = try XCTUnwrap(feed.schedule.first)
+        let earlyMorning = try XCTUnwrap(Dates.calendar.date(bySettingHour: 0, minute: 30, second: 0,
+                                                       of: try XCTUnwrap(Dates.day.date(from: day.date))))
+        // A live schedule running 2pm-5pm wins over the feed and forecast.
+        var live = Array(repeating: 0, count: 24)
+        for h in 14...17 { live[h] = 90 }
+        let w = try XCTUnwrap(feed.nextGeneration(now: earlyMorning, liveToday: live))
+        XCTAssertEqual(w, GenWindow(date: day.date, startHour: 14, endHour: 17, scheduled: true, probability: nil, units: 2))
+        XCTAssertEqual(w.summary(now: earlyMorning), "Today 2pm–6pm · 2 units")
+        // A trickle under half a unit (minimum flow) is not a generation window.
+        var trickle = Array(repeating: 8, count: 24)
+        for h in 20...21 { trickle[h] = 45 }
+        let t = try XCTUnwrap(feed.nextGeneration(now: earlyMorning, liveToday: trickle))
+        XCTAssertEqual(t.startHour, 20)
+        XCTAssertEqual(w.hoursLabel, "2pm–6pm")
+        XCTAssertEqual(w.dayLabel(now: earlyMorning), "Today")
+        // Without it, any result must not be in the past.
+        if let n = feed.nextGeneration(now: earlyMorning) { XCTAssertGreaterThanOrEqual(n.date, day.date) }
+    }
+
+    func testDecodesRiverReport() throws {
+        let json = """
+        {"checked_at": "2026-12-10T13:50:00+00:00", "items": [
+          {"source": "Orvis fishing report", "reporter": "Rouse Fly Fishing", "date": "2026-12-03",
+           "url": "https://example.com/o", "flies": [{"name": "Sow Bug", "color": "tan", "size": "14-16"},
+                                                     {"name": "egg patterns", "color": "variety", "size": null}]},
+          {"source": "AGFC weekly fishing report", "url": "https://example.com/a",
+           "entries": [{"reporter": "Guide", "date": "2026-11-12", "flies_and_lures": ["midge"], "generation_mentioned": true}],
+           "regulation_note": "Keep two trout."},
+          {"source": "Flys & Guides quick reports", "url": "https://example.com/f",
+           "posts": [{"title": "December report", "url": "https://example.com/d"}]}]}
+        """
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let r = try d.decode(RiverReport.self, from: Data(json.utf8))
+        XCTAssertEqual(r.items?.count, 3)
+        XCTAssertEqual(r.items?[0].flies?.map(\.label), ["Sow Bug (tan) #14-16", "egg patterns"])
+        XCTAssertEqual(r.items?[1].entries?.first?.generationMentioned, true)
+        XCTAssertEqual(r.items?[1].regulationNote, "Keep two trout.")
+        XCTAssertEqual(r.items?[2].posts?.first?.title, "December report")
+        XCTAssertEqual(r.newest?.reporter, "Rouse Fly Fishing")
+    }
+
+    func testDecodesRegulationsAndResearch() throws {
+        let json = """
+        {"regulations": {"updated": "2026-12-10", "source_url": "https://example.com/r",
+           "sections": [{"name": "Youth area", "area": "Below the dam", "youth": true, "rules": ["Under 16 only"]}]},
+         "research": {"updated": "2026-12-10",
+           "surveys": [{"title": "Electrofishing", "org": "AGFC", "date": "2026-05",
+                        "counts": [{"species": "Brown trout", "value": 42, "unit": "per hour"}]}],
+           "studies": [{"title": "Trout movement", "org": "UAPB", "findings": ["Fish move with generation"]}]}}
+        """
+        struct Wrap: Decodable { let regulations: Regulations?; let research: Research? }
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let w = try d.decode(Wrap.self, from: Data(json.utf8))
+        XCTAssertEqual(w.regulations?.sections?.first?.youth, true)
+        XCTAssertEqual(w.regulations?.sourceUrl, "https://example.com/r")
+        XCTAssertEqual(w.research?.surveys?.first?.counts?.first?.valueLabel, "42 per hour")
+        XCTAssertEqual(w.research?.studies?.first?.findings?.count, 1)
+    }
+
+    func testDecodesFishingFile() throws {
+        // Built from data/regulations/norfork.json + data/research/norfork.json (the shape of fishing/<dam>.json).
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let f = try d.decode(FishingInfo.self, from: fixture("fishing_norfork", "json"))
+        XCTAssertEqual(f.dam.id, "norfork")
+        XCTAssertFalse(f.regulations?.sections?.isEmpty ?? true)
+        XCTAssertTrue(f.regulations?.sections?.contains { $0.youth == true } ?? false)
+        XCTAssertNotNil(f.research?.disclaimer)
+        XCTAssertEqual(SurveyCount(species: "x", value: 193753, unit: "fish", note: nil).valueLabel, "193,753 fish")
+    }
+
+    func testBundledRiverMaps() throws {
+        for id in Rivers.fishingIds {
+            let m = try XCTUnwrap(RiverMap.load(id), id)
+            XCTAssertGreaterThan(m.riverLine.count, 50, id)
+            XCTAssertFalse(m.lake.isEmpty, id)
+            XCTAssertFalse(m.points.isEmpty, id)
+            XCTAssertFalse(m.areas.isEmpty, id)
+            XCTAssertFalse(m.officialMap?.isEmpty ?? true, id)
+            // Points run downstream in order and sit inside the map frame.
+            XCTAssertEqual(m.points.map(\.mile), m.points.map(\.mile).sorted(), id)
+            for p in m.points {
+                XCTAssert(p.longitude >= m.mapBbox[0] && p.longitude <= m.mapBbox[2] && p.latitude >= m.mapBbox[1] && p.latitude <= m.mapBbox[3], "\(id) \(p.name)")
+            }
+        }
+        XCTAssertTrue(RiverMap.load("greers_ferry")!.points.contains { $0.type == "youth" && $0.name == "Collins Creek" })
+        XCTAssertTrue(RiverMap.load("norfork")!.points.contains { $0.type == "youth" })
+        XCTAssertTrue(RiverMap.load("bull_shoals")!.points.contains { $0.type == "youth" })
+    }
+
+    func testBundledGuides() throws {
+        for id in ["greers_ferry", "bull_shoals", "norfork"] {
+            let d = try XCTUnwrap(GuideDirectory.bundled(id), id)
+            XCTAssertFalse(d.entries.isEmpty, id)
+            for e in d.entries {
+                XCTAssertTrue(e.rivers.contains(id), e.name)
+                XCTAssertTrue(["guide", "shop", "lodge"].contains(e.kind), e.name)
+                XCTAssertNotNil(e.website.flatMap(URL.init(string:)), e.name)
+                XCTAssertNotEqual(e.verified, true, "listings start unverified: \(e.name)")
+            }
+        }
+        XCTAssertEqual(GuideDirectory.bundled("beaver")?.entries.count, 0)
+    }
+
+    func testBundledLakeOutlinesAreSmall() throws {
+        for id in ["greers_ferry", "bull_shoals", "norfork", "beaver"] {
+            let m = try XCTUnwrap(RiverMap.load(id))
+            let ring = try XCTUnwrap(m.lakeOutline?.first, id)
+            XCTAssertGreaterThan(ring.count, 20, id)
+            XCTAssertLessThan(ring.count, 1000, id)
+        }
+    }
+
+    /// Corps posts generation for the newest hour before the release: fill the release from plant + spill,
+    /// and never swap in a live block that has no release or isn't newer than the feed.
+    func testCorpsLiveOutOfStep() throws {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let noon = Date(timeIntervalSince1970: 1_800_000_000), eleven = noon.addingTimeInterval(-3600)
+        // Generation and plant flow posted through noon; Res Out only through 11:00; no spill series.
+        let c = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [eleven: 8.4, noon: 8.5], plant: [eleven: 766, noon: 752],
+                                             spill: [:], out: [eleven: 766], elev: [noon: 651.37], tail: [noon: 450.78]))
+        XCTAssertEqual(c.releaseCfs, 752)
+        XCTAssertEqual(c.hourStart, Dates.iso.string(from: eleven))
+        XCTAssertEqual(c.liveFromCorps, true)
+        // Nothing to fill from: no release, so the feed's block is kept.
+        let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:],
+                                                elev: [noon: 651.37], tail: [:]))
+        XCTAssertNil(bare.releaseCfs)
+        XCTAssertNil(CorpsLive.merged(feed, live: bare).current.liveFromCorps)
+        // Newer and complete: swapped in.
+        XCTAssertEqual(CorpsLive.merged(feed, live: c).current.liveFromCorps, true)
+        // Not newer than the feed's hour: kept.
+        let old = Current(hourStart: "2000-01-01T00:00:00Z", genMwh: 1, unitsEquiv: 0.1, turbineCfs: 1, spillCfs: 0, releaseCfs: 1,
+                      lakeFt: nil, lakeAt: nil, tailwaterFt: nil, lakeVsTopConservationFt: nil, liveFromCorps: true)
+        XCTAssertNil(CorpsLive.merged(feed, live: old).current.liveFromCorps)
     }
 }

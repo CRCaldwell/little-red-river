@@ -5,6 +5,7 @@ import Foundation
 struct FeedIndex: Codable {
     let generatedAt: String
     let dams: [DamSummary]
+    let troutWaters: [TroutWater]?
 }
 
 struct DamSummary: Codable, Identifiable, Hashable {
@@ -17,13 +18,19 @@ struct DamFeed: Codable {
     let schema: Int
     let generatedAt: String
     let dam: DamInfo
-    let current: Current
+    var current: Current   // var: CorpsLive may swap in live readings when the feed is stale
     let schedule: [ScheduleDay]
     let forecast: [ForecastDay]
     let forecastMeta: ForecastMeta?
+    let usaceReleaseForecast: [CorpsRelease]?
     let rainForecast: [RainDay]
     let hourly: Table
     let sources: [String: String]
+    let flies: [FlyTop]?
+    let flyReport: FlyReport?
+    let riverReport: RiverReport?
+    let regulations: Regulations?
+    let research: Research?
 }
 
 struct DamInfo: Codable {
@@ -51,6 +58,8 @@ struct Current: Codable {
     let lakeAt: String?
     let tailwaterFt: Double?
     let lakeVsTopConservationFt: Double?
+    /// true when these readings came straight from the Corps because our feed was behind (never in the feed).
+    var liveFromCorps: Bool? = nil
 }
 
 struct ScheduleDay: Codable, Identifiable {
@@ -71,11 +80,57 @@ struct ForecastDay: Codable, Identifiable {
     let pGenerate: Double
     let expectedMwh: Double
     let hourlyP: [Double]
+    // Unit forecast (optional until each dam's model has retrained).
+    let likelyUnits: [Int]?
+    let expectedUnits: [Double]?
+    let unitHours: Int?
+    let genHours: Int?
+    let unitHoursByLevel: [UnitLevelHours]?
+    let genWindow: ForecastGenWindow?
+}
+
+struct UnitLevelHours: Codable, Hashable {
+    let units: Int
+    let hours: Double
+}
+
+struct ForecastGenWindow: Codable, Hashable {
+    let startHour: Int
+    let endHour: Int      // exclusive
+    let maxUnits: Int
+    let contiguous: Bool?
+}
+
+/// The Corps' own published daily release forecast (not ours).
+struct CorpsRelease: Codable, Identifiable {
+    var id: String { date }
+    let date: String
+    let releaseCfs: Double?
+    let approxUnitHours: Double?
+}
+
+struct UnitScores: Codable {
+    let unitHoursMae: Double?
+    let genHoursMae: Double?
+    let peakUnitsExact: Double?
+    let hourUnitsExact: Double?
+    let hourUnitsWithin1: Double?
+}
+
+struct UnitsLead: Codable {
+    let forecast: UnitScores?
+    let yesterday: UnitScores?
+    let last7: UnitScores?
+}
+
+struct UnitsBacktest: Codable {
+    let byLead: [String: UnitsLead]?
 }
 
 struct ForecastMeta: Codable {
     let trainedThrough: String
     let backtest: Backtest?
+    let unitsMethod: String?
 }
 
 struct Backtest: Codable {
@@ -88,6 +143,7 @@ struct Backtest: Codable {
     let mwhMae: Double
     let mwhMean: Double
     let calibration: [CalibrationBin]
+    let units: UnitsBacktest?
 }
 
 struct CalibrationBin: Codable, Identifiable {

@@ -29,17 +29,24 @@ struct RiverDisplayView: View {
 
     private func content(_ f: DamFeed) -> some View {
         let c = f.current
-        let on = (c.genMwh ?? 0) >= 10
         let today = Dates.todayString()
         let tomorrow = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: 1, to: Date())!)
-        return VStack(alignment: .leading, spacing: 36) {
+        return VStack(alignment: .leading, spacing: 22) {
             // header
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(f.dam.name) Dam").font(.system(size: 64, weight: .bold))
                     Text(f.dam.river).font(.title3).foregroundStyle(TVTheme.muted)
                 }
-                Spacer()
+                Spacer(minLength: 40)
+                // Our own river map (USGS outline, C&R areas in red, access points as dots).
+                if let map = RiverMap.load(damId) {
+                    RiverMapCanvas(map: map, labels: false, markerSize: 10)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 124)
+                        .background(TVTheme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 20))
+                }
+                Spacer(minLength: 40)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(clock.formatted(date: .omitted, time: .shortened)).font(.system(size: 64, weight: .semibold).monospacedDigit())
                     Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(TVTheme.muted)
@@ -47,28 +54,45 @@ struct RiverDisplayView: View {
             }
 
             HStack(alignment: .top, spacing: 36) {
-                // right now
-                VStack(alignment: .leading, spacing: 24) {
-                    Text("Right now").font(.title3).foregroundStyle(TVTheme.muted)
-                    Text(on ? "Generating" : "Not generating")
-                        .font(.system(size: 88, weight: .heavy))
-                        .foregroundStyle(on ? TVTheme.gen : TVTheme.calm)
-                    Grid(alignment: .leading, horizontalSpacing: 48, verticalSpacing: 20) {
-                        GridRow {
-                            TVStat("Generation", c.genMwh.map { "\(Int($0.rounded()))" }, "MWh")
-                            TVStat("Units", c.unitsEquiv.map { String(format: "%.1f", $0) }, "of \(f.dam.units)")
-                            TVStat("Release", c.releaseCfs.map { Int($0).formatted() }, "cfs")
-                        }
-                        GridRow {
-                            TVStat("Lake", c.lakeFt.map { String(format: "%.2f", $0) }, "ft")
-                            TVStat("vs. full pool", c.lakeVsTopConservationFt.map { String(format: "%+.1f", $0) }, "ft")
-                            TVStat("Tailwater", c.tailwaterFt.map { String(format: "%.2f", $0) }, "ft")
+                VStack(alignment: .leading, spacing: 28) {
+                    // right now
+                    VStack(alignment: .leading, spacing: 24) {
+                        Text("Right now").font(.title3).foregroundStyle(TVTheme.muted)
+                        let st = f.genStatus
+                        Label(st.label, systemImage: st.symbol)
+                            .font(.system(size: 76, weight: .heavy))
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .foregroundStyle(st.color)
+                        Grid(alignment: .leading, horizontalSpacing: 48, verticalSpacing: 20) {
+                            GridRow {
+                                TVStat("Generation", c.genMwh.map { "\(Int($0.rounded()))" }, "MWh")
+                                TVStat("Units", c.unitsEquiv.map { String(format: "%.1f", $0) }, "of \(f.dam.units)")
+                                TVStat("Release", c.releaseCfs.map { Int($0).formatted() }, "cfs")
+                            }
+                            GridRow {
+                                TVStat("Lake", c.lakeFt.map { String(format: "%.2f", $0) }, "ft")
+                                TVStat("vs. full pool", c.lakeVsTopConservationFt.map { String(format: "%+.1f", $0) }, "ft")
+                                TVStat("Tailwater", c.tailwaterFt.map { String(format: "%.2f", $0) }, "ft")
+                            }
                         }
                     }
+                    .padding(36)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
+                // today, hour by hour
+                VStack(alignment: .leading, spacing: 12) {
+                    let sched = store.schedule(dam: damId, date: today)
+                    let day = f.schedule.first(where: { $0.date == today })
+                    let fc = f.forecast.first(where: { $0.date == today })
+                    Text(sched != nil ? "Today · \(sched!.reduce(0, +)) MWh scheduled" : "Today · schedule not posted yet")
+                        .font(.title3).foregroundStyle(TVTheme.muted)
+                    Text(sched != nil ? "Orange = SWPA schedule, white = actually ran" : "Forecast odds by hour")
+                        .font(.caption).foregroundStyle(TVTheme.muted)
+                    TodayBars(scheduled: sched, actual: day?.actualMwh, odds: fc?.hourlyP,
+                              maxMw: Double(f.dam.units) * f.dam.unitMw, nowHour: Dates.currentHour())
+                        .frame(height: 150)
                 }
-                .padding(36)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
+                }
 
                 // tomorrow + flies
                 VStack(alignment: .leading, spacing: 20) {
@@ -85,37 +109,45 @@ struct RiverDisplayView: View {
                             Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.title3).foregroundStyle(TVTheme.muted)
                         }
                     }
-                    Divider().padding(.vertical, 8)
-                    Text("Recommended flies").font(.title3).foregroundStyle(TVTheme.muted)
-                    Text("Weekly guide and fly shop report coming soon.").font(.title3)
+                    Divider()
+                    Text("Recommended flies" + (f.flyReport?.season.map { " · \($0)" } ?? ""))
+                        .font(.title3).foregroundStyle(TVTheme.muted)
+                    let flies = f.topFlies
+                    if flies.isEmpty {
+                        Text("Weekly guide and fly shop report coming soon.").font(.title3)
+                    } else {
+                        // Fly names only (sizes included): notes were cut off mid-word across the room.
+                        // The phone app shows the full notes.
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(flies.prefix(4), id: \.self) { fly in
+                                HStack(spacing: 14) {
+                                    Circle().fill(RiverPalette.statusOff).frame(width: 12, height: 12)
+                                    Text(fly.name).font(.system(size: 36, weight: .semibold))
+                                        .lineLimit(1).minimumScaleFactor(0.8)
+                                }
+                            }
+                        }
+                        if let r = f.riverReport?.newest {
+                            Text("Latest report: \(r.reporter ?? r.source ?? "guide report")" + (r.latestDate.map { ", \($0)" } ?? ""))
+                                .font(.callout).foregroundStyle(TVTheme.muted).lineLimit(1)
+                        }
+                        Text(FlyReport.draftLabel).font(.caption).foregroundStyle(TVTheme.muted)
+                    }
                 }
                 .padding(36)
                 .frame(width: 720, alignment: .leading)
                 .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
             }
 
-            // today, hour by hour
-            VStack(alignment: .leading, spacing: 12) {
-                let sched = store.schedule(dam: damId, date: today)
-                let day = f.schedule.first(where: { $0.date == today })
-                let fc = f.forecast.first(where: { $0.date == today })
-                Text(sched != nil ? "Today: \(sched!.reduce(0, +)) MWh scheduled by SWPA (white = actually ran)"
-                                  : "Today: SWPA schedule not posted yet (forecast odds)")
-                    .font(.title3).foregroundStyle(TVTheme.muted)
-                TodayBars(scheduled: sched, actual: day?.actualMwh, odds: fc?.hourlyP,
-                          maxMw: Double(f.dam.units) * f.dam.unitMw, nowHour: Dates.currentHour())
-                    .frame(height: 180)
-            }
-
             HStack {
-                Text("Updated \(Dates.iso.date(from: f.generatedAt)?.formatted(date: .omitted, time: .shortened) ?? "–")")
+                FreshnessLabel(generatedAt: Dates.iso.date(from: f.generatedAt))
                 Spacer()
                 Text("SWPA · U.S. Army Corps of Engineers · NWS. Not an official product. Water rises fast below the dam.")
             }
             .font(.caption).foregroundStyle(TVTheme.muted)
         }
         .padding(.horizontal, 80)
-        .padding(.vertical, 50)
+        .padding(.vertical, 32)
     }
 }
 
@@ -171,12 +203,14 @@ private struct TodayBars: View {
                     }
                 }
             }
-            HStack(spacing: 6) {
-                ForEach(0..<24, id: \.self) { h in
-                    Text(h % 3 == 0 ? Dates.hourLabel(h) : "").font(.caption2).foregroundStyle(TVTheme.muted)
-                        .frame(maxWidth: .infinity)
+            HStack(spacing: 0) {
+                ForEach([0, 6, 12, 18], id: \.self) { h in
+                    Text(Dates.hourLabel(h)).font(.caption2).foregroundStyle(TVTheme.muted)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
     }
 }
+
