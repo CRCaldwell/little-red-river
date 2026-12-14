@@ -84,3 +84,14 @@ def test_see_it_links_exact_products_only():
     assert reports.see_it("Sowbug", "greers_ferry", shops) == []                       # no exact product, no link
     assert reports.see_it("Rouse's J-Dub Sow Bug", "x", shops, "https://orvis/p") == [{"shop": "Orvis", "url": "https://orvis/p"}]
     assert reports.fly_query("Ruby or Root Beer Midge") == "ruby midge"
+
+
+def test_report_flies_link_only_to_the_reporters_own_store():
+    shops = [{"id": "flys_and_guides", "name": "Flys & Guides", "local": [],
+              "products": [{"for": ["Zebra Midge"], "url": "https://fg/p/zebra"}]}]
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("general"))           # our own list
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("fg_dec"))            # F&G's own report
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("orvis")) == []       # Rouse/Orvis report
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("AGFC weekly fishing report")) == []
+    assert reports.see_it("Zebra Midge", "x", shops, "https://orvis/z", reports.own_store("Orvis fishing report")) == \
+        [{"shop": "Orvis", "url": "https://orvis/z"}]

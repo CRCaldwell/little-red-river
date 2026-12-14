@@ -134,11 +134,16 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
         try:
             posts = reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))
             fg = {"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES, "posts": posts}
-            if posts:  # the newest full report: date, author and which flies are working, per river
+            parsed = []  # the newest full report: date, author and which flies are working, per river
+            for post in posts[:3]:  # the page doesn't list posts newest-first, so read a few and keep the newest
                 try:
-                    fg["post"] = reports.parse_flys_and_guides_post(get(posts[0]["url"]).decode("utf-8", "replace"), posts[0]["url"])
+                    pp = reports.parse_flys_and_guides_post(get(post["url"]).decode("utf-8", "replace"), post["url"])
+                    if pp:
+                        parsed.append(pp)
                 except Exception as e:
                     print(f"warn: flys&guides post: {e}")
+            if parsed:
+                fg["post"] = max(parsed, key=lambda pp: pp["date"])
             out["items"].append(fg)
         except Exception as e:
             print(f"warn: flys&guides: {e}")
@@ -181,7 +186,7 @@ def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dic
             matched.update(k for k in keys if any(s["key"] == k for s in recent))
             if hit:
                 i["in_reports"] = {"source": hit.get("reporter") or hit["source"], "date": hit["date"], "url": hit.get("url")}
-            links = reports.see_it(i["name"], dam_id, shops)
+            links = reports.see_it(i["name"], dam_id, shops, allowed=reports.own_store(i.get("src")))
             if links:
                 i["see_it"] = links
             out.append(i)
@@ -195,12 +200,12 @@ def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dic
         seen.add(s["key"])
         also.append({"name": s["name"], "size": s.get("size"), "source": s.get("reporter") or s["source"],
                      "date": s["date"], "url": s.get("url"),
-                     "see_it": reports.see_it(s["name"], dam_id, shops, s.get("orvis_url"))})
+                     "see_it": reports.see_it(s["name"], dam_id, shops, s.get("orvis_url"), reports.own_store(s["source"]))})
     h = reports.hot_fly(signals)
     hot = None
     if h:
         hot = {k: h.get(k) for k in ("name", "size", "color", "label", "kind", "why", "also", "source", "reporter", "date", "url")}
-        hot["see_it"] = reports.see_it(h["name"], dam_id, shops, h.get("orvis_url"))
+        hot["see_it"] = reports.see_it(h["name"], dam_id, shops, h.get("orvis_url"), reports.own_store(h["source"]))
     srcs = d.get("sources", {})
     used = {i["src"] for k in ("low_water", "generation", "spin") for i in season.get(k, [])}
     top = [{"name": i["name"] + (f" #{i['size']}" if i.get("size") and not i["size"].endswith("oz") else (f" {i['size']}" if i.get("size") else "")),
