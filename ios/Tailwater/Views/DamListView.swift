@@ -487,11 +487,22 @@ struct Panel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let title {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                let heading = HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let symbol { Image(systemName: symbol).foregroundStyle(RiverPalette.lakeEdge) }
                     Text(title).font(.system(.title3, design: .serif).weight(.semibold))
-                    Spacer()
-                    if let subtitle { Text(subtitle).font(.caption).foregroundStyle(Theme.muted) }
+                }
+                // Title and subtitle side by side when they fit on one line; otherwise the subtitle goes
+                // under the title (folded Duo, split view) instead of both wrapping into a narrow column.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        heading
+                        Spacer(minLength: 12)
+                        if let subtitle { Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        heading
+                        if let subtitle { Text(subtitle).font(.caption).foregroundStyle(Theme.muted) }
+                    }
                 }
             }
             content
@@ -532,8 +543,15 @@ struct RiverHero: View {
             .padding(.horizontal, Spacing.l)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: Spacing.s) {
-                    Text(title).font(.system(size: 26, weight: .bold, design: .serif))
-                        .lineLimit(2).minimumScaleFactor(0.6).layoutPriority(1)
+                    // One line if it fits at full or slightly smaller size ("Little Red River" on a folded Duo);
+                    // two lines only for names too long for that.
+                    ViewThatFits(in: .horizontal) {
+                        Text(title).font(.system(size: 26, weight: .bold, design: .serif)).lineLimit(1)
+                        Text(title).font(.system(size: 22, weight: .bold, design: .serif)).lineLimit(1)
+                        Text(title).font(.system(size: 26, weight: .bold, design: .serif))
+                            .lineLimit(2).minimumScaleFactor(0.6)
+                    }
+                    .layoutPriority(1)
                     Spacer(minLength: 0)
                     if let map { outline(map, width: 96, height: 40) }
                 }
