@@ -348,19 +348,19 @@ def fly_query(name: str) -> str | None:
 
 
 def see_it(name: str, dam_id: str, shops: list[dict], orvis_url: str | None = None) -> list[dict]:
-    """Shop pages that show this fly, the river's local shop first. Orvis only when the Orvis report itself
-    links its product (the report's author recommends it there)."""
-    q = fly_query(name)
-    if not q:
-        return []
-    keys = [ALIASES.get(k, k) for k in mentions(name)] or [q]
+    """Links to the exact fly on a shop's own store, the river's local shop first.
+
+    Only hand-checked product pages count: data/flies/shops.json "products" maps a fly list entry
+    (exact name, case-insensitive) to the shop pages that sell that very pattern. Store searches are never
+    used: their top hits are often a different fly (a sowbug search led with an egg). Orvis only when the
+    Orvis report itself links that fly's product page. No exact match, no link."""
     out = []
+    key = name.strip().lower()
     for shop in sorted(shops, key=lambda s: dam_id not in s.get("local", [])):
-        cov = shop.get("covers", "*")
-        if cov != "*" and not any(k in cov for k in keys):
-            continue
-        qq = "streamer" if shop["id"] == "fin_feather" and q not in cov and any(k in STREAMERS for k in keys) else q
-        out.append({"shop": shop["name"], "url": shop["search"].replace("{q}", quote_plus(qq))})
+        for prod in shop.get("products", []):
+            if key in [n.lower() for n in prod["for"]]:
+                label = shop["name"] + (f" ({prod['fly']})" if prod.get("fly") else "")
+                out.append({"shop": label, "url": prod["url"]})
     if orvis_url:
         out.append({"shop": "Orvis", "url": orvis_url})
     return out[:3]
