@@ -347,7 +347,20 @@ def fly_query(name: str) -> str | None:
     return q or None
 
 
-def see_it(name: str, dam_id: str, shops: list[dict], orvis_url: str | None = None) -> list[dict]:
+def own_store(src: str | None) -> list[str] | None:
+    """Which shops a fly may link to, given where the recommendation came from.
+    Rule (Charles, 2026-12-13): a fly from a guide's or shop's report links only to that guide's or shop's own
+    store, never to a competitor. Our own general list ('general') may link to any listed shop (None = any).
+    Government reports quoting guides (AGFC) and reporters without a listed store get no shop link ([])."""
+    if src in (None, "general"):
+        return None
+    if src.startswith("fg_") or src == "Flys & Guides fishing report":
+        return ["flys_and_guides"]
+    return []
+
+
+def see_it(name: str, dam_id: str, shops: list[dict], orvis_url: str | None = None,
+           allowed: list[str] | None = None) -> list[dict]:
     """Links to the exact fly on a shop's own store, the river's local shop first.
 
     Only hand-checked product pages count: data/flies/shops.json "products" maps a fly list entry
@@ -357,6 +370,8 @@ def see_it(name: str, dam_id: str, shops: list[dict], orvis_url: str | None = No
     out = []
     key = name.strip().lower()
     for shop in sorted(shops, key=lambda s: dam_id not in s.get("local", [])):
+        if allowed is not None and shop["id"] not in allowed:
+            continue
         for prod in shop.get("products", []):
             if key in [n.lower() for n in prod["for"]]:
                 label = shop["name"] + (f" ({prod['fly']})" if prod.get("fly") else "")
