@@ -1,12 +1,28 @@
 import SwiftUI
+import WidgetKit
 
 struct WatchHomeView: View {
     @Environment(FeedStore.self) private var store
-    let damId: String
+    /// Remembered between launches; also follows the river last opened on the iPhone (RiverSync).
+    @AppStorage(WatchRiver.key) private var damId = WatchRiver.defaultId
+    @State private var picking = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Button { picking = true } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(WatchRiver.title(damId)).font(.headline)
+                                Text("Change river").font(.caption2).foregroundStyle(WatchTheme.water)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.left.arrow.right.circle.fill")
+                                .font(.title3).foregroundStyle(WatchTheme.water)
+                        }
+                    }
+                }
                 if let f = store.feeds[damId] {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
@@ -66,8 +82,53 @@ struct WatchHomeView: View {
                     ProgressView("Loading…")
                 }
             }
-            .navigationTitle("Little Red")
+            .navigationTitle(WatchRiver.title(damId))
+            .sheet(isPresented: $picking) {
+                NavigationStack {
+                    WatchRiverPicker(selected: damId) { id in
+                        WatchRiver.store(id)
+                        damId = id
+                        picking = false
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
+                }
+            }
         }
+    }
+}
+
+/// Every river with a live feed, with its current status, so the list itself is useful at a glance.
+struct WatchRiverPicker: View {
+    @Environment(FeedStore.self) private var store
+    let selected: String
+    let choose: (String) -> Void
+
+    private var ids: [String] {
+        let fromFeed = store.index?.dams.map(\.id) ?? []
+        return fromFeed.isEmpty ? WatchRiver.ids : fromFeed
+    }
+
+    var body: some View {
+        List(ids, id: \.self) { id in
+            Button { choose(id) } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(WatchRiver.title(id)).font(.headline)
+                        if let st = store.feeds[id]?.genStatus {
+                            Label(st.short, systemImage: st.symbol)
+                                .font(.caption2).foregroundStyle(st.color)
+                        } else {
+                            Text(WatchRiver.damName(id)).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if id == selected {
+                        Image(systemName: "checkmark").foregroundStyle(WatchTheme.water)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Rivers")
     }
 }
 

@@ -7,11 +7,20 @@ struct TailwaterWatchApp: App {
     @State private var store = FeedStore()
     @Environment(\.scenePhase) private var phase
 
+    init() { RiverSync.shared.activate() }
+
     var body: some Scene {
         WindowGroup {
-            WatchHomeView(damId: "greers_ferry")
+            WatchHomeView()
                 .environment(store)
                 .task { await refresh() }
+                // Tapping a river's complication opens that river.
+                .onOpenURL { url in
+                    if url.scheme == "tailwater", url.host == "river", let id = url.pathComponents.last,
+                       WatchRiver.store(id) {
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
+                }
                 .onChange(of: phase) { _, p in
                     if p == .active, (store.lastRefresh ?? .distantPast).timeIntervalSinceNow < -300 {
                         Task { await refresh() }

@@ -25,6 +25,10 @@ struct DamView: View {
         VStack(spacing: 0) {
             RiverHero(damId: damId, feed: store.feeds[damId]) { tab = .maps }
                 .padding(.horizontal).padding(.top, 8)
+                #if os(iOS)
+                // The Apple Watch follows the river last opened here.
+                .onAppear { RiverSync.shared.phoneOpened(damId) }
+                #endif
             // Seven tabs don't fit a segmented control on a phone, so use a scrolling row of chips.
             // Keeps the selected tab in view, also when another screen switches tabs
             // (e.g. tapping the river strip jumps to Maps).

@@ -8,6 +8,10 @@ struct TailwaterApp: App {
     @State private var store = FeedStore()
     @Environment(\.scenePhase) private var phase
 
+    #if os(iOS)
+    init() { RiverSync.shared.activate() }
+    #endif
+
     var body: some Scene {
         WindowGroup {
             DamListView()
