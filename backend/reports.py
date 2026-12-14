@@ -7,13 +7,17 @@ regulation note when AGFC gives one, and a link to the full report.
 Sources (all public web pages):
   - AGFC "Arkansas Wildlife Weekly Fishing Report" (government; quotes local guides and shops)
   - Orvis fishing report pages (the Little Red page is written by Rouse Fly Fishing)
-  - Flys & Guides quick reports (White River / Norfork)
+  - Flys & Guides quick reports (White River / Norfork), plus the newest full report post
+
+Hot fly: when a fresh report says a fly is working (a sentence that names a fly next to words like
+"hot", "producing", "favorite", "best"), we record the fly name only, never the sentence.
 """
 from __future__ import annotations
 
 import html as htmllib
 import re
-from datetime import datetime
+from datetime import date as Date, datetime
+from urllib.parse import quote_plus
 
 AGFC_INDEX = "https://www.agfc.com/tag/arkansas-wildlife-fishing-report/"
 ORVIS = {
@@ -43,7 +47,41 @@ PATTERNS = sorted([
     "y2k", "pink worm", "red ass", "ruby midge",
     "marabou jig", "jig", "trout magnet", "d2 jig", "spoon", "inline spinner", "rooster tail", "crankbait",
     "powerbait", "power bait", "nightcrawler", "corn", "minnow",
+    "sunday special", "root beer midge", "rootbeer midge", "mega worm", "bead rig", "jack daniel's nymph",
+    "duracell", "miracle fly", "rs2", "wd-40", "perdigon", "frenchie", "walt's worm", "leech", "crayfish",
+    "fire bait", "fire worm", "power egg", "flatliner", "double deceiver", "zonker", "clouser minnow", "stonefly",
 ], key=len, reverse=True)
+
+# Spin gear and bait: reported as "what's working", never labelled a fly.
+LURES = {"marabou jig", "jig", "trout magnet", "d2 jig", "spoon", "inline spinner", "rooster tail", "crankbait",
+         "powerbait", "nightcrawler", "corn", "minnow", "fire bait", "fire worm", "power egg"}
+
+# Broad categories: shown as a hot fly only when the report names nothing more specific.
+GENERIC = {"midge", "egg", "egg pattern", "bead rig", "streamer", "worm", "nymph", "caddis", "scud", "sowbug",
+           "terrestrial", "soft hackle", "jig", "minnow"}
+ALIASES = {"egg": "egg pattern", "sow bug": "sowbug", "rootbeer midge": "root beer midge"}
+
+# Words that mean "this is catching fish right now" when they share a sentence with a fly.
+WORKING = re.compile(
+    r"\b(hot|producing|produced|productive|working( well)?|been good|best|great fly|favou?rites?|go-to|"
+    r"getting the job done|key|deadly|on fire|eating|ate|taking|hitting|caught (on|with)|"
+    r"(running|fishing|throwing) (plenty of|a lot of|lots of))\b", re.I)
+
+DISPLAY = {"bwo": "BWO", "rs2": "RS2", "wd-40": "WD-40", "y2k": "Y2K", "d2 jig": "D2 jig", "egg": "Egg pattern",
+           "san juan worm": "San Juan Worm", "zebra midge": "Zebra Midge", "root beer midge": "Root Beer Midge",
+           "rootbeer midge": "Root Beer Midge", "ruby midge": "Ruby Midge", "pheasant tail": "Pheasant Tail",
+           "hare's ear": "Hare's Ear", "prince nymph": "Prince Nymph", "prince": "Prince Nymph",
+           "copper john": "Copper John", "woolly bugger": "Woolly Bugger", "slump buster": "Slump Buster",
+           "peanut envy": "Peanut Envy", "elk hair caddis": "Elk Hair Caddis", "sunday special": "Sunday Special",
+           "mega worm": "Mega Worm", "jack daniel's nymph": "Jack Daniel's Nymph", "duracell": "Hot Rib Duracell",
+           "miracle fly": "Miracle Fly", "trout magnet": "Trout Magnet", "rooster tail": "Rooster Tail",
+           "powerbait": "PowerBait", "fire bait": "Fire Bait", "power egg": "Power Eggs", "walt's worm": "Walt's Worm", "egg pattern": "Egg pattern", "bead rig": "Bead rig (egg-imitation bead)",
+           "fire worm": "Fire Worms",
+           "blue-winged olive": "Blue-Winged Olive (BWO)", "clouser minnow": "Clouser Minnow"}
+
+
+def display_name(p: str) -> str:
+    return DISPLAY.get(p, p[:1].upper() + p[1:])
 
 
 def text_of(page: str) -> str:
@@ -77,6 +115,17 @@ def mentions(text: str) -> list[str]:
     return out
 
 
+def working(text: str) -> list[str]:
+    """Flies/lures named in sentences that say they are catching fish, in order of first mention."""
+    out: list[str] = []
+    for sent in re.split(r"(?<=[.!?”\"])\s+|\n+", text):
+        if WORKING.search(sent):
+            for f in mentions(sent):
+                if f not in out:
+                    out.append(f)
+    return out
+
+
 # ---------- Orvis ----------
 def parse_orvis(page: str, url: str) -> dict | None:
     who = re.search(r'class="reported-by".*?<a[^>]*href="([^"]*)"[^>]*>\s*([^<]+?)\s*</a>', page, re.S)
@@ -96,8 +145,18 @@ def parse_orvis(page: str, url: str) -> dict | None:
             date = datetime.strptime(when.group(1).strip(), "%m/%d/%y").date().isoformat()
         except ValueError:
             date = when.group(1).strip()
+    # Orvis lists flies "in descending order of importance" and links its own product page for the top few.
+    links = {}
+    for m in re.finditer(r'<a[^>]+href="(https://www\.orvis\.com/product/[^"]+)"[^>]*>.*?</a>', page, re.S):
+        nm = htmllib.unescape(re.sub(r"<[^>]+>", "", m.group(0))).replace("’", "'").strip()
+        if nm and nm not in links:
+            links[nm] = m.group(1)
+    for f in flies:
+        if f["name"] in links:
+            f["orvis_url"] = links[f["name"]]
     return {"source": "Orvis fishing report", "reporter": who.group(2).strip() if who else None,
-            "reporter_url": who.group(1) if who else None, "date": date, "url": url, "flies": flies}
+            "reporter_url": who.group(1) if who else None, "date": date, "url": url, "flies": flies,
+            "ranked": True}
 
 
 # ---------- AGFC ----------
@@ -132,7 +191,7 @@ def parse_agfc(page: str, url: str, dam_id: str) -> dict | None:
         except ValueError:
             date = m.group(1)
         entries.append({"reporter": rep.group(1).strip(" ,") if rep else None, "date": date,
-                        "flies_and_lures": mentions(body),
+                        "flies_and_lures": mentions(body), "working": working(body),
                         "generation_mentioned": bool(re.search(r"\bunits?\b|generat", body, re.I))})
     note = re.search(r"(?i)NOTE:\s*([^\n]{20,600})", sec)
     return {"source": "AGFC weekly fishing report", "url": url, "entries": entries,
@@ -148,4 +207,175 @@ def parse_flys_and_guides(page: str) -> list[dict]:
             continue
         seen.add(url)
         out.append({"title": title, "url": url})
+    return out[:3]
+
+
+# Which Flys & Guides headings belong to which river.
+FG_RIVERS = {"bull_shoals": ("white river", "bull shoals"), "norfork": ("norfork",)}
+
+
+def parse_flys_and_guides_post(page: str, url: str) -> dict | None:
+    """One full Flys & Guides report: date, author, and per river the flies named and the ones said to work.
+    Sections are split on the post's headings ("Bull Shoals and the White River", "Norfork River")."""
+    art = re.search(r"(?s)<article\b.*?</article>", page)
+    body = art.group(0) if art else page
+    title = re.search(r'<meta property="og:title" content="([^"]+)"', page)
+    when = re.search(r'article:published_time" content="(\d{4}-\d{2}-\d{2})', page)
+    by = re.search(r'(?s)class="author[^"]*".*?<a[^>]*>([^<]+)</a>', body)
+    parts = re.split(r"(?is)<h[2-4][^>]*>(.*?)</h[2-4]>", body)
+    sections: list[tuple[str, str]] = [("", parts[0])] + [(text_of(parts[i]).strip().lower(), parts[i + 1])
+                                                       for i in range(1, len(parts) - 1, 2)]
+    rivers: dict[str, dict] = {}
+    for head, chunk in sections:
+        for dam, keys in FG_RIVERS.items():
+            if any(k in head for k in keys):
+                t = text_of(chunk)
+                r = rivers.setdefault(dam, {"flies": [], "working": []})
+                r["flies"] += [f for f in mentions(t) if f not in r["flies"]]
+                r["working"] += [f for f in working(t) if f not in r["working"]]
+    if not when:
+        return None
+    return {"title": htmllib.unescape(title.group(1)).strip() if title else None, "url": url, "date": when.group(1),
+            "reporter": by.group(1).strip() if by else None, "rivers": rivers}
+
+
+# ---------- Hot fly and "seen in recent reports" ----------
+HOT_DAYS = 14      # a report older than this never makes a hot fly
+RECENT_DAYS = 30   # window for marking seasonal flies as "in recent reports"
+
+
+def _age(d: str | None, today: Date) -> int | None:
+    try:
+        return (today - Date.fromisoformat(d)).days
+    except (TypeError, ValueError):
+        return None
+
+
+def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
+    """Every dated (fly, source) signal in a stored river report, newest first.
+    basis: 'working' (the report says it is catching fish), 'top_pick' (first on a ranked list) or 'named'."""
+    out = []
+    for item in (report or {}).get("items", []):
+        src = item.get("source")
+        if src == "Orvis fishing report" and item.get("flies"):
+            for i, f in enumerate(item["flies"]):
+                key = (mentions(f["name"]) or [f["name"].lower()])[0]
+                out.append({"key": key, "name": f["name"], "size": f.get("size"), "color": f.get("color"),
+                            "basis": "top_pick" if i == 0 and item.get("ranked", True) else "named",
+                            "source": src, "reporter": item.get("reporter"), "date": item.get("date"),
+                            "url": item.get("url"), "orvis_url": f.get("orvis_url")})
+        for e in item.get("entries", []) or []:
+            w = e.get("working") or []
+            for f in e.get("flies_and_lures", []):
+                out.append({"key": f, "name": display_name(f), "basis": "working" if f in w else "named",
+                            "source": src, "reporter": e.get("reporter"), "date": e.get("date"), "url": item.get("url")})
+        post = item.get("post")
+        if post and dam_id in (post.get("rivers") or {}):
+            r = post["rivers"][dam_id]
+            for f in r.get("flies", []):
+                out.append({"key": f, "name": display_name(f), "basis": "working" if f in r.get("working", []) else "named",
+                            "source": "Flys & Guides fishing report", "reporter": post.get("reporter"),
+                            "date": post.get("date"), "url": post.get("url")})
+    for s in out:
+        s["key"] = ALIASES.get(s["key"], s["key"])
+        if s["source"] != "Orvis fishing report":
+            s["name"] = display_name(s["key"])
+        s["age_days"] = _age(s.get("date"), today)
+    seen: dict = {}
+    uniq: list[dict] = []
+    for s in out:  # one signal per fly per report; the strongest basis wins
+        k = (s["key"], s["source"], s.get("date"), s.get("reporter"))
+        if k not in seen:
+            seen[k] = s
+            uniq.append(s)
+        elif s["basis"] != "named" and seen[k]["basis"] == "named":
+            seen[k]["basis"] = s["basis"]
+    out = uniq
+    return sorted([s for s in out if s["age_days"] is not None and s["age_days"] >= 0], key=lambda s: s["age_days"])
+
+
+def hot_fly(signals: list[dict]) -> dict | None:
+    """The fly a fresh report says is working; else the #1 fly on a fresh ranked list; else nothing.
+    Flies win over lures/bait from the same report so fly anglers aren't handed PowerBait."""
+    fresh = [s for s in signals if s["age_days"] <= HOT_DAYS]
+    for basis in ("working", "top_pick"):
+        cand = [s for s in fresh if s["basis"] == basis]
+        if not cand:
+            continue
+        newest = cand[0]["date"]
+        same = [s for s in cand if s["date"] == newest and s["source"] == cand[0]["source"]]
+        flies = [s for s in same if s["key"] not in LURES] or same
+        flies = [s for s in flies if s["key"] not in GENERIC] + [s for s in flies if s["key"] in GENERIC]
+        h = dict(flies[0])
+        if basis == "top_pick":  # the next flies on the same ranked list
+            flies += [s for s in fresh if s["basis"] == "named" and s["source"] == h["source"] and s["date"] == newest]
+        h["also"] = [s["name"] for s in flies[1:4]]
+        h["kind"] = "lure" if h["key"] in LURES else "fly"
+        h["label"] = ("Hot fly" if h["kind"] == "fly" else "What's working") if basis == "working" else "Top pick"
+        who = h.get("reporter") or h["source"]
+        h["why"] = (f"{who} says it's working" if basis == "working"
+                    else f"#1 on {who}'s list of must-have flies")
+        return h
+    return None
+
+
+# ---------- "See it": links to a shop's own online store ----------
+STREAMERS = {"streamer", "woolly bugger", "leech", "sculpin", "slump buster", "peanut envy", "zonker", "flatliner",
+             "double deceiver", "clouser minnow"}
+QUERY = {"egg pattern": "egg", "bead rig": "bead", "sowbug": "sowbug", "scud": "scud", "midge": "midge",
+         "streamer": "streamer", "blue-winged olive": "bwo", "terrestrial": "beetle", "duracell": "duracell",
+         "prince": "prince", "prince nymph": "prince", "hare's ear": "hares ear", "jack daniel's nymph": "jack daniel",
+         "woolly bugger": "bugger", "sulphur": "sulphur", "beetle": "beetle", "duracell": "duracell"}
+
+
+def fly_query(name: str) -> str | None:
+    """Search words for one fly list entry: 'Ruby or Root Beer Midge' -> 'ruby midge',
+    'Elk Hair Caddis (dry)' -> 'elk hair caddis'. None for lures and bait (fly shops don't sell PowerBait)."""
+    n = re.sub(r"\([^)]*\)", "", name).split(":")[0]
+    parts = [x.strip() for x in re.split(r"\s+or\s+|/|,", n) if x.strip()]
+    if not parts:
+        return None
+    first = parts[0]
+    if len(first.split()) == 1 and len(parts) > 1 and len(parts[-1].split()) >= 2:
+        first = f"{first} {parts[-1].split()[-1]}"   # "Ruby or Root Beer Midge" -> "Ruby Midge"
+    keys = [ALIASES.get(k, k) for k in mentions(first)]
+    if keys:
+        return None if keys[0] in LURES else QUERY.get(keys[0], keys[0].replace("'", ""))
+    q = re.sub(r"'s\b", "", first.lower())
+    q = re.sub(r"[^a-z0-9 -]", "", q)
+    q = re.sub(r"\b(\w{3,}[^is\W])s\b", r"\1", q).strip()   # "Streamers" -> "streamer", keep "caddis"
+    return q or None
+
+
+def own_store(src: str | None) -> list[str] | None:
+    """Which shops a fly may link to, given where the recommendation came from.
+    Rule (Charles, 2026-12-13): a fly from a guide's or shop's report links only to that guide's or shop's own
+    store, never to a competitor. Our own general list ('general') may link to any listed shop (None = any).
+    Government reports quoting guides (AGFC) and reporters without a listed store get no shop link ([])."""
+    if src in (None, "general"):
+        return None
+    if src.startswith("fg_") or src == "Flys & Guides fishing report":
+        return ["flys_and_guides"]
+    return []
+
+
+def see_it(name: str, dam_id: str, shops: list[dict], orvis_url: str | None = None,
+           allowed: list[str] | None = None) -> list[dict]:
+    """Links to the exact fly on a shop's own store, the river's local shop first.
+
+    Only hand-checked product pages count: data/flies/shops.json "products" maps a fly list entry
+    (exact name, case-insensitive) to the shop pages that sell that very pattern. Store searches are never
+    used: their top hits are often a different fly (a sowbug search led with an egg). Orvis only when the
+    Orvis report itself links that fly's product page. No exact match, no link."""
+    out = []
+    key = name.strip().lower()
+    for shop in sorted(shops, key=lambda s: dam_id not in s.get("local", [])):
+        if allowed is not None and shop["id"] not in allowed:
+            continue
+        for prod in shop.get("products", []):
+            if key in [n.lower() for n in prod["for"]]:
+                label = shop["name"] + (f" ({prod['fly']})" if prod.get("fly") else "")
+                out.append({"shop": label, "url": prod["url"]})
+    if orvis_url:
+        out.append({"shop": "Orvis", "url": orvis_url})
     return out[:3]

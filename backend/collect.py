@@ -21,6 +21,8 @@ import cwms  # noqa: E402
 import model  # noqa: E402
 import reports  # noqa: E402
 import swpa  # noqa: E402
+import weather  # noqa: E402
+import gauges  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data"
@@ -130,8 +132,19 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
         print(f"warn: agfc {dam_id}: {e}")
     if dam_id in ("bull_shoals", "norfork"):
         try:
-            out["items"].append({"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES,
-                                 "posts": reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))})
+            posts = reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))
+            fg = {"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES, "posts": posts}
+            parsed = []  # the newest full report: date, author and which flies are working, per river
+            for post in posts[:3]:  # the page doesn't list posts newest-first, so read a few and keep the newest
+                try:
+                    pp = reports.parse_flys_and_guides_post(get(post["url"]).decode("utf-8", "replace"), post["url"])
+                    if pp:
+                        parsed.append(pp)
+                except Exception as e:
+                    print(f"warn: flys&guides post: {e}")
+            if parsed:
+                fg["post"] = max(parsed, key=lambda pp: pp["date"])
+            out["items"].append(fg)
         except Exception as e:
             print(f"warn: flys&guides: {e}")
     if not out["items"]:
@@ -141,8 +154,15 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
 
 
 # ---------- flies ----------
-def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
-    """Current season's fly list from data/flies/<dam>.json (reviewed by hand; weekly reports come later)."""
+def _shops() -> list[dict]:
+    f = ROOT / "data" / "flies" / "shops.json"
+    return json.load(open(f))["shops"] if f.exists() else []
+
+
+def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dict | None:
+    """Current season's fly list from data/flies/<dam>.json (reviewed by hand), plus what fresh reports add:
+    a hot fly (hidden when no report is recent), which listed flies recent reports also name, flies reports
+    name that aren't on the list, and "See it" links to fly shops' own online stores."""
     f = ROOT / "data" / "flies" / f"{dam_id}.json"
     if not f.exists():
         return None
@@ -151,12 +171,47 @@ def fly_report(dam_id: str, now: pd.Timestamp) -> dict | None:
     season = next((s for s in d["seasons"] if month in s["months"]), None)
     if season is None:
         return None
+    shops = _shops()
+    today = now.tz_convert(TZ).date()
+    signals = reports.report_signals(river, dam_id, today)
+    recent = [s for s in signals if s["age_days"] <= reports.RECENT_DAYS]
+    matched: set[str] = set()
+
+    def enrich(items: list[dict]) -> list[dict]:
+        out = []
+        for i in items:
+            i = dict(i)
+            keys = {reports.ALIASES.get(k, k) for k in reports.mentions(i["name"])}
+            hit = next((s for s in recent if s["key"] in keys), None)
+            matched.update(k for k in keys if any(s["key"] == k for s in recent))
+            if hit:
+                i["in_reports"] = {"source": hit.get("reporter") or hit["source"], "date": hit["date"], "url": hit.get("url")}
+            links = reports.see_it(i["name"], dam_id, shops, allowed=reports.own_store(i.get("src")))
+            if links:
+                i["see_it"] = links
+            out.append(i)
+        return out
+
+    low, gen, spin = (enrich(season.get(k, [])) for k in ("low_water", "generation", "spin"))
+    also, seen = [], set()
+    for s in recent:
+        if s["key"] in matched or s["key"] in seen or s["key"] in reports.GENERIC:
+            continue
+        seen.add(s["key"])
+        also.append({"name": s["name"], "size": s.get("size"), "source": s.get("reporter") or s["source"],
+                     "date": s["date"], "url": s.get("url"),
+                     "see_it": reports.see_it(s["name"], dam_id, shops, s.get("orvis_url"), reports.own_store(s["source"]))})
+    h = reports.hot_fly(signals)
+    hot = None
+    if h:
+        hot = {k: h.get(k) for k in ("name", "size", "color", "label", "kind", "why", "also", "source", "reporter", "date", "url")}
+        hot["see_it"] = reports.see_it(h["name"], dam_id, shops, h.get("orvis_url"), reports.own_store(h["source"]))
     srcs = d.get("sources", {})
     used = {i["src"] for k in ("low_water", "generation", "spin") for i in season.get(k, [])}
     top = [{"name": i["name"] + (f" #{i['size']}" if i.get("size") and not i["size"].endswith("oz") else (f" {i['size']}" if i.get("size") else "")),
             "note": i.get("note", "")} for i in season.get("low_water", [])[:4]]
-    return {"season": season["label"], "summary": season["summary"], "low_water": season.get("low_water", []),
-            "generation": season.get("generation", []), "spin": season.get("spin", []),
+    return {"season": season["label"], "summary": season["summary"], "low_water": low, "generation": gen, "spin": spin,
+            "hot_fly": hot, "also_reported": also[:6],
             "sources": [dict(srcs[k], id=k) for k in sorted(used) if k in srcs],
             "regulations_note": d.get("regulations_note"), "updated": d.get("updated"), "top": top}
 
@@ -342,7 +397,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         if bt.exists() and fmeta:
             fmeta["backtest"] = json.load(open(bt))
 
-    flies = fly_report(dam["id"], now)
+    river = river_report(dam["id"], now, agfc_page if agfc_page is not None else {})
+    flies = fly_report(dam["id"], now, river)
     return {
         "schema": 1,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -354,7 +410,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
-        "river_report": river_report(dam["id"], now, agfc_page if agfc_page is not None else {}),
+        "river_report": river,
         "flies": (flies or {}).get("top", []),
         "regulations": curated("regulations", dam["id"]),
         "research": curated("research", dam["id"]),
@@ -389,6 +445,36 @@ def main():
     for g in sorted((ROOT / "data" / "guides").glob("*.json")):
         if g.name != "directory.json":
             (OUT / "guides" / g.name).write_text(g.read_text())
+    # Know before you go: emergency contacts, safety, rise times and flow notes per river (hand-curated, sourced).
+    (OUT / "local").mkdir(parents=True, exist_ok=True)
+    for g in sorted((ROOT / "data" / "local").glob("*.json")):
+        try:
+            (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+        except Exception as e:
+            print(f"warn: local {g.name}: {e}")
+    # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
+    # over their bundled one, so access points, docks and notes go live without an app update. Only files that
+    # parse and still have a river line and points are published.
+    (OUT / "maps").mkdir(parents=True, exist_ok=True)
+    for m in sorted((ROOT / "data" / "rivermaps").glob("*.json")):
+        try:
+            mp = json.loads(m.read_text())
+            if mp.get("id") == m.stem and len(mp.get("riverLine", [])) > 10 and mp.get("points"):
+                (OUT / "maps" / m.name).write_text(json.dumps(mp, separators=(",", ":")))
+            else:
+                print(f"warn: map {m.name} failed checks; not published")
+        except Exception as e:
+            print(f"warn: map {m.name}: {e}")
+    # Every SWPA page we hold (all dams, latest version per date), so phones read SWPA from here and only go to
+    # energy.gov themselves if this copy is stale. Same shape as the apps' own page reader: {date: {code: [24 MW]}}.
+    cutoff = (now.tz_convert(TZ) - pd.Timedelta(days=14)).strftime("%Y-%m-%d")
+    json.dump({"generated_at": now.isoformat(timespec="seconds"),
+               "fetched_at": {d: r["versions"][-1]["fetched_at"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]},
+               "pages": {d: r["versions"][-1]["projects"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]}},
+              open(OUT / "swpa.json", "w"), separators=(",", ":"))
+    # Weather per river from NWS, fetched once here for every user instead of by each phone (alerts stay live).
+    print("weather:", ", ".join(weather.publish(ROOT / "data" / "rivermaps", OUT / "weather")) or "none")
+    print("gauges:", ", ".join(gauges.publish(ROOT, OUT / "gauges")) or "none")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
     trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []

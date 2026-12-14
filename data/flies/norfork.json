@@ -1,0 +1,258 @@
+{
+ "dam": "norfork",
+ "river": "Norfork (North Fork of the White)",
+ "status": "Reviewed and approved by Charles 2026-12-13. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
+ "updated": "2026-12-13",
+ "seasons": [
+  {
+   "id": "winter",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "label": "Winter",
+   "summary": "Short pulses of about one unit with low water between. Keep it simple: bead rigs and eggs with small nymphs. Browns move up from the White in fall and winter.",
+   "low_water": [
+    {
+     "name": "Bead rig or egg pattern",
+     "note": "with a small nymph dropper",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Root Beer Midge",
+     "note": "a guide favorite on the Norfork",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Sunday Special",
+     "note": "small",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Scud",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Jack Daniel's Nymph",
+     "src": "fg_dec"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Mega Worm",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Hot Rib Duracell",
+     "src": "fg_dec"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "note": "red or brown",
+     "src": "orvis"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "10",
+     "note": "light roe",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16-1/8 oz",
+     "note": "olive or black",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "spring",
+   "months": [
+    3,
+    4,
+    5
+   ],
+   "label": "Spring",
+   "summary": "Caddis come on with warm spells. Scuds (Z-backs) and tan caddis pupae work well on low water.",
+   "low_water": [
+    {
+     "name": "Bead Head Caddis",
+     "size": "14",
+     "note": "tan",
+     "src": "orvis"
+    },
+    {
+     "name": "Scud (Z-back)",
+     "size": "16-18",
+     "note": "gray or olive",
+     "src": "orvis"
+    },
+    {
+     "name": "Copper John",
+     "size": "16",
+     "note": "copper or red",
+     "src": "orvis"
+    },
+    {
+     "name": "Sowbug",
+     "size": "16-18",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "note": "red or brown",
+     "src": "orvis"
+    },
+    {
+     "name": "Woolly Bugger",
+     "size": "8",
+     "note": "olive",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Rooster Tail",
+     "size": "1/16 oz",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "summer",
+   "months": [
+    6,
+    7,
+    8
+   ],
+   "label": "Summer",
+   "summary": "Heavy summer generation on short notice. Fish early on low water, and watch the bank: the Norfork rises fast.",
+   "low_water": [
+    {
+     "name": "Sulphur nymph or emerger",
+     "size": "16-18",
+     "src": "general"
+    },
+    {
+     "name": "Midge pupa",
+     "size": "18-20",
+     "src": "general"
+    },
+    {
+     "name": "Hopper or beetle",
+     "size": "10-14",
+     "note": "along the banks",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Articulated streamer",
+     "size": "1/0-2",
+     "note": "white and olive; sinking line on two units",
+     "src": "agfc"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Small spoon",
+     "size": "1/8 oz",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "fall",
+   "months": [
+    9,
+    10,
+    11
+   ],
+   "label": "Fall",
+   "summary": "Cooling water and spawning browns. Small midges and sowbugs on low water; eggs and buggers when it runs.",
+   "low_water": [
+    {
+     "name": "Ruby Midge",
+     "size": "18",
+     "src": "orvis"
+    },
+    {
+     "name": "Sowbug",
+     "size": "18-20",
+     "src": "general"
+    },
+    {
+     "name": "Bead Head Caddis Pupa",
+     "size": "18",
+     "src": "orvis"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "14",
+     "note": "give spawning fish room",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Olive Woolly Bugger",
+     "size": "8",
+     "src": "orvis"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "10",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16 oz",
+     "note": "brown",
+     "src": "general"
+    }
+   ]
+  }
+ ],
+ "sources": {
+  "orvis": {
+   "name": "Orvis fishing report, Norfork",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/norfork-north-fork-of-the-white-river",
+   "date": "2024-11-21"
+  },
+  "agfc": {
+   "name": "Arkansas Game and Fish weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-302/",
+   "date": "2026-07-02"
+  },
+  "general": {
+   "name": "Common Arkansas tailwater patterns (not tied to one report)",
+   "url": null,
+   "date": null
+  },
+  "fg_oct": {
+   "name": "Flys and Guides fishing report (Lisa Bellue), end of October 2026",
+   "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+   "date": "2026-10-31"
+  },
+  "fg_dec": {
+   "name": "Flys and Guides fishing report (Jeremy Hunt), December 2026",
+   "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
+   "date": "2026-12-07"
+  }
+ },
+ "regulations_note": "Check AGFC regulations for the Norfork catch-and-release area and Dry Run Creek (youth and mobility-impaired only) before fishing."
+}

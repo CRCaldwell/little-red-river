@@ -9,7 +9,7 @@ F = Path(__file__).parent / "fixtures"
 def test_orvis():
     o = reports.parse_orvis((F / "orvis_little_red.html").read_text(), "u")
     assert o["reporter"] == "Rouse Fly Fishing" and o["date"] == "2026-12-03"
-    assert o["flies"][0] == {"name": "Rouse's J-Dub Sow Bug", "color": "tan", "size": "14-16"}
+    assert {k: o["flies"][0][k] for k in ("name", "color", "size")} == {"name": "Rouse's J-Dub Sow Bug", "color": "tan", "size": "14-16"}
 
 
 def test_agfc_sections():
@@ -29,3 +29,69 @@ def test_mentions_prefers_longest():
 def test_flys_and_guides():
     posts = reports.parse_flys_and_guides((F / "flysandguides_reports.html").read_text())
     assert posts and all(p["url"].startswith("https://flysandguides.com/") for p in posts)
+
+
+def test_working_flies_named_with_praise_only():
+    assert reports.working("The hot flies lately have been San Juan Worms and egg patterns. We saw a scud.") == \
+        ["san juan worm", "egg pattern"]
+    assert reports.working("Midges hatched in the afternoon.") == []
+
+
+def test_agfc_working():
+    lr = reports.parse_agfc((F / "agfc_321.html").read_text(), "u", "greers_ferry")
+    assert lr["entries"][0]["working"][:2] == ["san juan worm", "egg pattern"]
+
+
+def test_flys_and_guides_post_split_by_river():
+    p = reports.parse_flys_and_guides_post((F / "flysandguides_post_dec.html").read_text(), "u")
+    assert p["date"] == "2026-12-07" and p["reporter"] == "Jeremy Hunt"
+    assert "sunday special" in p["rivers"]["bull_shoals"]["working"]
+    assert "root beer midge" in p["rivers"]["norfork"]["working"]
+    assert "root beer midge" not in p["rivers"]["bull_shoals"]["flies"]
+
+
+def test_hot_fly_prefers_specific_working_fly_and_expires():
+    from datetime import date
+    rep = {"items": [{"source": "Flys & Guides quick reports",
+                      "post": reports.parse_flys_and_guides_post((F / "flysandguides_post_dec.html").read_text(), "u")}]}
+    h = reports.hot_fly(reports.report_signals(rep, "norfork", date(2026, 12, 13)))
+    assert h["name"] == "Root Beer Midge" and h["label"] == "Hot fly" and h["reporter"] == "Jeremy Hunt"
+    assert reports.hot_fly(reports.report_signals(rep, "norfork", date(2026, 12, 22))) is None   # 15 days old
+
+
+def test_hot_fly_orvis_top_pick():
+    from datetime import date
+    o = reports.parse_orvis((F / "orvis_little_red.html").read_text(), "u")
+    assert o["flies"][0]["orvis_url"].startswith("https://www.orvis.com/product/")
+    h = reports.hot_fly(reports.report_signals({"items": [o]}, "greers_ferry", date(2026, 12, 5)))
+    assert h["label"] == "Top pick" and h["name"] == "Rouse's J-Dub Sow Bug"
+    assert h["also"][0] == "Tunghead Pheasant Tail Jig"
+
+
+def test_hot_lure_never_called_a_fly():
+    from datetime import date
+    b = reports.parse_agfc((F / "agfc_321.html").read_text(), "u", "beaver")
+    h = reports.hot_fly(reports.report_signals({"items": [b]}, "beaver", date(2026, 11, 14)))
+    assert h["kind"] == "lure" and h["label"] == "What's working"
+
+
+def test_see_it_links_exact_products_only():
+    shops = [{"id": "ff", "name": "Fin & Feather", "local": ["greers_ferry"],
+              "products": [{"for": ["Woolly Bugger"], "url": "https://ff/p/bugger"}]},
+             {"id": "fg", "name": "Flys & Guides", "local": ["norfork"],
+              "products": [{"for": ["Woolly Bugger", "Zebra Midge"], "url": "https://fg/p/x"}]}]
+    assert [x["shop"] for x in reports.see_it("Woolly Bugger", "greers_ferry", shops)] == ["Fin & Feather", "Flys & Guides"]
+    assert reports.see_it("Sowbug", "greers_ferry", shops) == []                       # no exact product, no link
+    assert reports.see_it("Rouse's J-Dub Sow Bug", "x", shops, "https://orvis/p") == [{"shop": "Orvis", "url": "https://orvis/p"}]
+    assert reports.fly_query("Ruby or Root Beer Midge") == "ruby midge"
+
+
+def test_report_flies_link_only_to_the_reporters_own_store():
+    shops = [{"id": "flys_and_guides", "name": "Flys & Guides", "local": [],
+              "products": [{"for": ["Zebra Midge"], "url": "https://fg/p/zebra"}]}]
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("general"))           # our own list
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("fg_dec"))            # F&G's own report
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("orvis")) == []       # Rouse/Orvis report
+    assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("AGFC weekly fishing report")) == []
+    assert reports.see_it("Zebra Midge", "x", shops, "https://orvis/z", reports.own_store("Orvis fishing report")) == \
+        [{"shop": "Orvis", "url": "https://orvis/z"}]

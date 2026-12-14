@@ -1,0 +1,280 @@
+{
+ "dam": "bull_shoals",
+ "river": "White River",
+ "status": "Reviewed and approved by Charles 2026-12-13. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
+ "updated": "2026-12-13",
+ "seasons": [
+  {
+   "id": "winter",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "label": "Winter",
+   "summary": "Browns are on or near their spawning gravel, so eggs and bead rigs lead the way, with a small Sunday Special or midge behind. On generation pulses, throw streamers for big browns. Don't fish to fish on redds. Heavy generation from January into March can flush shad through the turbines.",
+   "low_water": [
+    {
+     "name": "Bead rig or egg pattern",
+     "note": "lead fly near spawning areas; leave fish on redds alone",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Sunday Special",
+     "note": "small; caddis or scud profile",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Ruby or Root Beer Midge",
+     "note": "dropper",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Zebra or Ruby Midge",
+     "size": "18-22",
+     "note": "under an indicator, small split shot",
+     "src": "orvis"
+    },
+    {
+     "name": "Bead Body Scud",
+     "size": "18-22",
+     "note": "gray",
+     "src": "orvis"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Streamer",
+     "note": "when a generation pulse hits, bigger browns will chase",
+     "src": "fg_dec"
+    },
+    {
+     "name": "Orange Slush Egg or UV2 Egg",
+     "note": "attractor lead fly in bigger water",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Cerise Miracle Fly",
+     "note": "attractor lead fly",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Hot Rib Duracell or Blowtorch",
+     "note": "smaller dropper off the egg",
+     "src": "fg_oct"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "note": "red or brown, 3/0 shot about 8 ft under the indicator",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16-1/8 oz",
+     "note": "olive, black or white",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "spring",
+   "months": [
+    3,
+    4,
+    5
+   ],
+   "label": "Spring",
+   "summary": "Caddis start in April and build into May on the upper river. Midges and scuds stay steady on low water.",
+   "low_water": [
+    {
+     "name": "CDC Emerging Caddis",
+     "size": "18-22",
+     "note": "green",
+     "src": "orvis"
+    },
+    {
+     "name": "Bead Head Caddis Pupa",
+     "size": "14-16",
+     "note": "tan or green",
+     "src": "general"
+    },
+    {
+     "name": "Gold Ribbed Hare's Ear",
+     "size": "12-14",
+     "note": "tan",
+     "src": "orvis"
+    },
+    {
+     "name": "WD-40",
+     "size": "18-20",
+     "note": "olive or gray",
+     "src": "orvis"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Woolly Bugger",
+     "size": "8-12",
+     "note": "olive",
+     "src": "orvis"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "note": "red or pink",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Rooster Tail",
+     "size": "1/16-1/8 oz",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "summer",
+   "months": [
+    6,
+    7,
+    8
+   ],
+   "label": "Summer",
+   "summary": "Long generation days. Sulphurs on low water, and hoppers along grassy banks from midsummer on.",
+   "low_water": [
+    {
+     "name": "Sulphur emerger or Pheasant Tail",
+     "size": "16-18",
+     "note": "yellow sulphurs",
+     "src": "orvis"
+    },
+    {
+     "name": "Midge pupa",
+     "size": "18-20",
+     "src": "general"
+    },
+    {
+     "name": "Hopper",
+     "size": "8-12",
+     "note": "tight to the bank",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Articulated streamer (Flatliner, Double Deceiver)",
+     "size": "1/0-2",
+     "note": "white and olive or brown and yellow; 8-wt with a 330-grain sinking line on two units",
+     "src": "agfc"
+    },
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Countdown minnow or small spoon",
+     "size": "1/8 oz",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "fall",
+   "months": [
+    9,
+    10,
+    11
+   ],
+   "label": "Fall",
+   "summary": "Low morning water with afternoon generation in fall 2026. The bite was best as the water first came up. Wading the shoals beat fishing slow pools on the upper river. Browns start moving upriver.",
+   "low_water": [
+    {
+     "name": "Mega Worm",
+     "note": "low flows",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Miracle Fly",
+     "note": "low flows",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Ruby Midge or Root Beer Midge",
+     "note": "dropper",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Sunday Special",
+     "note": "small dropper",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Ruby Midge",
+     "size": "18-20",
+     "src": "orvis"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Orange Slush Egg, Cerise Miracle Fly or UV2 Egg",
+     "note": "attractor lead fly in bigger water, especially with debris from the night's generation",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Hot Rib Duracell, Blowtorch SpaceX, Sexy Walt, Tailwater Jig or Carotene Jig",
+     "note": "smaller dropper off the attractor",
+     "src": "fg_oct"
+    },
+    {
+     "name": "Woolly Bugger",
+     "size": "8",
+     "note": "olive or black",
+     "src": "orvis"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16 oz",
+     "note": "brown or olive",
+     "src": "general"
+    }
+   ]
+  }
+ ],
+ "sources": {
+  "orvis": {
+   "name": "Orvis fishing report, White River",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/white-river",
+   "date": "2024-11-21"
+  },
+  "agfc": {
+   "name": "Arkansas Game and Fish weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-302/",
+   "date": "2026-07-02"
+  },
+  "general": {
+   "name": "Common Arkansas tailwater patterns (not tied to one report)",
+   "url": null,
+   "date": null
+  },
+  "fg_oct": {
+   "name": "Flys and Guides fishing report (Lisa Bellue), end of October 2026",
+   "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+   "date": "2026-10-31"
+  },
+  "fg_dec": {
+   "name": "Flys and Guides fishing report (Jeremy Hunt), December 2026",
+   "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
+   "date": "2026-12-07"
+  }
+ },
+ "regulations_note": "Check AGFC regulations for the catch-and-release and seasonal brown trout areas on the White before keeping fish or using bait."
+}

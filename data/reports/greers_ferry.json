@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-12T19:11:00+00:00",
+ "checked_at": "2026-12-13T19:41:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -11,27 +11,32 @@
     {
      "name": "Rouse's J-Dub Sow Bug",
      "color": "tan",
-     "size": "14-16"
+     "size": "14-16",
+     "orvis_url": "https://www.orvis.com/product/rouses-j-dub-sow-bug/3R7T.html"
     },
     {
      "name": "Tunghead Pheasant Tail Jig",
      "color": null,
-     "size": "12-16"
+     "size": "12-16",
+     "orvis_url": "https://www.orvis.com/product/tunghead-pheasant-tail-jig/3R76.html"
     },
     {
      "name": "TH Zebra Midge",
      "color": null,
-     "size": "16-18"
+     "size": "16-18",
+     "orvis_url": "https://www.orvis.com/product/th-zebra-midge/1X94.html"
     },
     {
      "name": "Tunghead Prince",
      "color": null,
-     "size": "12-16"
+     "size": "12-16",
+     "orvis_url": "https://www.orvis.com/product/tunghead-prince/121J.html"
     },
     {
      "name": "Bead Head Hare's Ear Nymph",
      "color": "tan",
-     "size": "14"
+     "size": "14",
+     "orvis_url": "https://www.orvis.com/product/bead-head-hares-ear-nymph/0251.html"
     },
     {
      "name": "midges",
@@ -53,7 +58,8 @@
      "color": "variety",
      "size": "12-14"
     }
-   ]
+   ],
+   "ranked": true
   },
   {
    "source": "AGFC weekly fishing report",
@@ -66,6 +72,11 @@
       "midge",
       "san juan worm",
       "egg pattern"
+     ],
+     "working": [
+      "san juan worm",
+      "egg pattern",
+      "midge"
      ],
      "generation_mentioned": true
     }

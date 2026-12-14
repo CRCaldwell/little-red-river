@@ -1,0 +1,54 @@
+name: Weekly link check
+
+# Checks every shop, guide, lodge, dock and source link the app shows (tools/check_links.py) and keeps one open
+# "link-check" issue up to date with anything dead, parked or moved. It never edits data: under the project rule
+# that every listed business must be verified open, removals are reviewed changes.
+# AGFC regulation/research pages are watched separately by the collector (data/watch.json), which opens its own
+# review issue when an official page changes.
+# GitHub's schedule is best effort; the monthly Claude upkeep task also runs this by hand.
+on:
+  schedule:
+    - cron: "17 13 * * 1"   # Mondays ~7 AM Central
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: link-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check links
+        run: python tools/check_links.py report.md
+      - name: Update the link-check issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          problems="$(cat report.count)"
+          open="$(gh api "repos/$REPO/issues?state=open&labels=link-check" --jq '.[0].number // empty')"
+          if [ "$problems" -gt 0 ]; then
+            title="Link check: $problems link(s) dead, parked or moved ($(date -u +%F))"
+            if [ -n "$open" ]; then
+              gh api -X PATCH "repos/$REPO/issues/$open" -f title="$title" -F body=@report.md > /dev/null
+            else
+              gh api "repos/$REPO/issues" -f title="$title" -F body=@report.md -f "labels[]=link-check" > /dev/null
+            fi
+          elif [ -n "$open" ]; then
+            gh api "repos/$REPO/issues/$open/comments" -F body=@report.md > /dev/null
+            gh api -X PATCH "repos/$REPO/issues/$open" -f state=closed > /dev/null
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: link-report
+          path: report.md

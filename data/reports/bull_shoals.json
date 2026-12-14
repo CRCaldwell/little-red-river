@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-12T19:11:00+00:00",
+ "checked_at": "2026-12-13T19:41:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -11,24 +11,29 @@
     {
      "name": "CDC Emerging Caddis",
      "color": "green",
-     "size": "18-22"
+     "size": "18-22",
+     "orvis_url": "https://www.orvis.com/product/cdc-emerging-caddis/0389.html"
     },
     {
      "name": "Bead Body Scud",
      "color": "grey",
-     "size": "18-22"
+     "size": "18-22",
+     "orvis_url": "https://www.orvis.com/product/bead-body-scud/019T.html"
     },
     {
      "name": "Woolly Bugger",
      "color": "olive",
-     "size": "8-12"
+     "size": "8-12",
+     "orvis_url": "https://www.orvis.com/product/woolly-bugger/0878.html"
     },
     {
      "name": "Gold Ribbed Hare's Ear Wet",
      "color": "tan",
-     "size": "12"
+     "size": "12",
+     "orvis_url": "https://www.orvis.com/product/gold-ribbed-hares-ear-wet/0456.html"
     }
-   ]
+   ],
+   "ranked": true
   },
   {
    "source": "AGFC weekly fishing report",
@@ -44,6 +49,7 @@
       "y2k",
       "sculpin"
      ],
+     "working": [],
      "generation_mentioned": true
     },
     {
@@ -52,6 +58,9 @@
      "flies_and_lures": [
       "spoon",
       "d2 jig",
+      "egg"
+     ],
+     "working": [
       "egg"
      ],
      "generation_mentioned": false
@@ -75,7 +84,14 @@
      "title": "A Long-Overdue Fishing Report: Low Water, Changing Fisheries & Keeping Rods Bent",
      "url": "https://flysandguides.com/a-long-overdue-fishing-report-low-water-changing-fisheries-keeping-rods-bent/"
     }
-   ]
+   ],
+   "post": {
+    "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
+    "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+    "date": "2026-10-31",
+    "reporter": "Lisa Bellue",
+    "rivers": {}
+   }
   }
  ]
 }

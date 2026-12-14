@@ -1,0 +1,231 @@
+{
+ "dam": "beaver",
+ "river": "White River below Beaver Dam",
+ "status": "Reviewed and approved by Charles 2026-12-13. Seasonal baseline compiled from published reports and summarized in our own words. Items marked general are widely known tailwater patterns that aren't tied to one cited report.",
+ "updated": "2026-12-13",
+ "seasons": [
+  {
+   "id": "winter",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "label": "Winter",
+   "summary": "Low, clear winter water favors small flies and light tippet. Walleye start pushing up from Table Rock in late winter.",
+   "low_water": [
+    {
+     "name": "Ruby or Rootbeer Midge",
+     "size": "18-20",
+     "src": "sbf"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "14",
+     "note": "around spawning browns early in winter",
+     "src": "sbf"
+    },
+    {
+     "name": "Sowbug or scud",
+     "size": "16-18",
+     "src": "general"
+    },
+    {
+     "name": "Soft hackle",
+     "size": "14-16",
+     "note": "swung through riffles",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "src": "general"
+    },
+    {
+     "name": "Woolly Bugger",
+     "size": "8",
+     "note": "olive or black",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Spoon",
+     "size": "1/4 oz",
+     "src": "agfc"
+    },
+    {
+     "name": "Rooster Tail",
+     "size": "1/8 oz",
+     "src": "agfc"
+    }
+   ]
+  },
+  {
+   "id": "spring",
+   "months": [
+    3,
+    4,
+    5
+   ],
+   "label": "Spring",
+   "summary": "Walleye run in February and March, then white bass move up in April. Midges and stoneflies hatch on the upper river.",
+   "low_water": [
+    {
+     "name": "Midge pupa",
+     "size": "18-20",
+     "src": "general"
+    },
+    {
+     "name": "Stonefly nymph",
+     "size": "10-12",
+     "src": "general"
+    },
+    {
+     "name": "Hare's Ear",
+     "size": "14",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Clouser Minnow",
+     "size": "4-6",
+     "note": "white; white bass in April",
+     "src": "general"
+    },
+    {
+     "name": "White Woolly Bugger or Zonker",
+     "size": "6",
+     "note": "white bass and walleye",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Jig with soft plastic",
+     "size": "1/8-1/4 oz",
+     "note": "walleye, slow",
+     "src": "general"
+    }
+   ]
+  },
+  {
+   "id": "summer",
+   "months": [
+    6,
+    7,
+    8
+   ],
+   "label": "Summer",
+   "summary": "Trout stay in the cold upper water near the dam. Below Houseman the river warms and mixes with lake fish.",
+   "low_water": [
+    {
+     "name": "Midge pupa",
+     "size": "18-20",
+     "src": "general"
+    },
+    {
+     "name": "Scud",
+     "size": "16-18",
+     "src": "general"
+    },
+    {
+     "name": "Beetle or ant",
+     "size": "14-16",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "San Juan Worm",
+     "size": "12",
+     "src": "general"
+    },
+    {
+     "name": "Woolly Bugger",
+     "size": "8",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Spoon",
+     "size": "1/4 oz",
+     "src": "agfc"
+    },
+    {
+     "name": "Rooster Tail",
+     "size": "1/8 oz",
+     "src": "agfc"
+    }
+   ]
+  },
+  {
+   "id": "fall",
+   "months": [
+    9,
+    10,
+    11
+   ],
+   "label": "Fall",
+   "summary": "Low, clear fall water and spawning browns. Go small and light, and fish eggs below gravel riffles.",
+   "low_water": [
+    {
+     "name": "Ruby or Rootbeer Midge",
+     "size": "18-20",
+     "src": "sbf"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "14",
+     "src": "sbf"
+    },
+    {
+     "name": "Pheasant Tail",
+     "size": "16-18",
+     "src": "general"
+    }
+   ],
+   "generation": [
+    {
+     "name": "Streamer (Sculpin)",
+     "size": "4-6",
+     "src": "general"
+    },
+    {
+     "name": "Egg pattern",
+     "size": "12",
+     "src": "general"
+    }
+   ],
+   "spin": [
+    {
+     "name": "Marabou jig",
+     "size": "1/16 oz",
+     "src": "general"
+    }
+   ]
+  }
+ ],
+ "sources": {
+  "sbf": {
+   "name": "Swinging Bridge Flies, Beaver Tailwater fishing report",
+   "url": "https://www.swingingbridgeflies.com/post/november-20-2026-beaver-tailwater-fishing-report",
+   "date": "2026-11-20"
+  },
+  "agfc": {
+   "name": "Arkansas Game and Fish weekly fishing report",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-302/",
+   "date": "2026-07-02"
+  },
+  "general": {
+   "name": "Common Arkansas tailwater patterns (not tied to one report)",
+   "url": null,
+   "date": null
+  }
+ },
+ "regulations_note": "Check AGFC regulations for the Beaver special regulation area (artificial lures or flies with barbless hooks only) before fishing."
+}

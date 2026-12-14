@@ -1,0 +1,188 @@
+{
+  "_note": "Fly shops whose own online stores the app links to from a fly (\"See it\"). Each link is a hand-checked product page for that exact pattern, listed under the shop's 'products' with the fly list names it serves ('for'). No store searches. Only shops verified open (project rule). 'local' rivers list the shop first. A product is listed only when its page sells that pattern (color or bead variants named in 'title'); generic entries like 'Egg pattern', 'Scud' or 'Streamer' get no link. Checked against each store's own catalog 2026-12-13.",
+  "checked": "2026-12-13",
+  "shops": [
+    {
+      "id": "fin_feather",
+      "name": "Fin & Feather Fly Fishing",
+      "home": "https://finandfeatherflyfishing.com/",
+      "local": [
+        "greers_ferry"
+      ],
+      "note": "Heber Springs. Its online store carries streamers and leeches but none of the exact patterns on our lists (its bugger page is a sold-out mixed listing), so no links yet; nymphs and midges are sold in the shop.",
+      "products": []
+    },
+    {
+      "id": "flys_and_guides",
+      "name": "Flys & Guides",
+      "home": "https://flysandguides.com/",
+      "local": [
+        "bull_shoals",
+        "norfork"
+      ],
+      "note": "Mountain Home and Norfork. Large online fly catalog with photos (nymphs, midges, eggs, dries, streamers).",
+      "products": [
+        {
+          "title": "Zebra Midge – Black & Nickel",
+          "url": "https://flysandguides.com/product/tungsten-zebra-midge-black-nickel/",
+          "for": [
+            "Zebra Midge",
+            "Zebra or Ruby Midge"
+          ]
+        },
+        {
+          "title": "Ruby Midge – Copper Bead",
+          "url": "https://flysandguides.com/product/ruby-midge-copper-bead-mfc-hook/",
+          "for": [
+            "Ruby Midge",
+            "Ruby Midge or Root Beer Midge",
+            "Ruby or Root Beer Midge",
+            "Ruby or Rootbeer Midge"
+          ],
+          "fly": "Ruby Midge"
+        },
+        {
+          "title": "Root Beer Midge – Copper Bead",
+          "url": "https://flysandguides.com/product/root-beer-midge-copper-bead-mfc-hook/",
+          "for": [
+            "Root Beer Midge",
+            "Ruby Midge or Root Beer Midge",
+            "Ruby or Root Beer Midge",
+            "Ruby or Rootbeer Midge"
+          ],
+          "fly": "Root Beer Midge"
+        },
+        {
+          "title": "Sunday Special – Dark Natural Rabbit",
+          "url": "https://flysandguides.com/product/sunday-special-dark-natural-rabbit/",
+          "for": [
+            "Sunday Special"
+          ]
+        },
+        {
+          "title": "San Juan Worm – Standard, Dark Brown",
+          "url": "https://flysandguides.com/product/san-juan-worm-standard-hairline-chenille-dark-brown/",
+          "for": [
+            "San Juan Worm"
+          ]
+        },
+        {
+          "title": "Hot Rib Duracell – Nickel Bead",
+          "url": "https://flysandguides.com/product/hot-rib-duracell-nickel-bead/",
+          "for": [
+            "Hot Rib Duracell",
+            "Hot Rib Duracell or Blowtorch",
+            "Hot Rib Duracell, Blowtorch SpaceX, Sexy Walt, Tailwater Jig or Carotene Jig"
+          ],
+          "fly": "Hot Rib Duracell"
+        },
+        {
+          "title": "1/80 oz Mega Worm – Chartreuse",
+          "url": "https://flysandguides.com/product/1-80th-oz-mega-worm-chartreuse/",
+          "for": [
+            "Mega Worm"
+          ]
+        },
+        {
+          "title": "1/80 oz Miracle Fly – Oregon Cheese",
+          "url": "https://flysandguides.com/product/1-80th-oz-miracle-fly-oregon-cheese-single/",
+          "for": [
+            "Miracle Fly"
+          ]
+        },
+        {
+          "title": "1/80 oz Miracle Fly – Cerise",
+          "url": "https://flysandguides.com/product/1-80th-oz-miracle-fly-cerise-single/",
+          "for": [
+            "Cerise Miracle Fly",
+            "Orange Slush Egg, Cerise Miracle Fly or UV2 Egg"
+          ],
+          "fly": "Cerise Miracle Fly"
+        },
+        {
+          "title": "UV2 Roe Yarn Slush Egg – Fl. Orange",
+          "url": "https://flysandguides.com/product/uv2-roe-yarn-slush-egg-fl-orange/",
+          "for": [
+            "Orange Slush Egg or UV2 Egg",
+            "Orange Slush Egg, Cerise Miracle Fly or UV2 Egg"
+          ],
+          "fly": "Orange Slush Egg"
+        },
+        {
+          "title": "Elk Hair Caddis – Tan",
+          "url": "https://flysandguides.com/product/elk-hair-caddis-tan-traditional/",
+          "for": [
+            "Elk Hair Caddis (dry)"
+          ]
+        },
+        {
+          "title": "Beadhead Pheasant Tail Nymph – Traditional",
+          "url": "https://flysandguides.com/product/bh-pheasant-tail-nymph-traditional/",
+          "for": [
+            "Pheasant Tail",
+            "Sulphur emerger or Pheasant Tail"
+          ],
+          "fly": "Pheasant Tail"
+        },
+        {
+          "title": "Tungsten Euro Jig – Pheasant Tail",
+          "url": "https://flysandguides.com/product/tungsten-euro-jig-pheasant-tail/",
+          "for": [
+            "Pheasant Tail jig or soft hackle"
+          ],
+          "fly": "Pheasant Tail jig"
+        },
+        {
+          "title": "Soft Hackle – Pheasant Tail Body",
+          "url": "https://flysandguides.com/product/soft-hackle-pheasant-tail-body/",
+          "for": [
+            "Pheasant Tail soft hackle",
+            "Pheasant Tail jig or soft hackle"
+          ],
+          "fly": "Pheasant Tail soft hackle"
+        },
+        {
+          "title": "Beadhead Prince Nymph – Gold Bead",
+          "url": "https://flysandguides.com/product/beadhead-prince-nymph-standard-gold-bead/",
+          "for": [
+            "Tunghead Prince",
+            "Tunghead Prince or Hare's Ear"
+          ],
+          "fly": "Prince Nymph"
+        },
+        {
+          "title": "Woolly Bugger – Olive",
+          "url": "https://flysandguides.com/product/woolly-bugger-olive/",
+          "for": [
+            "Woolly Bugger",
+            "Olive Woolly Bugger"
+          ]
+        },
+        {
+          "title": "Woolly Bugger – White",
+          "url": "https://flysandguides.com/product/woolly-bugger-standard-white-with-rayon-chenille/",
+          "for": [
+            "White Woolly Bugger or Zonker"
+          ],
+          "fly": "White Woolly Bugger"
+        },
+        {
+          "title": "Galloup's Peanut Envy – Brown/Tan",
+          "url": "https://flysandguides.com/product/galloups-peanut-envy-brown-tan/",
+          "for": [
+            "Slump Buster, small flatliner, Peanut Envy",
+            "Streamers: Slump Buster, Peanut Envy"
+          ],
+          "fly": "Peanut Envy"
+        },
+        {
+          "title": "Beadhead WD-40 – Brown",
+          "url": "https://flysandguides.com/product/beadhead-wd-40-brown/",
+          "for": [
+            "WD-40"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -85,6 +85,8 @@ jobs:
         run: python backend/train.py
 
       - name: Collect
+        env:
+          USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
         run: python backend/collect.py
 
       - name: Commit new SWPA schedules to the archive

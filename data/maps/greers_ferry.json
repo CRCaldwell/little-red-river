@@ -1,0 +1,349 @@
+{
+ "official_map": [
+  {
+   "title": "AGFC Greers Ferry Tailwater map",
+   "url": "https://drive.google.com/file/d/1-e_O69gsZWN2y2_i8_7HA6k0dfCGozAV/view"
+  }
+ ],
+ "points": [
+  {
+   "name": "JFK Park (hatchery)",
+   "type": "walkin",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 0.4,
+   "note": "Boat ramp, walk-in and handicap access, a handicap boater transfer lift, picnic area and parking in John F. Kennedy Park (USACE), next to the national fish hatchery.",
+   "approx": true,
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Collins Creek",
+   "type": "youth",
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "mile": 0.45,
+   "note": "Youth stream from its source in JFK Park to the river.",
+   "reg_section": "Collins Creek (youth stream)",
+   "approx": true
+  },
+  {
+   "name": "Cow Shoals Access",
+   "type": "walkin",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 4.9,
+   "note": "Walk-in access (no boat ramp). AGFC lists it at about mile 5.3; shown at the head of Cow Shoals on our river line.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Jon's Pocket",
+   "type": "shoal",
+   "mile": 6.85,
+   "approx": true,
+   "source": "Local angler report (Dec 2026); position estimated by Claude",
+   "note": "Small shoal just below the first hairpin bend; a common reference point on the river."
+  },
+  {
+   "name": "Ritchey Shoal",
+   "type": "shoal",
+   "mile": 7.75,
+   "approx": true,
+   "source": "Local angler report (Dec 2026); position estimated by Claude",
+   "note": "Just past the second hairpin bend. USGS lists a \"Ritchie Shoal\" about 2.5 miles upstream near Canoe Creek; local anglers put Richey Shoal here. Also spelled Richey."
+  },
+  {
+   "name": "Canoe Creek mouth",
+   "type": "landmark",
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -91.92765,
+    35.51286
+   ],
+   "note": "Canoe and Wilburn creeks enter together here. Lower end of the Cow Shoals catch-and-release area."
+  },
+  {
+   "name": "Barnett Access (Swinging Bridge)",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 10.0,
+   "note": "Boat ramp at about mile 10, by the Winkley (Swinging) Bridge.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Moss Dam Shoal",
+   "type": "shoal",
+   "source": "USACE/Heber Springs Little Red River map, river mile",
+   "mile": 14.0
+  },
+  {
+   "name": "Lobo Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 15.9,
+   "note": "Boat ramp at about mile 15.9.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Mossy Shoal",
+   "type": "shoal",
+   "source": "USACE/Heber Springs Little Red River map, river mile",
+   "mile": 20.0
+  },
+  {
+   "name": "Pangburn Access",
+   "type": "walkin",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 22.1,
+   "note": "Walk-in and handicap access by the Hwy 110 bridge at Pangburn (no boat ramp). End of the year-round trout water; trout hold farther down in cooler months.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Dripping Springs Access",
+   "type": "ramp",
+   "mile": 21.3,
+   "approx": true,
+   "source": "Local angler report and Little Red River map (Dec 2026); position estimated by Claude",
+   "note": "Boat ramp just below Horseshoe Bend, above Pangburn (about mile 21.3).",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Beech Island",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 1.8,
+   "approx": true,
+   "note": "Islands in the first long bend below JFK Park."
+  },
+  {
+   "name": "Winkley Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 10.45,
+   "approx": true
+  },
+  {
+   "name": "Red Banks",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 10.8,
+   "approx": true,
+   "note": "High bank on the outside of the big western bend."
+  },
+  {
+   "name": "Charlie's Island",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 11.0,
+   "approx": true
+  },
+  {
+   "name": "Baker's Ford",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 11.3,
+   "approx": true
+  },
+  {
+   "name": "Round Hole",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 11.6,
+   "approx": true
+  },
+  {
+   "name": "Scroncher Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 12.5,
+   "approx": true
+  },
+  {
+   "name": "Zeb Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 14.2,
+   "approx": true
+  },
+  {
+   "name": "Egypt Slough",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 14.45,
+   "approx": true,
+   "note": "Side channel off the main river."
+  },
+  {
+   "name": "Libby Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 15.0,
+   "approx": true
+  },
+  {
+   "name": "Dunham Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 18.5,
+   "approx": true,
+   "note": "Upper end of the Mossy Shoals catch-and-release area."
+  },
+  {
+   "name": "Rainbow Island",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 20.35,
+   "approx": true
+  },
+  {
+   "name": "Horseshoe Bend",
+   "type": "landmark",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 20.65,
+   "approx": true,
+   "note": "Hairpin bend below Mossy Shoal."
+  },
+  {
+   "name": "Pangburn Shoal",
+   "type": "shoal",
+   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
+   "mile": 22.8,
+   "approx": true,
+   "note": "Last shoal of the trout water."
+  },
+  {
+   "name": "Red River Trout Dock",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 2.91,
+   "approx": true,
+   "note": "Boat and kayak rentals, cabins, RV sites, bait and tackle. A common river reference point."
+  },
+  {
+   "name": "Lobo Landing",
+   "type": "dock",
+   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
+   "mile": 15.81,
+   "approx": true,
+   "note": "Cabins and boat dock off Libby Rd, by Lobo Access."
+  },
+  {
+   "name": "Winkley Shoals Access",
+   "type": "walkin",
+   "mile": 9.85,
+   "approx": true,
+   "source": "AGFC tailwater map; position estimated by Claude",
+   "note": "Walk-in access to Winkley Shoals, just above Barnett Access."
+  },
+  {
+   "name": "Libby Shoal Access",
+   "type": "walkin",
+   "mile": 15.2,
+   "approx": true,
+   "source": "AGFC tailwater map; position estimated by Claude",
+   "note": "Walk-in access just below Libby Shoal."
+  },
+  {
+   "name": "Sulphur Spring Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.93439,
+    35.49789
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Sulphur Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.98621,
+    35.4811
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Gum Springs Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.9077,
+    35.45468
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Cedar Branch mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.88303,
+    35.45796
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Big Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.8335,
+    35.4477
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Brier Creek mouth",
+   "type": "landmark",
+   "source": "USGS National Hydrography Dataset (public domain): creek confluence",
+   "coord": [
+    -91.76032,
+    35.44332
+   ],
+   "note": "Where the creek enters the river."
+  },
+  {
+   "name": "Ramsey Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 27.1,
+   "note": "Boat access at the end of Ramsey Landing Rd, about mile 27.1. Below the year-round trout water, but trout hold this far down in winter.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  },
+  {
+   "name": "Monaghan-Womack Access",
+   "type": "ramp",
+   "source": "AGFC tailwater map mile marker",
+   "mile": 30.4,
+   "note": "Boat access just below the highway bridge, about mile 30.4. Winter trout water; mostly warm-water fish in summer.",
+   "access_source": "AGFC tailwater map (access type and amenities)"
+  }
+ ],
+ "areas": [
+  {
+   "name": "JFK catch-and-release",
+   "kind": "cr",
+   "from_mile": 0.06,
+   "to_mile": 0.5,
+   "reg_section": "JFK Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Cow Shoals catch-and-release",
+   "kind": "cr",
+   "from_mile": 4.6,
+   "to_mile": "Canoe Creek mouth",
+   "reg_section": "Cow Shoals Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  },
+  {
+   "name": "Mossy Shoals catch-and-release",
+   "kind": "cr",
+   "from_mile": 18.5,
+   "to_mile": 20.5,
+   "reg_section": "Mossy Shoals Catch-and-Release Area",
+   "approx": true,
+   "source": "AGFC regulations (area description); position estimated by Claude"
+  }
+ ],
+ "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs."
+}
