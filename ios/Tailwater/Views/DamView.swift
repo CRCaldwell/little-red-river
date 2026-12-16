@@ -135,7 +135,7 @@ struct NowView: View {
 
     private var lastHours: some View {
         Panel("Last 48 hours", subtitle: "Generation, MWh per hour", symbol: "bolt.fill") {
-            GenChart(hours: Array(feed.hours.suffix(48)))
+            GenChart(hours: Array(feed.hours.suffix(48)), fullLoadMwh: feed.dam.unitMw * Double(feed.dam.units))
                 .frame(minHeight: 200)
             Text("Metered hourly by the Corps. Readings usually post about an hour late.")
                 .font(.caption).foregroundStyle(Theme.muted)
@@ -277,14 +277,47 @@ struct NextHoursStrip: View {
 
 struct GenChart: View {
     let hours: [HourObs]
-    var body: some View {
-        Chart(hours) { h in
+    /// All units at full load. Keeps the y-axis (and its labels) on a real scale when every hour is zero.
+    var fullLoadMwh: Double? = nil
+    @State private var width: CGFloat = 600
+
+    private var anyGeneration: Bool { hours.contains { ($0.genMwh ?? 0) > 0 } }
+
+    private var chart: some View {
+        // About 75 pt per label ("Sat 4 PM"): every 6 h when wide, every 12 h when narrow (folded Duo, split view).
+        let stride = width >= 600 ? 6 : 12
+        return Chart(hours) { h in
             BarMark(x: .value("Hour", h.start, unit: .hour), y: .value("MWh", h.genMwh ?? 0))
                 .foregroundStyle(LinearGradient(colors: [Theme.gen, Theme.gen.opacity(0.55)], startPoint: .top, endPoint: .bottom))
                 .cornerRadius(2)
         }
         .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(.white.opacity(0.08)); AxisValueLabel() } }
-        .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 6)) { _ in AxisGridLine().foregroundStyle(.white.opacity(0.05)); AxisValueLabel(format: .dateTime.weekday(.abbreviated).hour()) } }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .hour, count: stride)) { _ in
+                AxisGridLine().foregroundStyle(.white.opacity(0.05))
+                AxisValueLabel(format: .dateTime.weekday(.abbreviated).hour(), collisionResolution: .greedy)
+            }
+        }
+    }
+
+    var body: some View {
+        // Keep the auto scale when there's generation; with none, anchor the y-axis at full load so it still has labels.
+        Group {
+            if anyGeneration { chart } else { chart.chartYScale(domain: 0...max(fullLoadMwh ?? 0, 10)) }
+        }
+        .overlay {
+            // An empty plot reads as broken; say plainly that the river was calm.
+            if hours.contains(where: { $0.genMwh != nil }) && !anyGeneration {
+                Label("No generation in the last 48 hours", systemImage: "moon.zzz")
+                    .font(.system(.subheadline, design: .rounded).weight(.medium))
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.black.opacity(0.25), in: Capsule())
+                    .padding(.bottom, 24)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 
