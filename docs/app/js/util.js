@@ -1,0 +1,92 @@
+// Shared helpers: feed loading with an offline copy, Central-time dates, formatting, HTML escaping.
+export const FEED = new URL('../data/', document.baseURI).href;   // same origin as the app: /data/
+export const TZ = 'America/Chicago';
+
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Only http(s) links leave the app; anything else (javascript:, data:) is dropped. */
+export const safeUrl = (u) => {
+  if (!u) return '';
+  const s = String(u).startsWith('//') ? 'https:' + u : String(u);
+  return /^https?:\/\//i.test(s) ? s : '';
+};
+export const link = (url, text, cls = '') => {
+  const u = safeUrl(url);
+  return u ? `<a href="${esc(u)}" target="_blank" rel="noopener" class="${cls}">${esc(text)}</a>` : esc(text);
+};
+export const tel = (n) => n ? `<a href="tel:${esc(String(n).replace(/[^0-9+]/g, ''))}">${esc(n)}</a>` : '';
+
+// ---------- feed ----------
+const mem = new Map();
+/** Fetch a feed file. Network first (the CDN caches for 2 minutes); the service worker keeps the last good copy
+ *  for offline use. Results are memoised for `maxAge` seconds so tab switches don't refetch. */
+export async function feed(path, maxAge = 240) {
+  const hit = mem.get(path);
+  if (hit && Date.now() - hit.at < maxAge * 1000) return hit.data;
+  try {
+    const r = await fetch(FEED + path, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+    const data = await r.json();
+    mem.set(path, { at: Date.now(), data });
+    return data;
+  } catch (e) {
+    if (hit) return hit.data;
+    throw e;
+  }
+}
+export const tryFeed = (path, maxAge) => feed(path, maxAge).catch(() => null);
+export const clearFeedMemo = () => mem.clear();
+
+// ---------- dates (always Central, where the rivers are) ----------
+const partsFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' });
+export function central(d = new Date()) {
+  const p = Object.fromEntries(partsFmt.formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), weekday: p.weekday };
+}
+export const todayStr = () => central().date;
+export function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n, 12));
+  return t.toISOString().slice(0, 10);
+}
+export function dayLabel(dateStr, long = false) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(dateStr || '')) return dateStr || '';
+  dateStr = dateStr.slice(0, 10);
+  const t = todayStr();
+  if (dateStr === t) return 'Today';
+  if (dateStr === addDays(t, 1)) return 'Tomorrow';
+  if (dateStr === addDays(t, -1)) return 'Yesterday';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12));
+  return dt.toLocaleDateString('en-US', long ? { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' } : { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+export const hourLabel = (h) => { h = ((h % 24) + 24) % 24; return h === 0 ? '12am' : h === 12 ? 'noon' : h < 12 ? `${h}am` : `${h - 12}pm`; };
+export function timeLabel(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+export function ago(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+// ---------- numbers ----------
+export const fmt = (v, digits = 0) => (v == null || Number.isNaN(v)) ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const pct = (p) => p == null ? '–' : `${Math.round(p * 100)}%`;
+/** Green (calm) to orange (generating) for a probability, same ramp as the Apple apps. */
+export function risk(p) {
+  const x = Math.min(Math.max(p ?? 0, 0), 1);
+  return `rgb(${Math.round(255 * (0.35 + 0.61 * x))},${Math.round(255 * (0.75 - 0.20 * x))},${Math.round(255 * (0.50 - 0.30 * x))})`;
+}
+
+// ---------- storage ----------
+export const store = {
+  get(k, dflt) { try { const v = localStorage.getItem('at.' + k); return v == null ? dflt : JSON.parse(v); } catch { return dflt; } },
+  set(k, v) { try { localStorage.setItem('at.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+export const panel = (title, body, sub = '') => `<section class="panel"><h3>${esc(title)}</h3>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${body}</section>`;
+export const note = (s) => s ? `<p class="note">${esc(s)}</p>` : '';
