@@ -1,6 +1,40 @@
 {
- "checked_at": "2026-12-16T07:41:00+00:00",
+ "checked_at": "2026-12-16T19:41:00+00:00",
  "items": [
+  {
+   "source": "Orvis fishing report",
+   "reporter": "John Gulley",
+   "reporter_url": "//www.orvis.com/intro.aspx?subject=946",
+   "date": "2024-11-21",
+   "url": "https://fishingreports.orvis.com/southeast/arkansas/white-river",
+   "flies": [
+    {
+     "name": "CDC Emerging Caddis",
+     "color": "green",
+     "size": "18-22",
+     "orvis_url": "https://www.orvis.com/product/cdc-emerging-caddis/0389.html"
+    },
+    {
+     "name": "Bead Body Scud",
+     "color": "grey",
+     "size": "18-22",
+     "orvis_url": "https://www.orvis.com/product/bead-body-scud/019T.html"
+    },
+    {
+     "name": "Woolly Bugger",
+     "color": "olive",
+     "size": "8-12",
+     "orvis_url": "https://www.orvis.com/product/woolly-bugger/0878.html"
+    },
+    {
+     "name": "Gold Ribbed Hare's Ear Wet",
+     "color": "tan",
+     "size": "12",
+     "orvis_url": "https://www.orvis.com/product/gold-ribbed-hares-ear-wet/0456.html"
+    }
+   ],
+   "ranked": true
+  },
   {
    "source": "AGFC weekly fishing report",
    "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
