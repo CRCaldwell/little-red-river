@@ -1,9 +1,25 @@
 {
- "checked_at": "2026-12-10T14:39:00+00:00",
+ "checked_at": "2026-12-17T14:41:00+00:00",
  "urls": {
   "https://www.agfc.com/fishing/trout/": {
    "fp": "29e8f9c96f3e335c45e806316d0f7c1f7df7f5a8ce9bf1d9c7da4eab6b1b1b47",
    "changed_at": "2026-12-10T14:39:00+00:00"
+  },
+  "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view": {
+   "fp": "a57b89484cd7e8289d48052d81d27144c92d4682eec1486eb701ed090242b7c6",
+   "changed_at": "2026-12-17T14:41:00+00:00"
+  },
+  "https://www.agfc.com/fishing/where-to-fish/trout-waters/ouachita-river-tailwaters/": {
+   "fp": "9a1f808bbec468e63985920c806ce4f04e8d9248502b069e0b9572aa681a6885",
+   "changed_at": "2026-12-17T14:41:00+00:00"
+  },
+  "https://www.agfc.com/fishing/where-to-fish/trout-waters/spring-river/": {
+   "fp": "2cf13f48cd3317492f2eb49a422bf21a66ba76ab30ab4b3aa4271b283aa6ea4c",
+   "changed_at": "2026-12-17T14:41:00+00:00"
+  },
+  "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/": {
+   "fp": "7c6c0a454e9fe0c50b5b60f8a4e85d4e9f5729adf67565ca43e1de46cfc6c270",
+   "changed_at": "2026-12-17T14:41:00+00:00"
   }
  }
 }
