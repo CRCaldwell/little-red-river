@@ -73,14 +73,25 @@ export async function fishingTab(f, id, damIds = null, names = {}) {
   return out + hc;
 }
 
-export function regulationsTab(reg) {
-  if (!reg) return '<p class="muted">Regulations are unavailable right now. Check agfc.com before you fish.</p>';
-  const secs = (reg.sections || []).map((s) => `<section class="panel reg"><h3>${esc(s.name)}${s.youth ? ' <span class="tag">youth</span>' : ''}</h3>${s.area ? `<p class="muted">${esc(s.area)}</p>` : ''}
-    <ul>${(s.rules || []).map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${s.notes ? note(s.notes) : ''}</section>`).join('');
-  return `<div class="banner">${esc(reg.disclaimer || 'Always check current AGFC regulations.')}</div>
-    ${reg.summary ? `<p>${esc(reg.summary)}</p>` : ''}${secs}
-    <p class="note">Verified against: ${esc(reg.verified_against || '')} · updated ${esc(reg.updated || '')}</p>
-    <p>${link(reg.source_url, 'Official AGFC Fishing Guidebook ›')}</p>${(reg.other_sources || []).map((s) => `<p>${link(s.url, s.title + ' ›')}</p>`).join('')}`;
+function picker(damIds, id, names, tab) {
+  return damIds ? `<select class="picker" onchange="location.hash='#/r/'+this.value+'/${tab}'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
+}
+
+/** Regulations, as on the Apple apps: verified banner, summary, one card per section with youth ages. */
+export function regulationsTab(reg, id = '', damIds = null, names = {}) {
+  let out = `<div class="tabhead"><h2 class="tabtitle">Regulations</h2>${picker(damIds, id, names, 'regulations')}</div>`;
+  if (!reg) return out + '<p class="note">Regulations for this river are loading or not published yet.</p>';
+  const day = reg.updated ? new Date(reg.updated + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const vt = day && reg.verified_against ? `Verified ${day} against the ${reg.verified_against}` : day ? `Last verified ${day}` : reg.verified_against ? `Verified against the ${reg.verified_against}` : '';
+  if (vt) out += `<div class="verified"><p class="vt">${icon('check')}${esc(vt)}</p><p>${reg.quoted ? 'Rules are quoted word for word from AGFC. AGFC\'s official regulations take precedence over this app.' : 'AGFC\'s official regulations take precedence over this app.'}</p>${reg.source_url ? `<p>${link(reg.source_url, 'Read the official AGFC regulations')}</p>` : ''}</div>`;
+  if (reg.summary) out += `<p>${esc(reg.summary)}</p>`;
+  out += (reg.sections || []).map((sec) => `<section class="panel regcard"><div class="rh"><b>${esc(sec.name || 'Section')}</b>${sec.youth ? '<span class="youth">YOUTH</span>' : ''}</div>
+    ${sec.age ? `<p class="age">${icon('person')}${esc(sec.age)}</p>` : ''}${sec.area ? `<small>${esc(sec.area)}</small>` : ''}
+    <ul>${(sec.rules || []).map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${sec.notes ? `<small>${esc(sec.notes)}</small>` : ''}</section>`).join('');
+  if (reg.disclaimer) out += `<p class="note" style="color:var(--gen)">${esc(reg.disclaimer)}</p>`;
+  out += (reg.other_sources || []).filter((x) => x.url).map((x) => `<p class="src-l">${link(x.url, x.title)}</p>`).join('');
+  out += `<div class="row"><b>${reg.source_url ? link(reg.source_url, 'AGFC regulations') : ''}</b><span></span><em>${reg.next_review ? `Next review ${esc(reg.next_review)}` : ''}</em></div>${note('Always confirm current rules with AGFC before fishing.')}`;
+  return out;
 }
 
 const KIND_LABEL = { guide: 'Guide service', shop: 'Fly shop', lodge: 'Lodge' };
@@ -115,12 +126,19 @@ export async function safetyTab(id) {
   return out + note(l.disclaimer);
 }
 
-export function researchTab(r) {
-  if (!r) return '<p class="muted">No research summaries for this river.</p>';
-  const surveys = (r.surveys || []).map((s) => `<div class="report"><b>${link(s.url, s.title)}</b> <span class="muted">${esc(s.org)} · ${esc(s.date)}</span>
-    ${s.location ? `<p class="muted">${esc(s.location)}${s.method ? ' · ' + esc(s.method) : ''}</p>` : ''}<p>${esc(s.summary || '')}</p>
-    ${s.counts?.length ? `<div class="chips">${s.counts.map((c) => `<span>${esc(c.species)}: <b>${fmt(c.value)}</b> ${esc(c.unit || '')}</span>`).join('')}</div>` : ''}</div>`).join('');
-  const studies = (r.studies || []).map((s) => `<div class="report"><b>${link(s.url, s.title)}</b> <span class="muted">${esc(s.org)} · ${esc(s.date)}</span><p>${esc(s.summary || '')}</p>
-    ${s.findings?.length ? `<ul>${s.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`).join('');
-  return (surveys ? panel('Surveys', surveys) : '') + (studies ? panel('Studies', studies) : '') + note(r.disclaimer);
+export function researchTab(r, id = '', damIds = null, names = {}) {
+  let out = `<div class="tabhead"><h2 class="tabtitle">Research</h2>${picker(damIds, id, names, 'research')}</div>
+    <p class="note">Fish surveys and studies on ${esc(names[id] || 'this river')}, summarized with links to the originals.</p>`;
+  if (!r) return out + '<p class="muted">Research summaries for this river are coming soon.</p>';
+  const val = (c) => (c.value == null ? '' : `${Number.isInteger(c.value) ? fmt(c.value) : fmt(c.value, 1)}${c.unit ? ' ' + c.unit : ''}`);
+  if (r.disclaimer) out += `<p class="note" style="color:var(--gen)">${esc(r.disclaimer)}</p>`;
+  if (r.surveys?.length) out += `<h3 class="plain">Fish counts and surveys</h3>` + r.surveys.map((s) => `<section class="panel rcard"><b class="src">${esc(s.title || 'Survey')}</b>
+    <small>${esc([s.org, s.date, s.location].filter(Boolean).join(' · '))}</small>${s.method ? `<small>${esc(s.method)}</small>` : ''}${s.summary ? `<p>${esc(s.summary)}</p>` : ''}
+    ${s.counts?.length ? `<table class="counts">${s.counts.map((c) => `<tr><td>${esc(c.species)}</td><th>${esc(val(c))}</th><td class="m">${esc(c.note || '')}</td></tr>`).join('')}</table>` : ''}
+    ${s.url ? `<p><b>${link(s.url, 'Read the survey')}</b></p>` : ''}</section>`).join('');
+  if (r.studies?.length) out += `<h3 class="plain">Studies</h3>` + r.studies.map((s) => `<section class="panel rcard"><b class="src">${esc(s.title || 'Study')}</b>
+    <small>${esc([s.org, s.date].filter(Boolean).join(' · '))}</small>${s.summary ? `<p>${esc(s.summary)}</p>` : ''}
+    ${s.findings?.length ? `<ul>${s.findings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${s.url ? `<p><b>${link(s.url, 'Read the study')}</b></p>` : ''}</section>`).join('');
+  if (r.updated) out += note(`Updated ${r.updated}${r.next_review ? ` · next check ${r.next_review}` : ''}`);
+  return out;
 }

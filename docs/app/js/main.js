@@ -7,6 +7,7 @@ import { statusPill, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, a
 import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
 import { fishingTab, regulationsTab, guidesTab, safetyTab, researchTab } from './fishing.js';
 import { mapTab, stopLocation } from './maptab.js';
+import { startRadar, stopRadar } from './radar.js';
 
 const app = document.getElementById('app');
 // Same tabs, names and order as the Apple apps.
@@ -150,10 +151,10 @@ async function river(seq, id, tab) {
     case 'generation': el.innerHTML = forecastTab(f); break;
     case 'lake': el.innerHTML = lakeTab(); wireLake(el, f, id); break;
     case 'data': el.innerHTML = dataTab(f); wireCsv(el, f, id); break;
-    case 'weather': el.innerHTML = await weatherTab(id, f.dam.lat, f.dam.lon); break;
+    case 'weather': el.innerHTML = await weatherTab(id, f.dam.lat, f.dam.lon); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); startRadar(el.querySelector('#radar'), m); break;
     case 'report': { const ids = (index || await loadIndex()).dams.map((d) => d.id); const [a, b] = await Promise.all([fishingTab(f, id, ids, TITLE), guidesTab(id, TITLE[id])]); if (seq === renderSeq) el.innerHTML = a + b; break; }
-    case 'regulations': el.innerHTML = regulationsTab(f.regulations); break;
-    case 'research': el.innerHTML = researchTab(f.research); break;
+    case 'regulations': el.innerHTML = regulationsTab(f.regulations, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
+    case 'research': el.innerHTML = researchTab(f.research, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
     case 'map': if (m) await mapWithSafety(el, m, id, seq); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
     default: location.replace(`#/r/${id}/now`);
   }
@@ -193,7 +194,7 @@ async function water(seq, id, tab) {
       waterTempPanel(id).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#watertemp'); if (x) x.innerHTML = h; } });
       break;
     }
-    case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon); break;
+    case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon, id === 'spring_river' ? 'at Mammoth Spring' : 'on the river'); alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } }); startRadar(el.querySelector('#radar'), wm); break;
     case 'report': el.innerHTML = await fishingTab(null, id); break;
     case 'regulations': el.innerHTML = regulationsTab(fi.regulations); break;
     case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) await mapWithSafety(el, m, id, seq); break; }
@@ -226,6 +227,7 @@ function failed(e, el = app) {
 
 function route(keepScroll = false) {
   const seq = ++renderSeq;
+  stopRadar();
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   if (!keepScroll) window.scrollTo(0, 0);
   if (parts[0] === 'r' && parts[1]) return river(seq, parts[1], parts[2] || 'now');

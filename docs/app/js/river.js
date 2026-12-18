@@ -204,30 +204,49 @@ export async function alertsBanner(lat, lon) {
   } catch { return ''; }
 }
 
-// ---------- Weather (server copy of NWS; alerts read live) ----------
+// ---------- Weather, laid out like the Apple apps' WeatherView ----------
 const C2F = (c) => c == null ? null : c * 9 / 5 + 32;
-export async function weatherTab(id, lat, lon) {
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const rainP = (p) => { const v = p.probabilityOfPrecipitation?.value; return v != null && v >= 10 ? `${Math.round(v)}%` : null; };
+/** A weather glyph for an NWS short forecast (stand-ins for the SF Symbols the Apple apps use). */
+function wxIcon(t, day) {
+  t = (t || '').toLowerCase();
+  const k = t.includes('thunder') ? '⛈' : t.includes('snow') || t.includes('flurr') ? '🌨' : t.includes('sleet') || t.includes('freezing') ? '🌨'
+    : t.includes('rain') || t.includes('shower') || t.includes('drizzle') ? '🌧' : t.includes('fog') || t.includes('haze') || t.includes('mist') ? '🌫'
+    : t.includes('partly') || t.includes('mostly sunny') || t.includes('mostly clear') ? (day ? '⛅' : '☁') : t.includes('cloud') || t.includes('overcast') ? '☁'
+    : t.includes('wind') ? '💨' : day ? '☀' : '🌙';
+  return `<span class="wxi">${k}</span>`;
+}
+export async function weatherTab(id, lat, lon, place = 'at the dam') {
   const w = await tryFeed(`weather/${id}.json`, 600);
-  let alerts = [];
-  if (lat != null) {
-    try {
-      const r = await fetch(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: 'application/geo+json' } });
-      if (r.ok) alerts = (await r.json()).features || [];
-    } catch { /* offline: show the rest */ }
-  }
-  if (!w) return '<p class="muted">Weather is unavailable right now.</p>';
+  if (!w) return `<div id="alerts"></div>${panel('Weather', '<p class="muted">Couldn\'t reach the National Weather Service. Check your connection.</p>', '', 'cloud')}`;
   const o = w.observation || {};
-  const t = C2F(o.temperature?.value), wind = o.windSpeed?.value != null ? o.windSpeed.value / 1.609 : null;
-  const al = alerts.map((a) => `<div class="alert"><b>${esc(a.properties.event)}</b><p>${esc(a.properties.headline || '')}</p><details><summary>Details</summary><p>${esc(a.properties.description || '')}</p>${a.properties.instruction ? `<p>${esc(a.properties.instruction)}</p>` : ''}</details></div>`).join('');
-  const hourly = (w.hourly || []).slice(0, 24).map((h) => `<div class="hr"><span>${esc(hourLabel(central(new Date(h.startTime)).hour))}</span><b>${h.temperature}°</b><small>${h.probabilityOfPrecipitation?.value ? h.probabilityOfPrecipitation.value + '%' : ''}</small><em>${esc(h.shortForecast)}</em></div>`).join('');
-  const daily = (w.daily || []).map((d) => `<div class="row wx"><b>${esc(d.name)}</b><span>${esc(d.shortForecast)}</span><em>${d.isDaytime ? 'High' : 'Low'} ${d.temperature}°${d.probabilityOfPrecipitation?.value ? ` · ${d.probabilityOfPrecipitation.value}%` : ''}</em></div>`).join('');
-  return (al ? panel('Weather alerts', al) : '')
-    + `<div class="stats">${stat('Now', t != null ? fmt(t) : '–', '°F', o.textDescription || '')}${stat('Wind', wind != null ? fmt(wind) : '–', 'mph', o.windGust?.value ? `gusts ${fmt(o.windGust.value / 1.609)}` : '')}${stat('Humidity', fmt(o.relativeHumidity?.value), '%')}${stat('Pressure', o.barometricPressure?.value ? fmt(o.barometricPressure.value / 3386.39, 2) : '–', 'inHg')}</div>`
-    + note(`Observed at ${w.station?.name || ''} (${fmt(w.station?.miles, 0)} mi away), ${timeLabel(o.timestamp)}.`)
-    + panel('Next 24 hours', `<div class="hours">${hourly}</div>`)
-    + panel('7-day forecast', daily)
-    + (w.radar_station ? `<p>${link(`https://radar.weather.gov/station/${w.radar_station}/standard`, `Open NWS radar (${w.radar_station}) ›`)}</p>` : '')
-    + note(`${w.source || 'National Weather Service'} · updated ${ago(w.generated_at)}`);
+  const t = C2F(o.temperature?.value);
+  const ws = o.windSpeed?.value != null ? o.windSpeed.value / 1.609 : null;
+  const gust = o.windGust?.value != null ? `, gusts ${Math.round(o.windGust.value / 1.609)}` : '';
+  const dir = o.windDirection?.value != null ? COMPASS[Math.round(o.windDirection.value / 22.5) % 16] + ' ' : '';
+  const wind = ws == null ? 'Wind –' : ws < 1 ? 'Calm' : `${dir}${Math.round(ws)} mph${gust}`;
+  const st = w.station || {};
+  const obsT = o.timestamp ? ' · ' + new Date(o.timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : '';
+  const next = (w.hourly || [])[0];
+  const current = panel('Right now', `<div class="wxnow"><div><b class="bigt">${t != null ? Math.round(t) + '°' : '–'}</b><p>${esc(o.textDescription || '')}</p></div>
+    <div class="wxst"><p>${icon('waves')}${esc(wind)}</p><p>${icon('drop')}${o.relativeHumidity?.value != null ? Math.round(o.relativeHumidity.value) + '% humidity' : '–'}</p><p>${icon('gauge')}${o.barometricPressure?.value ? (o.barometricPressure.value / 3386.39).toFixed(2) + ' inHg' : '–'}</p></div></div>
+    ${next ? `<p class="nextline">${icon('clock')}Next hours: ${esc(next.shortForecast)}${rainP(next) ? `, ${rainP(next)} chance of rain` : ''}</p>` : ''}`,
+    st.id ? `${st.name} (${st.id}), ${Math.round(st.miles)} mi away${obsT}` : st.name || '', 'thermo');
+  const pairs = [];
+  const d = w.daily || [];
+  for (let i = 0; i < d.length && pairs.length < 7;) {
+    if (d[i].isDaytime) { pairs.push([d[i], d[i + 1] && !d[i + 1].isDaytime ? d[i + 1] : null]); i += 2; } else { pairs.push([d[i], null]); i += 1; }
+  }
+  const daily = panel('Next 7 days', `<div class="wxdays">${pairs.map(([a, n]) => `<div class="wxday">${wxIcon(a.shortForecast, a.isDaytime)}<div><p class="dh"><b>${esc(a.name)}</b><span>${a.temperature}°${n ? ` / ${n.temperature}°` : ''}</span></p>
+    <p>${esc(a.shortForecast)}</p><small>Wind ${esc(a.windDirection)} ${esc(a.windSpeed)}${rainP(a) ? ` · rain ${rainP(a)}` : ''}</small></div></div>`).join('')}</div>`, '', 'calendar');
+  const hourly = panel('Next 24 hours', `<div class="hours">${(w.hourly || []).slice(0, 24).map((h) => `<div class="hr"><span>${esc(hourLabel(central(new Date(h.startTime)).hour))}</span>${wxIcon(h.shortForecast, h.isDaytime)}<b>${h.temperature}°</b><small>${rainP(h) ? '☂︎ ' + rainP(h) : '&nbsp;'}</small><em>${esc(`${h.windDirection} ${String(h.windSpeed).replace(' mph', '')}`)}</em></div>`).join('')}</div>
+    ${note('☂︎ chance of rain · wind direction and mph')}`, `NWS hourly forecast ${place}`, 'clock');
+  const radar = panel('Radar', `<div id="radar" class="radar"><p class="muted">Loading radar…</p></div>
+    <div class="row"><b>${w.radar_station ? link(`https://radar.weather.gov/station/${w.radar_station.toLowerCase()}/standard`, `NWS radar (${w.radar_station})`) : ''}</b><span></span><em>Orange line: ${id === 'spring_river' || id === 'ouachita' ? 'the river' : 'the tailwater'}</em></div>
+    <p class="note">Radar data: <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a></p>`, 'Latest, or play the last 2 hours', 'cloud');
+  return `<div id="alerts"></div><div class="wxgrid"><div class="wa">${current}</div><div class="wr">${radar}</div><div class="wd2">${daily}</div></div>${hourly}
+    <p class="note"><a href="https://www.weather.gov" target="_blank" rel="noopener">Forecasts, observations and alerts: National Weather Service (weather.gov)</a><br>Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.</p>`;
 }
 
 // ---------- USGS gauges (server copy) ----------
