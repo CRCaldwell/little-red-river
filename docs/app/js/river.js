@@ -27,7 +27,7 @@ export function twoDayStrip(f, { big = false } = {}) {
     return `<i class="${c.u ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.u ? `<span>${c.u}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
   }).join('');
   const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>`;
-  if (!big) return `${strip}<div class="tds-l"><span>Today</span><span>Tomorrow <em><b>solid = SWPA schedule · </b>faded = likely</em></span></div>`;
+  if (!big) return `${strip}<div class="tds-l"><span>Today</span><span class="tds-tm"><span>Tomorrow</span><em><b class="k-full">solid = SWPA schedule · faded = likely</b><b class="k-short">faded = likely</b></em></span></div>`;
   const labels = [0, 6, 12, 18, 24, 30, 36, 42].map((i) => `<span style="left:${(i / 48) * 100}%" class="${i % 24 ? (i % 12 ? 'minor' : '') : 'day'}">${i % 24 ? hourLabel(i % 24) : i ? 'Tomorrow' : 'Today'}</span>`).join('');
   return `${strip}<div class="tds-h">${labels}</div>
     <div class="legend tds-key"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq lk"></i>Likely (our forecast)</span><span><i class="bar now"></i>Now</span><span class="muted">Bar height = units running</span></div>`;
