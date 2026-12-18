@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-18T07:41:00+00:00",
+ "checked_at": "2026-12-18T19:41:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -63,20 +63,24 @@
   },
   {
    "source": "AGFC weekly fishing report",
-   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-322/",
    "entries": [
     {
      "reporter": "Mike Winkler of Little Red River Fly Fishing Trips",
-     "date": "2026-11-12",
+     "date": "2026-12-18",
      "flies_and_lures": [
+      "egg pattern",
       "midge",
       "san juan worm",
-      "egg pattern"
+      "pheasant tail",
+      "soft hackle"
      ],
      "working": [
-      "san juan worm",
       "egg pattern",
-      "midge"
+      "midge",
+      "san juan worm",
+      "pheasant tail",
+      "soft hackle"
      ],
      "generation_mentioned": true
     }

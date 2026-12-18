@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-18T07:41:00+00:00",
+ "checked_at": "2026-12-18T19:41:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -37,33 +37,34 @@
   },
   {
    "source": "AGFC weekly fishing report",
-   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-322/",
    "entries": [
     {
      "reporter": "Cotter Trout Dock",
-     "date": "2026-11-12",
+     "date": "2026-12-18",
      "flies_and_lures": [
       "spoon",
-      "powerbait",
-      "egg pattern",
-      "y2k",
-      "sculpin"
+      "jig",
+      "worm"
      ],
-     "working": [],
+     "working": [
+      "spoon",
+      "jig",
+      "worm"
+     ],
      "generation_mentioned": true
     },
     {
      "reporter": "Dave McCulley, owner of Jenkins Fishing Service in Calico Rock",
-     "date": "2026-11-12",
+     "date": "2026-12-18",
      "flies_and_lures": [
+      "inline spinner",
+      "egg",
       "spoon",
-      "d2 jig",
-      "egg"
+      "jig"
      ],
-     "working": [
-      "egg"
-     ],
-     "generation_mentioned": false
+     "working": [],
+     "generation_mentioned": true
     }
    ],
    "regulation_note": "Trout limits for the White River below Bull Shoals Dam were changed in February by the AGFC and effective until further notice. From the dam to the Norfork Access boat ramp, anglers may keep two rainbow trout daily; all trout 14 inches or longer must be released immediately. From the Norfork Access boat ramp to Arkansas Highway 58 (at Guion), anglers may keep two trout of any species; only one may be longer than 14 inches. Brook trout must be 14 inches or longer to keep; brown, cutthroat and tiger trout must be 24 inches or longer to keep."
