@@ -1,0 +1,284 @@
+// Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
+import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago } from './util.js';
+import { nextGeneration, windowSummary, genStatus, statusText, statusIcon, hours } from './gen.js';
+import { icon } from './icons.js';
+
+export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
+
+/** Today and tomorrow, hour by hour (the Apple apps' TwoDayStrip): SWPA's schedule where posted (solid),
+ *  otherwise our likely units (faded). Bar height = units; past hours dimmed; white line = now. */
+export function twoDayStrip(f, { big = false } = {}) {
+  const t = todayStr();
+  const d = central();
+  const tm = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10) + 1)).toISOString().slice(0, 10);
+  const day = (date) => {
+    const s = (f.schedule || []).find((x) => x.date === date)?.scheduled_mw;
+    if (s?.length === 24) return s.map((mw) => ({ u: mw >= f.dam.unit_mw / 2 ? Math.max(1, Math.round(mw / f.dam.unit_mw)) : 0, sched: true }));
+    const lu = (f.forecast || []).find((x) => x.date === date)?.likely_units;
+    if (lu?.length === 24) return lu.map((u) => ({ u, sched: false }));
+    return Array.from({ length: 24 }, () => ({ u: 0, sched: false }));
+  };
+  const cells = [...day(t), ...day(tm)];
+  const top = Math.max(1, f.dam.units);
+  const bh = big ? 54 : 22;
+  const bars = cells.map((c, i) => {
+    const h = c.u > 0 ? 6 + bh * Math.min(1, c.u / top) : 3;
+    const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.u ? `${c.u} unit${c.u === 1 ? '' : 's'}${c.sched ? ' scheduled' : ' likely'}` : 'off'}`;
+    return `<i class="${c.u ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.u ? `<span>${c.u}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
+  }).join('');
+  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>`;
+  if (!big) return `${strip}<div class="tds-l"><span>Today</span><span class="tds-tm"><span>Tomorrow</span><em><b class="k-full">solid = SWPA schedule · faded = likely</b><b class="k-short">faded = likely</b></em></span></div>`;
+  const labels = [0, 6, 12, 18, 24, 30, 36, 42].map((i) => `<span style="left:${(i / 48) * 100}%" class="${i % 24 ? (i % 12 ? 'minor' : '') : 'day'}">${i % 24 ? hourLabel(i % 24) : i ? 'Tomorrow' : 'Today'}</span>`).join('');
+  return `${strip}<div class="tds-h">${labels}</div>
+    <div class="legend tds-key"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq lk"></i>Likely (our forecast)</span><span><i class="bar now"></i>Now</span><span class="muted">Bar height = units running</span></div>`;
+}
+
+const stat = (label, value, unit, sub = '', ic = '') => `<div class="stat"><div class="l">${ic ? icon(ic) : ''}${esc(label)}</div><div class="v">${value}<small>${esc(unit)}</small></div>${sub ? `<div class="n">${esc(sub)}</div>` : ''}</div>`;
+
+/** 24 cells for one day: scheduled MW per hour (solid) with actual MWh (outline) when known. */
+function dayStrip(f, day, { labels = true, nowHour = null } = {}) {
+  const sched = day?.scheduled_mw || [];
+  const act = day?.actual_mwh || [];
+  const cap = f.dam.units * f.dam.unit_mw;
+  const cells = Array.from({ length: 24 }, (_, h) => {
+    const mw = sched[h], a = act[h];
+    const units = mw != null ? mw / f.dam.unit_mw : null;
+    const cls = mw == null ? 'na' : mw >= f.dam.unit_mw / 2 ? 'on' : mw > 0 ? 'min' : 'off';
+    const hgt = mw == null ? 0 : Math.max(mw > 0 ? 12 : 0, Math.min(100, (mw / cap) * 100));
+    const ah = a == null ? null : Math.min(100, (a / cap) * 100);
+    const tip = `${hourLabel(h)}: ${mw == null ? 'no schedule' : `${mw} MW scheduled${units >= 0.5 ? ` (~${Math.round(units)} unit${Math.round(units) === 1 ? '' : 's'})` : ''}`}${a != null ? `, ${fmt(a)} MWh actual` : ''}`;
+    return `<div class="cell ${cls}${nowHour === h ? ' now' : ''}" title="${esc(tip)}"><b style="height:${hgt}%"></b>${ah != null ? `<u style="bottom:${ah}%"></u>` : ''}</div>`;
+  }).join('');
+  const lab = labels ? `<div class="strip-labels">${[0, 6, 12, 18].map((h) => `<span style="left:${(h / 24) * 100}%">${hourLabel(h)}</span>`).join('')}</div>` : '';
+  return `<div class="strip">${cells}</div>${lab}`;
+}
+
+function genChart(rows, f) {
+  const max = Math.max(f.dam.units * f.dam.unit_mw, ...rows.map((r) => r.gen || 0));
+  const n = rows.length;
+  const bars = rows.map((r, i) => {
+    const v = r.gen || 0;
+    const hgt = (v / max) * 100;
+    return `<rect x="${(i / n) * 100}%" y="${100 - hgt}%" width="${(100 / n) * 0.85}%" height="${hgt}%" class="${v > 0 ? 'on' : 'off'}"><title>${esc(timeLabel(r.start))}: ${fmt(v)} MWh</title></rect>`;
+  }).join('');
+  const days = rows.map((r, i) => (central(new Date(r.start)).hour === 0 ? `<span style="left:${(i / n) * 100}%">${esc(dayLabel(central(new Date(r.start)).date))}</span>` : '')).join('');
+  if (!rows.some((r) => (r.gen || 0) > 0)) return `<p class="muted">No generation in the last ${Math.round(n / 24) * 24 || n} hours.</p>`;
+  return `<svg class="bars" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%" height="140">${bars}</svg><div class="strip-labels">${days}</div><p class="note">Scale: ${f.dam.units} units = ${f.dam.units * f.dam.unit_mw} MWh per hour.</p>`;
+}
+
+export function nowTab(f, id) {
+  const c = f.current || {};
+  const today = (f.schedule || []).find((d) => d.date === todayStr());
+  const tomorrow = (f.schedule || []).find((d) => d.date > todayStr());
+  const w = nextGeneration(f);
+  const st = genStatus(f);
+  const last48 = hours(f).slice(-48);
+  const outlook = (f.forecast || []).slice(0, 4).map((d) => `<div class="row"><b>${esc(dayLabel(d.date))}</b><i class="dot" style="background:${risk(d.p_generate)}"></i><span>${esc(outlookLine(d))}</span><em>${pct(d.p_generate)}</em></div>`).join('');
+  const end = c.hour_start ? new Date(new Date(c.hour_start).getTime() + 3600e3).toISOString() : null;
+  const fr = f.fly_report;
+  const fl = (st === 'on' ? fr?.generation : fr?.low_water) || [];
+  return `
+  <div id="alerts"></div>
+  <div class="stats">
+    ${stat('Release', fmt(c.release_cfs), 'cfs', `Turbine ${fmt(c.turbine_cfs)} · spill ${fmt(c.spill_cfs)}`, 'waves')}
+    ${stat('Units', fmt(c.units_equiv, 1), `of ${f.dam.units}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh this hour` : '', 'bolt')}
+    ${stat('Lake', fmt(c.lake_ft, 2), 'ft', c.lake_vs_top_conservation_ft != null ? `${c.lake_vs_top_conservation_ft >= 0 ? '+' : ''}${fmt(c.lake_vs_top_conservation_ft, 1)} ft vs. full pool` : '', 'ruler')}
+    ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', 'Stage below the dam', 'gauge')}
+  </div>
+  ${panel('Today and tomorrow', `<p class="nextline">${icon('clock')}Next: ${esc(windowSummary(w))}</p>${twoDayStrip(f, { big: true })}`, `Readings for the hour ending ${timeLabel(end)}`, 'calendar')}
+  <div class="cols">
+    ${panel('Last 48 hours', genChart(last48, f), 'Generation, MWh per hour', 'timeline')}
+    <div>
+      ${outlook ? panel('Next few days', outlook + note('Chance of generation, from our generation outlook.'), '', 'sun') : ''}
+      ${fr ? panel('On the water', `${fr.hot_fly ? `<p><span class="tag hot">${icon('star')} ${esc((fr.hot_fly.label || 'Hot fly').toUpperCase())}</span> <b>${esc(fr.hot_fly.name || fr.hot_fly.title || '')}</b> ${esc(fr.hot_fly.size ? '#' + fr.hot_fly.size : '')}</p>` : ''}
+        ${fl.length ? `<p class="kicker">${st === 'on' ? 'Flies to try · generation' : 'Flies to try · low water'}</p><p>${esc(fl.slice(0, 3).map((x) => `${x.name}${x.size ? ' #' + x.size : ''}`).join(' · '))}</p>` : ''}
+        <p><a href="#/r/${esc(id)}/report">Flies, hatches and reports ›</a></p>`, '', 'fish') : ''}
+    </div>
+  </div>
+  <div id="watertemp"></div>`;
+}
+
+function outlookLine(d) {
+  const w = d.gen_window;
+  if (w && (d.unit_hours ?? 0) > 0) return `Likely ${w.max_units} unit${w.max_units === 1 ? '' : 's'}, ${hourLabel(w.start_hour)}–${hourLabel(w.end_hour % 24)}`;
+  if (d.likely_units) return 'Likely no generation';
+  return d.p_generate >= 0.5 ? 'Generation likely' : d.p_generate >= 0.2 ? 'Possible generation' : 'Likely calm';
+}
+
+// ---------- Lake: 30 days / 1 year / 5 years / All, as on the Apple apps ----------
+const RANGES = [['month', '30 days', 30], ['year', '1 year', 365], ['five', '5 years', 1826], ['all', 'All', null]];
+export function lakeTab() { return '<div id="lake" class="tab"></div>'; }
+export function wireLake(el, f, id) {
+  const root = el.querySelector('#lake');
+  let range = 'month';
+  async function draw() {
+    let pts;
+    if (range === 'month') pts = hours(f).map((r) => ({ t: Date.parse(r.start), lake: r.lake, gen: r.gen }));
+    else {
+      root.querySelector('.charts')?.insertAdjacentHTML('afterbegin', '<p class="loading">Loading history…</p>');
+      const h = await tryFeed(`${id}_history.json`, 21600);
+      const days = RANGES.find((r) => r[0] === range)[2];
+      const cut = days ? Date.now() - days * 864e5 : -Infinity;
+      pts = (h?.rows || []).map((r) => ({ t: Date.parse(r[0] + 'T12:00:00Z'), lake: r[1], gen: r[2] })).filter((p) => p.t >= cut);
+    }
+    const top = f.dam.top_conservation_ft;
+    root.innerHTML = `<div class="seg">${RANGES.map(([k, l]) => `<button data-k="${k}" class="${k === range ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="charts">${panel(`${f.dam.name} Lake level`, lineChart(pts.filter((p) => p.lake != null), top), '', 'ruler')}
+      ${panel(`Generation (${range === 'month' ? 'hourly' : 'daily'} MWh)`, barChart(pts), '', 'bolt')}
+      ${note('Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.')}</div>`;
+    root.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => { if (b.dataset.k !== range) { range = b.dataset.k; draw(); } }; });
+  }
+  draw();
+}
+const W = 360;
+function xTicks(t0, t1, L, cw, H) {
+  const span = t1 - t0;
+  const out = [];
+  for (let i = 0; i <= 4; i++) {
+    const t = t0 + (span * i) / 4;
+    const d = new Date(t);
+    const lab = span > 400 * 864e5 ? String(d.getUTCFullYear()) : span > 40 * 864e5 ? d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    out.push(`<text x="${L + (cw * i) / 4}" y="${H - 3}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${lab}</text>`);
+  }
+  return out.join('');
+}
+function lineChart(pts, top) {
+  if (pts.length < 2) return '<p class="muted">No lake readings.</p>';
+  const H = 220, L = 40, B = 18, cw = W - L;
+  let lo = Math.min(...pts.map((p) => p.lake)), hi = Math.max(...pts.map((p) => p.lake));
+  if (top != null) { lo = Math.min(lo, top); hi = Math.max(hi, top); }
+  const pad = Math.max(0.5, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * cw, y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * (H - B - 6);
+  const step = Math.max(1, Math.floor(pts.length / 900));
+  const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => `${x(p.t).toFixed(1)},${y(p.lake).toFixed(1)}`).join(' ');
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = lo + ((hi - lo) * i) / 4; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v, hi - lo < 6 ? 1 : 0)}</text>`; }
+  const fp = top != null ? `<line class="full" x1="${L}" x2="${W}" y1="${y(top)}" y2="${y(top)}"/><text x="${L + 4}" y="${y(top) - 4}">Full pool ${fmt(top, 2)} ft</text>` : '';
+  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${fp}<polyline class="lk" points="${line}"/>${xTicks(t0, t1, L, cw, H)}</svg>`;
+}
+function barChart(pts) {
+  if (!pts.length) return '';
+  const H = 160, L = 40, B = 18, cw = W - L;
+  const max = Math.max(1, ...pts.map((p) => p.gen || 0));
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const bw = Math.max(0.6, cw / pts.length);
+  const y = (v) => 6 + (1 - v / max) * (H - B - 6);
+  const bars = pts.filter((p) => p.gen > 0).map((p) => `<rect class="sw" x="${(L + ((p.t - t0) / (t1 - t0 || 1)) * (cw - bw)).toFixed(1)}" width="${bw.toFixed(2)}" y="${y(p.gen).toFixed(1)}" height="${(y(0) - y(p.gen)).toFixed(1)}"/>`).join('');
+  let g = '';
+  for (let i = 0; i <= 2; i++) { const v = (max * i) / 2; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
+  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${bars}${xTicks(t0, t1, L, cw, H)}</svg>`;
+}
+
+// ---------- Data: the raw hourly table, with CSV export ----------
+export function dataTab(f) {
+  const rows = hours(f).slice().reverse();
+  const cell = (v, d = 0) => `<td>${fmt(v, d)}</td>`;
+  const body = rows.map((r) => `<tr><th>${esc(timeLabel(r.start))}</th>${cell(r.gen)}${cell(r.turbine)}${cell(r.spill)}${cell(r.lake, 2)}${cell(r.tail, 2)}</tr>`).join('');
+  return panel('Hourly data', `<p><button id="csv">${icon('out')} Export CSV</button></p>
+    <div class="tablewrap"><table class="data"><thead><tr><th>Hour</th><th>MWh</th><th>Turb cfs</th><th>Spill</th><th>Lake ft</th><th>TW ft</th></tr></thead><tbody>${body}</tbody></table></div>`,
+    `Last ${rows.length} hours · newest first`, 'table')
+    + panel('Data sources', `<ul><li>Generation, releases, lake and tailwater: U.S. Army Corps of Engineers (CWMS), hour ending, Central time</li><li>Schedules: Southwestern Power Administration</li></ul>${note(`Feed updated ${ago(f.generated_at)}`)}`, '', 'doc');
+}
+export function wireCsv(el, f, id) {
+  const b = el.querySelector('#csv');
+  if (!b) return;
+  b.onclick = () => {
+    const lines = ['hour_start,gen_mwh,turbine_cfs,spill_cfs,release_cfs,lake_ft,tailwater_ft', ...hours(f).map((r) => [r.start, r.gen, r.turbine, r.spill, r.release, r.lake, r.tail].map((v) => v ?? '').join(','))];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    a.download = `${id}-hourly.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+}
+
+/** Live NWS alerts for a point (the Apple apps' AlertsBanner). */
+export async function alertsBanner(lat, lon) {
+  if (lat == null) return '';
+  try {
+    const r = await fetch(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: 'application/geo+json' } });
+    if (!r.ok) return '';
+    const al = (await r.json()).features || [];
+    return al.map((a) => `<details class="alertban">${icon('alert')}<summary><b>${esc(a.properties.event)}</b><span>${esc(a.properties.headline || '')}</span></summary><p>${esc(a.properties.description || '')}</p>${a.properties.instruction ? `<p>${esc(a.properties.instruction)}</p>` : ''}</details>`).join('');
+  } catch { return ''; }
+}
+
+// ---------- Weather, laid out like the Apple apps' WeatherView ----------
+const C2F = (c) => c == null ? null : c * 9 / 5 + 32;
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const rainP = (p) => { const v = p.probabilityOfPrecipitation?.value; return v != null && v >= 10 ? `${Math.round(v)}%` : null; };
+/** A weather glyph for an NWS short forecast (stand-ins for the SF Symbols the Apple apps use). */
+function wxIcon(t, day) {
+  t = (t || '').toLowerCase();
+  const k = t.includes('thunder') ? '⛈' : t.includes('snow') || t.includes('flurr') ? '🌨' : t.includes('sleet') || t.includes('freezing') ? '🌨'
+    : t.includes('rain') || t.includes('shower') || t.includes('drizzle') ? '🌧' : t.includes('fog') || t.includes('haze') || t.includes('mist') ? '🌫'
+    : t.includes('partly') || t.includes('mostly sunny') || t.includes('mostly clear') ? (day ? '⛅' : '☁') : t.includes('cloud') || t.includes('overcast') ? '☁'
+    : t.includes('wind') ? '💨' : day ? '☀' : '🌙';
+  return `<span class="wxi">${k}</span>`;
+}
+export async function weatherTab(id, lat, lon, place = 'at the dam') {
+  const w = await tryFeed(`weather/${id}.json`, 600);
+  if (!w) return `<div id="alerts"></div>${panel('Weather', '<p class="muted">Couldn\'t reach the National Weather Service. Check your connection.</p>', '', 'cloud')}`;
+  const o = w.observation || {};
+  const t = C2F(o.temperature?.value);
+  const ws = o.windSpeed?.value != null ? o.windSpeed.value / 1.609 : null;
+  const gust = o.windGust?.value != null ? `, gusts ${Math.round(o.windGust.value / 1.609)}` : '';
+  const dir = o.windDirection?.value != null ? COMPASS[Math.round(o.windDirection.value / 22.5) % 16] + ' ' : '';
+  const wind = ws == null ? 'Wind –' : ws < 1 ? 'Calm' : `${dir}${Math.round(ws)} mph${gust}`;
+  const st = w.station || {};
+  const obsT = o.timestamp ? ' · ' + new Date(o.timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : '';
+  const next = (w.hourly || [])[0];
+  const current = panel('Right now', `<div class="wxnow"><div><b class="bigt">${t != null ? Math.round(t) + '°' : '–'}</b><p>${esc(o.textDescription || '')}</p></div>
+    <div class="wxst"><p>${icon('waves')}${esc(wind)}</p><p>${icon('drop')}${o.relativeHumidity?.value != null ? Math.round(o.relativeHumidity.value) + '% humidity' : '–'}</p><p>${icon('gauge')}${o.barometricPressure?.value ? (o.barometricPressure.value / 3386.39).toFixed(2) + ' inHg' : '–'}</p></div></div>
+    ${next ? `<p class="nextline">${icon('clock')}Next hours: ${esc(next.shortForecast)}${rainP(next) ? `, ${rainP(next)} chance of rain` : ''}</p>` : ''}`,
+    st.id ? `${st.name} (${st.id}), ${Math.round(st.miles)} mi away${obsT}` : st.name || '', 'thermo');
+  const pairs = [];
+  const d = w.daily || [];
+  for (let i = 0; i < d.length && pairs.length < 7;) {
+    if (d[i].isDaytime) { pairs.push([d[i], d[i + 1] && !d[i + 1].isDaytime ? d[i + 1] : null]); i += 2; } else { pairs.push([d[i], null]); i += 1; }
+  }
+  const daily = panel('Next 7 days', `<div class="wxdays">${pairs.map(([a, n]) => `<div class="wxday">${wxIcon(a.shortForecast, a.isDaytime)}<div><p class="dh"><b>${esc(a.name)}</b><span>${a.temperature}°${n ? ` / ${n.temperature}°` : ''}</span></p>
+    <p>${esc(a.shortForecast)}</p><small>Wind ${esc(a.windDirection)} ${esc(a.windSpeed)}${rainP(a) ? ` · rain ${rainP(a)}` : ''}</small></div></div>`).join('')}</div>`, '', 'calendar');
+  const hourly = panel('Next 24 hours', `<div class="hours">${(w.hourly || []).slice(0, 24).map((h) => `<div class="hr"><span>${esc(hourLabel(central(new Date(h.startTime)).hour))}</span>${wxIcon(h.shortForecast, h.isDaytime)}<b>${h.temperature}°</b><small>${rainP(h) ? '☂︎ ' + rainP(h) : '&nbsp;'}</small><em>${esc(`${h.windDirection} ${String(h.windSpeed).replace(' mph', '')}`)}</em></div>`).join('')}</div>
+    ${note('☂︎ chance of rain · wind direction and mph')}`, `NWS hourly forecast ${place}`, 'clock');
+  const radar = panel('Radar', `<div id="radar" class="radar"><p class="muted">Loading radar…</p></div>
+    <div class="row"><b>${w.radar_station ? link(`https://radar.weather.gov/station/${w.radar_station.toLowerCase()}/standard`, `NWS radar (${w.radar_station})`) : ''}</b><span></span><em>Orange line: ${id === 'spring_river' || id === 'ouachita' ? 'the river' : 'the tailwater'}</em></div>
+    <p class="note">Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a> (National Weather Service radar mosaic)</p>`, 'Latest, or play the last 2 hours', 'cloud');
+  return `<div id="alerts"></div><div class="wxgrid"><div class="wa">${current}</div><div class="wr">${radar}</div><div class="wd2">${daily}</div></div>${hourly}
+    <p class="note"><a href="https://www.weather.gov" target="_blank" rel="noopener">Forecasts, observations and alerts: National Weather Service (weather.gov)</a><br>Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.</p>`;
+}
+
+// ---------- USGS gauges (server copy) ----------
+const PARAM = { '00060': ['Flow', 'cfs', 0], '00065': ['Stage', 'ft', 2], '00010': ['Water temp', '°F', 1], '62614': ['Lake level', 'ft', 2], '62615': ['Lake level', 'ft', 2] };
+export async function gaugesPanel(gauges) {
+  if (!gauges?.length) return '';
+  const files = await Promise.all(gauges.map((g) => tryFeed(`gauges/${g.usgs}.json`, 600)));
+  const rows = gauges.map((g, i) => {
+    const s = files[i]?.series || {};
+    const vals = Object.entries(s).filter(([k, v]) => PARAM[k] && v.length).map(([k, v]) => {
+      const [t, raw] = v[v.length - 1];
+      const val = k === '00010' ? C2F(raw) : raw;
+      return `<span class="gv"><small>${PARAM[k][0]}</small><b>${fmt(val, PARAM[k][2])}<small> ${PARAM[k][1]}</small></b></span>`;
+    }).join('');
+    const last = Object.values(s).flat().reduce((m, p) => Math.max(m, p[0]), 0);
+    return `<div class="gauge"><b>${esc(g.name)}</b>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}<div>${vals || '<span class="muted">No recent readings</span>'}</div>${last ? `<p class="note">${esc(timeLabel(new Date(last * 1000).toISOString()))} · ${link(`https://waterdata.usgs.gov/monitoring-location/USGS-${g.usgs}/`, `USGS ${g.usgs}`)}</p>` : ''}</div>`;
+  }).join('');
+  return panel('River gauges', rows, 'U.S. Geological Survey');
+}
+
+/** Water temperature now vs. normal for this date. */
+export async function waterTempPanel(id) {
+  const wt = await tryFeed(`water_temp/${id}.json`, 3600);
+  if (!wt?.sites?.length) return '';
+  const files = await Promise.all(wt.sites.map((s) => tryFeed(`gauges/${s.usgs}.json`, 600)));
+  const now = new Date();
+  const doy = Math.min(364, Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5) - 1);
+  const rows = wt.sites.map((s, i) => {
+    const pts = files[i]?.series?.['00010'] || [];
+    const cur = pts.length ? C2F(pts[pts.length - 1][1]) : null;
+    const n = s.normal_by_doy?.[doy];
+    return `<div class="gauge"><b>${esc(s.name)}</b><div><span class="gv"><small>Now</small><b>${cur != null ? fmt(cur, 1) + '<small> °F</small>' : '–'}</b></span>${n ? `<span class="gv"><small>Normal today</small><b>${fmt(n[0], 0)}–${fmt(n[2], 0)}<small> °F</small></b></span>` : ''}</div></div>`;
+  }).join('');
+  return panel('Water temperature', rows + note(wt.note || `Normal range = 10th to 90th percentile for this date${wt.sites[0].years ? ', ' + wt.sites[0].years : ''}. ${wt.source || ''}`));
+}

@@ -1,0 +1,250 @@
+// Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
+import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
+import { genStatus, nextGeneration, windowSummary, statusText, statusShort, statusIcon } from './gen.js';
+import { icon } from './icons.js';
+import { outline } from './map.js';
+import { statusPill, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
+import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
+import { fishingTab, regulationsTab, guidesTab, knowBeforeYouGo, researchTab } from './fishing.js';
+import { mapTab, stopLocation } from './maptab.js';
+import { startRadar, stopRadar } from './radar.js';
+
+const app = document.getElementById('app');
+// Same tabs, names and order as the Apple apps.
+const DAM_TABS = [['now', 'Now'], ['weather', 'Weather'], ['schedule', 'Schedule'], ['generation', 'Generation'], ['lake', 'Lake'], ['data', 'Data'], ['report', 'River Report'], ['regulations', 'Regulations'], ['map', 'Maps'], ['research', 'Research']];
+const WATER_TABS = [['now', 'Now'], ['weather', 'Weather'], ['report', 'Hatches'], ['map', 'Maps'], ['regulations', 'Regulations']];
+// Old web links (before the tabs matched the Apple apps) still land somewhere sensible.
+const OLD_TAB = { fishing: 'report', guides: 'report', safety: 'map' };
+const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'Upper White River' };
+const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', norfork: 'Norfork Dam', beaver: 'Beaver Dam' };
+
+let index = null;
+let renderSeq = 0;
+
+async function loadIndex() {
+  index = await feed('index.json', 120);
+  return index;
+}
+
+function header(title, back = false, sub = '') {
+  return `<header class="top">${back ? `<a href="#/" class="back" aria-label="All rivers">${icon('back')}</a>` : ''}<div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>
+    <button class="icon" id="refresh" aria-label="Refresh">${icon('refresh')}</button></header>`;
+}
+
+/** Home title band, as on the Apple apps: serif name over a faint contour texture. */
+function homeHeader(updated = '') {
+  return `<header class="band"><svg class="contours" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">${contours()}</svg>
+    <div class="band-txt"><h1>Arkansas Tailwaters</h1><p class="sub">Generation, flows &amp; trout fishing · Little Red · White · Norfork · Beaver</p></div>
+    <div class="band-ctl"><div class="btns"><button class="icon plain" id="refresh" aria-label="Refresh">${icon('refresh')}</button><a class="icon plain" href="#/about" aria-label="About Arkansas Tailwaters">${icon('info')}</a></div><span class="fresh">${esc(updated)}</span></div></header>`;
+}
+let contourCache = '';
+function contours() {
+  if (contourCache) return contourCache;
+  for (let i = 0; i < 14; i++) {
+    const y0 = i * 16 - 32;
+    let d = `M0 ${y0}`;
+    for (let x = 0; x <= 600; x += 8) d += ` L${x} ${(y0 + 10 * Math.sin(x / 90 + i * 0.7) + 6 * Math.sin(x / 37 + i)).toFixed(1)}`;
+    contourCache += `<path d="${d}"/>`;
+  }
+  return contourCache;
+}
+
+/** Up to three fly names suited to the current water (same order of preference as the Apple apps). */
+function flyPicks(f, st) {
+  const fr = f.fly_report || {};
+  const hot = fr.hot_fly;
+  if (hot) {
+    const d = hot.date ? ' · ' + new Date(hot.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    return [(hot.label || 'Hot fly').toUpperCase() + d, [hot.size ? `${hot.name} #${hot.size}` : hot.name, ...(hot.also || []).slice(0, 2)].filter(Boolean).join(' · ')];
+  }
+  const low = st === 'off' || st === 'minimum';
+  const names = ((low ? fr.low_water : fr.generation) || []).slice(0, 3).map((x) => x.name);
+  if (names.length) return [low ? 'FLIES TO TRY · LOW WATER' : 'FLIES TO TRY · GENERATION', names.join(' · ')];
+  const items = f.river_report?.items || [];
+  const picked = [];
+  for (const i of items) for (const x of i.flies || []) picked.push(x.name);
+  for (const i of items) for (const e of i.entries || []) picked.push(...(e.flies_and_lures || []));
+  const seen = new Set();
+  const top = picked.filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 3).map((n) => (n === n.toLowerCase() ? n[0].toUpperCase() + n.slice(1) : n));
+  if (top.length) return ['WORKING IN RECENT REPORTS', top.join(' · ')];
+  const fl = (f.flies || []).slice(0, 3).map((x) => x.name);
+  return fl.length ? ['FLIES TO TRY', fl.join(' · ')] : null;
+}
+
+const bigStat = (label, value, unit, sub = '') => `<div class="bs"><small>${esc(label.toUpperCase())}</small><b>${value}<em>${esc(unit)}</em></b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+
+function riverCard(d, f, m) {
+  const title = TITLE[d.id] || d.river;
+  const art = outline(m);
+  if (!f) return `<a class="card" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(d.name)} Dam</p></div>${art}</div><p class="muted">Data unavailable right now</p></a>`;
+  const st = genStatus(f);
+  const c = f.current || {};
+  const fp = flyPicks(f, st);
+  const lv = c.lake_vs_top_conservation_ft;
+  return `<a class="card st-${st}" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(SUB[d.id] || d.name + ' Dam')}</p></div>${art}</div>
+    ${statusPill(st)}
+    ${fp ? `<div class="picks"><small>${esc(fp[0])}</small><p>${esc(fp[1])}</p></div>` : ''}
+    <div class="grow"></div>
+    <div class="bstats">${bigStat('Release', fmt(c.release_cfs), 'cfs')}${bigStat('Units', fmt(c.units_equiv, 1), `of ${f.dam.units}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    <p class="nextline">${icon('clock')}Next: ${esc(windowSummary(nextGeneration(f)))}</p>
+    ${twoDayStrip(f)}</a>`;
+}
+
+async function troutCard(w, m) {
+  const sites = (m?.gauges || []).map((g) => g.usgs);
+  const files = await Promise.all(sites.map((s) => tryFeed(`gauges/${s}.json`, 600)));
+  const latest = (p) => { for (const g of files) { const v = g?.series?.[p]; if (v?.length) return v[v.length - 1][1]; } return null; };
+  const flow = latest('00060'), temp = latest('00010');
+  return `<a class="card small" href="#/w/${esc(w.id)}/now"><div class="ch"><div><h2>${esc(w.name)}</h2><p class="sub">${esc(w.subtitle || '')}</p></div></div>${outline(m)}
+    ${w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : ''}<div class="grow"></div>
+    <div class="bstats">${flow != null ? bigStat('Flow', fmt(flow), 'cfs') : ''}${temp != null ? bigStat('Water', fmt(temp * 9 / 5 + 32), '°F') : ''}${flow == null && temp == null ? '<span class="muted">Live USGS gauge</span>' : ''}</div></a>`;
+}
+
+const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'minimum', 'soon', 'on'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
+  <p class="muted">Schedules: SWPA · Flows &amp; lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · <a href="#/about">About, privacy &amp; sources</a></p></footer>`;
+
+// ---------- Home ----------
+async function home(seq) {
+  app.innerHTML = homeHeader() + '<div class="loading">Loading…</div>';
+  wireRefresh();
+  let idx;
+  try { idx = await loadIndex(); } catch (e) { return failed(e); }
+  const tw = idx.trout_waters || [];
+  const [feeds, maps] = await Promise.all([
+    Promise.all(idx.dams.map((d) => tryFeed(`${d.id}.json`))),
+    Promise.all([...idx.dams, ...tw].map((d) => tryFeed(`maps/${d.id}.json`, 3600))),
+  ]);
+  const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
+  if (seq !== renderSeq) return;
+  app.innerHTML = homeHeader(`Updated ${ago(idx.generated_at)}`)
+    + `<div class="cards">${idx.dams.map((d, i) => riverCard(d, feeds[i], maps[i])).join('')}</div>`
+    + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${waters.join('')}</div>`
+    + homeFooter();
+  wireRefresh();
+}
+
+/** River screen title band: serif name, dam, live status and the river's outline (tap for Maps). */
+function hero(title, sub, pill, m, mapHref) {
+  return `<header class="top hero"><a href="#/" class="back" aria-label="All rivers">${icon('back')}</a>
+    <div><h1>${esc(title)}</h1><p class="sub">${esc(sub || '')}</p>${pill || ''}</div>
+    ${m ? `<a class="hero-art" href="${mapHref}" aria-label="Open the map">${outline(m)}</a>` : ''}
+    <button class="icon plain" id="refresh" aria-label="Refresh">${icon('refresh')}</button></header>`;
+}
+
+// ---------- River (dam) ----------
+async function river(seq, id, tab) {
+  if (OLD_TAB[tab]) { location.replace(`#/r/${id}/${OLD_TAB[tab]}`); return; }
+  stopLocation();
+  const title = TITLE[id] || id;
+  app.innerHTML = hero(title, SUB[id], '', null, '') + tabBar(DAM_TABS, `#/r/${id}`, tab) + '<main id="tab" class="tab"><div class="loading">Loading…</div></main>';
+  wireRefresh(); centerTab();
+  const el = app.querySelector('#tab');
+  let f, m;
+  try { [f, m] = await Promise.all([feed(`${id}.json`), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
+  if (seq !== renderSeq) return;
+  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], statusPill(genStatus(f)), m, `#/r/${id}/map`);
+  wireRefresh();
+  const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
+  switch (tab) {
+    case 'now': el.innerHTML = nowTab(f, id); later('#watertemp', waterTempPanel(id)); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); break;
+    case 'schedule': el.innerHTML = scheduleTab(f); wireSchedule(el, f, id); break;
+    case 'generation': el.innerHTML = forecastTab(f); break;
+    case 'lake': el.innerHTML = lakeTab(); wireLake(el, f, id); break;
+    case 'data': el.innerHTML = dataTab(f); wireCsv(el, f, id); break;
+    case 'weather': el.innerHTML = await weatherTab(id, f.dam.lat, f.dam.lon); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); startRadar(el.querySelector('#radar'), m); break;
+    case 'report': { const ids = (index || await loadIndex()).dams.map((d) => d.id); const [a, b] = await Promise.all([fishingTab(f, id, ids, TITLE), guidesTab(id, TITLE[id])]); if (seq === renderSeq) el.innerHTML = a + b; break; }
+    case 'regulations': el.innerHTML = regulationsTab(f.regulations, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
+    case 'research': el.innerHTML = researchTab(f.research, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
+    case 'map': if (m) await mapWithSafety(el, m, id, seq, f, f.regulations); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
+    default: location.replace(`#/r/${id}/now`);
+  }
+}
+
+/** Maps tab, in the Apple apps' order: map, your location, Know before you go, then the rest. */
+async function mapWithSafety(el, m, id, seq, feedObj = null, regs = null) {
+  const kbyg = await knowBeforeYouGo(id);
+  if (seq !== renderSeq) return;
+  mapTab(el, m, id, { feed: feedObj, regs, kbyg });
+}
+
+// ---------- Ouachita / Spring River (no generation schedule) ----------
+async function water(seq, id, tab) {
+  if (OLD_TAB[tab] || tab === 'fishing') { location.replace(`#/w/${id}/${tab === 'safety' ? 'map' : 'report'}`); return; }
+  stopLocation();
+  app.innerHTML = hero('…', '', '', null, '') + tabBar(WATER_TABS, `#/w/${id}`, tab) + '<main id="tab" class="tab"><div class="loading">Loading…</div></main>';
+  wireRefresh(); centerTab();
+  const el = app.querySelector('#tab');
+  let fi;
+  let wm;
+  try { [fi, wm] = await Promise.all([feed(`fishing/${id}.json`, 3600), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
+  if (seq !== renderSeq) return;
+  const w = fi.water || {};
+  app.querySelector('header.hero').outerHTML = hero(w.name, w.subtitle, w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : '', wm, `#/w/${id}/map`);
+  wireRefresh();
+  switch (tab) {
+    case 'now': {
+      const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
+      const regSum = fi.regulations?.summary;
+      el.innerHTML = `<div id="alerts"></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
+        ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
+        ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
+        ${fi.map?.links?.length ? panel('Links', fi.map.links.map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join(''), '', 'link') : ''}`;
+      alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } });
+      waterTempPanel(id).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#watertemp'); if (x) x.innerHTML = h; } });
+      break;
+    }
+    case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon, id === 'spring_river' ? 'at Mammoth Spring' : 'on the river'); alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } }); startRadar(el.querySelector('#radar'), wm); break;
+    case 'report': el.innerHTML = await fishingTab(null, id); break;
+    case 'regulations': el.innerHTML = regulationsTab(fi.regulations); break;
+    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) await mapWithSafety(el, m, id, seq, null, fi.regulations); break; }
+    default: location.replace(`#/w/${id}/now`);
+  }
+}
+
+function about() {
+  app.innerHTML = header('About', true) + `<main class="tab">
+    ${panel('Arkansas Tailwaters', `<p>Dam generation schedules and forecasts, lake levels, water temperature, weather, maps, regulations and hatch calendars for Arkansas trout water. Built by an angler on the Little Red. No ads, no accounts, no tracking.</p>`)}
+    ${panel('Where the data comes from', `<ul><li>Generation schedules: Southwestern Power Administration</li><li>Releases, lake levels: U.S. Army Corps of Engineers</li><li>River gauges and water temperature: U.S. Geological Survey</li><li>Weather: National Weather Service</li><li>Regulations: Arkansas Game and Fish Commission, quoted word for word</li><li>Maps: our own, drawn from USGS hydrography; positions approximate</li></ul>`)}
+    ${panel('Important', '<p>Generation can start without notice. Rising water is dangerous. Regulations shown here are a convenience: the official AGFC guidebook and posted signs govern.</p>')}
+    ${panel('Privacy', '<p>Your location is used only on this device to show you on the map. Saved spots stay on this device. <a href="/privacy/">Privacy policy</a></p>')}
+    <p><a href="/support/">Support</a> · <a href="/">arkansastailwaters.com</a></p></main>`;
+  wireRefresh();
+}
+
+// ---------- shared ----------
+function tabBar(tabs, base, cur) {
+  return `<nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<a role="tab" href="${base}/${k}" class="${k === cur ? 'on' : ''}" aria-selected="${k === cur}">${esc(l)}</a>`).join('')}</nav>`;
+}
+function centerTab() { app.querySelector('.tabs a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+function wireRefresh() {
+  const b = document.getElementById('refresh');
+  if (b) b.onclick = () => { clearFeedMemo(); route(true); };
+}
+function failed(e, el = app) {
+  el.innerHTML += `<div class="banner">Couldn't reach the data feed${navigator.onLine ? '' : ' (you appear to be offline)'}. ${esc(e.message || '')}</div>`;
+}
+
+function route(keepScroll = false) {
+  const seq = ++renderSeq;
+  stopRadar();
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  if (!keepScroll) window.scrollTo(0, 0);
+  if (parts[0] === 'r' && parts[1]) return river(seq, parts[1], parts[2] || 'now');
+  if (parts[0] === 'w' && parts[1]) return water(seq, parts[1], parts[2] || 'now');
+  if (parts[0] === 'about') return about();
+  stopLocation();
+  return home(seq);
+}
+
+window.addEventListener('hashchange', () => route());
+// Refresh when the app comes back to the screen after 10 minutes, like the Apple apps.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) autoRefresh();
+});
+// The map keeps its zoom and your location; everything else reloads in place.
+function autoRefresh() { if (/\/map$/.test(location.hash)) return; clearFeedMemo(); route(true); }
+setInterval(() => { if (!document.hidden) autoRefresh(); }, 10 * 60e3);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+route();
