@@ -95,3 +95,25 @@ def test_report_flies_link_only_to_the_reporters_own_store():
     assert reports.see_it("Zebra Midge", "x", shops, allowed=reports.own_store("AGFC weekly fishing report")) == []
     assert reports.see_it("Zebra Midge", "x", shops, "https://orvis/z", reports.own_store("Orvis fishing report")) == \
         [{"shop": "Orvis", "url": "https://orvis/z"}]
+
+
+def test_hot_fly_never_a_bare_word():
+    """A dock saying "worms have been hot" must not make "Worm" the hot fly on a trophy river."""
+    from datetime import date
+    agfc = {"source": "AGFC weekly fishing report", "url": "u", "entries": [
+        {"reporter": "Dock", "date": "2026-12-17", "flies_and_lures": ["worm", "powerbait"], "working": ["worm"]}]}
+    orvis = {"source": "Orvis fishing report", "url": "o", "date": "2026-12-10", "reporter": "Shop",
+             "flies": [{"name": "Zebra Midge", "size": "18-22"}, {"name": "Worm", "size": "12"}]}
+    h = reports.hot_fly(reports.report_signals({"items": [agfc, orvis]}, "bull_shoals", date(2026, 12, 18)))
+    assert h["name"] == "Zebra Midge" and h["size"] == "18-22" and "Worm" not in h["also"]
+    assert reports.hot_fly(reports.report_signals({"items": [agfc]}, "bull_shoals", date(2026, 12, 18))) is None
+
+
+def test_hot_fly_keeps_pattern_and_size():
+    from datetime import date
+    body = "San Juan worms in size 12-14 have been hot below the dam."
+    e = {"reporter": "Guide", "date": "2026-12-17", "flies_and_lures": reports.mentions(body),
+         "working": reports.working(body), "sizes": reports.sizes(body)}
+    h = reports.hot_fly(reports.report_signals({"items": [{"source": "AGFC weekly fishing report", "url": "u", "entries": [e]}]},
+                                               "bull_shoals", date(2026, 12, 18)))
+    assert (h["name"], h["size"], h["label"]) == ("San Juan Worm", "12-14", "Hot fly")

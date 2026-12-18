@@ -55,7 +55,7 @@ function flyPicks(f, st) {
   const hot = fr.hot_fly;
   if (hot) {
     const d = hot.date ? ' · ' + new Date(hot.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    return [(hot.label || 'Hot fly').toUpperCase() + d, [hot.title || hot.name, ...(hot.also || []).slice(0, 2)].filter(Boolean).join(' · ')];
+    return [(hot.label || 'Hot fly').toUpperCase() + d, [hot.size ? `${hot.name} #${hot.size}` : hot.name, ...(hot.also || []).slice(0, 2)].filter(Boolean).join(' · ')];
   }
   const low = st === 'off' || st === 'minimum';
   const names = ((low ? fr.low_water : fr.generation) || []).slice(0, 3).map((x) => x.name);
@@ -246,5 +246,5 @@ document.addEventListener('visibilitychange', () => {
 // The map keeps its zoom and your location; everything else reloads in place.
 function autoRefresh() { if (/\/map$/.test(location.hash)) return; clearFeedMemo(); route(true); }
 setInterval(() => { if (!document.hidden) autoRefresh(); }, 10 * 60e3);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 route();

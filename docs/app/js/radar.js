@@ -54,7 +54,7 @@ export async function startRadar(box, m) {
     const bz = Math.min(11, Math.max(Z, Z + Math.round(Math.log2(scale * fit))));
     view = { left, top, scale, radar: grid(Z), base: grid(bz), bz };
   }
-  const radarImgs = () => view.radar.map((t) => `<img alt="" class="rv-rain" data-x="${t.x}" data-y="${t.y}" src="${esc(`${frames[idx].url}/256/${Z}/${t.x}/${t.y}/2/1_1.png`)}" style="${t.css}">`).join('');
+  const radarImgs = () => view.radar.map((t) => `<img alt="" class="rv-rain" data-x="${t.x}" data-y="${t.y}" src="${esc(`${frames[idx].url}/512/${Z}/${t.x}/${t.y}/2/1_1.png`)}" style="${t.css}">`).join('');
   const baseImgs = (style, cls) => view.base.map((t) => `<img alt="" class="${cls}" src="${CARTO(style, view.bz, t.x, t.y)}" style="${t.css}" onerror="this.remove()">`).join('');
   const timeLabel = () => {
     const t = new Date(frames[idx].time * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
@@ -62,7 +62,7 @@ export async function startRadar(box, m) {
   };
   // Changing frames swaps only the radar tiles, so the map underneath never flickers.
   function showFrame() {
-    box.querySelectorAll('.rv-rain').forEach((im) => { im.src = `${frames[idx].url}/256/${Z}/${im.dataset.x}/${im.dataset.y}/2/1_1.png`; });
+    box.querySelectorAll('.rv-rain').forEach((im) => { im.src = `${frames[idx].url}/512/${Z}/${im.dataset.x}/${im.dataset.y}/2/1_1.png`; });
     const r = box.querySelector('input[type=range]'); if (r) r.value = idx;
     const l = box.querySelector('.rv-time'); if (l) l.textContent = timeLabel();
   }
