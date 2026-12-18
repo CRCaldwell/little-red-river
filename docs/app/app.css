@@ -227,7 +227,11 @@ button .ic{margin-right:4px}
 header.hero{position:relative;background:none}
 .kicker{text-transform:uppercase}
 .tds-l em b{font-weight:400}
-@media (max-width:520px){.tds-h .minor{display:none}.tds-l em b{display:none}header.hero h1{font-size:24px}.hero-art{width:76px;height:56px}}
+/* iOS ViewThatFits: full key, else short key, else none; never clipped */
+.tds-l .tds-tm{display:flex;container-type:inline-size;overflow:visible}.tds-l .tds-tm>span{flex:none}.tds-l em{margin-left:auto;padding-left:4px}.tds-l .k-short{display:none}
+@container (max-width:250px){.tds-l .k-full{display:none}.tds-l .k-short{display:inline}}
+@container (max-width:125px){.tds-l em{display:none}}
+@media (max-width:520px){.tds-h .minor{display:none}header.hero h1{font-size:24px}.hero-art{width:76px;height:56px}}
 /* schedule */
 .weekhead{display:flex;align-items:center;gap:8px}.weekhead>div{flex:1;text-align:center;display:flex;flex-direction:column}.weekhead small{color:var(--mut);font-size:12px}
 .arrow{position:relative;background:none;border:0;color:var(--water);width:40px;height:34px;padding:0;display:grid;place-items:center}.arrow:disabled{opacity:.3}
@@ -301,7 +305,8 @@ table.counts th{white-space:nowrap}
 .wxday .dh{display:flex;justify-content:space-between;font-size:15px}.wxi{font-size:24px;line-height:1;width:34px;text-align:center;flex:none}
 .hr{width:52px;background:rgba(255,255,255,.03);gap:5px}.hr .wxi{font-size:20px;width:auto}.hr b{font-size:16px}.hr small{font-size:10px;color:var(--lakeEdge)}.hr em{font-size:10px}
 .radar{border-radius:12px;overflow:hidden}.rv{position:relative;width:100%;overflow:hidden;background:#0d1219;border-radius:12px}
-.rv-in{position:absolute;left:0;top:0;transform-origin:0 0}.rv-in img{position:absolute;opacity:.85;image-rendering:auto}.rv-in svg{position:absolute;inset:0}
+.rv-in{position:absolute;left:0;top:0;transform-origin:0 0}.rv-in img{position:absolute;image-rendering:auto}.rv-in img.rv-rain{opacity:.72}.rv-in img.rv-lbl{pointer-events:none}
+.rv-attr{position:absolute;right:0;bottom:0;padding:1px 5px;font-size:9px;color:#9aa3b2;background:rgba(13,18,25,.7);border-top-left-radius:6px}.rv-attr a{color:inherit}.rv-in svg{position:absolute;inset:0}
 .r-lake{fill:rgba(41,107,158,.55);stroke:var(--lakeEdge);stroke-width:1}.r-river{fill:none;stroke:var(--gen);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.r-dam{fill:var(--gen);stroke:#000;stroke-width:1.5}
 .rv-ctl{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}.rv-ctl input{flex:1;accent-color:var(--water)}
 .wxgrid{display:grid;gap:14px;grid-template-columns:1fr}
