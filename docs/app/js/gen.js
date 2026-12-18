@@ -62,7 +62,9 @@ export function genStatus(f) {
   if (w && w.date === central().date) return 'soon';
   return 'off';
 }
-export const statusText = { on: 'Generating', minimum: 'Minimum flow', soon: 'Generation later today', off: 'Not generating' };
+export const statusText = { on: 'Generating', minimum: 'Minimum flow only', soon: 'Generation later today', off: 'Not generating' };
+export const statusShort = { off: 'Off', minimum: 'Min flow', soon: 'Later today', on: 'Generating' };
+export const statusIcon = { off: 'check', minimum: 'drop', soon: 'clockFill', on: 'bolt' };
 
 /** Feed rows -> objects. */
 export function hours(f) {

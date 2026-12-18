@@ -1,4 +1,5 @@
 // Shared helpers: feed loading with an offline copy, Central-time dates, formatting, HTML escaping.
+import { icon } from './icons.js';
 export const FEED = new URL('../data/', document.baseURI).href;   // same origin as the app: /data/
 export const TZ = 'America/Chicago';
 
@@ -88,5 +89,6 @@ export const store = {
   set(k, v) { try { localStorage.setItem('at.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 
-export const panel = (title, body, sub = '') => `<section class="panel"><h3>${esc(title)}</h3>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${body}</section>`;
+/** Titled card used for every section, as on the Apple apps: serif title with its icon, subtitle on the right. */
+export const panel = (title, body, sub = '', ic = '') => `<section class="panel"><div class="ph"><h3>${ic ? icon(ic) : ''}${esc(title)}</h3>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>${body}</section>`;
 export const note = (s) => s ? `<p class="note">${esc(s)}</p>` : '';

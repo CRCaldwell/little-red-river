@@ -1,10 +1,39 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago } from './util.js';
-import { nextGeneration, windowSummary, genStatus, statusText, hours } from './gen.js';
+import { nextGeneration, windowSummary, genStatus, statusText, statusIcon, hours } from './gen.js';
+import { icon } from './icons.js';
 
-export const statusPill = (s, extra = '') => `<span class="pill s-${s}"><i></i>${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
+export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
 
-const stat = (label, value, unit, sub = '') => `<div class="stat"><div class="l">${esc(label)}</div><div class="v">${value}<small>${esc(unit)}</small></div>${sub ? `<div class="n">${esc(sub)}</div>` : ''}</div>`;
+/** Today and tomorrow, hour by hour (the Apple apps' TwoDayStrip): SWPA's schedule where posted (solid),
+ *  otherwise our likely units (faded). Bar height = units; past hours dimmed; white line = now. */
+export function twoDayStrip(f, { big = false } = {}) {
+  const t = todayStr();
+  const d = central();
+  const tm = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10) + 1)).toISOString().slice(0, 10);
+  const day = (date) => {
+    const s = (f.schedule || []).find((x) => x.date === date)?.scheduled_mw;
+    if (s?.length === 24) return s.map((mw) => ({ u: mw >= f.dam.unit_mw / 2 ? Math.max(1, Math.round(mw / f.dam.unit_mw)) : 0, sched: true }));
+    const lu = (f.forecast || []).find((x) => x.date === date)?.likely_units;
+    if (lu?.length === 24) return lu.map((u) => ({ u, sched: false }));
+    return Array.from({ length: 24 }, () => ({ u: 0, sched: false }));
+  };
+  const cells = [...day(t), ...day(tm)];
+  const top = Math.max(1, f.dam.units);
+  const bh = big ? 54 : 22;
+  const bars = cells.map((c, i) => {
+    const h = c.u > 0 ? 6 + bh * Math.min(1, c.u / top) : 3;
+    const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.u ? `${c.u} unit${c.u === 1 ? '' : 's'}${c.sched ? ' scheduled' : ' likely'}` : 'off'}`;
+    return `<i class="${c.u ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.u ? `<span>${c.u}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
+  }).join('');
+  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>`;
+  if (!big) return `${strip}<div class="tds-l"><span>Today</span><span>Tomorrow <em><b>solid = SWPA schedule · </b>faded = likely</em></span></div>`;
+  const labels = [0, 6, 12, 18, 24, 30, 36, 42].map((i) => `<span style="left:${(i / 48) * 100}%" class="${i % 24 ? (i % 12 ? 'minor' : '') : 'day'}">${i % 24 ? hourLabel(i % 24) : i ? 'Tomorrow' : 'Today'}</span>`).join('');
+  return `${strip}<div class="tds-h">${labels}</div>
+    <div class="legend tds-key"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq lk"></i>Likely (our forecast)</span><span><i class="bar now"></i>Now</span><span class="muted">Bar height = units running</span></div>`;
+}
+
+const stat = (label, value, unit, sub = '', ic = '') => `<div class="stat"><div class="l">${ic ? icon(ic) : ''}${esc(label)}</div><div class="v">${value}<small>${esc(unit)}</small></div>${sub ? `<div class="n">${esc(sub)}</div>` : ''}</div>`;
 
 /** 24 cells for one day: scheduled MW per hour (solid) with actual MWh (outline) when known. */
 function dayStrip(f, day, { labels = true, nowHour = null } = {}) {
@@ -47,25 +76,23 @@ export function nowTab(f, id) {
   const outlook = (f.forecast || []).slice(0, 4).map((d) => `<div class="row"><b>${esc(dayLabel(d.date))}</b><i class="dot" style="background:${risk(d.p_generate)}"></i><span>${esc(outlookLine(d))}</span><em>${pct(d.p_generate)}</em></div>`).join('');
   const end = c.hour_start ? new Date(new Date(c.hour_start).getTime() + 3600e3).toISOString() : null;
   const fr = f.fly_report;
+  const fl = (st === 'on' ? fr?.generation : fr?.low_water) || [];
   return `
-  <div class="status-line">${statusPill(st)}<span class="muted">Hour ending ${esc(timeLabel(end))}</span></div>
+  <div id="alerts"></div>
   <div class="stats">
-    ${stat('Release', fmt(c.release_cfs), 'cfs', `Turbine ${fmt(c.turbine_cfs)} · spill ${fmt(c.spill_cfs)}`)}
-    ${stat('Units running', fmt(c.units_equiv, 1), `of ${f.dam.units}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh this hour` : '')}
-    ${stat('Lake level', fmt(c.lake_ft, 2), 'ft', c.lake_vs_top_conservation_ft != null ? `${c.lake_vs_top_conservation_ft >= 0 ? '+' : ''}${fmt(c.lake_vs_top_conservation_ft, 1)} ft vs. full pool` : '')}
-    ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', 'Stage below the dam')}
+    ${stat('Release', fmt(c.release_cfs), 'cfs', `Turbine ${fmt(c.turbine_cfs)} · spill ${fmt(c.spill_cfs)}`, 'waves')}
+    ${stat('Units', fmt(c.units_equiv, 1), `of ${f.dam.units}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh this hour` : '', 'bolt')}
+    ${stat('Lake', fmt(c.lake_ft, 2), 'ft', c.lake_vs_top_conservation_ft != null ? `${c.lake_vs_top_conservation_ft >= 0 ? '+' : ''}${fmt(c.lake_vs_top_conservation_ft, 1)} ft vs. full pool` : '', 'ruler')}
+    ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', 'Stage below the dam', 'gauge')}
   </div>
-  ${panel('Today and tomorrow', `<p class="big">Next: ${esc(windowSummary(w))}${w && !w.scheduled ? ' <span class="tag">forecast</span>' : ''}</p>
-    <div class="daylbl">Today</div>${today ? dayStrip(f, today, { nowHour: central().hour }) : '<p class="muted">SWPA has not posted today yet.</p>'}
-    ${tomorrow ? `<div class="daylbl">${esc(dayLabel(tomorrow.date))}</div>${dayStrip(f, tomorrow)}` : ''}
-    ${note('Bars are SWPA\'s scheduled megawatts; outlines are what the Corps actually metered. SWPA often adjusts its schedule.')}`)}
+  ${panel('Today and tomorrow', `<p class="nextline">${icon('clock')}Next: ${esc(windowSummary(w))}</p>${twoDayStrip(f, { big: true })}`, `Readings for the hour ending ${timeLabel(end)}`, 'calendar')}
   <div class="cols">
-    ${panel('Last 48 hours', genChart(last48, f), 'Generation, MWh per hour (Corps, usually about an hour late)')}
+    ${panel('Last 48 hours', genChart(last48, f), 'Generation, MWh per hour', 'timeline')}
     <div>
-      ${panel('Next few days', outlook + note('Chance of generation, from our generation outlook.'))}
-      ${fr ? panel('On the water', `${fr.hot_fly ? `<p><span class="tag hot">${esc(fr.hot_fly.label || 'Hot fly')}</span> <b>${esc(fr.hot_fly.name)}</b> ${esc(fr.hot_fly.size ? '#' + fr.hot_fly.size : '')}</p>` : ''}
-        <p>${esc((st === 'on' ? fr.generation : fr.low_water || []).slice(0, 3).map((x) => `${x.name}${x.size ? ' #' + x.size : ''}`).join(' · '))}</p>
-        <p class="muted"><a href="#/r/${esc(id)}/fishing">Flies, hatches and reports ›</a></p>`) : ''}
+      ${outlook ? panel('Next few days', outlook + note('Chance of generation, from our generation outlook.'), '', 'sun') : ''}
+      ${fr ? panel('On the water', `${fr.hot_fly ? `<p><span class="tag hot">${icon('star')} ${esc((fr.hot_fly.label || 'Hot fly').toUpperCase())}</span> <b>${esc(fr.hot_fly.name || fr.hot_fly.title || '')}</b> ${esc(fr.hot_fly.size ? '#' + fr.hot_fly.size : '')}</p>` : ''}
+        ${fl.length ? `<p class="kicker">${st === 'on' ? 'Flies to try · generation' : 'Flies to try · low water'}</p><p>${esc(fl.slice(0, 3).map((x) => `${x.name}${x.size ? ' #' + x.size : ''}`).join(' · '))}</p>` : ''}
+        <p><a href="#/r/${esc(id)}/report">Flies, hatches and reports ›</a></p>`, '', 'fish') : ''}
     </div>
   </div>
   <div id="watertemp"></div>`;
@@ -126,6 +153,40 @@ export function lakeTab(f) {
   return `<div class="stats">${stat('Lake level', fmt(last, 2), 'ft', timeLabel(rows[rows.length - 1].start))}${stat('Full pool', fmt(top, 2), 'ft', 'Top of conservation pool')}${stat('vs. full pool', `${last - top >= 0 ? '+' : ''}${fmt(last - top, 2)}`, 'ft')}${stat('30-day change', `${last - first >= 0 ? '+' : ''}${fmt(last - first, 2)}`, 'ft')}</div>`
     + panel('Last 30 days', `<svg class="line" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="180"><line x1="0" x2="100" y1="${ty}" y2="${ty}" class="ref"/><polyline points="${pts}"/></svg>
       <div class="axis"><span>${fmt(hi, 1)} ft</span><span>${fmt(lo, 1)} ft</span></div>`, 'Dashed line: top of the conservation (full) pool. Flood pool tops out at ' + fmt(f.dam.top_flood_ft, 1) + ' ft.');
+}
+
+// ---------- Data: the raw hourly table, with CSV export ----------
+export function dataTab(f) {
+  const rows = hours(f).slice().reverse();
+  const cell = (v, d = 0) => `<td>${fmt(v, d)}</td>`;
+  const body = rows.map((r) => `<tr><th>${esc(timeLabel(r.start))}</th>${cell(r.gen)}${cell(r.turbine)}${cell(r.spill)}${cell(r.lake, 2)}${cell(r.tail, 2)}</tr>`).join('');
+  return panel('Hourly data', `<p><button id="csv">${icon('out')} Export CSV</button></p>
+    <div class="tablewrap"><table class="data"><thead><tr><th>Hour</th><th>MWh</th><th>Turb cfs</th><th>Spill</th><th>Lake ft</th><th>TW ft</th></tr></thead><tbody>${body}</tbody></table></div>`,
+    `Last ${rows.length} hours · newest first`, 'table')
+    + panel('Data sources', `<ul><li>Generation, releases, lake and tailwater: U.S. Army Corps of Engineers (CWMS), hour ending, Central time</li><li>Schedules: Southwestern Power Administration</li></ul>${note(`Feed updated ${ago(f.generated_at)}`)}`, '', 'doc');
+}
+export function wireCsv(el, f, id) {
+  const b = el.querySelector('#csv');
+  if (!b) return;
+  b.onclick = () => {
+    const lines = ['hour_start,gen_mwh,turbine_cfs,spill_cfs,release_cfs,lake_ft,tailwater_ft', ...hours(f).map((r) => [r.start, r.gen, r.turbine, r.spill, r.release, r.lake, r.tail].map((v) => v ?? '').join(','))];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    a.download = `${id}-hourly.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+}
+
+/** Live NWS alerts for a point (the Apple apps' AlertsBanner). */
+export async function alertsBanner(lat, lon) {
+  if (lat == null) return '';
+  try {
+    const r = await fetch(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { Accept: 'application/geo+json' } });
+    if (!r.ok) return '';
+    const al = (await r.json()).features || [];
+    return al.map((a) => `<details class="alertban">${icon('alert')}<summary><b>${esc(a.properties.event)}</b><span>${esc(a.properties.headline || '')}</span></summary><p>${esc(a.properties.description || '')}</p>${a.properties.instruction ? `<p>${esc(a.properties.instruction)}</p>` : ''}</details>`).join('');
+  } catch { return ''; }
 }
 
 // ---------- Weather (server copy of NWS; alerts read live) ----------

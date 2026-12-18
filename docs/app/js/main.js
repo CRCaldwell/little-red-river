@@ -1,15 +1,19 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusText, statusShort, statusIcon } from './gen.js';
+import { icon } from './icons.js';
 import { outline } from './map.js';
-import { statusPill, nowTab, scheduleTab, forecastTab, lakeTab, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
+import { statusPill, twoDayStrip, nowTab, scheduleTab, forecastTab, lakeTab, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
 import { fishingTab, regulationsTab, guidesTab, safetyTab, researchTab } from './fishing.js';
 import { mapTab, stopLocation } from './maptab.js';
 
 const app = document.getElementById('app');
-const DAM_TABS = [['now', 'Now'], ['weather', 'Weather'], ['schedule', 'Schedule'], ['generation', 'Generation'], ['lake', 'Lake'], ['map', 'Map'], ['fishing', 'Fishing'], ['regulations', 'Regulations'], ['safety', 'Know before you go'], ['guides', 'Guides'], ['research', 'Research']];
-const WATER_TABS = [['now', 'Now'], ['weather', 'Weather'], ['map', 'Map'], ['fishing', 'Hatches'], ['regulations', 'Regulations'], ['safety', 'Know before you go']];
-const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'White River (Beaver)' };
+// Same tabs, names and order as the Apple apps.
+const DAM_TABS = [['now', 'Now'], ['weather', 'Weather'], ['schedule', 'Schedule'], ['generation', 'Generation'], ['lake', 'Lake'], ['data', 'Data'], ['report', 'River Report'], ['regulations', 'Regulations'], ['map', 'Maps'], ['research', 'Research']];
+const WATER_TABS = [['now', 'Now'], ['weather', 'Weather'], ['report', 'Hatches'], ['map', 'Maps'], ['regulations', 'Regulations']];
+// Old web links (before the tabs matched the Apple apps) still land somewhere sensible.
+const OLD_TAB = { fishing: 'report', guides: 'report', safety: 'map' };
+const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'Upper White River' };
 const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', norfork: 'Norfork Dam', beaver: 'Beaver Dam' };
 
 let index = null;
@@ -21,88 +25,178 @@ async function loadIndex() {
 }
 
 function header(title, back = false, sub = '') {
-  return `<header class="top">${back ? '<a href="#/" class="back" aria-label="All rivers">‹</a>' : ''}<div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>
-    <button class="icon" id="refresh" aria-label="Refresh">↻</button>${back ? '' : '<a class="icon" href="#/about" aria-label="About">i</a>'}</header>`;
+  return `<header class="top">${back ? `<a href="#/" class="back" aria-label="All rivers">${icon('back')}</a>` : ''}<div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>
+    <button class="icon" id="refresh" aria-label="Refresh">${icon('refresh')}</button></header>`;
 }
+
+/** Home title band, as on the Apple apps: serif name over a faint contour texture. */
+function homeHeader(updated = '') {
+  return `<header class="band"><svg class="contours" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">${contours()}</svg>
+    <div class="band-txt"><h1>Arkansas Tailwaters</h1><p class="sub">Generation, flows &amp; trout fishing · Little Red · White · Norfork · Beaver</p></div>
+    <div class="band-ctl"><div class="btns"><button class="icon plain" id="refresh" aria-label="Refresh">${icon('refresh')}</button><a class="icon plain" href="#/about" aria-label="About Arkansas Tailwaters">${icon('info')}</a></div><span class="fresh">${esc(updated)}</span></div></header>`;
+}
+let contourCache = '';
+function contours() {
+  if (contourCache) return contourCache;
+  for (let i = 0; i < 14; i++) {
+    const y0 = i * 16 - 32;
+    let d = `M0 ${y0}`;
+    for (let x = 0; x <= 600; x += 8) d += ` L${x} ${(y0 + 10 * Math.sin(x / 90 + i * 0.7) + 6 * Math.sin(x / 37 + i)).toFixed(1)}`;
+    contourCache += `<path d="${d}"/>`;
+  }
+  return contourCache;
+}
+
+/** Up to three fly names suited to the current water (same order of preference as the Apple apps). */
+function flyPicks(f, st) {
+  const fr = f.fly_report || {};
+  const hot = fr.hot_fly;
+  if (hot) {
+    const d = hot.date ? ' · ' + new Date(hot.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    return [(hot.label || 'Hot fly').toUpperCase() + d, [hot.title || hot.name, ...(hot.also || []).slice(0, 2)].filter(Boolean).join(' · ')];
+  }
+  const low = st === 'off' || st === 'minimum';
+  const names = ((low ? fr.low_water : fr.generation) || []).slice(0, 3).map((x) => x.name);
+  if (names.length) return [low ? 'FLIES TO TRY · LOW WATER' : 'FLIES TO TRY · GENERATION', names.join(' · ')];
+  const items = f.river_report?.items || [];
+  const picked = [];
+  for (const i of items) for (const x of i.flies || []) picked.push(x.name);
+  for (const i of items) for (const e of i.entries || []) picked.push(...(e.flies_and_lures || []));
+  const seen = new Set();
+  const top = picked.filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 3).map((n) => (n === n.toLowerCase() ? n[0].toUpperCase() + n.slice(1) : n));
+  if (top.length) return ['WORKING IN RECENT REPORTS', top.join(' · ')];
+  const fl = (f.flies || []).slice(0, 3).map((x) => x.name);
+  return fl.length ? ['FLIES TO TRY', fl.join(' · ')] : null;
+}
+
+const bigStat = (label, value, unit, sub = '') => `<div class="bs"><small>${esc(label.toUpperCase())}</small><b>${value}<em>${esc(unit)}</em></b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+
+function riverCard(d, f, m) {
+  const title = TITLE[d.id] || d.river;
+  const art = outline(m);
+  if (!f) return `<a class="card" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(d.name)} Dam</p></div>${art}</div><p class="muted">Data unavailable right now</p></a>`;
+  const st = genStatus(f);
+  const c = f.current || {};
+  const fp = flyPicks(f, st);
+  const lv = c.lake_vs_top_conservation_ft;
+  return `<a class="card st-${st}" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(SUB[d.id] || d.name + ' Dam')}</p></div>${art}</div>
+    ${statusPill(st)}
+    ${fp ? `<div class="picks"><small>${esc(fp[0])}</small><p>${esc(fp[1])}</p></div>` : ''}
+    <div class="grow"></div>
+    <div class="bstats">${bigStat('Release', fmt(c.release_cfs), 'cfs')}${bigStat('Units', fmt(c.units_equiv, 1), `of ${f.dam.units}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    <p class="nextline">${icon('clock')}Next: ${esc(windowSummary(nextGeneration(f)))}</p>
+    ${twoDayStrip(f)}</a>`;
+}
+
+async function troutCard(w, m) {
+  const sites = (m?.gauges || []).map((g) => g.usgs);
+  const files = await Promise.all(sites.map((s) => tryFeed(`gauges/${s}.json`, 600)));
+  const latest = (p) => { for (const g of files) { const v = g?.series?.[p]; if (v?.length) return v[v.length - 1][1]; } return null; };
+  const flow = latest('00060'), temp = latest('00010');
+  return `<a class="card small" href="#/w/${esc(w.id)}/now"><div class="ch"><div><h2>${esc(w.name)}</h2><p class="sub">${esc(w.subtitle || '')}</p></div></div>${outline(m)}
+    ${w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : ''}<div class="grow"></div>
+    <div class="bstats">${flow != null ? bigStat('Flow', fmt(flow), 'cfs') : ''}${temp != null ? bigStat('Water', fmt(temp * 9 / 5 + 32), '°F') : ''}${flow == null && temp == null ? '<span class="muted">Live USGS gauge</span>' : ''}</div></a>`;
+}
+
+const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'minimum', 'soon', 'on'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
+  <p class="muted">Schedules: SWPA · Flows &amp; lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · <a href="#/about">About, privacy &amp; sources</a></p></footer>`;
 
 // ---------- Home ----------
 async function home(seq) {
-  app.innerHTML = header('Arkansas Tailwaters', false, 'Generation, flows & trout fishing') + '<div class="loading">Loading…</div>';
+  app.innerHTML = homeHeader() + '<div class="loading">Loading…</div>';
+  wireRefresh();
   let idx;
   try { idx = await loadIndex(); } catch (e) { return failed(e); }
+  const tw = idx.trout_waters || [];
   const [feeds, maps] = await Promise.all([
     Promise.all(idx.dams.map((d) => tryFeed(`${d.id}.json`))),
-    Promise.all([...idx.dams, ...(idx.trout_waters || [])].map((d) => tryFeed(`maps/${d.id}.json`, 3600))),
+    Promise.all([...idx.dams, ...tw].map((d) => tryFeed(`maps/${d.id}.json`, 3600))),
   ]);
+  const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
   if (seq !== renderSeq) return;
-  const cards = idx.dams.map((d, i) => {
-    const f = feeds[i];
-    if (!f) return `<a class="card" href="#/r/${esc(d.id)}/now"><div class="card-txt"><h2>${esc(TITLE[d.id] || d.river)}</h2><p class="sub">${esc(d.name)} Dam</p><p class="muted">Data unavailable</p></div>${outline(maps[i])}</a>`;
-    const st = genStatus(f);
-    return `<a class="card st-${st}" href="#/r/${esc(d.id)}/now"><div class="card-txt"><h2>${esc(TITLE[d.id] || d.river)}</h2><p class="sub">${esc(SUB[d.id] || d.name + ' Dam')}</p>
-      ${statusPill(st, st === 'on' ? `${fmt(f.current.units_equiv, 1)} units` : '')}
-      <div class="mini"><span><small>Release</small><b>${fmt(f.current.release_cfs)} cfs</b></span><span><small>Lake</small><b>${fmt(f.current.lake_ft, 1)} ft</b></span></div>
-      <p class="next">Next: ${esc(windowSummary(nextGeneration(f)))}</p></div>${outline(maps[i])}</a>`;
-  }).join('');
-  const waters = (idx.trout_waters || []).map((w, i) => `<a class="card small" href="#/w/${esc(w.id)}/now"><div class="card-txt"><h2>${esc(w.name)}</h2><p class="sub">${esc(w.subtitle)}</p><p class="muted">${esc(w.season)}${w.kind === 'spring_fed' ? ' · no generation (spring-fed)' : ''}</p></div>${outline(maps[idx.dams.length + i])}</a>`).join('');
-  app.innerHTML = header('Arkansas Tailwaters', false, 'Generation, flows & trout fishing')
-    + `<div class="cards">${cards}</div><h2 class="section">More trout water</h2><div class="cards">${waters}</div>`
-    + `<p class="foot">Updated ${esc(ago(idx.generated_at))} · <a href="#/about">About, privacy &amp; sources</a></p>`;
+  app.innerHTML = homeHeader(`Updated ${ago(idx.generated_at)}`)
+    + `<div class="cards">${idx.dams.map((d, i) => riverCard(d, feeds[i], maps[i])).join('')}</div>`
+    + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${waters.join('')}</div>`
+    + homeFooter();
   wireRefresh();
+}
+
+/** River screen title band: serif name, dam, live status and the river's outline (tap for Maps). */
+function hero(title, sub, pill, m, mapHref) {
+  return `<header class="top hero"><a href="#/" class="back" aria-label="All rivers">${icon('back')}</a>
+    <div><h1>${esc(title)}</h1><p class="sub">${esc(sub || '')}</p>${pill || ''}</div>
+    ${m ? `<a class="hero-art" href="${mapHref}" aria-label="Open the map">${outline(m)}</a>` : ''}
+    <button class="icon plain" id="refresh" aria-label="Refresh">${icon('refresh')}</button></header>`;
 }
 
 // ---------- River (dam) ----------
 async function river(seq, id, tab) {
+  if (OLD_TAB[tab]) { location.replace(`#/r/${id}/${OLD_TAB[tab]}`); return; }
   stopLocation();
   const title = TITLE[id] || id;
-  app.innerHTML = header(title, true, SUB[id]) + tabBar(DAM_TABS, `#/r/${id}`, tab) + '<main id="tab" class="tab"><div class="loading">Loading…</div></main>';
+  app.innerHTML = hero(title, SUB[id], '', null, '') + tabBar(DAM_TABS, `#/r/${id}`, tab) + '<main id="tab" class="tab"><div class="loading">Loading…</div></main>';
   wireRefresh(); centerTab();
   const el = app.querySelector('#tab');
-  let f;
-  try { f = await feed(`${id}.json`); } catch (e) { return failed(e, el); }
+  let f, m;
+  try { [f, m] = await Promise.all([feed(`${id}.json`), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
+  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], statusPill(genStatus(f)), m, `#/r/${id}/map`);
+  wireRefresh();
+  const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
   switch (tab) {
-    case 'now': el.innerHTML = nowTab(f, id); waterTempPanel(id).then((h) => { if (seq === renderSeq) { const w = el.querySelector('#watertemp'); if (w) w.innerHTML = h; } }); break;
+    case 'now': el.innerHTML = nowTab(f, id); later('#watertemp', waterTempPanel(id)); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); break;
     case 'schedule': el.innerHTML = scheduleTab(f); break;
     case 'generation': el.innerHTML = forecastTab(f); break;
     case 'lake': el.innerHTML = lakeTab(f); break;
+    case 'data': el.innerHTML = dataTab(f); wireCsv(el, f, id); break;
     case 'weather': el.innerHTML = await weatherTab(id, f.dam.lat, f.dam.lon); break;
-    case 'fishing': el.innerHTML = await fishingTab(f, id); break;
+    case 'report': { const [a, b] = await Promise.all([fishingTab(f, id), guidesTab(id)]); if (seq === renderSeq) el.innerHTML = a + b; break; }
     case 'regulations': el.innerHTML = regulationsTab(f.regulations); break;
-    case 'guides': el.innerHTML = await guidesTab(id); break;
-    case 'safety': el.innerHTML = await safetyTab(id); break;
     case 'research': el.innerHTML = researchTab(f.research); break;
-    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) mapTab(el, m, id); break; }
-    default: location.hash = `#/r/${id}/now`;
+    case 'map': if (m) await mapWithSafety(el, m, id, seq); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
+    default: location.replace(`#/r/${id}/now`);
   }
+}
+
+/** Maps tab: the map, then the collapsible "Know before you go" card, as on the Apple apps. */
+async function mapWithSafety(el, m, id, seq) {
+  el.innerHTML = '<div id="mapzone" class="tab"></div><details class="panel kbyg"><summary><h3>' + icon('sos') + 'Know before you go</h3><p class="sub">Emergency, rising water, stocking</p></summary><div id="safety" class="tab"><div class="loading">Loading…</div></div></details>';
+  mapTab(el.querySelector('#mapzone'), m, id);
+  const s = await safetyTab(id);
+  if (seq === renderSeq) { const x = el.querySelector('#safety'); if (x) x.innerHTML = s; }
 }
 
 // ---------- Ouachita / Spring River (no generation schedule) ----------
 async function water(seq, id, tab) {
+  if (OLD_TAB[tab] || tab === 'fishing') { location.replace(`#/w/${id}/${tab === 'safety' ? 'map' : 'report'}`); return; }
   stopLocation();
-  app.innerHTML = header('…', true) + tabBar(WATER_TABS, `#/w/${id}`, tab) + '<main id="tab" class="tab"><div class="loading">Loading…</div></main>';
+  app.innerHTML = hero('…', '', '', null, '') + tabBar(WATER_TABS, `#/w/${id}`, tab) + '<main id="tab" class="tab"><div class="loading">Loading…</div></main>';
   wireRefresh(); centerTab();
   const el = app.querySelector('#tab');
   let fi;
-  try { fi = await feed(`fishing/${id}.json`, 3600); } catch (e) { return failed(e, el); }
+  let wm;
+  try { [fi, wm] = await Promise.all([feed(`fishing/${id}.json`, 3600), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
   const w = fi.water || {};
-  app.querySelector('header.top div').innerHTML = `<h1>${esc(w.name)}</h1><p class="sub">${esc(w.subtitle || '')}</p>`;
+  app.querySelector('header.hero').outerHTML = hero(w.name, w.subtitle, w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : '', wm, `#/w/${id}/map`);
+  wireRefresh();
   switch (tab) {
     case 'now': {
       const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
-      el.innerHTML = `<p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
-        <p><b>Season:</b> ${esc(w.season || '')}</p>${await gaugesPanel(fi.map?.gauges)}${reaches ? panel('Reaches', reaches) : ''}<div id="watertemp"></div>
-        ${(fi.map?.links || []).map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join('')}`;
+      const regSum = fi.regulations?.summary;
+      el.innerHTML = `<div id="alerts"></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
+        ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
+        ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
+        ${fi.map?.links?.length ? panel('Links', fi.map.links.map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join(''), '', 'link') : ''}`;
+      alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } });
       waterTempPanel(id).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#watertemp'); if (x) x.innerHTML = h; } });
       break;
     }
     case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon); break;
-    case 'fishing': el.innerHTML = await fishingTab(null, id); break;
+    case 'report': el.innerHTML = await fishingTab(null, id); break;
     case 'regulations': el.innerHTML = regulationsTab(fi.regulations); break;
-    case 'safety': el.innerHTML = await safetyTab(id); break;
-    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) mapTab(el, m, id); break; }
-    default: location.hash = `#/w/${id}/now`;
+    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) await mapWithSafety(el, m, id, seq); break; }
+    default: location.replace(`#/w/${id}/now`);
   }
 }
 
