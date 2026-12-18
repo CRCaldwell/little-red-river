@@ -1,11 +1,292 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Arkansas Tailwaters</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-:root{--bg:#0f1a1f;--ink:#e8eef0;--mut:#9fb1b8;--acc:#7cc4d8}
-@media (prefers-color-scheme:light){:root{--bg:#f6f8f8;--ink:#14232a;--mut:#4d626b;--acc:#1f6f8b}}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
-main{max-width:720px;margin:0 auto;padding:48px 22px}
-h1{font-family:Georgia,serif;font-size:34px;margin:0 0 6px}h2{font-family:Georgia,serif;margin-top:32px}
-.sub{color:var(--mut);margin:0 0 28px}a{color:var(--acc)}nav{margin-top:40px;color:var(--mut);font-size:15px}
-</style></head><body><main><h1>Arkansas Tailwaters</h1><p class="sub">Generation, flows &amp; trout fishing</p>
-<p>Dam generation schedules and forecasts, lake levels, water temperature, weather, maps, regulations and hatch calendars for Arkansas trout water: the Little Red, White, Norfork and Beaver tailwaters, plus the Ouachita and Spring River.</p>
-<p>Coming soon to the App Store for iPhone, iPad, Mac, Apple TV and Apple Watch.</p>
-<p>Shop display: <a href="/display/">live TV page</a>.</p><nav><a href="/">Home</a> · <a href="/privacy/">Privacy</a> · <a href="/support/">Support</a></nav></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arkansas Tailwaters · Generation, flows &amp; trout fishing</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Free app for Arkansas trout tailwaters: dam generation schedules and forecasts, lake levels, river flows, weather, maps, AGFC regulations and hatch calendars for the Little Red, White, Norfork and Beaver. iPhone, iPad, Mac, Apple TV, Apple Watch, Android and the web.">
+<meta name="theme-color" content="#0d161b">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://arkansastailwaters.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Arkansas Tailwaters">
+<meta property="og:description" content="Generation, flows &amp; trout fishing for the Little Red, White, Norfork and Beaver tailwaters. Free, no ads, no account.">
+<meta property="og:url" content="https://arkansastailwaters.com/">
+<meta property="og:image" content="https://arkansastailwaters.com/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{
+  --bg:#0d161b;--bg2:#12212a;--card:#15262f;--line:#23394459;--ink:#eaf1f3;--mut:#9db0b8;--acc:#7cc4d8;--acc2:#e8796b;--gold:#f2b84b;
+  --on:#e8574a;--min:#4fa3e0;--soon:#f2b84b;--off:#46c37b;
+  --serif:"New York","Iowan Old Style",Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--acc)}
+img{max-width:100%;display:block}
+.wrap{max-width:1140px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.eyebrow{font:600 13px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin:0 0 14px}
+.mut{color:var(--mut)}
+
+/* nav */
+.top{position:sticky;top:0;z-index:10;background:#0d161bd9;backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font:700 18px var(--serif)}
+.brand img{width:32px;height:32px;border-radius:8px}
+.top nav{margin-left:auto;display:flex;gap:22px;font-size:15px}
+.top nav a{color:var(--mut);text-decoration:none}.top nav a:hover{color:var(--ink)}
+@media (max-width:720px){.top nav .hide-s{display:none}}
+
+/* hero */
+.hero{position:relative;overflow:hidden;padding:72px 0 40px;background:
+  radial-gradient(900px 420px at 85% -10%,#e8796b26,transparent 60%),
+  radial-gradient(800px 500px at 0% 10%,#7cc4d822,transparent 60%)}
+.hero .wrap{display:grid;grid-template-columns:1fr;gap:48px;align-items:center}
+@media (min-width:960px){.hero .wrap{grid-template-columns:1.15fr .85fr}}
+.hero-phone{justify-self:center;text-align:center}
+.hero-txt{max-width:640px}
+.hero .icon{width:96px;height:96px;border-radius:22px;box-shadow:0 12px 40px #0008,0 0 0 1px #ffffff14;margin-bottom:22px}
+.hero h1{font-size:clamp(40px,6.4vw,68px);margin:0 0 10px}
+.hero .lede{font-size:clamp(18px,2.2vw,21px);color:#c7d5da;margin:0 0 28px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:12px 18px;border-radius:12px;font:600 16px var(--sans);text-decoration:none;border:1px solid #ffffff26;color:var(--ink);background:#ffffff0d;transition:transform .12s,background .12s}
+.btn:hover{transform:translateY(-1px);background:#ffffff17}
+.btn.primary{background:var(--ink);color:#0d161b;border-color:transparent}
+.btn.primary:hover{background:#fff}
+.btn small{display:block;font:500 11px/1.1 var(--sans);opacity:.75;letter-spacing:.02em}
+.btn span{line-height:1.15}
+.btn svg{width:22px;height:22px;flex:none}
+.btn.soon{opacity:.6;cursor:default}.btn.soon:hover{transform:none;background:#ffffff0d}
+.fine{font-size:14px;color:var(--mut);margin:0}
+
+/* live strip */
+.live{padding:18px 0 8px}
+.live-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.live-head h2{font-size:22px;margin:0}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--off);box-shadow:0 0 0 0 #46c37b88;animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px #46c37b00}100%{box-shadow:0 0 0 0 #46c37b00}}
+.rivers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.river{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-decoration:none;color:var(--ink);display:block}
+.river:hover{border-color:#7cc4d855}
+.river h3{font-size:19px;margin:0}
+.river .dam{font-size:13px;color:var(--mut);margin:0 0 10px}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--sans);padding:3px 10px;border-radius:99px;background:#ffffff10}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.st-on .pill{color:#ff8a7e;background:#e8574a22}.st-minimum .pill{color:#7cc0f0;background:#4fa3e022}
+.st-soon .pill{color:var(--soon);background:#f2b84b22}.st-off .pill{color:#6fd99b;background:#46c37b22}
+.river .nums{display:flex;gap:18px;margin:10px 0 6px;font-size:13px;color:var(--mut)}
+.river .nums b{display:block;font:600 19px var(--sans);color:var(--ink)}
+.river .next{font-size:13px;color:#c7d5da;margin:0}
+.live .fine{margin-top:10px}
+
+/* sections */
+section{padding:80px 0}
+.sec-head{max-width:680px;margin-bottom:40px}
+.sec-head h2{font-size:clamp(30px,4vw,42px);margin:0 0 12px}
+.sec-head p{color:var(--mut);margin:0;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.feat{background:linear-gradient(180deg,#16283199,#12212a66);border:1px solid var(--line);border-radius:16px;padding:22px}
+.feat .ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#7cc4d81a;color:var(--acc);margin-bottom:14px}
+.feat .ic svg{width:22px;height:22px}
+.feat h3{font-size:20px;margin:0 0 6px}
+.feat p{margin:0;color:var(--mut);font-size:15.5px}
+
+/* phone demo */
+.phone{width:360px;max-width:100%;aspect-ratio:9/19;border-radius:48px;padding:12px;background:#05090b;box-shadow:0 30px 80px #000b,0 0 0 2px #2a3a42,inset 0 0 0 1px #ffffff12;position:relative}
+.phone iframe,.phone img{width:100%;height:100%;border:0;border-radius:38px;background:#12141c;object-fit:cover;object-position:top}
+.hero .checks{margin:26px 0 0}
+.checks{list-style:none;padding:0;margin:22px 0 28px}
+.checks li{padding-left:28px;position:relative;margin:8px 0;color:#c7d5da}
+.checks li:before{content:"";position:absolute;left:0;top:7px;width:16px;height:16px;border-radius:50%;background:#46c37b26;box-shadow:inset 0 0 0 5px #46c37b}
+
+/* devices */
+.devices{display:grid;grid-template-columns:1fr;gap:20px}
+@media (min-width:900px){.devices{grid-template-columns:1.25fr 1fr}}
+.shot{border-radius:14px;box-shadow:0 20px 60px #0009,0 0 0 1px #ffffff14}
+.dev-stack{display:grid;gap:20px}
+.cap{font-size:14px;color:var(--mut);margin:10px 2px 0}
+.plat{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
+.plat span{font:600 14px var(--sans);padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:#ffffff08;color:#c7d5da}
+
+/* waters */
+.waters{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.water{border-left:3px solid var(--acc2);padding:4px 0 4px 16px}
+.water h3{margin:0;font-size:20px}
+.water p{margin:2px 0 0;color:var(--mut);font-size:15px}
+
+/* trust */
+.trust .grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.trust .feat h3{font-size:18px}
+
+/* footer */
+footer{border-top:1px solid var(--line);padding:40px 0 56px;color:var(--mut);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
+footer nav{display:flex;gap:20px}
+footer a{color:var(--mut)}
+.disc{flex-basis:100%;font-size:13px;max-width:820px}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/img/icon-256.png" alt="">Arkansas Tailwaters</a>
+  <nav><a class="hide-s" href="#features">Features</a><a class="hide-s" href="#devices">Devices</a><a href="#get">Get the app</a></nav>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div class="hero-txt">
+    <img class="icon" src="/img/icon-256.png" alt="Arkansas Tailwaters app icon: a rainbow trout leaping out of the Arkansas diamond">
+    <p class="eyebrow">Free · No ads · No account</p>
+    <h1>Know the water before you go.</h1>
+    <p class="lede">Dam generation schedules and forecasts, lake levels, river flows, weather, maps, regulations and hatches for Arkansas trout tailwaters, all in one place.</p>
+    <div class="cta" id="get">
+      <a class="btn primary" href="https://testflight.apple.com/join/9pz2rzTq" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.8zM14.2 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z"/></svg>
+        <span><small>Public beta on TestFlight</small>iPhone, iPad, Mac &amp; TV</span>
+      </a>
+      <a class="btn" id="webBtn" href="/app/" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+        <span><small>Use it now in any browser</small>Open the web app</span>
+      </a>
+      <span class="btn soon" aria-disabled="true">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 3.5v17c0 .4.4.6.7.4l9.6-8.5L4.7 3.1c-.3-.2-.7 0-.7.4zM15.6 11.3l2.6-2.3-11-6.3 8.4 8.6zm0 1.4-8.4 8.6 11-6.3-2.6-2.3zm4.6-2.6-2.9-1.7-2.8 2.5 2.8 2.5 2.9-1.7c.7-.4.7-1.2 0-1.6z"/></svg>
+        <span><small>Coming soon</small>Google Play</span>
+      </span>
+    </div>
+    <p class="fine">App Store release is coming. Until then, the TestFlight beta is the way in on Apple devices.</p>
+    <ul class="checks">
+      <li>Fresh data every 30 minutes, around the clock</li>
+      <li>Little Red, White, North Fork and Upper White, plus the Ouachita and Spring River</li>
+      <li>No ads, no account, no tracking</li>
+    </ul>
+  </div>
+  <div class="hero-phone">
+    <div class="phone" id="phone"><img src="/img/phone-home.jpg" width="560" height="1053" alt="Arkansas Tailwaters on iPhone: Little Red River card showing not generating, 20 cfs release, lake 454.9 ft and the next generation window"></div>
+    <p class="cap" id="phoneCap">The iPhone app</p>
+  </div>
+</div></div>
+
+<div class="live" id="live" hidden><div class="wrap">
+  <div class="live-head"><span class="dot" aria-hidden="true"></span><h2>On the water right now</h2><span class="mut" id="liveAge"></span></div>
+  <div class="rivers" id="rivers"></div>
+  <p class="fine">Live from the same feed the app uses: Southwestern Power Administration schedules and U.S. Army Corps of Engineers readings. Schedules change; always watch for rising water.</p>
+</div></div>
+
+<section id="features"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">What's inside</p>
+    <h2>Everything you check before a day on the river</h2>
+    <p>Built by an angler who got tired of opening six websites to find out if the water was off.</p>
+  </div>
+  <div class="grid">
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+      <h3>Generation, now and next</h3><p>Whether the dam is running, how many units, and the next scheduled window from SWPA, hour by hour for the week.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/></svg></div>
+      <h3>Generation forecast</h3><p>When SWPA hasn't posted yet, a forecast of likely generation for the days ahead, learned from years of each dam's history.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></div>
+      <h3>Flows, lake &amp; water temp</h3><p>Release in cfs, lake level against full pool, tailwater stage, USGS river gauges downstream and water temperature.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z"/></svg></div>
+      <h3>Weather at the river</h3><p>Current conditions, hourly and 7-day forecasts, radar and National Weather Service alerts for each tailwater.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg></div>
+      <h3>River maps</h3><p>Access points, boat ramps, shoals, creek mouths and catch-and-release zones, with your location on the river and private saved spots.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></svg></div>
+      <h3>Regulations</h3><p>Each river's trout rules, special-regulation zones and youth areas, taken only from official Arkansas Game and Fish sources and linked to them.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20c6-1 10-5 12-12M14 4c3 0 6 3 6 6-4 0-6-2-6-6z"/><path d="M4 20l5-5"/></svg></div>
+      <h3>Flies &amp; hatches</h3><p>Month-by-month hatch calendars, flies to try for current water and links to the latest reports from local fly shops and guides.</p></div>
+    <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+      <h3>Know before you go</h3><p>Rising-water safety, sirens, wading tips and local guides, shops and lodges, each checked to be open for business.</p></div>
+  </div>
+</div></section>
+
+<section id="devices"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">Every screen</p>
+    <h2>From your wrist to the TV at the river house</h2>
+    <p>One app across Apple devices, a web version for Android and Windows, and a big-screen display that fly shops and river houses can leave running.</p>
+  </div>
+  <div class="devices">
+    <div><img class="shot" src="/img/mac-now.jpg" width="1033" height="739" alt="Mac app: Little Red River Now tab with release, units running, lake level, tailwater and a chart of the next generation" loading="lazy"><p class="cap">Mac: the Now tab for the Little Red.</p></div>
+    <div class="dev-stack">
+      <div><img class="shot" src="/img/tv.jpg" width="1600" height="900" alt="Apple TV display for Greers Ferry Dam: not generating, tomorrow's chance of generation and recommended flies" loading="lazy"><p class="cap">Apple TV and the <a href="/display/">live TV page</a> for shops and river houses.</p></div>
+      <div><img class="shot" src="/img/mac-weather.jpg" width="1033" height="739" alt="Weather tab: current conditions, 7-day forecast and radar" loading="lazy"><p class="cap">Weather and radar at the river.</p></div>
+    </div>
+  </div>
+  <div class="plat"><span>iPhone</span><span>iPad</span><span>Mac</span><span>Apple TV</span><span>Apple Watch</span><span>Android (soon)</span><span>Windows &amp; web</span></div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">The water</p>
+    <h2>Arkansas trout water, dam by dam</h2>
+  </div>
+  <div class="waters">
+    <div class="water"><h3>Little Red River</h3><p>Greers Ferry Dam · Heber Springs</p></div>
+    <div class="water"><h3>White River</h3><p>Bull Shoals Dam · Cotter, Flippin, Mountain Home</p></div>
+    <div class="water"><h3>North Fork River</h3><p>Norfork Dam · Norfork</p></div>
+    <div class="water"><h3>Upper White River</h3><p>Beaver Dam · Eureka Springs</p></div>
+    <div class="water"><h3>Ouachita River</h3><p>Blakely, Carpenter &amp; Remmel tailwaters</p></div>
+    <div class="water"><h3>Spring River</h3><p>Spring-fed, Mammoth Spring to Myatt Creek</p></div>
+  </div>
+</div></section>
+
+<section class="trust" style="padding-top:0"><div class="wrap">
+  <div class="grid">
+    <div class="feat"><h3>Public data, clearly sourced</h3><p>Schedules from SWPA, readings from the Corps of Engineers, gauges from USGS and weather from the National Weather Service.</p></div>
+    <div class="feat"><h3>Free, and staying that way</h3><p>No ads, no subscriptions and no account to make.</p></div>
+    <div class="feat"><h3>Your data stays yours</h3><p>No analytics or tracking. Location and saved spots never leave your device. <a href="/privacy/">Privacy</a></p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <a class="brand" href="/"><img src="/img/icon-256.png" alt="">Arkansas Tailwaters</a>
+  <nav><a href="/privacy/">Privacy</a><a href="/support/">Support</a><a href="/display/">TV display</a></nav>
+  <p class="disc">Not an official product of the U.S. Army Corps of Engineers, Southwestern Power Administration or Arkansas Game and Fish Commission. Generation can start at any time without notice: when you hear a siren or see the water rising, get out of the river. Check posted signs and official AGFC regulations before you fish.</p>
+</div></footer>
+
+<script type="module">
+// The web app ships separately; show its buttons, the live phone demo and the "right now" strip only once it is online.
+const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'Upper White River' };
+const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', norfork: 'Norfork Dam', beaver: 'Beaver Dam' };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (v, d = 0) => (v == null || isNaN(v)) ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+
+async function webAppOnline() {
+  try { const r = await fetch('/app/manifest.webmanifest', { method: 'HEAD', cache: 'no-cache' }); return r.ok; } catch { return false; }
+}
+
+async function liveStrip() {
+  const gen = await import('/app/js/gen.js');
+  const { ago } = await import('/app/js/util.js');
+  const idx = await (await fetch('/data/index.json', { cache: 'no-cache' })).json();
+  const feeds = await Promise.all(idx.dams.map((d) => fetch(`/data/${d.id}.json`, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)));
+  const cards = idx.dams.map((d, i) => {
+    const f = feeds[i];
+    if (!f?.current) return '';
+    const st = gen.genStatus(f);
+    return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
+      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' ? ` · ${num(f.current.units_equiv, 1)} units` : ''}</span>
+      <div class="nums"><span>Release<b>${num(f.current.release_cfs)} cfs</b></span><span>Lake<b>${num(f.current.lake_ft, 1)} ft</b></span></div>
+      <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p></a>`;
+  }).join('');
+  if (!cards) return;
+  document.getElementById('rivers').innerHTML = cards;
+  if (idx.generated_at) document.getElementById('liveAge').textContent = `Updated ${ago(idx.generated_at)}`;
+  document.getElementById('live').hidden = false;
+}
+
+if (await webAppOnline()) {
+  for (const id of ['webBtn']) document.getElementById(id).hidden = false;
+  if (matchMedia('(min-width: 960px)').matches) {
+    const phone = document.getElementById('phone');
+    phone.innerHTML = '<iframe src="/app/" title="Arkansas Tailwaters web app, live demo"></iframe>';
+    document.getElementById('phoneCap').innerHTML = 'Live demo: this is the real web app. Tap a river. <a href="/app/">Open full screen</a>';
+  }
+  liveStrip().catch(() => {});
+}
+</script>
+</body>
+</html>
