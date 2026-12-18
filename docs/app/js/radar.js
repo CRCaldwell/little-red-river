@@ -1,6 +1,7 @@
 // Radar panel: NOAA's MRMS base reflectivity mosaic (the National Weather Service's own radar composite, about
-// 1 km detail, a new frame every ~2 minutes) over a CARTO/OpenStreetMap basemap (state lines, roads, towns), with
-// our own lake and river on top. Same source and frame steps as the iPhone and Android apps.
+// 1 km detail, a new frame every ~2 minutes) over our own basemap (basemap.json: state lines, highways and towns
+// from Natural Earth and Census data, drawn here, so no map service or API key can break it), with our own lake
+// and river on top. Same source and frame steps as the iPhone and Android apps.
 // Latest frame by default; Play steps through the last two hours.
 import { esc } from './util.js';
 
@@ -18,6 +19,8 @@ const merc = (lon, lat) => {
 const toMetres = (px, py) => { const n = 256 * 2 ** Z; return [(px / n) * 2 * R - R, R - (py / n) * 2 * R]; };
 
 let timer = null;
+let basemap = null;
+const loadBasemap = () => basemap || (basemap = fetch(new URL('../basemap.json', import.meta.url)).then((r) => r.json()).catch(() => null));
 export function stopRadar() { if (timer) clearInterval(timer); timer = null; }
 
 /** Frame times published by the WMS (ISO strings), newest last. */
@@ -44,7 +47,8 @@ export async function startRadar(box, m) {
   stopRadar();
   if (!box || !m) return;
   let frames;
-  try { frames = await frameTimes(); } catch { frames = []; }
+  let bm;
+  try { [frames, bm] = await Promise.all([frameTimes(), loadBasemap()]); } catch { frames = []; }
   if (!frames.length) { box.innerHTML = '<p class="muted">Radar is unavailable right now. Use the NWS radar link below.</p>'; return; }
 
   const [x0, y0, x1, y1] = m.bbox;
@@ -52,9 +56,6 @@ export async function startRadar(box, m) {
   const centre = m.dam || [(x0 + x1) / 2, (y0 + y1) / 2];
   let idx = frames.length - 1;
 
-  // Basemap: CARTO dark tiles from OpenStreetMap data (free, no key). Roads, water and state lines go under the
-  // radar; town names go on top so rain never hides them.
-  const CARTO = (style, z, x, y) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/${style}/${z}/${x}/${y}@2x.png`;
   const W = 600, H = 420;
   let view;
   function layout() {
@@ -62,26 +63,15 @@ export async function startRadar(box, m) {
     const pxPerDeg = (256 * 2 ** Z) / 360;
     const scale = W / (span * pxPerDeg);   // CSS px per reference pixel
     const left = cx - W / scale / 2, top = cy - H / scale / 2;
-    const grid = (z) => {                   // tiles at zoom z covering the view, with CSS placement
-      const k = 2 ** (z - Z), sz = 256 / k * scale, out = [];
-      for (let tx = Math.floor(left * k / 256); tx <= Math.floor((left + W / scale) * k / 256); tx++) {
-        for (let ty = Math.floor(top * k / 256); ty <= Math.floor((top + H / scale) * k / 256); ty++) {
-          out.push({ x: tx, y: ty, css: `left:${((tx * 256 / k - left) * scale).toFixed(1)}px;top:${((ty * 256 / k - top) * scale).toFixed(1)}px;width:${(sz + 0.5).toFixed(1)}px;height:${(sz + 0.5).toFixed(1)}px` });
-        }
-      }
-      return out;
-    };
-    const fit = (box.clientWidth || W) / W;  // on-screen size, so town labels show near their normal size
-    const bz = Math.min(11, Math.max(Z, Z + Math.round(Math.log2(scale * fit))));
+    const fit = (box.clientWidth || W) / W;
     // The radar is one WMS image for the whole view, drawn at the screen's real pixel density.
     const [mx0, my1] = toMetres(left, top), [mx1, my0] = toMetres(left + W / scale, top + H / scale);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const pw = Math.round(Math.min(1600, W * fit * dpr)), ph = Math.round(pw * H / W);
-    view = { left, top, scale, base: grid(bz), bz, bbox: [mx0, my0, mx1, my1].map((v) => v.toFixed(0)).join(','), pw, ph };
+    view = { left, top, scale, fit, bbox: [mx0, my0, mx1, my1].map((v) => v.toFixed(0)).join(','), pw, ph };
   }
   const radarUrl = (t) => `${WMS}?service=WMS&version=1.1.1&request=GetMap&layers=${LAYER}&styles=&srs=EPSG:3857`
     + `&bbox=${view.bbox}&width=${view.pw}&height=${view.ph}&format=image/png&transparent=true&time=${encodeURIComponent(t)}`;
-  const baseImgs = (style, cls) => view.base.map((t) => `<img alt="" class="${cls}" src="${CARTO(style, view.bz, t.x, t.y)}" style="${t.css}" onerror="this.remove()">`).join('');
   const timeLabel = () => {
     const t = new Date(frames[idx]).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
     return idx === frames.length - 1 ? `Latest · ${t}` : t;
@@ -108,10 +98,28 @@ export async function startRadar(box, m) {
     const line = (l, z = '') => (l?.length ? 'M' + l.map((c) => P(c).join(',')).join('L') + z : '');
     const lake = (m.lakeOutline || []).map((poly) => `<path d="${line(poly, 'Z')}" class="r-lake"/>`).join('');
     const dam = m.dam ? P(m.dam) : null;
-    box.innerHTML = `<div class="rv" style="aspect-ratio:${W}/${H}"><div class="rv-in" style="width:${W}px;height:${H}px">${baseImgs('dark_nolabels', 'rv-base')}<div class="rv-slot"></div>
-      <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lake}<path d="${line(m.riverLine)}" class="r-river"/>${dam ? `<circle cx="${dam[0]}" cy="${dam[1]}" r="4" class="r-dam"/>` : ''}</svg>${baseImgs('dark_only_labels', 'rv-lbl')}</div>
+    // Basemap layers: lines under the radar, town names above it so rain never hides them.
+    const inView = (c) => { const [x, y] = P(c).map(Number); return x > -40 && x < W + 40 && y > -40 && y < H + 40; };
+    const paths = (ls, cls) => (ls || []).filter((l) => l.some(inView)).map((l) => `<path d="${line(l)}" class="${cls}"/>`).join('');
+    const under = bm ? `${(bm.lakes || []).filter((l) => l.some(inView)).map((l) => `<path d="${line(l, 'Z')}" class="b-lake"/>`).join('')}
+      ${paths(bm.roads?.minor, 'b-road')}${paths(bm.roads?.major, 'b-hwy')}${paths(bm.states, 'b-state')}` : '';
+    const placed = [];
+    const fs = 11 / view.fit;                 // label size in drawing units, so text is ~11 px on screen
+    const labels = bm ? bm.towns.slice().sort((a, b) => a.rank - b.rank || Math.hypot(a.lon - centre[0], a.lat - centre[1]) - Math.hypot(b.lon - centre[0], b.lat - centre[1])).map((t) => {
+      const [x, y] = P([t.lon, t.lat]).map(Number);
+      const size = t.rank === 1 ? fs * 1.12 : fs, w = t.name.length * size * 0.56 + size, h = size * 1.2;
+      const r = [x - 3, y - h / 2, x + w, y + h / 2];
+      if (r[0] < 2 || r[2] > W - 2 || r[1] < 2 || r[3] > H - 2) return '';
+      const ctl = [W - 62 / view.fit, 0, W, 100 / view.fit], att = [W - 236 / view.fit, H - 15 / view.fit, W, H];   // zoom buttons, credit line
+      if ([ctl, att].some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) return '';
+      if (placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) return '';
+      placed.push(r);
+      return `<circle cx="${x}" cy="${y}" r="${(size * 0.22).toFixed(1)}" class="b-dot"/><text x="${(x + size * 0.45).toFixed(1)}" y="${(y + size * 0.36).toFixed(1)}" font-size="${size.toFixed(1)}" class="b-town${t.rank === 1 ? ' big' : ''}">${esc(t.name)}</text>`;
+    }).join('') : '';
+    box.innerHTML = `<div class="rv" style="aspect-ratio:${W}/${H}"><div class="rv-in" style="width:${W}px;height:${H}px"><svg class="rv-under" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${under}</svg><div class="rv-slot"></div>
+      <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lake}<path d="${line(m.riverLine)}" class="r-river"/>${dam ? `<circle cx="${dam[0]}" cy="${dam[1]}" r="4" class="r-dam"/>` : ''}${labels}</svg></div>
       <div class="map-ctl"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button></div>
-      <div class="rv-attr">Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a></div></div>
+      <div class="rv-attr">Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a> · Map: Natural Earth, U.S. Census</div></div>
       <div class="rv-ctl"><button id="rplay" aria-label="${timer ? 'Pause' : 'Play the last 2 hours'}">${timer ? 'Pause' : 'Play'}</button>
       <input type="range" min="0" max="${frames.length - 1}" value="${idx}" aria-label="Radar time"><span class="rv-time">${timeLabel()}</span></div>`;
     // Scale the fixed-size drawing to the panel width.
