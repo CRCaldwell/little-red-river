@@ -237,12 +237,22 @@ private fun ReportSection(items: List<JsonObject>) {
         items.forEach { r ->
             Column(Modifier.fillMaxWidth().panel().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(r.s("source") ?: "Report", color = Tw.water, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                r.s("reporter")?.let { Small(it + (r.s("date")?.let { d -> " · $d" } ?: "")) }
+                r.s("reporter")?.let { Small(it + (r.s("author")?.let { a -> " ($a)" } ?: "") + (r.s("date")?.let { d -> " · $d" } ?: "")) }
+                r.s("title")?.let { Text(it, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Tw.ink) }
+                val cond = r.a("conditions").objs()
+                if (cond.isNotEmpty()) Column {
+                    cond.forEach { c ->
+                        Text(androidx.compose.ui.text.buildAnnotatedString {
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = Tw.mut, fontSize = 12.sp)) { append("${c.s("label") ?: ""}: ") }
+                            append(c.s("value") ?: "")
+                        }, fontSize = 14.sp, color = Tw.ink)
+                    }
+                }
                 val flies = r.a("flies").objs()
                 if (flies.isNotEmpty()) Text(flies.joinToString(", ") { flyLabel(it) }, fontSize = 14.sp)
                 r.a("entries").objs().forEach { e ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Small(listOfNotNull(e.s("reporter"), e.s("date")).joinToString(" · "))
+                        if (e.s("reporter") != r.s("reporter")) Small(listOfNotNull(e.s("reporter"), e.s("date")).joinToString(" · "))
                         val fl = e.strings("flies_and_lures")
                         if (fl.isNotEmpty()) Text(fl.joinToString(", "), fontSize = 14.sp)
                         if (e.b("generation_mentioned")) Small("Mentions generation", Tw.gen)

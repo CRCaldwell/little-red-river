@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -88,14 +89,16 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
     fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code)?.second }
     val flow = latest("00060"); val temp = c2f(latest("00010"))
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 170.dp).homeCard(Tw.water.copy(alpha = 0.22f), Tw.water.copy(alpha = 0.3f)).clickable { onOpen(w.id) }) {
-        RiverOutline(m, Modifier.align(Alignment.TopEnd).padding(top = maxWidth * 0.2f, end = maxWidth * 0.04f).size(maxWidth * 0.36f, 96.dp), riverWidth = 2.dp)
+        // Outline art never shares space with text (web .card.small rule): its own box bottom-right, text held to 64% - 34dp.
+        val textMax = maxWidth * 0.64f - 34.dp
+        RiverOutline(m, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp).size(maxWidth * 0.36f, 72.dp), riverWidth = 2.dp)
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column {
                 Text(w.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Tw.ink)
                 w.subtitle?.let { Text(it, fontSize = 15.sp, color = Tw.mut) }
             }
-            w.season?.let { Pill(it, Tw.lakeEdge, Icons.Outlined.CalendarMonth) }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            w.season?.let { Box(Modifier.widthIn(max = textMax)) { Pill(it, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } }
+            Row(Modifier.padding(top = 6.dp).widthIn(max = textMax), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 if (flow != null) BigStat("Flow", fmt(flow), "cfs")
                 if (temp != null) BigStat("Water", fmt(temp), "°F")
                 if (flow == null && temp == null) Text("Live USGS gauge", fontSize = 16.sp, color = Tw.mut)
