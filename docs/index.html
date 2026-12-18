@@ -26,7 +26,7 @@
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:var(--acc)}
-img{max-width:100%;display:block}
+img{max-width:100%;height:auto;display:block}
 .wrap{max-width:1140px;margin:0 auto;padding:0 22px}
 h1,h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:-.01em;line-height:1.15}
 .eyebrow{font:600 13px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin:0 0 14px}
@@ -105,9 +105,8 @@ section{padding:80px 0}
 
 /* devices */
 .devices{display:grid;grid-template-columns:1fr;gap:20px}
-@media (min-width:900px){.devices{grid-template-columns:1.25fr 1fr}}
-.shot{border-radius:14px;box-shadow:0 20px 60px #0009,0 0 0 1px #ffffff14}
-.dev-stack{display:grid;gap:20px}
+@media (min-width:760px){.devices{grid-template-columns:1fr 1fr;gap:28px}.devices .wide{grid-column:1/-1}}
+.shot{width:100%;border-radius:14px;box-shadow:0 20px 60px #0009,0 0 0 1px #ffffff14}
 .cap{font-size:14px;color:var(--mut);margin:10px 2px 0}
 .plat{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
 .plat span{font:600 14px var(--sans);padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:#ffffff08;color:#c7d5da}
@@ -209,11 +208,9 @@ footer a{color:var(--mut)}
     <p>One app across Apple devices, a web version for Android and Windows, and a big-screen display that fly shops and river houses can leave running.</p>
   </div>
   <div class="devices">
-    <div><img class="shot" src="/img/mac-now.jpg" width="1033" height="739" alt="Mac app: Little Red River Now tab with release, units running, lake level, tailwater and a chart of the next generation" loading="lazy"><p class="cap">Mac: the Now tab for the Little Red.</p></div>
-    <div class="dev-stack">
-      <div><img class="shot" src="/img/tv.jpg" width="1600" height="900" alt="Apple TV display for Greers Ferry Dam: not generating, tomorrow's chance of generation and recommended flies" loading="lazy"><p class="cap">Apple TV and the <a href="/display/">live TV page</a> for shops and river houses.</p></div>
-      <div><img class="shot" src="/img/mac-weather.jpg" width="1033" height="739" alt="Weather tab: current conditions, 7-day forecast and radar" loading="lazy"><p class="cap">Weather and radar at the river.</p></div>
-    </div>
+    <div class="wide"><img class="shot" src="/img/tv.jpg" width="1600" height="900" alt="TV display for Greers Ferry Dam: not generating, tomorrow's chance of generation and recommended flies" loading="lazy"><p class="cap">The <a href="/display/">live TV page</a> for fly shops and river houses, also on Apple TV.</p></div>
+    <div><img class="shot" src="/img/web-now.jpg" width="1400" height="1028" alt="Little Red River Now tab: not generating, release 20 cfs, units running, lake level, tailwater, today's generation strip and the next few days' outlook" loading="lazy"><p class="cap">The Now tab for the Little Red.</p></div>
+    <div><img class="shot" src="/img/web-map.jpg" width="1400" height="1028" alt="Little Red River map with walk-in access, boat ramps, shoals, trout docks and catch-and-release zones" loading="lazy"><p class="cap">River map: access, ramps, shoals and catch-and-release water.</p></div>
   </div>
   <div class="plat"><span>iPhone</span><span>iPad</span><span>Mac</span><span>Apple TV</span><span>Apple Watch</span><span>Android (soon)</span><span>Windows &amp; web</span></div>
 </div></section>
