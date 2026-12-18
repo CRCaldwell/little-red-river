@@ -150,7 +150,8 @@ fun DamFeed.flyPicks(st: GenStatus): Pair<String, String>? {
     val fr = flyReport
     fr?.hotFly?.let { hot ->
         val d = hot.date?.let { " · " + LocalDate.parse(it).format(DateTimeFormatter.ofPattern("MMM d", Locale.US)) } ?: ""
-        val names = listOfNotNull(hot.title ?: hot.name) + hot.also.take(2)
+        val main = hot.name?.let { n -> hot.size?.takeIf { it.isNotBlank() }?.let { "$n #$it" } ?: n } ?: hot.title
+        val names = listOfNotNull(main) + hot.also.take(2)
         return ((hot.label ?: "Hot fly").uppercase() + d) to names.joinToString(" · ")
     }
     val low = st == GenStatus.OFF || st == GenStatus.MINIMUM

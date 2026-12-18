@@ -21,6 +21,7 @@ import com.crcaldwell.tailwater.ui.theme.statusColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -147,9 +148,15 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
     val f = r.feed
     val st = f?.genStatus()
     val sc = st?.let { statusColor(it) } ?: Tw.water
+    // Outline art never shares space with text (same rule as the web and iPhone cards), decided by the card's own width.
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 300.dp).homeCard(sc.copy(alpha = 0.22f), sc.copy(alpha = if (st == null) 0.3f else 0.35f))
+        .clickable { onOpen(r.ref.id) }) {
+    val wide = maxWidth >= 480.dp
+    val textMax = maxWidth * 0.62f - 36.dp
+    val fullW = maxWidth
+    if (wide) RiverOutline(r.map, Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 20.dp).size(maxWidth * 0.38f, 140.dp))
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 300.dp).homeCard(sc.copy(alpha = 0.22f), sc.copy(alpha = if (st == null) 0.3f else 0.35f))
-            .clickable { onOpen(r.ref.id) }.padding(20.dp),
+        Modifier.fillMaxWidth().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -157,13 +164,13 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
                 Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp, color = Tw.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${r.ref.name} Dam", fontSize = 15.sp, color = Tw.mut)
             }
-            RiverOutline(r.map, Modifier.padding(start = 8.dp).size(88.dp, 60.dp))
+            if (!wide) RiverOutline(r.map, Modifier.padding(start = 16.dp).size(80.dp, 56.dp))
         }
         if (f == null || st == null) { Text("Data unavailable right now", color = Tw.mut); return@Column }
         val c = f.current
-        StatusChip(st)
+        Box(Modifier.widthIn(max = if (wide) textMax else fullW)) { StatusChip(st) }
         f.flyPicks(st)?.let { (k, v) ->
-            Column { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp).widthIn(max = 260.dp)) }
+            Column(Modifier.widthIn(max = if (wide) textMax else fullW)) { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp)) }
         }
         Spacer(Modifier.weight(1f, fill = false))
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Bottom) {
@@ -177,6 +184,7 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
             GenStrip(f.twoDayCells(), f.dam.units, 30.dp)
             SmallStripLabels()
         }
+    }
     }
 }
 

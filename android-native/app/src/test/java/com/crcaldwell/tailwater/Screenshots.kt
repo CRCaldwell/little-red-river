@@ -60,7 +60,12 @@ class Screenshots {
 
     private fun out(name: String) = "build/outputs/roborazzi/$name.png"
 
-    @Test fun home() {
+    @Test fun home() = homeShot("home")
+
+    /** Tablet width: outline art moves to its own box at the right of each card. */
+    @Test @Config(qualifiers = "w600dp-h1400dp-night-xhdpi") fun homeWide() = homeShot("home_wide")
+
+    private fun homeShot(name: String) {
         val data = runBlocking {
             val idx = repo.index().value
             HomeData(idx.dams.map { HomeRiver(it, repo.dam(it.id).value, repo.map(it.id)) },
@@ -73,7 +78,7 @@ class Screenshots {
                 }
             }
         }
-        compose.onRoot().captureRoboImage(out("home"))
+        compose.onRoot().captureRoboImage(out(name))
     }
 
     private fun river(id: String, tab: String) {
