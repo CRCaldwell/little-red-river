@@ -452,6 +452,15 @@ def main():
             (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
         except Exception as e:
             print(f"warn: local {g.name}: {e}")
+    # Hatch calendars and water-temperature normals: bundled in the Apple apps, published here for the web app
+    # (Android/Windows), which has no bundle of its own.
+    for sub in ("hatches", "water_temp"):
+        (OUT / sub).mkdir(parents=True, exist_ok=True)
+        for g in sorted((ROOT / "data" / sub).glob("*.json")):
+            try:
+                (OUT / sub / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+            except Exception as e:
+                print(f"warn: {sub} {g.name}: {e}")
     # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
     # over their bundled one, so access points, docks and notes go live without an app update. Only files that
     # parse and still have a river line and points are published.
