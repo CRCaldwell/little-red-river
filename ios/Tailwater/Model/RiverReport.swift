@@ -22,6 +22,10 @@ struct RiverReportItem: Codable, Identifiable {
     let regulationNote: String?
     // Flys & Guides shape
     let posts: [ReportPost]?
+    // Rouse Fly Fishing shape (also has reporter, date and entries)
+    let author: String?
+    let title: String?
+    let conditions: [ReportCondition]?
 
     /// Newest date in this item (Orvis date or latest AGFC entry), yyyy-MM-dd.
     var latestDate: String? { ([date] + (entries ?? []).map(\.date)).compactMap { $0 }.max() }
@@ -45,6 +49,12 @@ struct ReportEntry: Codable, Hashable {
     let date: String?
     let fliesAndLures: [String]?
     let generationMentioned: Bool?
+}
+
+/// One short labelled fact from a guide's report, e.g. "Flow: Low", "Water temp: 55 degrees F".
+struct ReportCondition: Codable, Hashable {
+    let label: String
+    let value: String
 }
 
 struct ReportPost: Codable, Hashable {

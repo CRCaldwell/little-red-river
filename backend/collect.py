@@ -114,6 +114,13 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
     if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
         return old
     out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
+    if dam_id in reports.ROUSE_RIVERS:  # the guide's own site: richest report, listed first when it has one
+        try:
+            r = reports.parse_rouse(get(reports.ROUSE).decode("utf-8", "replace"), dam_id)
+            if r:
+                out["items"].append(r)
+        except Exception as e:
+            print(f"warn: rouse {dam_id}: {e}")
     if dam_id in reports.ORVIS:
         try:
             o = reports.parse_orvis(get(reports.ORVIS[dam_id]).decode("utf-8", "replace"), reports.ORVIS[dam_id])

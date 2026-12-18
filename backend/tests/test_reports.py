@@ -117,3 +117,35 @@ def test_hot_fly_keeps_pattern_and_size():
     h = reports.hot_fly(reports.report_signals({"items": [{"source": "AGFC weekly fishing report", "url": "u", "entries": [e]}]},
                                                "bull_shoals", date(2026, 12, 18)))
     assert (h["name"], h["size"], h["label"]) == ("San Juan Worm", "12-14", "Hot fly")
+
+
+def test_rouse_newest_little_red_post():
+    r = reports.parse_rouse((F / "rouse_fishing_report.html").read_text(), "greers_ferry")
+    assert r["date"] == "2026-12-17" and r["author"] == "Kati Rouse"
+    assert r["url"].endswith("/2026/12/17/little-red-river-fishing-report-mid-december-midges")
+    assert r["title"] == "Little Red River Fishing Report: Mid December Midges!"
+    assert r["conditions"] == [
+        {"label": "Conditions", "value": "Good"}, {"label": "Flow", "value": "Low"},
+        {"label": "Visibility", "value": "60 inches"}, {"label": "Water", "value": "Clear"},
+        {"label": "Water temp", "value": "55 degrees F"}, {"label": "Hatches", "value": "Midges! Midges! Midges!"}]
+    # his tip, outlook and technique prose are not copied
+    assert "spooky" not in str(r) and "Fingers crossed" not in str(r)
+    assert r["entries"][0]["working"] == ["midge"]
+    assert reports.parse_rouse((F / "rouse_fishing_report.html").read_text(), "norfork") is None
+
+
+def test_rouse_fly_links_only_to_his_orvis_list():
+    report = {"items": [
+        {"source": reports.ROUSE_SOURCE, "url": "r", "date": "2026-12-17",
+         "entries": [{"reporter": "Rouse Fly Fishing", "date": "2026-12-17",
+                      "flies_and_lures": ["zebra midge", "scud"], "working": ["zebra midge"]}]},
+        {"source": "Orvis fishing report", "url": "o", "date": "2026-12-12", "ranked": True,
+         "flies": [{"name": "TH Zebra Midge", "orvis_url": "https://orvis/zebra"}]}]}
+    from datetime import date
+    sig = reports.report_signals(report, "greers_ferry", date(2026, 12, 18))
+    zebra = [s for s in sig if s["source"] == reports.ROUSE_SOURCE and s["key"] == "zebra midge"][0]
+    assert zebra["basis"] == "working" and zebra["orvis_url"] == "https://orvis/zebra"
+    h = reports.hot_fly(sig)
+    assert h["source"] == reports.ROUSE_SOURCE and h["name"] == "Zebra Midge"
+    assert reports.see_it(h["name"], "greers_ferry", [], h.get("orvis_url"), reports.own_store(h["source"])) == \
+        [{"shop": "Orvis", "url": "https://orvis/zebra"}]

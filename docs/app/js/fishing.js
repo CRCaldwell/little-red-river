@@ -26,9 +26,11 @@ function hotFlyCard(h) {
 
 function reportSection(items) {
   return `<div><h3 class="plain">River report</h3><p class="note" style="margin:0 0 8px">Summaries link to the original reports</p>${items.map((r) => `<section class="panel rcard">
-    <b class="src">${esc(r.source || 'Report')}</b>${r.reporter ? `<small>${esc(r.reporter + (r.date ? ' · ' + r.date : ''))}</small>` : ''}
+    <b class="src">${esc(r.source || 'Report')}</b>${r.reporter ? `<small>${esc(r.reporter + (r.author ? ` (${r.author})` : '') + (r.date ? ' · ' + r.date : ''))}</small>` : ''}
+    ${r.title ? `<p><b>${esc(r.title)}</b></p>` : ''}
+    ${r.conditions?.length ? `<p>${r.conditions.map((c) => `<small>${esc(c.label)}:</small> ${esc(c.value)}`).join('<br>')}</p>` : ''}
     ${r.flies?.length ? `<p>${esc(r.flies.map(flyLabel).join(', '))}</p>` : ''}
-    ${(r.entries || []).map((e) => `<div class="entry"><small>${esc([e.reporter, e.date].filter(Boolean).join(' · '))}</small>${e.flies_and_lures?.length ? `<p>${esc(e.flies_and_lures.join(', '))}</p>` : ''}${e.generation_mentioned ? '<small class="gen">Mentions generation</small>' : ''}</div>`).join('')}
+    ${(r.entries || []).map((e) => `<div class="entry">${e.reporter !== r.reporter ? `<small>${esc([e.reporter, e.date].filter(Boolean).join(' · '))}</small>` : ''}${e.flies_and_lures?.length ? `<p>${esc(e.flies_and_lures.join(', '))}</p>` : ''}${e.generation_mentioned ? '<small class="gen">Mentions generation</small>' : ''}</div>`).join('')}
     ${(r.posts || []).map((p) => `<p>${p.url ? link(p.url, p.title) : esc(p.title)}</p>`).join('')}
     ${r.regulation_note ? `<small class="gen">${esc(r.regulation_note)}</small>` : ''}${r.url ? `<p><b>${link(r.url, 'Read full report')}</b></p>` : ''}</section>`).join('')}</div>`;
 }
