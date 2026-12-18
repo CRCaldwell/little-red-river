@@ -119,6 +119,8 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
             r = reports.parse_rouse(get(reports.ROUSE).decode("utf-8", "replace"), dam_id)
             if r:
                 out["items"].append(r)
+            elif dam_id == "greers_ferry":  # he always has a Little Red post: none parsed means the page changed
+                print(f"warn: rouse {dam_id}: no report parsed from {reports.ROUSE}")
         except Exception as e:
             print(f"warn: rouse {dam_id}: {e}")
     if dam_id in reports.ORVIS:
