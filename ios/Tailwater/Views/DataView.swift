@@ -34,7 +34,7 @@ struct DataView: View {
         ("Generation schedules", "Southwestern Power Administration", "https://www.energy.gov/swpa"),
         ("Generation, releases, lake and tailwater", "U.S. Army Corps of Engineers (CWMS)", "https://water.usace.army.mil"),
         ("Weather forecasts, observations and alerts", "National Weather Service", "https://www.weather.gov"),
-        ("Weather radar", "RainViewer", "https://www.rainviewer.com"),
+        ("Weather radar", "NOAA MRMS radar mosaic", "https://www.nssl.noaa.gov/projects/mrms/"),
     ]
 
     var body: some View {
@@ -119,7 +119,7 @@ struct AboutView: View {
         ("Generation, releases, lake and tailwater levels", "U.S. Army Corps of Engineers", "https://www.swl.usace.army.mil"),
         ("River flows and water temperature", "U.S. Geological Survey", "https://waterdata.usgs.gov"),
         ("Weather forecasts, observations and alerts", "National Weather Service", "https://www.weather.gov"),
-        ("Weather radar", "RainViewer", "https://www.rainviewer.com"),
+        ("Weather radar", "NOAA MRMS radar mosaic", "https://www.nssl.noaa.gov/projects/mrms/"),
         ("Fishing regulations, maps and research", "Arkansas Game and Fish Commission", "https://www.agfc.com"),
         ("Weekly fishing report", "AGFC Arkansas Wildlife Weekly Fishing Report", "https://www.agfc.com/tag/arkansas-wildlife-fishing-report/"),
         ("Fishing reports", "Orvis Fishing Reports", "https://fishingreports.orvis.com/southeast/arkansas/little-red-river"),

@@ -125,7 +125,7 @@ struct WeatherView: View {
             .font(.system(.subheadline, design: .rounded).weight(.semibold))
             HStack(spacing: 4) {
                 Text("Radar data:")
-                Link("RainViewer", destination: URL(string: "https://www.rainviewer.com")!)
+                Link("NOAA MRMS", destination: URL(string: "https://www.nssl.noaa.gov/projects/mrms/")!)
                 Text("· Map: Apple Maps")
             }
             .font(.caption2).foregroundStyle(Theme.muted)

@@ -193,7 +193,7 @@ struct ContourTexture: View {
 
 private struct HomeFooter: View {
     private let statuses: [GenStatus] = [.off, .minimum, .soon, .on]
-    private let sources = "Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · Radar: RainViewer"
+    private let sources = "Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · Radar: NOAA MRMS"
 
     var body: some View {
         // One line when it fits; otherwise the legend stacks above the sources (folded Duo, split view).
@@ -232,9 +232,14 @@ struct RiverCard: View {
     let feed: DamFeed?
     let schedule: [Int]?
     var compact = false
-    /// One column (phones): the outline sits small beside the title instead of behind the text, so large text
-    /// and long fly names can never run into it.
+    /// Kept for callers; the layout is now chosen from the card's own width (see `headerArt`).
     var artInHeader = false
+    /// The card's width, measured. Same rule as the web and Android apps: the outline never shares space with
+    /// text. Narrow cards (< 480 pt) put it small beside the title; wider cards give it its own box at the
+    /// right, below the title, and hold the status and flies to the rest of the width, 16 pt or more away.
+    @State private var width: CGFloat = 0
+    private var headerArt: Bool { artInHeader || width < 480 }
+    private var textMax: CGFloat { headerArt ? .infinity : max(160, width * 0.62 - 36) }
 
     var body: some View {
         let map = RiverMap.load(id)
@@ -245,27 +250,27 @@ struct RiverCard: View {
             LinearGradient(colors: [Color(red: 0.07, green: 0.15, blue: 0.21), Color(red: 0.09, green: 0.10, blue: 0.14)],
                            startPoint: .topTrailing, endPoint: .bottomLeading)
             RadialGradient(colors: [tint.opacity(0.22), .clear], center: .topLeading, startRadius: 10, endRadius: 360)
-            if let map, !artInHeader {
+            if let map, !headerArt {
                 GeometryReader { g in
+                    let w = g.size.width * 0.38
                     RiverOutline(map: map, lineWidth: 3)
-                        .frame(width: g.size.width * (compact ? 0.44 : 0.56), height: g.size.height * (compact ? 0.40 : 0.66))
-                        .position(x: g.size.width * (compact ? 0.76 : 0.70), y: g.size.height * (compact ? 0.24 : 0.38))
-                        .opacity(compact ? 0.8 : 1)
+                        .frame(width: w, height: 140)
+                        .position(x: g.size.width - 20 - w / 2, y: 92 + 70)
                         .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 12)
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: Spacing.s) {
+                HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Self.title(id, map?.river))
                             .font(.system(compact ? .title2 : .title, design: .serif).weight(.bold))
                             .lineLimit(1).minimumScaleFactor(0.7)
                         Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
                     }
-                    if artInHeader, let map {
+                    if headerArt, let map {
                         Spacer(minLength: 0)
                         RiverOutline(map: map, lineWidth: 2)
-                            .frame(width: 88, height: 60)
+                            .frame(width: 80, height: 56)
                             .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
                             .accessibilityHidden(true)
                     }
@@ -277,16 +282,14 @@ struct RiverCard: View {
                         .background(status.color.opacity(0.2), in: Capsule())
                         .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
                         .foregroundStyle(status.color)
+                        .frame(maxWidth: textMax, alignment: .leading)
                     if let (heading, flies) = flyPicks(feed, status) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(heading)
                                 .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
                             Text(flies).font(.system(.callout, design: .rounded)).lineLimit(2)
-                                // A soft dark halo keeps the fly names crisp where they cross the lake outline.
-                                .shadow(color: Color(red: 0.04, green: 0.07, blue: 0.10), radius: 2)
-                                .shadow(color: Color(red: 0.04, green: 0.07, blue: 0.10).opacity(0.8), radius: 6)
-                                .frame(maxWidth: compact ? 190 : 260, alignment: .leading)
                         }
+                        .frame(maxWidth: textMax, alignment: .leading)
                         .padding(.top, 4)
                     }
                     Spacer(minLength: 0)
@@ -316,12 +319,19 @@ struct RiverCard: View {
             }
             .padding(Spacing.l - 4)
         }
+        .background(GeometryReader { g in Color.clear.preference(key: CardWidthKey.self, value: g.size.width) })
+        .onPreferenceChange(CardWidthKey.self) { width = $0 }
         .clipShape(RoundedRectangle(cornerRadius: Spacing.radius))
         .overlay(RoundedRectangle(cornerRadius: Spacing.radius).stroke(tint.opacity(0.35), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: Spacing.radius))
         .accessibilityElement(children: .combine)
     }
+}
+
+private struct CardWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 extension RiverCard {

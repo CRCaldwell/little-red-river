@@ -4,23 +4,56 @@ import QuartzCore
 
 // Precipitation radar over Apple Maps, centred on the river.
 //
-// Radar frames come from RainViewer's free Weather Maps API (attribution required). Since 1 Jan 2026 that API
-// serves zoom 0–7 only, one colour scheme (2, Universal Blue) and allows about 100 requests per IP per minute.
+// Radar frames come from NOAA's MRMS base reflectivity mosaic (the National Weather Service's own radar composite,
+// ~1 km detail, a new frame every ~2 minutes), served free by NOAA/NCEP as a time-enabled WMS. Same source and
+// frame steps as the web and Android apps. (Until build 22 this was RainViewer's zoom-7 tiles.)
 // The old version gave MapKit one tile overlay per frame and flipped their opacity on a timer: MapKit fetched
 // tiles lazily for whichever frame was visible (each deeper tile re-fetching its zoom-7 parent), so a few
 // screens of panning blew through the rate limit, most frames came back empty and the radar only "flashed".
 //
-// Now: a fixed 3×3 block of zoom-7 tiles around the river is fetched once per frame (9 requests), stitched into
-// one image and cached. The map shows that image on a layer that follows the map, so it never has to reload.
-// By default the newest frame stays on screen; Play loops the last two hours (20-minute steps) with crossfades.
+// Now: one WMS image covering a fixed 3×3 block of zoom-7 tiles around the river is fetched once per frame
+// (1 request) and cached. The map shows that image on a layer that follows the map, so it never has to reload.
+// By default the newest frame stays on screen; Play loops the last two hours (10-minute steps) with crossfades.
 
 // MARK: - Model
 
-struct RainViewerFrames: Decodable {
-    struct Frame: Decodable { let time: Int; let path: String }
-    struct Radar: Decodable { let past: [Frame] }
+/// The frame list, oldest first. `path` is the frame's ISO time as the WMS lists it.
+struct RainViewerFrames {
+    struct Frame { let time: Int; let path: String }
+    struct Radar { let past: [Frame] }
     let host: String
     let radar: Radar
+}
+
+enum NOAARadar {
+    static let wms = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
+    static let layer = "conus_bref_qcd"
+    static let stepMinutes = 10
+    static let frames = 13
+
+    /// One frame every `stepMinutes`, counting back from the newest time the WMS publishes.
+    static func parse(capabilities xml: String) -> RainViewerFrames {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        var times: [(String, Date)] = []
+        if let r = xml.range(of: #"<(?:Dimension|Extent)\b[^>]*name="time"[^>]*>\s*(\d[^<]+)<"#, options: .regularExpression) {
+            let tag = String(xml[r])
+            let list = tag[tag.index(after: tag.firstIndex(of: ">")!)...].dropLast()
+            times = list.split(separator: ",").compactMap { t in
+                let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                return (iso.date(from: s) ?? plain.date(from: s)).map { (s, $0) }
+            }.sorted { $0.1 < $1.1 }
+        }
+        guard let newest = times.last?.1 else { return RainViewerFrames(host: wms, radar: .init(past: [])) }
+        var picked: [(String, Date)] = []
+        for k in stride(from: frames - 1, through: 0, by: -1) {
+            let want = newest.addingTimeInterval(-Double(k * stepMinutes * 60))
+            if let best = times.min(by: { abs($0.1.timeIntervalSince(want)) < abs($1.1.timeIntervalSince(want)) }),
+               !picked.contains(where: { $0.0 == best.0 }) { picked.append(best) }
+        }
+        return RainViewerFrames(host: wms, radar: .init(past: picked.map { .init(time: Int($0.1.timeIntervalSince1970), path: $0.0) }))
+    }
 }
 
 /// A square block of RainViewer zoom-7 tiles centred on the river.
@@ -66,8 +99,8 @@ actor RadarFetcher {
 
     func frames() async throws -> RainViewerFrames {
         if let index, Date().timeIntervalSince(index.fetched) < 120 { return index.value }
-        let data = try await get(URL(string: "https://api.rainviewer.com/public/weather-maps.json")!)
-        let value = try JSONDecoder().decode(RainViewerFrames.self, from: data)
+        let data = try await get(URL(string: "\(NOAARadar.wms)?service=WMS&version=1.1.1&request=GetCapabilities")!)
+        let value = NOAARadar.parse(capabilities: String(decoding: data, as: UTF8.self))
         index = (Date(), value)
         return value
     }
@@ -75,32 +108,22 @@ actor RadarFetcher {
     func image(host: String, path: String, grid: RadarGrid) async -> CGImage? {
         let key = "\(path)|\(grid.key)"
         if let cached = images[key] { return cached }
-        let tile = 256, side = tile * RadarGrid.n
-        guard let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        var got = 0
-        await withTaskGroup(of: (Int, Int, CGImage?).self) { group in
-            for dy in 0..<RadarGrid.n {
-                for dx in 0..<RadarGrid.n {
-                    let url = URL(string: "\(host)\(path)/\(tile)/\(RadarGrid.z)/\(grid.x0 + dx)/\(grid.y0 + dy)/2/1_1.png")!
-                    group.addTask {
-                        guard let data = try? await self.get(url),
-                              let src = CGImageSourceCreateWithData(data as CFData, nil),
-                              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return (dx, dy, nil) }
-                        return (dx, dy, img)
-                    }
-                }
-            }
-            for await (dx, dy, img) in group {
-                guard let img else { continue }
-                got += 1
-                // CoreGraphics' origin is bottom-left; tile row 0 is the top.
-                ctx.draw(img, in: CGRect(x: dx * tile, y: (RadarGrid.n - 1 - dy) * tile, width: tile, height: tile))
-            }
-        }
-        // A frame with missing tiles would show a hole, so it isn't cached and the caller can try again later.
-        guard got == RadarGrid.n * RadarGrid.n, let out = ctx.makeImage() else { return nil }
+        // The grid's square in Web Mercator metres (EPSG:3857), one image for all of it.
+        let r = grid.mapRect, world = MKMapSize.world.width, half = 20037508.342789244
+        let minX = r.minX / world * 2 * half - half, maxX = r.maxX / world * 2 * half - half
+        let maxY = half - r.minY / world * 2 * half, minY = half - r.maxY / world * 2 * half
+        let side = 1024
+        var c = URLComponents(string: host)!
+        c.queryItems = [
+            .init(name: "service", value: "WMS"), .init(name: "version", value: "1.1.1"), .init(name: "request", value: "GetMap"),
+            .init(name: "layers", value: NOAARadar.layer), .init(name: "styles", value: ""), .init(name: "srs", value: "EPSG:3857"),
+            .init(name: "bbox", value: String(format: "%.0f,%.0f,%.0f,%.0f", minX, minY, maxX, maxY)),
+            .init(name: "width", value: "\(side)"), .init(name: "height", value: "\(side)"),
+            .init(name: "format", value: "image/png"), .init(name: "transparent", value: "true"), .init(name: "time", value: path),
+        ]
+        guard let url = c.url, let data = try? await get(url),
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let out = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
         images[key] = out
         if images.count > 40 { images = [key: out] }
         return out
@@ -135,9 +158,9 @@ final class RadarModel: ObservableObject {
     @Published private(set) var playing = false
     @Published private(set) var status: String? = "Loading radar…"
 
-    /// Two hours of past radar in 20-minute steps (7 frames = 63 tile requests, inside the per-minute limit).
-    static let loopFrames = 7
-    static let step = 2
+    /// Two hours of past radar in 10-minute steps (13 frames, one request each); NOAARadar already picks them.
+    static let loopFrames = 13
+    static let step = 1
 
     private(set) var grid: RadarGrid?
     /// A zoom the map views apply on their next update (< 1 in, > 1 out). A request, not a closure: SwiftUI's
