@@ -258,3 +258,30 @@ h3.plain{font-family:var(--round);font-size:17px}.acc ul{padding-left:18px;font-
 .seg button{border:0;background:none;border-radius:7px;padding:6px 4px;font-size:14px;font-weight:500}.seg button.on{background:#5b5f6b;color:#fff;font-weight:600}
 svg.schart .lk{fill:none;stroke:var(--water);stroke-width:2;stroke-linejoin:round}svg.schart .full{stroke:rgba(255,255,255,.5);stroke-dasharray:4 4}
 svg.schart text{paint-order:stroke;stroke:#191d27;stroke-width:3px}
+/* river report */
+.tabhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+select.picker{font:inherit;font-size:15px;color:var(--water);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:6px 10px;max-width:55%}
+.rcard{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.rcard .src{color:var(--water)}.rcard small{color:var(--mut);font-size:12px}.rcard p{margin:0;font-size:14px}
+.rcard .entry{display:flex;flex-direction:column;gap:2px}.rcard small.gen{color:var(--gen)}
+.hotfly{border-color:rgba(245,140,51,.45)!important}.hf-top{display:flex;align-items:center;gap:6px;color:var(--gen);font-size:12px}.hf-top .ic{width:15px;height:15px}
+.hotfly h3{font-size:22px;margin:6px 0 2px}.hf-foot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:6px}.hf-foot small{color:var(--mut)}.hf-foot a{font-weight:600;font-size:14px}
+.flycard .fly{display:flex;align-items:flex-start;gap:8px;padding:6px 0}.flycard .fly>div{flex:1;display:flex;flex-direction:column;gap:2px}
+.flycard small{font-size:12px;color:var(--mut)}.flycard small.inrep{color:var(--calm);font-weight:600;font-size:11px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:6px 10px;border-radius:999px;background:rgba(77,158,219,.16);color:var(--lakeEdge);white-space:nowrap;text-decoration:none!important;cursor:pointer}.chip .ic{width:13px;height:13px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:8px}
+.seeit{position:relative}.seeit summary{list-style:none}.seeit summary::-webkit-details-marker{display:none}
+.seeit[open]>a{display:block;position:absolute;right:0;z-index:3;background:#262b36;border:1px solid var(--line);padding:8px 12px;white-space:nowrap;font-size:14px}
+.src-l{margin:4px 0;font-size:14px}
+.guide{margin-bottom:10px}.gtop{display:flex;align-items:flex-start;gap:10px}.gtop>.ic{width:24px;height:24px;color:var(--water);flex:none}.gtop>div{flex:1;display:flex;flex-direction:column;gap:2px}
+.gtop small{color:var(--mut);font-size:12px}.unv{font-size:11px;font-weight:600;padding:2px 6px;border-radius:999px;background:rgba(141,152,163,.18);color:var(--mut)}
+/* hatch calendar */
+.hnow{display:flex;justify-content:space-between;gap:16px;margin-bottom:10px}.hnow small{font-size:10px;font-weight:600;color:var(--mut)}.hnow p{margin:2px 0 0;font-weight:500}.hnow .r{text-align:right;max-width:260px}
+.hrow summary,.hrow.head{display:flex;align-items:center;gap:2px;list-style:none;cursor:pointer;padding:2px 0}.hrow summary::-webkit-details-marker{display:none}
+.hn{flex:0 0 40%;max-width:150px;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden}
+.hn .ic{width:9px;height:9px;color:var(--mut);transform:scaleX(-1);flex:none}.hrow[open] .hn .ic{transform:rotate(-90deg)}
+.hn em{font-style:normal;font-size:8px;font-weight:600;padding:1px 4px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--mut)}
+.hrow i{flex:1;height:16px;border-radius:3px;background:rgba(255,255,255,.04)}.hrow i.on{background:rgba(77,158,219,.4)}.hrow i.pk{background:var(--water)}.hrow i.cur{outline:1px solid rgba(255,255,255,.8);outline-offset:-1px}
+.hrow.head i{background:none;height:auto;text-align:center;font-style:normal;font-size:10px;color:var(--mut);outline:none}.hrow.head i.cur{color:#fff;font-weight:700}
+.hdet{background:rgba(255,255,255,.04);border-radius:10px;padding:10px;margin:4px 0 8px;font-size:13px}.hdet p{margin:3px 0}.hdet .ic{width:12px;height:12px}
+.guide .chips{flex-wrap:nowrap}
+@media (max-width:520px){.hnow{flex-direction:column;gap:6px}.hnow .r{text-align:left;max-width:none}}

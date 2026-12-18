@@ -151,7 +151,7 @@ async function river(seq, id, tab) {
     case 'lake': el.innerHTML = lakeTab(); wireLake(el, f, id); break;
     case 'data': el.innerHTML = dataTab(f); wireCsv(el, f, id); break;
     case 'weather': el.innerHTML = await weatherTab(id, f.dam.lat, f.dam.lon); break;
-    case 'report': { const [a, b] = await Promise.all([fishingTab(f, id), guidesTab(id)]); if (seq === renderSeq) el.innerHTML = a + b; break; }
+    case 'report': { const ids = (index || await loadIndex()).dams.map((d) => d.id); const [a, b] = await Promise.all([fishingTab(f, id, ids, TITLE), guidesTab(id, TITLE[id])]); if (seq === renderSeq) el.innerHTML = a + b; break; }
     case 'regulations': el.innerHTML = regulationsTab(f.regulations); break;
     case 'research': el.innerHTML = researchTab(f.research); break;
     case 'map': if (m) await mapWithSafety(el, m, id, seq); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;

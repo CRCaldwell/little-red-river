@@ -1,45 +1,76 @@
 // Fishing, Regulations, Guides, Know before you go, Research. All text comes from the curated, sourced feed files.
 import { esc, panel, note, link, tel, dayLabel, fmt, tryFeed } from './util.js';
 
-const fly = (x) => `<li><b>${esc(x.name)}</b>${x.size ? ` <span class="muted">#${esc(x.size)}</span>` : ''}${x.color ? ` <span class="muted">${esc(x.color)}</span>` : ''}${x.note ? `<br><small>${esc(x.note)}</small>` : ''}${x.in_reports ? `<br><small class="muted">In ${esc(x.in_reports.source)}'s report, ${esc(dayLabel(x.in_reports.date))}</small>` : ''}</li>`;
-const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+import { icon } from './icons.js';
 
-export async function fishingTab(f, id) {
-  const fr = f?.fly_report;
-  const hatches = await tryFeed(`hatches/${id}.json`, 3600);
-  let out = '';
+const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const DRAFT = 'Seasonal list reviewed by hand; flies marked "In reports" were named by a guide or shop in the last 30 days';
+const shortDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : iso || '');
+const flyLabel = (x) => (!x.size ? x.name : String(x.size).endsWith('oz') ? `${x.name} ${x.size}` : `${x.name} #${x.size}`);
+const chip = (url, label, ic) => (url ? `<a class="chip" href="${esc(url)}" target="_blank" rel="noopener">${icon(ic)}${esc(label)}</a>` : '');
+const seeIt = (links = []) => (links.length === 1 ? chip(links[0].url, 'See it', 'out')
+  : links.length > 1 ? `<details class="seeit"><summary class="chip">${icon('out')}See it</summary>${links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">See it at ${esc(l.shop)}</a>`).join('')}</details>` : '');
+
+function flyCard(title, color, items) {
+  if (!items?.length) return '';
+  return `<section class="panel flycard"><h3 class="plain" style="color:${color}">${esc(title)}</h3>${items.map((f) => `<div class="fly"><div><b>${esc(flyLabel(f))}</b>
+    ${f.note ? `<small>${esc(f.note)}</small>` : ''}${f.in_reports ? `<small class="inrep">${esc('In reports' + ([f.in_reports.source, shortDate(f.in_reports.date)].filter(Boolean).length ? ': ' + [f.in_reports.source, shortDate(f.in_reports.date)].filter(Boolean).join(', ') : ''))}</small>` : ''}</div>${seeIt(f.see_it)}</div>`).join('')}</section>`;
+}
+
+function hotFlyCard(h) {
+  return `<section class="panel hotfly"><div class="hf-top">${icon(h.label === 'Top pick' ? 'star' : 'bolt')}<b>${esc((h.label || 'Hot fly').toUpperCase())}</b><span class="grow"></span>${seeIt(h.see_it)}</div>
+    <h3>${esc(h.name || h.title)}</h3>${h.color && h.color !== 'variety' ? `<p>${esc(h.color[0].toUpperCase() + h.color.slice(1))}</p>` : ''}${h.why ? `<p>${esc(h.why)}</p>` : ''}
+    ${h.also?.length ? `<p class="note">Also: ${esc(h.also.join(', '))}</p>` : ''}
+    <div class="hf-foot"><small>${esc([h.source, shortDate(h.date)].filter(Boolean).join(' · '))}</small>${h.url ? link(h.url, 'Read the report') : ''}</div></section>`;
+}
+
+function reportSection(items) {
+  return `<div><h3 class="plain">River report</h3><p class="note" style="margin:0 0 8px">Summaries link to the original reports</p>${items.map((r) => `<section class="panel rcard">
+    <b class="src">${esc(r.source || 'Report')}</b>${r.reporter ? `<small>${esc(r.reporter + (r.date ? ' · ' + r.date : ''))}</small>` : ''}
+    ${r.flies?.length ? `<p>${esc(r.flies.map(flyLabel).join(', '))}</p>` : ''}
+    ${(r.entries || []).map((e) => `<div class="entry"><small>${esc([e.reporter, e.date].filter(Boolean).join(' · '))}</small>${e.flies_and_lures?.length ? `<p>${esc(e.flies_and_lures.join(', '))}</p>` : ''}${e.generation_mentioned ? '<small class="gen">Mentions generation</small>' : ''}</div>`).join('')}
+    ${(r.posts || []).map((p) => `<p>${p.url ? link(p.url, p.title) : esc(p.title)}</p>`).join('')}
+    ${r.regulation_note ? `<small class="gen">${esc(r.regulation_note)}</small>` : ''}${r.url ? `<p><b>${link(r.url, 'Read full report')}</b></p>` : ''}</section>`).join('')}</div>`;
+}
+
+async function hatchCalendar(id) {
+  const file = await tryFeed(`hatches/${id}.json`, 3600);
+  if (!file?.hatches?.length) return '';
+  const month = new Date().getMonth() + 1;
+  const now = file.hatches.filter((h) => h.months.includes(month));
+  let water = null;
+  const wt = await tryFeed(`water_temp/${id}.json`, 3600);
+  if (wt?.sites?.[0]) { const g = await tryFeed(`gauges/${wt.sites[0].usgs}.json`, 600); const v = g?.series?.['00010']; if (v?.length) water = v[v.length - 1][1] * 9 / 5 + 32; }
+  const tagOf = (c) => (['single report', 'single source', 'general'].includes(c) ? c : '');
+  const rows = file.hatches.map((h) => `<details class="hrow"><summary><span class="hn">${icon('back')}${esc(h.name)}${tagOf(h.confidence) ? `<em>${esc(tagOf(h.confidence))}</em>` : ''}</span>${MONTHS.map((_, i) => `<i class="${h.peak?.includes(i + 1) ? 'pk' : h.months.includes(i + 1) ? 'on' : ''}${i + 1 === month ? ' cur' : ''}"></i>`).join('')}</summary>
+    <div class="hdet"><p>${h.size ? `${icon('ruler')} Size ${esc(h.size)}` : ''}${h.time_of_day ? ` &nbsp; ${icon('clock')} ${esc(h.time_of_day)}` : ''}</p>
+    ${h.flies?.subsurface ? `<p><b>Nymph / subsurface:</b> ${esc(h.flies.subsurface)}</p>` : ''}${h.flies?.emerger ? `<p><b>Emerger:</b> ${esc(h.flies.emerger)}</p>` : ''}${h.flies?.surface ? `<p><b>Dry / surface:</b> ${esc(h.flies.surface)}</p>` : ''}
+    ${h.note ? note(h.note) : ''}<p class="note">${(h.sources || []).map((k) => file.sources?.[k]).filter(Boolean).map((s) => (s.url ? link(s.url, s.title) : esc(s.title))).join(' &nbsp; ')}</p></div></details>`).join('');
+  return panel('Hatch calendar', `<div class="hnow"><div><small>HATCHING NOW</small><p>${esc(now.length ? now.map((h) => h.name).join(' · ') : 'Nothing listed for this month')}</p></div>
+    ${water != null ? `<div class="r"><small>WATER NOW</small><p><b>${Math.round(water)}°F water</b></p></div>` : file.water_temp_note ? `<p class="note r">${esc(file.water_temp_note)}</p>` : ''}</div>
+    <div class="hrow head"><span class="hn"></span>${MONTHS.map((l, i) => `<i class="${i + 1 === month ? 'cur' : ''}">${l}</i>`).join('')}</div>${rows}
+    ${note('Shaded: active · darker: peak · outlined: this month. Tap an insect for sizes and flies.')}`,
+    file.status?.startsWith('DRAFT') ? 'Draft · planning guide, not a forecast' : '', 'hatch');
+}
+
+/** River Report tab, in the Apple apps' order. `damIds` feeds the river picker. */
+export async function fishingTab(f, id, damIds = null, names = {}) {
+  const hc = await hatchCalendar(id);
+  if (!f) return hc || '<p class="muted">No hatch calendar yet for this river.</p>';
+  const fr = f.fly_report;
+  const picker = damIds ? `<select class="picker" onchange="location.hash='#/r/'+this.value+'/report'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
+  let out = `<div class="tabhead"><h2 class="tabtitle">River Report</h2>${picker}</div>`;
+  if (f.river_report?.items?.length) out += reportSection(f.river_report.items);
+  if (fr?.hot_fly) out += hotFlyCard(fr.hot_fly);
+  out += `<p class="note">${esc(DRAFT)}</p>`;
   if (fr) {
-    const h = fr.hot_fly;
-    if (h) out += `<section class="panel hotfly"><span class="tag hot">${esc(h.label || 'Hot fly')}</span><h3>${esc(h.name)} ${h.size ? `<span class="muted">#${esc(h.size)}</span>` : ''}</h3>
-      ${h.color ? `<p>${esc(h.color)}</p>` : ''}<p>${esc(h.why || '')}</p>${h.also?.length ? `<p class="muted">Also: ${esc(h.also.join(', '))}</p>` : ''}
-      <p class="note">${link(h.url, `${h.reporter || h.source}, ${dayLabel(h.date)}`)}${(h.see_it || []).map((s) => ' · ' + link(s.url, `See it at ${s.shop}`)).join('')}</p></section>`;
-    out += panel(`${fr.season || ''} flies`.trim(), `${fr.summary ? `<p>${esc(fr.summary)}</p>` : ''}<div class="cols">
-      ${fr.low_water?.length ? `<div><h4>Low water</h4><ul class="flies">${fr.low_water.map(fly).join('')}</ul></div>` : ''}
-      ${fr.generation?.length ? `<div><h4>During generation</h4><ul class="flies">${fr.generation.map(fly).join('')}</ul></div>` : ''}
-      ${fr.spin?.length ? `<div><h4>Spin</h4><ul class="flies">${fr.spin.map(fly).join('')}</ul></div>` : ''}</div>
-      ${fr.also_reported?.length ? `<h4>Also reported</h4><ul class="flies">${fr.also_reported.map((x) => `<li><b>${esc(x.name)}</b> ${x.size ? `<span class="muted">#${esc(x.size)}</span>` : ''}<br><small>${link(x.url, `${x.source}, ${dayLabel(x.date)}`)}</small></li>`).join('')}</ul>` : ''}
-      ${fr.regulations_note ? note(fr.regulations_note) : ''}`, fr.updated ? `Updated ${fr.updated}` : '');
-  }
-  const rr = f?.river_report?.items || [];
-  if (rr.length) {
-    out += panel('Latest river reports', rr.map((r) => {
-      const entries = r.entries || [];
-      const latest = [r.date, ...entries.map((e) => e.date)].filter(Boolean).sort().pop();
-      return `<div class="report"><b>${link(r.url, r.reporter || r.source)}</b> <span class="muted">${r.reporter ? esc(r.source) + ' · ' : ''}${latest ? esc(dayLabel(latest)) : ''}</span>
-      ${r.summary ? `<p>${esc(r.summary)}</p>` : ''}${r.flies?.length ? `<p class="muted">Flies: ${esc(r.flies.map((x) => x.name + (x.size ? ' #' + x.size : '')).join(', '))}</p>` : ''}
-      ${entries.map((e) => `<p><small><b>${esc(e.reporter || '')}</b>${e.date ? `, ${esc(dayLabel(e.date))}` : ''}${(e.working || e.flies_and_lures || []).length ? `: ${esc((e.working || e.flies_and_lures).join(', '))}` : ''}</small></p>`).join('')}</div>`;
-    }).join(''),
-      'Summaries and links; read the full report on the source\'s site.');
-  }
-  if (hatches?.hatches?.length) {
-    const m = new Date().getMonth() + 1;
-    const rows = hatches.hatches.map((h) => `<div class="hatch"><div class="hatch-head"><b>${esc(h.name)}</b>${h.size ? ` <span class="muted">#${esc(h.size)}</span>` : ''}${h.months.includes(m) ? ' <span class="tag">now</span>' : ''}</div>
-      <div class="months">${MONTHS.map((l, i) => `<span class="${h.peak?.includes(i + 1) ? 'peak' : h.months.includes(i + 1) ? 'on' : ''}${i + 1 === m ? ' cur' : ''}">${l}</span>`).join('')}</div>
-      <p><small>${h.flies?.subsurface ? `Sub: ${esc(h.flies.subsurface)}. ` : ''}${h.flies?.surface ? `Dry: ${esc(h.flies.surface)}. ` : ''}${h.time_of_day ? esc(h.time_of_day) + '.' : ''}</small></p>${h.note ? note(h.note) : ''}</div>`).join('');
-    const srcs = Object.values(hatches.sources || {}).map((s) => link(s.url, s.title)).join(' · ');
-    out += panel('Hatch calendar', rows + note(hatches.water_temp_note) + `<p class="note">Sources: ${srcs}</p>`, 'Lighter = active, bright = peak. A planning guide, not a forecast.');
-  }
-  return out || '<p class="muted">No fishing information yet for this river.</p>';
+    if (fr.season) out += `<section class="panel"><h3 class="plain">${esc(fr.season)}</h3>${fr.summary ? `<p>${esc(fr.summary)}</p>` : ''}</section>`;
+    out += flyCard('Low water (no generation)', 'var(--calm)', fr.low_water) + flyCard('During generation', 'var(--gen)', fr.generation) + flyCard('Spin / lures', 'var(--water)', fr.spin);
+    if (fr.also_reported?.length) out += flyCard('Also in recent reports', 'var(--water)', fr.also_reported.map((r) => ({ name: r.name, size: r.size, note: [r.source, r.date && shortDate(r.date)].filter(Boolean).join(' · '), see_it: r.see_it })));
+    if (fr.regulations_note) out += note(fr.regulations_note);
+    if (fr.sources?.length) out += `<div><h3 class="plain">Sources</h3>${fr.sources.map((s) => `<p class="src-l">${s.url ? link(s.url, s.name + (s.date ? ` (${s.date})` : '')) : esc(s.name)}</p>`).join('')}${fr.updated ? note(`List updated ${fr.updated}`) : ''}</div>`;
+  } else out += '<p class="muted">No fly list in the feed yet.</p>';
+  return out + hc;
 }
 
 export function regulationsTab(reg) {
@@ -52,15 +83,16 @@ export function regulationsTab(reg) {
     <p>${link(reg.source_url, 'Official AGFC Fishing Guidebook ›')}</p>${(reg.other_sources || []).map((s) => `<p>${link(s.url, s.title + ' ›')}</p>`).join('')}`;
 }
 
-const KIND = { shop: 'Fly shops', guide: 'Guides', lodge: 'Lodging', outfitter: 'Outfitters' };
-export async function guidesTab(id) {
+const KIND_LABEL = { guide: 'Guide service', shop: 'Fly shop', lodge: 'Lodge' };
+const KIND_ICON = { shop: 'doc', lodge: 'pin', guide: 'fish' };
+export async function guidesTab(id, riverName = 'this river') {
   const g = await tryFeed(`guides/${id}.json`, 3600);
-  if (!g?.entries?.length) return '<p class="muted">No listings yet for this river.</p>';
-  const groups = {};
-  for (const e of g.entries) (groups[e.kind] ||= []).push(e);
-  return Object.entries(groups).map(([k, list]) => panel(KIND[k] || k, list.map((e) => `<div class="biz"><b>${esc(e.name)}</b>${e.town ? ` <span class="muted">${esc(e.town)}</span>` : ''}
-    ${e.note ? `<p>${esc(e.note)}</p>` : ''}<p class="links">${[e.website && link(e.website, 'Website'), e.booking && link(e.booking, 'Book'), e.facebook && link(e.facebook, 'Facebook'), e.instagram && link(e.instagram, 'Instagram'), e.phone && tel(e.phone)].filter(Boolean).join(' · ')}</p></div>`).join(''))).join('')
-    + note(g.disclaimer) + note(`Listings checked ${g.updated || ''}. No paid placements.`);
+  const list = g?.entries || [];
+  return `<div><h3 class="plain">Guides &amp; lodges</h3>${list.length ? list.map((e) => {
+    const digits = (e.phone || '').replace(/\D/g, '');
+    return `<section class="panel guide"><div class="gtop">${icon(KIND_ICON[e.kind] || 'fish')}<div><b>${esc(e.name)}</b><small>${esc([KIND_LABEL[e.kind] || e.kind, e.town].filter(Boolean).join(' · '))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div>${e.verified !== true ? '<span class="unv">Unverified</span>' : ''}</div>
+      <div class="chips">${chip(e.booking, 'Book', 'calendar')}${digits.length >= 10 ? chip('tel:' + digits, 'Call', 'phone') : ''}${chip(e.website, 'Website', 'link')}${chip(e.facebook, 'Facebook', 'person')}${chip(e.instagram, 'Instagram', 'person')}</div></section>`;
+  }).join('') + note(g.disclaimer) : `<p class="note">No listings for ${esc(riverName)} yet.</p>`}</div>`;
 }
 
 export async function safetyTab(id) {
