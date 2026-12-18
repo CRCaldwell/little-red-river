@@ -75,5 +75,8 @@ class FeedRepository(
         }.getOrDefault(emptyList())
     }
 
+    suspend fun jsonFile(path: String, maxAgeMs: Long = 3600_000L): kotlinx.serialization.json.JsonObject? =
+        runCatching { json.parseToJsonElement(text(path, true, maxAgeMs).value) as kotlinx.serialization.json.JsonObject }.getOrNull()
+
     suspend fun raw(path: String, preferCache: Boolean = false): String? = runCatching { text(path, preferCache).value }.getOrNull()
 }

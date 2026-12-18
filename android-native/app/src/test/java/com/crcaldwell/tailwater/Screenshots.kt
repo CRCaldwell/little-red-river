@@ -95,4 +95,8 @@ class Screenshots {
     @Test fun whiteGeneration() = river("bull_shoals", "generation")
     @Test fun littleRedLake() = river("greers_ferry", "lake")
     @Test fun whiteData() = river("bull_shoals", "data")
+    @Test fun littleRedReport() = river("greers_ferry", "report")
+    @Test fun littleRedRegulations() = river("greers_ferry", "regulations")
+    @Test fun littleRedResearch() = river("greers_ferry", "research")
+    @Test fun littleRedMap() = river("greers_ferry", "map")
 }

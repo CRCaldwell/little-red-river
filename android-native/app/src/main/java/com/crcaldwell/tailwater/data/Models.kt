@@ -28,14 +28,16 @@ data class DamFeed(
     @SerialName("forecast_meta") val forecastMeta: JsonObject? = null,
     @SerialName("usace_release_forecast") val usaceReleaseForecast: JsonElement? = null,
     @SerialName("rain_forecast") val rainForecast: JsonElement? = null,
-    @SerialName("fly_report") val flyReport: FlyReport? = null,
+    @SerialName("fly_report") val flyReportRaw: JsonObject? = null,
     @SerialName("river_report") val riverReport: JsonObject? = null,
     val flies: List<Fly> = emptyList(),
     val regulations: JsonElement? = null,
     val research: JsonElement? = null,
     val hourly: Hourly? = null,
     val sources: JsonElement? = null,
-)
+) {
+    val flyReport: FlyReport? get() = flyReportRaw?.let { runCatching { FeedRepository.json.decodeFromJsonElement(FlyReport.serializer(), it) }.getOrNull() }
+}
 
 @Serializable
 data class Dam(

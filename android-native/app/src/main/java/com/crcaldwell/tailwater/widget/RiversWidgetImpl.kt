@@ -1,13 +1,124 @@
 package com.crcaldwell.tailwater.widget
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.crcaldwell.tailwater.MainActivity
+import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.FeedRepository
+import com.crcaldwell.tailwater.data.GenStatus
+import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.genStatus
+import com.crcaldwell.tailwater.data.nextGeneration
+import com.crcaldwell.tailwater.data.windowSummary
+import com.crcaldwell.tailwater.ui.TITLE
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
+/** Home-screen widget: release and next generation for each tailwater. Refreshed every 30 minutes. */
 class RiversWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent { Text("Arkansas Tailwaters") }
+        val repo = FeedRepository.get(context)
+        val rivers = runCatching {
+            val idx = repo.index(preferCache = true).value
+            idx.dams.mapNotNull { d -> runCatching { repo.dam(d.id, preferCache = true).value }.getOrNull() }
+        }.getOrDefault(emptyList())
+        val at = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+        provideContent { GlanceTheme { Content(rivers, at) } }
+    }
+}
+
+private val BG = Color(0xFF1C2024)
+private val FG = Color(0xFFE0E2E8)
+private val MUTED = Color(0xFFC2C7CF)
+private val GEN = Color(0xFFFFB4A9)
+private val OK = Color(0xFF9DD59B)
+
+@Composable
+private fun Content(rivers: List<DamFeed>, at: String) {
+    Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(24.dp).padding(14.dp).clickable(actionStartActivity<MainActivity>())) {
+        Row(GlanceModifier.fillMaxWidth()) {
+            Text("Arkansas Tailwaters", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp), modifier = GlanceModifier.defaultWeight())
+            Text("Updated $at", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+        }
+        if (rivers.isEmpty()) Text("Open the app once to load river data.", style = TextStyle(color = ColorProvider(FG), fontSize = 14.sp), modifier = GlanceModifier.padding(top = 8.dp))
+        rivers.take(4).forEach { f ->
+            val st = f.genStatus()
+            Spacer(GlanceModifier.height(6.dp))
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(TITLE[f.dam.id] ?: f.dam.river, style = TextStyle(color = ColorProvider(FG), fontSize = 15.sp, fontWeight = FontWeight.Medium))
+                    Text((if (st == GenStatus.ON) "⚡ " else "● ") + windowSummary(f.nextGeneration()).replace("None planned or likely in the next 7 days", "Nothing planned this week"),
+                        style = TextStyle(color = ColorProvider(if (st == GenStatus.ON) GEN else MUTED), fontSize = 12.sp), maxLines = 1)
+                }
+                Spacer(GlanceModifier.width(8.dp))
+                Text("${fmt(f.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp))
+            }
+        }
+    }
+}
+
+class RiversWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = RiversWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetRefresh.schedule(context)
+    }
+}
+
+/** Pulls a fresh copy of the feed in the background and redraws the widget. */
+class WidgetRefresh(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val repo = FeedRepository.get(applicationContext)
+        runCatching {
+            val idx = repo.index().value
+            idx.dams.forEach { runCatching { repo.dam(it.id) } }
+        }
+        RiversWidget().updateAll(applicationContext)
+        return Result.success()
+    }
+
+    companion object {
+        fun schedule(context: Context) {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                "widget-refresh", ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<WidgetRefresh>(30, TimeUnit.MINUTES).build(),
+            )
+        }
     }
 }

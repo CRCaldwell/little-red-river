@@ -119,6 +119,10 @@ fun DefaultTab(tab: String, d: RiverData) {
         "generation" -> com.crcaldwell.tailwater.ui.tabs.GenerationTab(d.feed)
         "lake" -> com.crcaldwell.tailwater.ui.tabs.LakeTab(d.feed)
         "data" -> com.crcaldwell.tailwater.ui.tabs.DataTab(d.feed)
+        "report" -> com.crcaldwell.tailwater.ui.tabs.ReportTab(d.feed, d.feed.dam.id)
+        "regulations" -> com.crcaldwell.tailwater.ui.tabs.RegulationsTab(d.feed.regulations as? kotlinx.serialization.json.JsonObject)
+        "research" -> com.crcaldwell.tailwater.ui.tabs.ResearchTab(d.feed.research as? kotlinx.serialization.json.JsonObject)
+        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id)
         else -> PlaceholderTab(DAM_TABS.first { it.first == tab }.second)
     }
 }
