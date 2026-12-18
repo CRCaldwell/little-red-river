@@ -8,6 +8,8 @@ Sources (all public web pages):
   - AGFC "Arkansas Wildlife Weekly Fishing Report" (government; quotes local guides and shops)
   - Orvis fishing report pages (the Little Red page is written by Rouse Fly Fishing)
   - Flys & Guides quick reports (White River / Norfork), plus the newest full report post
+  - Rouse Fly Fishing's own Little Red report (rouseflyfishing.com/fishing-report): the short labelled
+    conditions (flow, visibility, water temp, hatches) and the flies named; tips and outlook stay on his page
 
 Hot fly: when a fresh report says a fly is working (a sentence that names a fly next to words like
 "hot", "producing", "favorite", "best"), we record the fly name only, never the sentence.
@@ -26,6 +28,10 @@ ORVIS = {
     "norfork": "https://fishingreports.orvis.com/southeast/arkansas/norfork-north-fork-of-the-white-river",
 }
 FLYS_AND_GUIDES = "https://flysandguides.com/fishing-reports/"
+ROUSE = "https://www.rouseflyfishing.com/fishing-report"
+ROUSE_SOURCE = "Rouse Fly Fishing report"
+# Which river a Rouse post is about, from words in its title (he guides all three).
+ROUSE_RIVERS = {"greers_ferry": ("little red",), "bull_shoals": ("white river",), "norfork": ("norfork",)}
 
 # AGFC section headings per dam, and the heading that ends each section.
 AGFC_SECTIONS = {
@@ -239,6 +245,59 @@ def parse_flys_and_guides_post(page: str, url: str) -> dict | None:
             "reporter": by.group(1).strip() if by else None, "rivers": rivers}
 
 
+# ---------- Rouse Fly Fishing ----------
+# Labelled lines we keep from a Rouse report, as (label shown in the app, words the line starts with).
+# Only short facts: "Tip of the week", "7 day outlook" and "Best techniques" are his writing, so the app
+# links to them instead of copying them.
+ROUSE_FIELDS = [("Conditions", "fishing conditions"), ("Flow", "flow"), ("Visibility", "visibility"),
+                ("Water", "water condition"), ("Water temp", "water temp"), ("Hatches", "hatches")]
+ROUSE_MAX_VALUE = 60  # longer than this is prose, not a condition: leave it on his page
+
+
+def parse_rouse(page: str, dam_id: str) -> dict | None:
+    """The newest post on Rouse Fly Fishing's report page about this river: title, date, author, link, the short
+    labelled conditions, and which flies it names (and says are working). None when no post is about this river."""
+    keys = ROUSE_RIVERS.get(dam_id)
+    if not keys:
+        return None
+    best = None
+    for art in re.split(r"(?i)<article\b", page)[1:]:
+        link = re.search(r'href="(https://www\.rouseflyfishing\.com/fishing-report/(\d{4})/(\d{1,2})/(\d{1,2})/[^"?#]+)"[^>]*>(.*?)</a>',
+                         art, re.S)
+        if not link:
+            continue
+        title = re.sub(r"\s+", " ", text_of(link.group(5))).strip()
+        if "report" not in title.lower() or not any(k in title.lower() for k in keys):
+            continue
+        shown = re.search(r">\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<", art)
+        try:
+            date = datetime.strptime(shown.group(1), "%B %d, %Y").date().isoformat()
+        except (AttributeError, ValueError):
+            date = Date(*(int(link.group(i)) for i in (2, 3, 4))).isoformat()
+        if best and best["date"] >= date:
+            continue
+        author = re.search(r'class="author".*?<a[^>]*>([^<]+)</a>', art, re.S)
+        body = re.search(r'(?s)<div class="body">(.*)', art)
+        t = text_of(body.group(1) if body else art)
+        t = re.split(r"(?i)TRIP INFO\s*&\s*RATES", t)[0]
+        conditions = []
+        for line in (x.strip() for x in t.split("\n")):
+            m = re.match(r"([A-Za-z0-9 ,'-]{3,50}):\s*(.+)", line)
+            if not m:
+                continue
+            head, value = m.group(1).lower(), m.group(2).strip()
+            for label, start in ROUSE_FIELDS:
+                if head.startswith(start) and len(value) <= ROUSE_MAX_VALUE and label not in [c["label"] for c in conditions]:
+                    conditions.append({"label": label, "value": value})
+                    break
+        best = {"source": ROUSE_SOURCE, "reporter": "Rouse Fly Fishing",
+                "reporter_url": "https://www.rouseflyfishing.com", "author": author.group(1).strip() if author else None,
+                "title": title, "date": date, "url": link.group(1), "conditions": conditions,
+                "entries": [{"reporter": "Rouse Fly Fishing", "date": date,
+                             "flies_and_lures": mentions(t), "working": working(t)}]}
+    return best
+
+
 # ---------- Hot fly and "seen in recent reports" ----------
 HOT_DAYS = 14      # a report older than this never makes a hot fly
 RECENT_DAYS = 30   # window for marking seasonal flies as "in recent reports"
@@ -255,7 +314,10 @@ def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
     """Every dated (fly, source) signal in a stored river report, newest first.
     basis: 'working' (the report says it is catching fish), 'top_pick' (first on a ranked list) or 'named'."""
     out = []
-    for item in (report or {}).get("items", []):
+    items = (report or {}).get("items", [])
+    orvis_links = {ALIASES.get(k, k): f["orvis_url"] for item in items if item.get("source") == "Orvis fishing report"
+                   for f in item.get("flies") or [] if f.get("orvis_url") for k in mentions(f["name"])[:1]}
+    for item in items:
         src = item.get("source")
         if src == "Orvis fishing report" and item.get("flies"):
             for i, f in enumerate(item["flies"]):
@@ -269,6 +331,8 @@ def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
             for f in e.get("flies_and_lures", []):
                 out.append({"key": f, "name": display_name(f), "basis": "working" if f in w else "named",
                             "source": src, "reporter": e.get("reporter"), "date": e.get("date"), "url": item.get("url")})
+                if src == ROUSE_SOURCE and ALIASES.get(f, f) in orvis_links:  # the Orvis page Rouse himself links
+                    out[-1]["orvis_url"] = orvis_links[ALIASES.get(f, f)]
         post = item.get("post")
         if post and dam_id in (post.get("rivers") or {}):
             r = post["rivers"][dam_id]
