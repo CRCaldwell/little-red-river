@@ -37,40 +37,23 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Bottom destinations. Maps, Weather and Fishing pick a river, then open that river's tab. */
-private val DESTS = listOf(
-    Triple("rivers", "Rivers", Icons.Filled.Water to Icons.Outlined.Water),
-    Triple("map", "Maps", Icons.Filled.Map to Icons.Outlined.Map),
-    Triple("weather", "Weather", Icons.Filled.WbCloudy to Icons.Outlined.WbCloudy),
-    Triple("report", "Fishing", Icons.Filled.Phishing to Icons.Outlined.Phishing),
-)
-
 @Composable
 fun App(repo: FeedRepository, modifier: Modifier = Modifier) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = "home", modifier = modifier) {
         composable("home") {
-            var dest by rememberSaveable { mutableIntStateOf(0) }
             val home = rememberHome(repo)
-            Column(Modifier.fillMaxSize()) {
-                if (dest == 0) {
-                    HomeScreen(home.state, home.updated, home.refresh, onOpen = { nav.navigate("river/$it/now") }, onOpenWater = { nav.navigate("water/$it/now") }, onAbout = { nav.navigate("about") }, modifier = Modifier.weight(1f))
-                } else {
-                    PickRiverScreen(DESTS[dest].second, home.state, onOpenWater = { nav.navigate("water/$it/${if (DESTS[dest].first == "report") "report" else DESTS[dest].first}") }, onOpen = { nav.navigate("river/$it/${DESTS[dest].first}") }, modifier = Modifier.weight(1f))
-                }
-                NavigationBar {
-                    DESTS.forEachIndexed { i, (_, label, icons) ->
-                        NavigationBarItem(selected = dest == i, onClick = { dest = i },
-                            icon = { Icon(if (dest == i) icons.first else icons.second, null) }, label = { Text(label) })
-                    }
-                }
-            }
+            HomeScreen(home.state, home.updated, home.refresh, onOpen = { nav.navigate("river/$it/now") }, onOpenWater = { nav.navigate("water/$it/now") }, onAbout = { nav.navigate("about") })
         }
         composable("river/{id}/{tab}", arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("tab") { type = NavType.StringType })) { e ->
             val id = e.arguments?.getString("id") ?: return@composable
             var tab by rememberSaveable { mutableStateOf(e.arguments?.getString("tab") ?: "now") }
             val river = rememberRiver(repo, id)
-            RiverScreen(id, tab, river.state, onTab = { tab = it }, onBack = { nav.popBackStack() }, onRefresh = river.refresh)
+            androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.tabs.LocalOpenRiver provides { rid, t ->
+                nav.navigate("river/$rid/$t") { popUpTo("river/{id}/{tab}") { inclusive = true } }
+            }) {
+                RiverScreen(id, tab, river.state, onTab = { tab = it }, onBack = { nav.popBackStack() }, onRefresh = river.refresh)
+            }
         }
         composable("water/{id}/{tab}") { e ->
             val id = e.arguments?.getString("id") ?: return@composable

@@ -2,40 +2,48 @@ package com.crcaldwell.tailwater.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,8 +51,9 @@ import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.GenStatus
 import com.crcaldwell.tailwater.data.HourCell
 import com.crcaldwell.tailwater.data.RiverMap
-import com.crcaldwell.tailwater.ui.theme.LocalGenColors
-import com.crcaldwell.tailwater.ui.theme.statusColors
+import com.crcaldwell.tailwater.ui.theme.Serif
+import com.crcaldwell.tailwater.ui.theme.Tw
+import com.crcaldwell.tailwater.ui.theme.statusColor
 import kotlin.math.cos
 import kotlin.math.min
 
@@ -55,63 +64,93 @@ fun statusIcon(st: GenStatus): ImageVector = when (st) {
     GenStatus.OFF -> Icons.Filled.CheckCircle
 }
 
+/** Capsule with icon, as on the Apple apps (web: .pill). */
 @Composable
-fun StatusChip(st: GenStatus, modifier: Modifier = Modifier) {
-    val (bg, fg) = statusColors(st)
+fun Pill(text: String, color: Color, icon: ImageVector?, modifier: Modifier = Modifier) {
     Row(
-        modifier.background(bg, RoundedCornerShape(8.dp)).height(32.dp).padding(start = 8.dp, end = 12.dp),
+        modifier.clip(CircleShape).background(color.copy(alpha = 0.2f)).border(0.8.dp, color.copy(alpha = 0.45f), CircleShape)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(statusIcon(st), null, tint = fg, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(st.text, color = fg, style = MaterialTheme.typography.labelLarge)
+        if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(7.dp)) }
+        Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
-/** "20 cfs" style number with a small unit. */
 @Composable
-fun ValueText(value: String, unit: String, big: Int = 24) {
+fun StatusChip(st: GenStatus, modifier: Modifier = Modifier) = Pill(st.text, statusColor(st), statusIcon(st), modifier)
+
+/** "20 cfs" style number with a small grey unit. */
+@Composable
+fun ValueText(value: String, unit: String, big: Int = 26, weight: FontWeight = FontWeight.SemiBold) {
     Text(buildAnnotatedString {
         append(value)
-        withStyle(SpanStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" $unit") }
-    }, fontSize = big.sp, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+        if (unit.isNotEmpty()) withStyle(SpanStyle(fontSize = (big * 0.46f).coerceAtLeast(12f).sp, fontWeight = FontWeight.Normal, color = Tw.mut)) { append(" $unit") }
+    }, fontSize = big.sp, fontWeight = weight, color = Tw.ink, maxLines = 1)
 }
 
+/** Small grey caps label (web: .bs small / .kicker). */
 @Composable
-fun Overline(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = color, letterSpacing = 0.5.sp)
+fun Overline(text: String, color: Color = Tw.mut, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color, letterSpacing = 0.3.sp, modifier = modifier)
 }
 
-/** Two-day strip: today then tomorrow, bar height = units; solid = SWPA schedule, faded = our forecast. */
+/**
+ * Today and tomorrow, hour by hour (the Apple apps' TwoDayStrip). Solid orange = SWPA schedule, faded = our likely
+ * units, bar height = units, past hours dimmed, white line = now, thin divider between the days.
+ */
 @Composable
-fun GenStrip(cells: List<HourCell>, maxUnits: Int, height: Dp, modifier: Modifier = Modifier, nowLine: Boolean = false) {
-    val g = LocalGenColors.current
-    val off = MaterialTheme.colorScheme.outlineVariant
-    val divider = MaterialTheme.colorScheme.outline
-    val nowColor = MaterialTheme.colorScheme.onSurface
+fun GenStrip(cells: List<HourCell>, maxUnits: Int, height: Dp, modifier: Modifier = Modifier, nowLine: Boolean = true, numbers: Boolean = false) {
+    val big = height > 40.dp
     Canvas(modifier.fillMaxWidth().height(height)) {
         val gap = 1.5.dp.toPx()
-        val sepW = 5.dp.toPx()
+        val sepW = 1.dp.toPx() + 2 * gap
         val n = cells.size
         val bw = (size.width - sepW - gap * (n - 1)) / n
         val top = maxOf(1, maxUnits)
+        val bh = size.height - 8.dp.toPx()
         var x = 0f
+        var nowX = -1f
         cells.forEachIndexed { i, c ->
-            val h = if (c.units > 0) 5.dp.toPx() + (size.height - 6.dp.toPx()) * min(1f, c.units.toFloat() / top) else 3.dp.toPx()
-            var col = if (c.units > 0) g.gen else off
-            var a = if (c.units > 0 && !c.scheduled) 0.42f else 1f
-            if (c.past) a *= 0.35f
-            col = col.copy(alpha = col.alpha * a)
-            drawRoundRect(col, Offset(x, size.height - h), Size(bw, h), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
-            if (c.now) {
-                if (nowLine) drawLine(nowColor, Offset(x + bw / 2, 0f), Offset(x + bw / 2, size.height), 2.dp.toPx())
-                else drawRoundRect(nowColor, Offset(x, size.height - h), Size(bw, h), CornerRadius(2.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-            }
+            val h = if (c.units > 0) 6.dp.toPx() + (bh - 6.dp.toPx()) * min(1f, c.units.toFloat() / top) else 3.dp.toPx()
+            var col = when { c.units <= 0 -> Color.White.copy(alpha = 0.10f); c.scheduled -> Tw.gen; else -> Tw.gen.copy(alpha = 0.5f) }
+            if (c.past) col = col.copy(alpha = col.alpha * 0.45f)
+            drawRoundRect(col, Offset(x, size.height - h), Size(bw, h), CornerRadius(1.5.dp.toPx()))
+            if (c.now) nowX = x + bw / 2
             x += bw + gap
             if (i == 23) {
-                drawLine(divider, Offset(x + sepW / 2 - gap, 0f), Offset(x + sepW / 2 - gap, size.height), 1.dp.toPx())
-                x += sepW
+                val dh = if (big) 58.dp.toPx() else 26.dp.toPx()
+                drawLine(Color.White.copy(alpha = 0.25f), Offset(x, size.height - min(dh, size.height)), Offset(x, size.height), 1.dp.toPx())
+                x += sepW - gap
             }
+        }
+        if (nowX >= 0 && nowLine) {
+            val lh = if (big) 62.dp.toPx() else 30.dp.toPx()
+            drawLine(Color.White, Offset(nowX, size.height + 2.dp.toPx() - min(lh, size.height + 2.dp.toPx())), Offset(nowX, size.height + 2.dp.toPx()), 2.dp.toPx())
+        }
+    }
+}
+
+/** Under the small strip on home cards: "Today … Tomorrow  solid = SWPA schedule · faded = likely". */
+@Composable
+fun SmallStripLabels() {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Text("Today", fontSize = 10.sp, color = Tw.mut, modifier = Modifier.weight(1f))
+        Text("Tomorrow  ", fontSize = 10.sp, color = Tw.mut)
+        Text("faded = likely", fontSize = 10.sp, color = Tw.mut, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.82f))
+    }
+}
+
+/** Hour labels under the big strip: Today, 6am, noon, 6pm, Tomorrow, … */
+@Composable
+fun BigStripLabels() {
+    BoxWithConstraints(Modifier.padding(top = 4.dp).fillMaxWidth().height(16.dp)) {
+        val w = maxWidth
+        listOf(0 to "Today", 6 to "6am", 12 to "noon", 18 to "6pm", 24 to "Tomorrow", 30 to "6am", 36 to "noon", 42 to "6pm").forEach { (i, l) ->
+            val day = i % 24 == 0
+            if (!day && w < 360.dp && i % 12 != 0) return@forEach
+            Text(l, fontSize = 10.sp, color = if (day) Color.White else Tw.mut, fontWeight = if (day) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.offset(x = w * (i / 48f)))
         }
     }
 }
@@ -119,16 +158,31 @@ fun GenStrip(cells: List<HourCell>, maxUnits: Int, height: Dp, modifier: Modifie
 @Composable
 fun StripLabels(labels: List<String>) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        labels.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        labels.forEach { Text(it, fontSize = 11.sp, color = Tw.mut) }
     }
 }
 
-/** Little lake-and-river outline, as on the other apps' home cards. */
+/** Legend row: small swatches with labels (web: .legend). */
 @Composable
-fun RiverOutline(m: RiverMap?, modifier: Modifier = Modifier) {
+fun LegendRow(items: List<Pair<Color?, String>>, modifier: Modifier = Modifier, square: Boolean = true) {
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.forEach { (c, l) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (c != null) {
+                    Box(Modifier.size(10.dp).background(c, if (square) RoundedCornerShape(3.dp) else CircleShape))
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(l, fontSize = 11.sp, color = Tw.mut)
+            }
+        }
+    }
+}
+
+/** The river's lake-and-river outline with a soft glow, as on every app's cards. */
+@Composable
+fun RiverOutline(m: RiverMap?, modifier: Modifier = Modifier, riverWidth: Dp = 1.6.dp) {
     if (m == null || m.bbox.size < 4) { Box(modifier); return }
-    val pri = MaterialTheme.colorScheme.primary
-    val dam = LocalGenColors.current.gen
     Canvas(modifier) {
         val (w0, s0, e0, n0) = m.bbox
         val k = cos(Math.toRadians((s0 + n0) / 2))
@@ -139,31 +193,49 @@ fun RiverOutline(m: RiverMap?, modifier: Modifier = Modifier) {
         val ox = (size.width - (e0 - w0) * k * sc) / 2
         val oy = (size.height - (n0 - s0) * sc) / 2
         fun pt(p: List<Double>) = Offset((ox + (p[0] - w0) * k * sc).toFloat(), (oy + (n0 - p[1]) * sc).toFloat())
-        m.lakeOutline.forEach { poly ->
-            if (poly.isEmpty()) return@forEach
-            val path = Path().apply { val p0 = pt(poly[0]); moveTo(p0.x, p0.y); poly.drop(1).forEach { val p = pt(it); lineTo(p.x, p.y) }; close() }
-            drawPath(path, pri.copy(alpha = 0.75f))
+        val lakes = m.lakeOutline.filter { it.isNotEmpty() }.map { poly ->
+            Path().apply { val p0 = pt(poly[0]); moveTo(p0.x, p0.y); poly.drop(1).forEach { val p = pt(it); lineTo(p.x, p.y) }; close() }
         }
-        if (m.riverLine.isNotEmpty()) {
-            val path = Path().apply { val p0 = pt(m.riverLine[0]); moveTo(p0.x, p0.y); m.riverLine.drop(1).forEach { val p = pt(it); lineTo(p.x, p.y) } }
-            drawPath(path, pri, style = Stroke(1.3.dp.toPx()))
-        }
-        m.dam?.let { drawCircle(dam, 3.5.dp.toPx(), pt(it)) }
+        val river = if (m.riverLine.isNotEmpty()) Path().apply { val p0 = pt(m.riverLine[0]); moveTo(p0.x, p0.y); m.riverLine.drop(1).forEach { val p = pt(it); lineTo(p.x, p.y) } } else null
+        val glow = Tw.lakeEdge.copy(alpha = 0.12f)
+        lakes.forEach { drawPath(it, glow, style = Stroke(8.dp.toPx(), join = StrokeJoin.Round)) }
+        river?.let { drawPath(it, glow, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        lakes.forEach { drawPath(it, Tw.lake); drawPath(it, Tw.lakeEdge, style = Stroke(0.8.dp.toPx(), join = StrokeJoin.Round)) }
+        river?.let { drawPath(it, Tw.river, style = Stroke(riverWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        m.dam?.let { drawCircle(Tw.gen, 3.5.dp.toPx(), pt(it)) }
     }
 }
 
+/** Panel fill used for every card: gradient, hairline edge, 16dp corners (web: .panel). */
+fun Modifier.panel(radius: Dp = 16.dp, edge: Color = Tw.panelEdge): Modifier =
+    this.clip(RoundedCornerShape(radius)).background(Tw.panel).border(1.dp, edge, RoundedCornerShape(radius))
+
+/** Titled card used for every section, as on the Apple apps: serif title with its icon, subtitle on the right. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SectionCard(title: String? = null, subtitle: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Card(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (title != null || subtitle != null) Spacer(Modifier.height(10.dp))
-            content()
+fun SectionCard(
+    title: String? = null,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    iconTint: Color = Tw.lakeEdge,
+    edge: Color = Tw.panelEdge,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier.fillMaxWidth().panel(edge = edge).padding(16.dp)) {
+        if (title != null || subtitle != null) {
+            FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (title != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) { Icon(icon, null, tint = iconTint, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)) }
+                    Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Tw.ink)
+                }
+                if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = Tw.mut, modifier = Modifier.align(Alignment.CenterVertically))
+            }
         }
+        content()
     }
 }
+
+/** Grey footnote (web: .note). */
+@Composable
+fun NoteText(text: String, modifier: Modifier = Modifier) = Text(text, fontSize = 13.sp, color = Tw.mut, modifier = modifier.padding(top = 8.dp))

@@ -2,60 +2,108 @@ package com.crcaldwell.tailwater.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.GenStatus
 
-/** Material 3 dark scheme from seed #2E7DB8, matching the approved design mock. */
+/**
+ * The Apple apps' palette, the same values the web app uses (docs/app/app.css :root).
+ * Keep these three in step: iPhone, web, Android.
+ */
+object Tw {
+    val bg = Color(0xFF12141C)
+    val card = Color(0xFF1E2029)
+    val card2 = Color(0xFF262935)
+    val ink = Color(0xFFEEF2F4)
+    val mut = Color(0xFF8D98A3)
+    val line = Color(0x14FFFFFF)
+    val water = Color(0xFF4D9EDB)
+    val lake = Color(0xFF296B9E)
+    val lakeEdge = Color(0xFF73BDEE)
+    val river = Color(0xFF7DC7F5)
+    val gen = Color(0xFFF58C33)
+    val calm = Color(0xFF59BF80)
+    val soon = Color(0xFFFABD40)
+    val on = Color(0xFFF25C5C)
+    val min = Color(0xFF66B8F2)
+    val pin = Color(0xFFB873FA)
+
+    /** Panel and stat-tile fill: a soft top-to-bottom gradient. */
+    val panel = Brush.verticalGradient(listOf(Color(0xFF1C232F), Color(0xFF171A24)))
+    val panelEdge = Color(0x0FFFFFFF)
+    /** Selected tab / day: light blue to water blue. */
+    val selected = Brush.verticalGradient(listOf(lakeEdge, water))
+}
+
+/** iPhone uses New York for titles; Android's serif (Noto Serif) is the web app's fallback too. */
+val Serif = FontFamily.Serif
+
 val TailwatersScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFF9CCBFB), onPrimary = Color(0xFF003354),
-    primaryContainer = Color(0xFF0F4A75), onPrimaryContainer = Color(0xFFD0E4FF),
-    secondary = Color(0xFFB9C8DA), onSecondary = Color(0xFF243240),
-    secondaryContainer = Color(0xFF394857), onSecondaryContainer = Color(0xFFD5E4F7),
-    tertiary = Color(0xFFD3BFE6), onTertiary = Color(0xFF382A49),
-    background = Color(0xFF101418), onBackground = Color(0xFFE0E2E8),
-    surface = Color(0xFF101418), onSurface = Color(0xFFE0E2E8),
-    surfaceVariant = Color(0xFF42474E), onSurfaceVariant = Color(0xFFC2C7CF),
-    surfaceContainerLowest = Color(0xFF0B0F12), surfaceContainerLow = Color(0xFF181C20),
-    surfaceContainer = Color(0xFF1C2024), surfaceContainerHigh = Color(0xFF262A2F),
-    surfaceContainerHighest = Color(0xFF31353A),
-    outline = Color(0xFF8C9199), outlineVariant = Color(0xFF42474E),
-    error = Color(0xFFFFB4AB), errorContainer = Color(0xFF93000A),
+    primary = Tw.lakeEdge, onPrimary = Color.Black,
+    primaryContainer = Tw.water, onPrimaryContainer = Color.Black,
+    secondary = Tw.water, onSecondary = Color.Black,
+    secondaryContainer = Tw.card2, onSecondaryContainer = Tw.ink,
+    tertiary = Tw.gen, onTertiary = Color.Black,
+    background = Tw.bg, onBackground = Tw.ink,
+    surface = Tw.bg, onSurface = Tw.ink,
+    surfaceVariant = Tw.card2, onSurfaceVariant = Tw.mut,
+    surfaceContainerLowest = Color(0xFF0D1219), surfaceContainerLow = Color(0xFF171A24),
+    surfaceContainer = Tw.card, surfaceContainerHigh = Tw.card2,
+    surfaceContainerHighest = Color(0xFF2E3240),
+    outline = Color(0x40FFFFFF), outlineVariant = Color(0x1AFFFFFF),
+    error = Tw.on, errorContainer = Color(0x33F25C5C), onErrorContainer = Color(0xFFFFC9C9),
 )
 
-/** Status colours used throughout (chip, hero card, chart bars). */
+private val base = Typography()
+val TailwatersType = Typography(
+    displaySmall = base.displaySmall.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
+    headlineLarge = base.headlineLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
+    headlineMedium = base.headlineMedium.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
+    headlineSmall = base.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
+    titleLarge = base.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    bodyLarge = base.bodyLarge.copy(fontSize = 16.sp),
+    bodyMedium = base.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+    bodySmall = base.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+)
+
+/** Kept for older call sites; maps onto the Apple palette. */
 @Immutable
 data class GenColors(
-    val gen: Color = Color(0xFFFFB4A9), val genContainer: Color = Color(0xFF73332A), val onGenContainer: Color = Color(0xFFFFDAD5),
-    val ok: Color = Color(0xFF9DD59B), val okContainer: Color = Color(0xFF1F4F25), val onOkContainer: Color = Color(0xFFB8F1B4),
-    val warn: Color = Color(0xFFE8C26A),
+    val gen: Color = Tw.gen, val ok: Color = Tw.calm, val warn: Color = Tw.soon,
 )
 
 val LocalGenColors = staticCompositionLocalOf { GenColors() }
 
 @Composable
 fun TailwatersTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = TailwatersScheme, content = content)
+    MaterialTheme(colorScheme = TailwatersScheme, typography = TailwatersType, content = content)
 }
 
-/** Container / content colours for a status. */
-@Composable
-fun statusColors(st: GenStatus): Pair<Color, Color> {
-    val g = LocalGenColors.current
-    val s = MaterialTheme.colorScheme
-    return when (st) {
-        GenStatus.ON -> g.genContainer to g.onGenContainer
-        GenStatus.OFF -> g.okContainer to g.onOkContainer
-        else -> s.secondaryContainer to s.onSecondaryContainer
-    }
+/** The status colour (pill text, card tint, legend dot), as on the Apple apps. */
+fun statusColor(st: GenStatus): Color = when (st) {
+    GenStatus.ON -> Tw.on
+    GenStatus.MINIMUM -> Tw.min
+    GenStatus.SOON -> Tw.soon
+    GenStatus.OFF -> Tw.calm
 }
 
-/** Dot colour for a chance of generation (web: risk()). */
+/** Container / content colours for a status: 20% tint behind the status colour. */
 @Composable
+fun statusColors(st: GenStatus): Pair<Color, Color> = statusColor(st).let { it.copy(alpha = 0.2f) to it }
+
+/** Green (calm) to orange (generating) for a probability, the same ramp as the Apple apps (web: risk()). */
 fun riskColor(p: Double): Color {
-    val g = LocalGenColors.current
-    return when { p >= 0.7 -> g.gen; p >= 0.3 -> g.warn; else -> g.ok }
+    val x = p.coerceIn(0.0, 1.0).toFloat()
+    return Color(0.35f + 0.61f * x, 0.75f - 0.20f * x, 0.50f - 0.30f * x)
 }

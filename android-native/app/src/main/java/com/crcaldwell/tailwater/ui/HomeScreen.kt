@@ -1,6 +1,23 @@
 package com.crcaldwell.tailwater.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.crcaldwell.tailwater.data.GenStatus
+import com.crcaldwell.tailwater.ui.components.SmallStripLabels
+import com.crcaldwell.tailwater.ui.theme.Serif
+import com.crcaldwell.tailwater.ui.theme.Tw
+import com.crcaldwell.tailwater.ui.theme.statusColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,106 +92,109 @@ fun HomeScreen(
     onAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Column(modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
-        LargeTopAppBar(
-            title = {
-                Column {
-                    Text("Arkansas Tailwaters")
-                    if (updated.isNotEmpty()) Text(updated, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            actions = { IconButton(onClick = onAbout) { Icon(Icons.Outlined.Info, "About") } },
-            scrollBehavior = scroll,
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surface),
-        )
-        PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item { HomeBand(updated, onRefresh, onAbout) }
+            val v = state.value
             when {
-                state.value != null -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                v != null -> {
                     if (state.offline) item { OfflineBanner() }
-                    items(state.value.rivers, key = { it.ref.id }) { RiverCard(it, onOpen) }
-                    if (state.value.waters.isNotEmpty()) item {
-                        Column(Modifier.padding(top = 12.dp)) {
-                            Text("More trout water", style = MaterialTheme.typography.titleLarge)
-                            Text("No generation schedule · live gauges, weather, maps and regulations", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    items(state.value.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater) }
-                    item { HomeFooter() }
+                    items(v.rivers, key = { it.ref.id }) { RiverCard(it, onOpen) }
+                    if (v.waters.isNotEmpty()) item { SectionHeading("More trout water", "No generation schedule · live gauges, weather, maps and regulations") }
+                    items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater) }
+                    item { HomeFooter(onAbout) }
                 }
-                state.error != null -> ErrorBox(state.error, onRefresh)
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                state.error != null -> item { ErrorBox(state.error, onRefresh) }
+                else -> item { Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { Text("Loading…", color = Tw.mut) } }
             }
         }
+    }
+}
+
+/** Card background: status-tinted glow from the top-left over a dark blue gradient (web: .card). */
+fun Modifier.homeCard(tint: Color, edge: Color): Modifier = this
+    .shadow(10.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
+    .clip(RoundedCornerShape(22.dp))
+    .background(Brush.linearGradient(listOf(Color(0xFF122633), Color(0xFF171A24)), start = Offset(Float.POSITIVE_INFINITY, 0f), end = Offset(0f, Float.POSITIVE_INFINITY)))
+    .drawBehind { drawRect(Brush.radialGradient(listOf(tint, Color.Transparent), center = Offset.Zero, radius = 360.dp.toPx() * 0.7f)) }
+    .border(1.dp, edge, RoundedCornerShape(22.dp))
+
+@Composable
+fun BigStat(label: String, value: String, unit: String, sub: String? = null) {
+    Column {
+        Overline(label)
+        ValueText(value, unit, 26)
+        if (sub != null) Text(sub, fontSize = 11.sp, color = Tw.mut)
+    }
+}
+
+@Composable
+fun NextLine(text: String, big: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Schedule, null, tint = Tw.ink, modifier = Modifier.size(if (big) 20.dp else 18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Next: $text", fontSize = if (big) 17.sp else 15.sp, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium, color = Tw.ink)
     }
 }
 
 @Composable
 fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
     val title = TITLE[r.ref.id] ?: r.ref.river
-    Card(
-        Modifier.fillMaxWidth().clickable { onOpen(r.ref.id) },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    val f = r.feed
+    val st = f?.genStatus()
+    val sc = st?.let { statusColor(it) } ?: Tw.water
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 300.dp).homeCard(sc.copy(alpha = 0.22f), sc.copy(alpha = if (st == null) 0.3f else 0.35f))
+            .clickable { onOpen(r.ref.id) }.padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Row {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    Text("${r.ref.name} Dam", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                RiverOutline(r.map, Modifier.size(92.dp, 50.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp, color = Tw.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${r.ref.name} Dam", fontSize = 15.sp, color = Tw.mut)
             }
-            val f = r.feed
-            if (f == null) {
-                Spacer(Modifier.height(10.dp))
-                Text("Data unavailable right now", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                return@Column
-            }
-            val st = f.genStatus()
-            val c = f.current
-            Spacer(Modifier.height(10.dp))
-            StatusChip(st)
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Column { Overline("Release"); ValueText(fmt(c?.releaseCfs), "cfs") }
-                Column { Overline("Units"); ValueText(fmt(c?.unitsEquiv, 1), "of ${f.dam.units}") }
-                Column { Overline("Lake"); ValueText(fmt(c?.lakeFt, 1), "ft") }
-            }
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(windowSummary(f.nextGeneration()), style = MaterialTheme.typography.bodyMedium)
-            }
-            GenStrip(f.twoDayCells(), f.dam.units, 30.dp, Modifier.padding(top = 12.dp))
-            StripLabels(listOf("Today", "Tomorrow", ""))
-            f.flyPicks(st)?.let { (k, v) ->
-                Text(buildAnnotatedString {
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Medium)) { append(k) }
-                    append(" · $v")
-                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
-            }
+            RiverOutline(r.map, Modifier.padding(start = 8.dp).size(88.dp, 60.dp))
+        }
+        if (f == null || st == null) { Text("Data unavailable right now", color = Tw.mut); return@Column }
+        val c = f.current
+        StatusChip(st)
+        f.flyPicks(st)?.let { (k, v) ->
+            Column { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp).widthIn(max = 260.dp)) }
+        }
+        Spacer(Modifier.weight(1f, fill = false))
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Bottom) {
+            BigStat("Release", fmt(c?.releaseCfs), "cfs")
+            BigStat("Units", fmt(c?.unitsEquiv, 1), "of ${f.dam.units}")
+            val lv = c?.lakeVsTopConservationFt
+            BigStat("Lake", fmt(c?.lakeFt, 1), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} vs full" })
+        }
+        NextLine(windowSummary(f.nextGeneration()))
+        Column {
+            GenStrip(f.twoDayCells(), f.dam.units, 30.dp)
+            SmallStripLabels()
         }
     }
 }
 
 @Composable
-fun HomeFooter() {
-    Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+fun HomeFooter(onAbout: () -> Unit = {}) {
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.crcaldwell.tailwater.data.GenStatus.entries.reversed().forEach { st ->
+            listOf(GenStatus.OFF, GenStatus.MINIMUM, GenStatus.SOON, GenStatus.ON).forEach { st ->
+                val c = statusColor(st)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val (bg, _) = com.crcaldwell.tailwater.ui.theme.statusColors(st)
-                    androidx.compose.foundation.layout.Box(Modifier.size(10.dp).androidx_bg(bg))
-                    Text("  " + st.short, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.size(10.dp).background(c, CircleShape))
+                    Text(" " + st.short, fontSize = 12.sp, color = c)
                 }
             }
         }
-        Text("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        Text(buildAnnotatedString {
+            append("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · ")
+            withStyle(SpanStyle(color = Tw.lakeEdge)) { append("About, privacy & sources") }
+        }, fontSize = 12.sp, color = Tw.mut, modifier = Modifier.clickable(onClick = onAbout))
     }
 }
-
-private fun Modifier.androidx_bg(c: androidx.compose.ui.graphics.Color) = this.then(Modifier.background(c, RoundedCornerShape(3.dp)))

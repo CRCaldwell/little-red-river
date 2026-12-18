@@ -17,6 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.crcaldwell.tailwater.ui.components.StatusChip
+import com.crcaldwell.tailwater.ui.components.panel
+import com.crcaldwell.tailwater.ui.theme.Tw
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.outlined.Refresh
@@ -61,6 +67,8 @@ val DAM_TABS = listOf(
     "data" to "Data", "report" to "River Report", "regulations" to "Regulations", "map" to "Maps", "research" to "Research",
 )
 
+val SUB = mapOf("greers_ferry" to "Greers Ferry Dam", "bull_shoals" to "Bull Shoals Dam", "norfork" to "Norfork Dam", "beaver" to "Beaver Dam")
+
 data class RiverData(val feed: DamFeed, val map: RiverMap?)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,30 +80,14 @@ fun RiverScreen(
     onTab: (String) -> Unit,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    tabContent: @Composable (String, RiverData) -> Unit = { t, d -> DefaultTab(t, d) },
+    tabContent: @Composable (String, RiverData) -> Unit = { t, d -> DefaultTab(t, d, onTab) },
 ) {
     val sel = DAM_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "All rivers") } },
-            title = {
-                Column {
-                    Text(TITLE[id] ?: id, style = MaterialTheme.typography.titleLarge)
-                    state.value?.let { Text("${it.feed.dam.name} Dam", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            },
-            actions = {
-                RiverOutline(state.value?.map, Modifier.size(64.dp, 36.dp))
-                IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-        )
-        PrimaryScrollableTabRow(selectedTabIndex = sel, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.surface) {
-            DAM_TABS.forEachIndexed { i, (key, label) ->
-                Tab(selected = i == sel, onClick = { onTab(key) }, text = { Text(label) },
-                    selectedContentColor = MaterialTheme.colorScheme.primary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        RiverHero(TITLE[id] ?: id, SUB[id], state.value?.map, onBack, onRefresh, onMap = { onTab("map") }) {
+            state.value?.feed?.let { StatusChip(it.genStatus()) }
         }
+        PillTabs(DAM_TABS, sel, onTab)
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             when {
                 state.value != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -111,76 +103,51 @@ fun RiverScreen(
 }
 
 @Composable
-fun DefaultTab(tab: String, d: RiverData) {
+fun DefaultTab(tab: String, d: RiverData, onTab: (String) -> Unit = {}) {
     when (tab) {
-        "now" -> NowTab(d.feed)
+        "now" -> NowTab(d.feed, onTab)
         "weather" -> com.crcaldwell.tailwater.ui.tabs.WeatherTab(d.feed)
         "schedule" -> com.crcaldwell.tailwater.ui.tabs.ScheduleTab(d.feed)
         "generation" -> com.crcaldwell.tailwater.ui.tabs.GenerationTab(d.feed)
         "lake" -> com.crcaldwell.tailwater.ui.tabs.LakeTab(d.feed)
         "data" -> com.crcaldwell.tailwater.ui.tabs.DataTab(d.feed)
         "report" -> com.crcaldwell.tailwater.ui.tabs.ReportTab(d.feed, d.feed.dam.id)
-        "regulations" -> com.crcaldwell.tailwater.ui.tabs.RegulationsTab(d.feed.regulations as? kotlinx.serialization.json.JsonObject)
-        "research" -> com.crcaldwell.tailwater.ui.tabs.ResearchTab(d.feed.research as? kotlinx.serialization.json.JsonObject)
-        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id)
+        "regulations" -> com.crcaldwell.tailwater.ui.tabs.RegulationsTab(d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
+        "research" -> com.crcaldwell.tailwater.ui.tabs.ResearchTab(d.feed.research as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
+        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id, d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.current)
         else -> PlaceholderTab(DAM_TABS.first { it.first == tab }.second)
-    }
-}
-
-/** Big status card at the top of Now. */
-@Composable
-fun HeroCard(f: DamFeed) {
-    val st = f.genStatus()
-    val (bg, fg) = statusColors(st)
-    Card(
-        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(statusIcon(st), null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(st.text, style = MaterialTheme.typography.labelLarge)
-            }
-            Text(buildAnnotatedString {
-                append(fmt(f.current?.releaseCfs))
-                withStyle(SpanStyle(fontSize = 16.sp)) { append("  cfs released") }
-            }, fontSize = 45.sp, lineHeight = 52.sp, modifier = Modifier.padding(top = 6.dp))
-            Text(windowSummary(f.nextGeneration()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-        }
     }
 }
 
 @Composable
 fun StatTile(icon: ImageVector, label: String, value: String, unit: String, note: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(label.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(buildAnnotatedString {
-                append(value)
-                withStyle(SpanStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)) { append(" $unit") }
-            }, fontSize = 28.sp, modifier = Modifier.padding(top = 8.dp))
-            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(modifier.panel().padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Tw.lakeEdge, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Tw.mut, letterSpacing = 0.3.sp)
         }
+        Text(buildAnnotatedString {
+            append(value)
+            withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Tw.mut)) { append(" $unit") }
+        }, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Tw.ink, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = Tw.mut, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Release, Units, Lake, Tailwater: same four tiles, labels and notes as the Apple apps. */
 @Composable
 fun StatGrid(f: DamFeed) {
     val c = f.current
+    val lv = c?.lakeVsTopConservationFt
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${f.dam.units}", "${fmt(c?.genMwh)} MWh this hour", Modifier.weight(1f))
-            StatTile(Icons.Filled.Waves, "Lake", fmt(c?.lakeFt, 1), "ft", "${fmt(c?.lakeVsTopConservationFt, 1)} ft vs full pool", Modifier.weight(1f))
+            StatTile(Icons.Filled.Waves, "Release", fmt(c?.releaseCfs), "cfs", "Turbine ${fmt(c?.turbineCfs)} · spill ${fmt(c?.spillCfs)}", Modifier.weight(1f))
+            StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${f.dam.units}", c?.genMwh?.let { "${fmt(it)} MWh this hour" } ?: "", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile(Icons.Filled.Speed, "Tailwater", fmt(c?.tailwaterFt, 1), "ft", "Stage below the dam", Modifier.weight(1f))
-            StatTile(Icons.Filled.Water, "Turbines", fmt(c?.turbineCfs), "cfs", "Spill ${fmt(c?.spillCfs)} cfs", Modifier.weight(1f))
+            StatTile(Icons.Filled.Straighten, "Lake", fmt(c?.lakeFt, 2), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" } ?: "", Modifier.weight(1f))
+            StatTile(Icons.Filled.Speed, "Tailwater", fmt(c?.tailwaterFt, 2), "ft", "Stage below the dam", Modifier.weight(1f))
         }
     }
 }

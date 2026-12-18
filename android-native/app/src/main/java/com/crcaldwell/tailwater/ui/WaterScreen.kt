@@ -1,6 +1,19 @@
 package com.crcaldwell.tailwater.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Phishing
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.crcaldwell.tailwater.ui.components.Pill
+import com.crcaldwell.tailwater.ui.theme.Serif
+import com.crcaldwell.tailwater.ui.theme.Tw
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,31 +82,23 @@ import kotlinx.serialization.json.JsonObject
 /** Same tabs as the Apple apps for waters with no generation schedule. */
 val WATER_TABS = listOf("now" to "Now", "weather" to "Weather", "report" to "Hatches", "map" to "Maps", "regulations" to "Regulations")
 
-/** Home card for a no-schedule water: outline, season, live flow and water temperature. */
+/** Home card for a no-schedule water: outline, season, live flow and water temperature (web: .card.small). */
 @Composable
 fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (String) -> Unit) {
     fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code)?.second }
     val flow = latest("00060"); val temp = c2f(latest("00010"))
-    Card(Modifier.fillMaxWidth().clickable { onOpen(w.id) }, shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(16.dp)) {
-            Row {
-                Column(Modifier.weight(1f)) {
-                    Text(w.name, style = MaterialTheme.typography.titleLarge)
-                    w.subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                RiverOutline(m, Modifier.size(92.dp, 50.dp))
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 170.dp).homeCard(Tw.water.copy(alpha = 0.22f), Tw.water.copy(alpha = 0.3f)).clickable { onOpen(w.id) }) {
+        RiverOutline(m, Modifier.align(Alignment.TopEnd).padding(top = maxWidth * 0.2f, end = maxWidth * 0.04f).size(maxWidth * 0.36f, 96.dp), riverWidth = 2.dp)
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+                Text(w.name, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Tw.ink)
+                w.subtitle?.let { Text(it, fontSize = 15.sp, color = Tw.mut) }
             }
-            w.season?.let {
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("  $it", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                if (flow != null) Column { Overline("Flow"); ValueText(fmt(flow), "cfs") }
-                if (temp != null) Column { Overline("Water"); ValueText(fmt(temp), "°F") }
-                if (flow == null && temp == null) Text("Live USGS gauge", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            w.season?.let { Pill(it, Tw.lakeEdge, Icons.Outlined.CalendarMonth) }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                if (flow != null) BigStat("Flow", fmt(flow), "cfs")
+                if (temp != null) BigStat("Water", fmt(temp), "°F")
+                if (flow == null && temp == null) Text("Live USGS gauge", fontSize = 16.sp, color = Tw.mut)
             }
         }
     }
@@ -102,36 +108,22 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
 @Composable
 fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val repo = LocalRepo.current
-    val fi by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("fishing/$id.json") }
+    var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val fi by produceState<JsonObject?>(null, id, reload) { value = repo?.jsonFile("fishing/$id.json", if (reload > 0) 0L else 3600_000L) }
     val m by produceState<RiverMap?>(null, id) { value = repo?.map(id) }
     val sel = WATER_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
     val w = fi.o("water")
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "All rivers") } },
-            title = {
-                Column {
-                    Text(w.s("name") ?: "…", style = MaterialTheme.typography.titleLarge)
-                    w.s("subtitle")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            },
-            actions = { RiverOutline(m, Modifier.size(64.dp, 36.dp).padding(end = 8.dp)) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-        )
-        PrimaryScrollableTabRow(selectedTabIndex = sel, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.surface) {
-            WATER_TABS.forEachIndexed { i, (key, label) ->
-                Tab(selected = i == sel, onClick = { onTab(key) }, text = { Text(label) },
-                    selectedContentColor = MaterialTheme.colorScheme.primary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        RiverHero(w.s("name") ?: "…", w.s("subtitle"), m, onBack, { reload++ }, onMap = { onTab("map") }, pill = w.s("season")?.let { season -> { Pill(season, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } })
+        PillTabs(WATER_TABS, sel, onTab)
         val f = fi
         if (f == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             when (WATER_TABS[sel].first) {
-                "now" -> WaterNow(id, f)
+                "now" -> WaterNow(id, f, onTab)
                 "weather" -> WeatherTab(id, w.d("lat"), w.d("lon"))
                 "report" -> ReportTab(null, id)
-                "map" -> MapTab(id)
+                "map" -> MapTab(id, f.o("regulations"))
                 "regulations" -> RegulationsTab(f.o("regulations"))
             }
             Spacer(Modifier.height(24.dp))
@@ -140,33 +132,35 @@ fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> 
 }
 
 @Composable
-private fun WaterNow(id: String, fi: JsonObject) {
+private fun WaterNow(id: String, fi: JsonObject, onTab: (String) -> Unit) {
     val w = fi.o("water")
     val map = fi.o("map")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AlertsBanner(w.d("lat"), w.d("lon"))
-        Card(Modifier.fillMaxWidth().padding(top = 14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), shape = RoundedCornerShape(12.dp)) {
-            Row(Modifier.padding(12.dp)) {
-                Icon(Icons.Outlined.Info, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (w.s("kind") == "spring_fed") "Spring-fed river: flows are steady and there is no generation schedule."
-                    else "No public generation schedule here. Call the generation line before you wade, and watch the water.", style = MaterialTheme.typography.bodyMedium)
+        Text(if (w.s("kind") == "spring_fed") "Spring-fed river: flows are steady and there is no generation schedule."
+            else "No public generation schedule here. Call the generation line before you wade, and watch the water.",
+            fontSize = 14.sp, color = Color(0xFFCFE8FB),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.min.copy(alpha = 0.10f))
+                .border(1.dp, Tw.min.copy(alpha = 0.30f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp))
+        fi.o("regulations").s("summary")?.let { sum ->
+            SectionCard("On the water", icon = Icons.Outlined.Phishing) {
+                Text(sum, fontSize = 15.sp, color = Tw.ink)
+                Text("Full regulations ›", color = Tw.lakeEdge, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp).clickable { onTab("regulations") })
             }
         }
-        fi.o("regulations").s("summary")?.let { SectionCard("On the water") { Text(it, style = MaterialTheme.typography.bodyMedium); Note("Full regulations are on the Regulations tab.") } }
         GaugesPanel(map.a("gauges").objs())
         WaterTempPanel(id)
         val reaches = map.a("reaches").objs()
-        if (reaches.isNotEmpty()) SectionCard("Dams and generation") {
+        if (reaches.isNotEmpty()) SectionCard("Dams and generation", icon = Icons.Outlined.Call) {
             reaches.forEachIndexed { i, r ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                Text(r.s("name") ?: "", style = MaterialTheme.typography.titleSmall)
-                r.s("dam")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                r.s("generation_phone")?.let { Row(verticalAlignment = Alignment.CenterVertically) { Text("Generation info: ", style = MaterialTheme.typography.bodyMedium); PhoneButton(it) } }
+                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Tw.line)
+                Text(r.s("name") ?: "", fontWeight = FontWeight.Bold, color = Tw.ink)
+                r.s("dam")?.let { Text(it, fontSize = 13.sp, color = Tw.mut) }
+                r.s("generation_phone")?.let { Row(verticalAlignment = Alignment.CenterVertically) { Text("Generation info: ", fontSize = 15.sp, color = Tw.ink); PhoneButton(it) } }
                 r.s("note")?.let { Note(it) }
             }
         }
         val links = map.a("links").objs()
-        if (links.isNotEmpty()) SectionCard("Links") { links.forEach { LinkButton(it.s("title") ?: "Link", it.s("url")) } }
+        if (links.isNotEmpty()) SectionCard("Links", icon = Icons.Outlined.Link) { links.forEach { LinkButton((it.s("title") ?: "Link") + " ›", it.s("url")) } }
     }
 }

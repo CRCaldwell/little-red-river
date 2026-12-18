@@ -44,7 +44,7 @@ import java.time.Instant
 /** Renders real screens from a saved copy of the feed, at Pixel 8 size. Output: app/build/outputs/roborazzi/. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w412dp-h915dp-night-xxhdpi")
+@Config(sdk = [35], qualifiers = "w412dp-h2400dp-night-xxhdpi")
 class Screenshots {
     @get:Rule val compose = createComposeRule()
 
@@ -69,15 +69,7 @@ class Screenshots {
         compose.setContent {
             TailwatersTheme {
                 Surface(color = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.fillMaxSize()) {
-                        HomeScreen(Loadable(data), "Updated just now", {}, {}, {}, {}, Modifier.weight(1f))
-                        NavigationBar {
-                            NavigationBarItem(true, {}, { Icon(Icons.Filled.Water, null) }, label = { Text("Rivers") })
-                            NavigationBarItem(false, {}, { Icon(Icons.Outlined.Map, null) }, label = { Text("Maps") })
-                            NavigationBarItem(false, {}, { Icon(Icons.Outlined.WbCloudy, null) }, label = { Text("Weather") })
-                            NavigationBarItem(false, {}, { Icon(Icons.Outlined.Phishing, null) }, label = { Text("Fishing") })
-                        }
-                    }
+                    HomeScreen(Loadable(data), "Updated 3 min ago", {}, {}, {}, {})
                 }
             }
         }

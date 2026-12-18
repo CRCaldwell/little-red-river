@@ -94,7 +94,8 @@ fun dayLabel(date: LocalDate, long: Boolean = false): String {
     return when (date) {
         today -> "Today"
         today.plusDays(1) -> "Tomorrow"
-        else -> date.format(DateTimeFormatter.ofPattern(if (long) "EEEE, MMM d" else "EEE", Locale.US))
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(DateTimeFormatter.ofPattern(if (long) "EEEE, MMM d" else "EEE, MMM d", Locale.US))
     }
 }
 

@@ -96,13 +96,19 @@ data class ForecastDay(
     @SerialName("expected_units") val expectedUnits: List<Double>? = null,
     @SerialName("unit_hours") val unitHours: Double? = null,
     @SerialName("gen_window") val genWindow: GenWindow? = null,
+    @SerialName("gen_hours") val genHours: Double? = null,
+    @SerialName("unit_hours_by_level") val unitHoursByLevel: List<UnitLevel> = emptyList(),
 )
+
+@Serializable
+data class UnitLevel(val units: Int = 0, val hours: Double = 0.0)
 
 @Serializable
 data class GenWindow(
     @SerialName("start_hour") val startHour: Int,
     @SerialName("end_hour") val endHour: Int,
     @SerialName("max_units") val maxUnits: Int = 0,
+    val contiguous: Boolean? = null,
 )
 
 @Serializable
@@ -188,6 +194,7 @@ data class Observation(
     val windGust: Measure? = null,
     val relativeHumidity: Measure? = null,
     val barometricPressure: Measure? = null,
+    val windDirection: Measure? = null,
 )
 
 @Serializable
@@ -199,6 +206,8 @@ data class Period(
     val shortForecast: String = "",
     val detailedForecast: String = "",
     val probabilityOfPrecipitation: Measure? = null,
+    val windSpeed: String? = null,
+    val windDirection: String? = null,
 )
 
 /** NWS active alerts (GeoJSON). */

@@ -1,140 +1,385 @@
 package com.crcaldwell.tailwater.ui.tabs
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Air
-import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Waves
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Dehaze
+import androidx.compose.material.icons.outlined.FilterDrama
+import androidx.compose.material.icons.outlined.Umbrella
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Thunderstorm
+import androidx.compose.material.icons.outlined.Umbrella
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.AlertProps
 import com.crcaldwell.tailwater.data.CENTRAL
 import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.Period
+import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.Weather
-import com.crcaldwell.tailwater.data.ago
 import com.crcaldwell.tailwater.data.c2f
-import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.hourLabel
-import com.crcaldwell.tailwater.data.timeLabel
 import com.crcaldwell.tailwater.ui.LocalRepo
-import com.crcaldwell.tailwater.ui.StatTile
+import com.crcaldwell.tailwater.ui.NextLine
+import com.crcaldwell.tailwater.ui.components.NoteText
 import com.crcaldwell.tailwater.ui.components.SectionCard
+import com.crcaldwell.tailwater.ui.components.panel
+import com.crcaldwell.tailwater.ui.theme.Tw
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun WeatherTab(f: DamFeed) = WeatherTab(f.dam.id, f.dam.lat, f.dam.lon)
 
+/** Laid out like the Apple apps' WeatherView: Right now, Radar, Next 7 days, Next 24 hours. */
 @Composable
 fun WeatherTab(id: String, lat: Double?, lon: Double?) {
     val repo = LocalRepo.current
     val w by produceState<Weather?>(null, id) { value = repo?.weather(id) }
-    val alerts by produceState(emptyList<AlertProps>(), id) { value = repo?.alerts(lat, lon) ?: emptyList() }
-    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        alerts.forEach { AlertCard(it) }
+    val m by produceState<RiverMap?>(null, id) { value = repo?.map(id) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        AlertsBanner(lat, lon)
         val wx = w
-        if (wx == null) { if (repo != null) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp)) else Text("Weather is unavailable right now."); return@Column }
-        WeatherBody(wx)
+        if (wx == null) {
+            SectionCard("Weather", icon = Icons.Outlined.Cloud) {
+                Text(if (repo == null) "Couldn't reach the National Weather Service. Check your connection." else "Loading…", color = Tw.mut)
+            }
+            return@Column
+        }
+        WeatherBody(wx, id, m)
     }
 }
 
-/** Live NWS alerts for a point, shown at the top of Now (the Apple apps' AlertsBanner). */
+/** Live NWS alerts for a point, shown at the top of Now and Weather (the Apple apps' AlertsBanner). */
 @Composable
 fun AlertsBanner(lat: Double?, lon: Double?) {
     val repo = LocalRepo.current
     val alerts by produceState(emptyList<AlertProps>(), lat, lon) { value = repo?.alerts(lat, lon) ?: emptyList() }
     if (alerts.isEmpty()) return
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { alerts.forEach { AlertCard(it) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { alerts.forEach { AlertCard(it) } }
 }
 
+/** Red banner; tap to expand (web: .alertban). */
 @Composable
 fun AlertCard(a: AlertProps) {
     var open by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().clickable { open = !open }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Warning, null)
-                Text("  ${a.event}", style = MaterialTheme.typography.titleSmall)
-            }
-            a.headline?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFFA3262E), Color(0xFF6E1A24))))
+        .clickable { open = !open }.padding(14.dp)) {
+        Icon(Icons.Outlined.Warning, null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(a.event, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
+            a.headline?.let { Text(it, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f)) }
             if (open) {
-                a.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-                a.instruction?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-            } else Text("Tap for details", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+                a.description?.let { Text(it, fontSize = 14.sp, color = Color.White, modifier = Modifier.padding(top = 8.dp)) }
+                a.instruction?.let { Text(it, fontSize = 14.sp, color = Color.White, modifier = Modifier.padding(top = 8.dp)) }
+            }
         }
     }
 }
 
+private val COMPASS = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+private fun rainP(p: Period): String? = p.probabilityOfPrecipitation?.value?.takeIf { it >= 10 }?.let { "${it.roundToInt()}%" }
+
+/** A weather glyph for an NWS short forecast (stand-ins for the iPhone's SF Symbols). */
+fun wxIcon(t0: String, day: Boolean): ImageVector {
+    val t = t0.lowercase()
+    return when {
+        "thunder" in t -> Icons.Outlined.Thunderstorm
+        "snow" in t || "flurr" in t || "sleet" in t || "freezing" in t -> Icons.Outlined.AcUnit
+        "rain" in t || "shower" in t || "drizzle" in t -> Icons.Outlined.Umbrella
+        "fog" in t || "haze" in t || "mist" in t -> Icons.Outlined.Dehaze
+        "partly" in t || "mostly sunny" in t || "mostly clear" in t -> if (day) Icons.Outlined.FilterDrama else Icons.Outlined.Cloud
+        "cloud" in t || "overcast" in t -> Icons.Outlined.Cloud
+        "wind" in t -> Icons.Outlined.Air
+        else -> if (day) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode
+    }
+}
+private fun wxTint(i: ImageVector) = when (i) { Icons.Outlined.WbSunny -> Tw.soon; Icons.Outlined.FilterDrama -> Tw.soon; Icons.Outlined.Umbrella, Icons.Outlined.Thunderstorm -> Tw.min; else -> Tw.ink }
+
 @Composable
-fun WeatherBody(w: Weather) {
+fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
     val o = w.observation
-    val t = c2f(o?.temperature?.value)
-    val wind = o?.windSpeed?.value?.div(1.609)
     val ctx = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatTile(Icons.Filled.Thermostat, "Now", t?.let { fmt(it) } ?: "–", "°F", o?.textDescription ?: "", Modifier.weight(1f))
-        StatTile(Icons.Filled.Air, "Wind", wind?.let { fmt(it) } ?: "–", "mph", o?.windGust?.value?.let { "gusts ${fmt(it / 1.609)}" } ?: "", Modifier.weight(1f))
+    val t = c2f(o?.temperature?.value)
+    val ws = o?.windSpeed?.value?.div(1.609)
+    val gust = o?.windGust?.value?.let { ", gusts ${(it / 1.609).roundToInt()}" } ?: ""
+    val dir = o?.windDirection?.value?.let { COMPASS[((it / 22.5).roundToInt()) % 16] + " " } ?: ""
+    val wind = when { ws == null -> "Wind –"; ws < 1 -> "Calm"; else -> "$dir${ws.roundToInt()} mph$gust" }
+    val st = w.station
+    val obsT = o?.timestamp?.let { runCatching { " · " + OffsetDateTime.parse(it).atZoneSameInstant(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US)) }.getOrNull() } ?: ""
+    SectionCard("Right now", st?.id?.let { "${st.name} (${st.id}), ${(st.miles ?: 0.0).roundToInt()} mi away$obsT" } ?: st?.name, icon = Icons.Filled.Thermostat) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Text(t?.let { "${it.roundToInt()}°" } ?: "–", fontSize = 54.sp, fontWeight = FontWeight.SemiBold, lineHeight = 56.sp)
+                Text(o?.textDescription ?: "", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                WxStat(Icons.Filled.Waves, wind)
+                WxStat(Icons.Filled.WaterDrop, o?.relativeHumidity?.value?.let { "${it.roundToInt()}% humidity" } ?: "–")
+                WxStat(Icons.Filled.Speed, o?.barometricPressure?.value?.let { String.format(Locale.US, "%.2f inHg", it / 3386.39) } ?: "–")
+            }
+        }
+        w.hourly.firstOrNull()?.let { n -> Box(Modifier.padding(top = 12.dp)) { NextLineHours(n.shortForecast + (rainP(n)?.let { ", $it chance of rain" } ?: "")) } }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatTile(Icons.Filled.WaterDrop, "Humidity", fmt(o?.relativeHumidity?.value), "%", "", Modifier.weight(1f))
-        StatTile(Icons.Filled.Compress, "Pressure", o?.barometricPressure?.value?.let { fmt(it / 3386.39, 2) } ?: "–", "inHg", "", Modifier.weight(1f))
+    SectionCard("Radar", "Latest, or play the last 2 hours", icon = Icons.Outlined.Cloud) {
+        RadarView(m)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            w.radarStation?.let { r ->
+                Text("NWS radar ($r)", color = Tw.lakeEdge, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.clickable {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://radar.weather.gov/station/${r.lowercase()}/standard")))
+                })
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Orange line: ${if (id == "spring_river" || id == "ouachita") "the river" else "the tailwater"}", fontSize = 14.sp, color = Tw.mut)
+        }
+        Text(buildAnnotatedString { append("Radar data: "); withStyle(SpanStyle(color = Tw.lakeEdge)) { append("RainViewer") } }, fontSize = 13.sp, color = Tw.mut,
+            modifier = Modifier.padding(top = 8.dp).clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rainviewer.com"))) })
     }
-    Note("Observed at ${w.station?.name ?: ""} (${fmt(w.station?.miles)} mi away), ${timeLabel(o?.timestamp)}.")
-    SectionCard("Next 24 hours") {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            w.hourly.take(24).forEach { h ->
-                Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val hr = runCatching { OffsetDateTime.parse(h.startTime).atZoneSameInstant(CENTRAL).hour }.getOrDefault(0)
-                    Text(hourLabel(hr), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${h.temperature ?: "–"}°", style = MaterialTheme.typography.titleMedium)
-                    Text(h.probabilityOfPrecipitation?.value?.takeIf { it > 0 }?.let { "${fmt(it)}%" } ?: " ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    Text(h.shortForecast, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 3, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Daytime period paired with the night after it, up to 7 days.
+    val pairs = mutableListOf<Pair<Period, Period?>>()
+    var i = 0
+    val d = w.daily
+    while (i < d.size && pairs.size < 7) {
+        if (d[i].isDaytime) { pairs += d[i] to d.getOrNull(i + 1)?.takeIf { !it.isDaytime }; i += 2 } else { pairs += d[i] to null; i += 1 }
+    }
+    SectionCard("Next 7 days", icon = Icons.Outlined.CalendarMonth) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            pairs.forEach { (a, n) ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.03f)).padding(10.dp)) {
+                    val ic = wxIcon(a.shortForecast, a.isDaytime)
+                    Icon(ic, null, tint = wxTint(ic), modifier = Modifier.padding(top = 2.dp).size(26.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row { Text(a.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text("${a.temperature ?: "–"}°" + (n?.let { " / ${it.temperature}°" } ?: ""), fontSize = 15.sp) }
+                        Text(a.shortForecast, fontSize = 13.sp)
+                        Text("Wind ${a.windDirection ?: ""} ${a.windSpeed ?: ""}" + (rainP(a)?.let { " · rain $it" } ?: ""), fontSize = 11.sp, color = Tw.mut)
+                    }
                 }
             }
         }
     }
-    SectionCard("7-day forecast") {
-        w.daily.forEachIndexed { i, d ->
-            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(d.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(110.dp))
-                Text(d.shortForecast, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text("${if (d.isDaytime) "High" else "Low"} ${d.temperature ?: "–"}°" + (d.probabilityOfPrecipitation?.value?.takeIf { it > 0 }?.let { " · ${fmt(it)}%" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
+    SectionCard("Next 24 hours", "NWS hourly forecast ${when (id) { "spring_river" -> "at Mammoth Spring"; "ouachita" -> "on the river"; else -> "at the dam" }}", icon = Icons.Outlined.Schedule) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            w.hourly.take(24).forEach { h ->
+                Column(Modifier.width(52.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.03f)).padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val hr = runCatching { OffsetDateTime.parse(h.startTime).atZoneSameInstant(CENTRAL).hour }.getOrDefault(0)
+                    Text(hourLabel(hr), fontSize = 15.sp)
+                    val ic = wxIcon(h.shortForecast, h.isDaytime)
+                    Icon(ic, null, tint = wxTint(ic), modifier = Modifier.size(20.dp))
+                    Text("${h.temperature ?: "–"}°", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(rainP(h)?.let { "☂ $it" } ?: " ", fontSize = 10.sp, color = Tw.lakeEdge)
+                    Text("${h.windDirection ?: ""} ${(h.windSpeed ?: "").replace(" mph", "")}", fontSize = 10.sp, color = Tw.mut, textAlign = TextAlign.Center, lineHeight = 12.sp)
+                }
+            }
+        }
+        NoteText("☂ chance of rain · wind direction and mph")
+    }
+    Column {
+        Text("Forecasts, observations and alerts: National Weather Service (weather.gov)", color = Tw.lakeEdge, fontSize = 13.sp,
+            modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.weather.gov"))) })
+        Text("Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.", color = Tw.mut, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun NextLineHours(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Schedule, null, tint = Tw.ink, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Next hours: $text", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun WxStat(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Tw.lakeEdge, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 16.sp)
+    }
+}
+
+// ---------- Radar: RainViewer tiles with our own lake and river on top (the Apple apps do the same over Apple Maps) ----------
+
+private const val Z = 7 // RainViewer's free tiles stop at zoom 7
+private fun merc(lon: Double, lat: Double): Pair<Double, Double> {
+    val n = 256.0 * (1 shl Z)
+    val s = sin(lat * PI / 180)
+    return ((lon + 180) / 360) * n to (0.5 - ln((1 + s) / (1 - s)) / (4 * PI)) * n
+}
+private data class Frame(val url: String, val time: Long)
+private val tileCache = HashMap<String, ImageBitmap?>()
+
+private fun httpBytes(url: String): ByteArray? = runCatching {
+    (URL(url).openConnection() as HttpURLConnection).run {
+        connectTimeout = 8000; readTimeout = 8000
+        setRequestProperty("User-Agent", "ArkansasTailwaters-Android (arkansastailwaters.com)")
+        inputStream.use { it.readBytes() }
+    }
+}.getOrNull()
+
+@Composable
+fun RadarView(m: RiverMap?) {
+    if (m == null || m.bbox.size < 4) return
+    val frames by produceState<List<Frame>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val j = Json.parseToJsonElement(String(httpBytes("https://api.rainviewer.com/public/weather-maps.json")!!)).jsonObject
+                val host = j["host"]!!.jsonPrimitive.content
+                j["radar"]!!.jsonObject["past"]!!.jsonArray.map { f -> Frame(host + f.jsonObject["path"]!!.jsonPrimitive.content, f.jsonObject["time"]!!.jsonPrimitive.long) }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val fr = frames
+    if (fr == null) { Text("Loading radar…", color = Tw.mut); return }
+    if (fr.isEmpty()) { Text("Radar is unavailable right now. Use the NWS radar link below.", color = Tw.mut, fontSize = 16.sp); return }
+    var idx by remember { mutableIntStateOf(fr.size - 1) }
+    var playing by remember { mutableStateOf(false) }
+    var span by remember { mutableFloatStateOf(2.6f) }
+    LaunchedEffect(playing) { while (playing) { delay(700); idx = (idx + 1) % fr.size } }
+    val tiles = remember { mutableStateMapOf<String, ImageBitmap?>() }
+    val W = 600.0; val H = 420.0
+    val (w0, s0, e0, n0) = m.bbox
+    val centre = m.dam ?: listOf((w0 + e0) / 2, (s0 + n0) / 2)
+    val (cx, cy) = merc(centre[0], centre[1])
+    val scale = W / (span * (256.0 * (1 shl Z) / 360))
+    val left = cx - W / scale / 2; val top = cy - H / scale / 2
+    val f = fr[idx]
+    val need = buildList {
+        for (tx in floor(left / 256).toInt()..floor((left + W / scale) / 256).toInt())
+            for (ty in floor(top / 256).toInt()..floor((top + H / scale) / 256).toInt()) add(Triple(tx, ty, "${f.url}/256/$Z/$tx/$ty/2/1_1.png"))
+    }
+    LaunchedEffect(need.map { it.third }) {
+        need.forEach { (_, _, u) ->
+            if (!tiles.containsKey(u)) {
+                val bmp = tileCache.getOrPut(u) { withContext(Dispatchers.IO) { httpBytes(u)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
+                tiles[u] = bmp
             }
         }
     }
-    w.radarStation?.let { r ->
-        TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://radar.weather.gov/station/$r/standard"))) }) { Text("Open NWS radar ($r)") }
+    Box(Modifier.fillMaxWidth().aspectRatio((W / H).toFloat()).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0D1219))) {
+        Canvas(Modifier.matchParentSizeCompat()) {
+            val k = size.width / W.toFloat()
+            fun p(c: List<Double>): Offset { val (x, y) = merc(c[0], c[1]); return Offset(((x - left) * scale).toFloat() * k, ((y - top) * scale).toFloat() * k) }
+            need.forEach { (tx, ty, u) ->
+                tiles[u]?.let { b ->
+                    val px = ((tx * 256 - left) * scale).toFloat() * k; val py = ((ty * 256 - top) * scale).toFloat() * k
+                    val sz = (256 * scale).toFloat() * k
+                    drawImage(b, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = IntSize(sz.roundToInt() + 1, sz.roundToInt() + 1), alpha = 0.85f)
+                }
+            }
+            m.lakeOutline.filter { it.isNotEmpty() }.forEach { poly ->
+                val path = Path().apply { val a = p(poly[0]); moveTo(a.x, a.y); poly.drop(1).forEach { val q = p(it); lineTo(q.x, q.y) }; close() }
+                drawPath(path, Color(0x8C296B9E)); drawPath(path, Tw.lakeEdge, style = Stroke(1.dp.toPx()))
+            }
+            if (m.riverLine.isNotEmpty()) {
+                val path = Path().apply { val a = p(m.riverLine[0]); moveTo(a.x, a.y); m.riverLine.drop(1).forEach { val q = p(it); lineTo(q.x, q.y) } }
+                drawPath(path, Tw.gen, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            m.dam?.let { drawCircle(Tw.gen, 4.dp.toPx(), p(it)) }
+        }
+        Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MapCtl("+") { span = (span * 0.7f).coerceIn(1.2f, 6f) }
+            MapCtl("−") { span = (span * 1.4f).coerceIn(1.2f, 6f) }
+        }
     }
-    Note("${w.source ?: "National Weather Service"} · updated ${ago(w.generatedAt)}")
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.panel(10.dp, Tw.line).clickable { playing = !playing }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(if (playing) "Pause" else "Play") }
+        Slider(value = idx.toFloat(), onValueChange = { playing = false; idx = it.roundToInt() }, valueRange = 0f..(fr.size - 1).toFloat(), modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+        val t = Instant.ofEpochSecond(f.time).atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+        Text(if (idx == fr.size - 1) "Latest · $t" else t, fontSize = 13.sp, color = Tw.mut)
+    }
 }
+
+@Composable
+private fun MapCtl(label: String, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE61E2029)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 20.sp)
+    }
+}
+
+private fun Modifier.matchParentSizeCompat() = this.then(Modifier.fillMaxWidth().aspectRatio(600f / 420f))
+
