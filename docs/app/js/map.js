@@ -40,6 +40,21 @@ export function riverMap(m, { you = null, pins = [], w = 1000, h = 700 } = {}) {
     const [x, y] = p.pt(pt.coord);
     parts.push(`<g class="m-pt" data-i="${i}" tabindex="0" role="button" aria-label="${esc(pt.name)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" class="hit"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pt.type === 'landmark' ? 4.5 : 7}" fill="${POINT_COLOR[pt.type] || '#fff'}" class="dot"/></g>`);
   });
+  // Labels: greedy placement, right of the dot then left; skipped where they would overlap (like the Apple apps).
+  const boxes = [];
+  const fs = 22;
+  const tryPlace = (x, y, text, cls) => {
+    const tw = text.length * fs * 0.52, th = fs * 1.1;
+    for (const [lx, anchor] of [[x + 12, 'start'], [x - 12, 'end']]) {
+      const bx = anchor === 'start' ? lx : lx - tw, b = [bx, y - th / 2, bx + tw, y + th / 2];
+      if (b[0] < 0 || b[2] > w || boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+      boxes.push(b);
+      parts.push(`<text x="${lx.toFixed(1)}" y="${(y + fs * 0.35).toFixed(1)}" text-anchor="${anchor}" class="m-label ${cls}">${esc(text)}</text>`);
+      return;
+    }
+  };
+  if (m.dam) { const [x, y] = p.pt(m.dam); tryPlace(x, y, m.damLabel || `${m.name} Dam`, 'dam'); }
+  (m.points || []).filter((pt) => pt.coord).sort((a, b) => (a.type === 'landmark') - (b.type === 'landmark')).forEach((pt) => { const [x, y] = p.pt(pt.coord); tryPlace(x, y, pt.name, pt.type === 'landmark' ? 'lm' : ''); });
   pins.forEach((pin, i) => {
     const [x, y] = p.pt([pin.lon, pin.lat]);
     parts.push(`<g class="m-pin" data-pin="${i}" tabindex="0" role="button" aria-label="${esc(pin.name)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" class="hit"/><path d="M${x.toFixed(1)},${y.toFixed(1)} l-7,-14 a8,8 0 1,1 14,0 z" class="pin"/></g>`);

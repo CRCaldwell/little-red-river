@@ -106,24 +106,34 @@ export async function guidesTab(id, riverName = 'this river') {
   }).join('') + note(g.disclaimer) : `<p class="note">No listings for ${esc(riverName)} yet.</p>`}</div>`;
 }
 
-export async function safetyTab(id) {
+/** Know before you go (Maps tab), collapsed by default like the Apple apps. Returns '' when there is no info. */
+export async function knowBeforeYouGo(id) {
   const l = await tryFeed(`local/${id}.json`, 3600);
-  if (!l) return '<p class="muted">Unavailable right now. In an emergency call 911.</p>';
+  if (!l) return '';
   const e = l.emergency || {}, s = l.safety || {}, g = l.generation_line;
-  let out = `<section class="panel emergency"><h3>Emergency</h3><p class="big">Call ${tel(e.call_first || '911')}</p>${e.tip ? `<p>${esc(e.tip)}</p>` : ''}
-    ${e.counties?.length ? `<p class="muted">${esc(e.counties.join(' · '))}</p>` : ''}
-    ${e.agfc ? `<p><b>${esc(e.agfc.name)}</b><br>${tel(e.agfc.phone)}${e.agfc.alt_phone ? ' · ' + tel(e.agfc.alt_phone) : ''}${e.agfc.text ? `<br><small>${esc(e.agfc.text)}</small>` : ''}</p>` : ''}
-    ${(e.hospitals || []).map((h) => `<p><b>${esc(h.name)}</b><br><small>${esc([h.address, h.town].filter(Boolean).join(', '))}</small></p>`).join('')}</section>`;
-  if (g) out += panel(g.name, `<p class="big">${tel(g.phone)}${g.alt_phone ? ' · ' + tel(g.alt_phone) : ''}</p>${note(g.note)}`);
-  if (s.rise_times?.length) out += panel('When rising water arrives', s.rise_times.map((r) => `<div class="row"><b>${esc(r.place)}</b><span>${r.miles != null ? `mile ${fmt(r.miles, 1)}` : ''}</span><em>${esc(r.hours_text || fmt(r.hours, 1) + ' h')}</em></div>`).join('') + note(s.rise_note) + note(s.rise_source));
-  if (s.flow_note) out += panel('Wading and flows', `<p>${esc(s.flow_note)}</p>${note(s.flow_source)}`);
-  if (s.tips?.length) out += panel('Before you wade', `<ul>${s.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`);
-  if (l.cell_coverage) out += panel('Cell coverage', `<p>${esc(l.cell_coverage)}</p>`);
+  const callRow = (name, detail, phone, ic) => { const d = String(phone || '').replace(/\D/g, ''); return `<a class="callrow" href="tel:${d}">${icon(ic)}<span><b>${esc(name)}</b>${detail ? `<small>${esc(detail)}</small>` : ''}</span><em>${esc(phone)}</em></a>`; };
+  const block = (t, body) => `<div class="kb"><h4>${esc(t)}</h4>${body}</div>`;
+  let out = '';
+  out += block('Emergency', callRow(`Call ${e.call_first || '911'}`, e.tip, e.call_first || '911', 'phone')
+    + (e.agfc ? callRow(e.agfc.name, e.agfc.text, e.agfc.phone, 'shield') : '') + (g ? callRow(g.name, g.note, g.phone, 'bolt') : '')
+    + (e.hospitals?.length ? `<p class="kbsub">Nearest emergency rooms</p>${e.hospitals.map((h) => `<p class="kbp"><span>${esc(h.name)}</span><small>${esc([h.address, h.town, h.note].filter(Boolean).join(', '))}</small></p>`).join('')}` : '')
+    + (e.counties?.length ? `<small class="m">Counties: ${esc(e.counties.join('; '))}</small>` : ''));
+  const rt = s.rise_times || [];
+  if (rt.length || s.rise_note || s.flow_note) out += block('When the water rises', (rt.length ? `<small class="m">About how long after the dam starts generating the rise reaches:</small>${rt.map((r) => `<div class="row"><b class="pn">${esc(r.place)}</b><span class="muted">${r.miles != null ? `mile ${Math.trunc(r.miles)}` : ''}</span><em class="strong">${esc(r.hours_text || (r.hours != null ? `${r.hours} h` : ''))}</em></div>`).join('')}` : '')
+    + (s.rise_note ? `<p>${esc(s.rise_note)}</p>` : '') + (s.flow_note ? `<p>${esc(s.flow_note)}</p>` : '')
+    + ([s.rise_source, s.flow_source].filter(Boolean).length ? `<small class="m">Sources: ${esc([s.rise_source, s.flow_source].filter(Boolean).join(' '))}</small>` : ''));
+  if (s.tips?.length) out += block('Staying safe', s.tips.map((t) => `<p class="tip">${icon('check')}${esc(t)}</p>`).join(''));
   const camp = l.services?.camping || [];
-  if (camp.length) out += panel('Camping', camp.map((c) => `<div class="biz"><b>${esc(c.name)}</b><p>${esc(c.where || '')}</p>${c.note ? `<p class="muted">${esc(c.note)}</p>` : ''}<p class="links">${[c.url && link(c.url, 'Details'), c.phone && tel(c.phone)].filter(Boolean).join(' · ')}</p></div>`).join(''));
+  if (camp.length) out += block('Camping', camp.map((c) => `<div class="kbp"><b>${esc(c.name)}</b>${c.where || c.location ? `<small>${esc(c.where || c.location)}</small>` : ''}${c.note ? `<small>${esc(c.note)}</small>` : ''}<div class="chips">${c.url ? `<a class="chip" href="${esc(c.url)}" target="_blank" rel="noopener">${icon('link')}Details</a>` : ''}${c.phone ? `<a class="chip" href="tel:${esc(c.phone.replace(/\D/g, ''))}">${icon('phone')}Call</a>` : ''}</div></div>`).join(''));
   const st = l.stocking;
-  if (st?.rows?.length) out += panel(`Trout stocked in ${st.year}`, st.rows.map((r) => `<div class="row"><b>${esc(r.what)}</b><em>${fmt(r.count)}</em></div>`).join('') + `<div class="row"><b>Total</b><em>${fmt(st.total)}</em></div>` + note(st.note) + `<p class="note">${link(st.source?.url, st.source?.name || 'Source')}</p>`);
-  return out + note(l.disclaimer);
+  if (st?.rows?.length) out += block(st.year ? `Trout stocked in ${st.year}` : 'Trout stocked', st.rows.map((r) => `<div class="row"><span>${esc(r.what)}</span><em>${fmt(r.count)}</em></div>`).join('')
+    + (st.total != null ? `<div class="row"><b>Total</b><span></span><em class="strong">${fmt(st.total)}</em></div>` : '') + (st.note ? `<small class="m">${esc(st.note)}</small>` : '')
+    + (st.source ? `<p class="kbp">${st.source.url ? link(st.source.url, st.source.name) : esc(st.source.name)}</p>` : ''));
+  if (l.cell_coverage) out += block('Cell coverage', `<p>${esc(l.cell_coverage)}</p>`);
+  if (l.disclaimer) out += note(l.disclaimer);
+  const mail = `mailto:CRCaldwell@CRCaldwell.net?subject=${encodeURIComponent(`Arkansas Tailwaters correction: know before you go, ${l.river || id}`)}&body=${encodeURIComponent("What's wrong or missing (parking, ramp, wading levels, cell service, a closed business):\n\n")}`;
+  out += `<p><a href="${mail}" class="small">${icon('doc')} Know something we don't? Suggest a correction</a></p>`;
+  return `<details class="panel kbyg"><summary><h3 class="plain">${icon('shield')}Know before you go</h3><span class="kbs">Emergency, rising water, stocking</span></summary><div class="kbbody">${out}</div></details>`;
 }
 
 export function researchTab(r, id = '', damIds = null, names = {}) {

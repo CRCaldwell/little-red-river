@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { outline } from './map.js';
 import { statusPill, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
 import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
-import { fishingTab, regulationsTab, guidesTab, safetyTab, researchTab } from './fishing.js';
+import { fishingTab, regulationsTab, guidesTab, knowBeforeYouGo, researchTab } from './fishing.js';
 import { mapTab, stopLocation } from './maptab.js';
 import { startRadar, stopRadar } from './radar.js';
 
@@ -155,17 +155,16 @@ async function river(seq, id, tab) {
     case 'report': { const ids = (index || await loadIndex()).dams.map((d) => d.id); const [a, b] = await Promise.all([fishingTab(f, id, ids, TITLE), guidesTab(id, TITLE[id])]); if (seq === renderSeq) el.innerHTML = a + b; break; }
     case 'regulations': el.innerHTML = regulationsTab(f.regulations, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
     case 'research': el.innerHTML = researchTab(f.research, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
-    case 'map': if (m) await mapWithSafety(el, m, id, seq); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
+    case 'map': if (m) await mapWithSafety(el, m, id, seq, f, f.regulations); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
     default: location.replace(`#/r/${id}/now`);
   }
 }
 
-/** Maps tab: the map, then the collapsible "Know before you go" card, as on the Apple apps. */
-async function mapWithSafety(el, m, id, seq) {
-  el.innerHTML = '<div id="mapzone" class="tab"></div><details class="panel kbyg"><summary><h3>' + icon('sos') + 'Know before you go</h3><p class="sub">Emergency, rising water, stocking</p></summary><div id="safety" class="tab"><div class="loading">Loading…</div></div></details>';
-  mapTab(el.querySelector('#mapzone'), m, id);
-  const s = await safetyTab(id);
-  if (seq === renderSeq) { const x = el.querySelector('#safety'); if (x) x.innerHTML = s; }
+/** Maps tab, in the Apple apps' order: map, your location, Know before you go, then the rest. */
+async function mapWithSafety(el, m, id, seq, feedObj = null, regs = null) {
+  const kbyg = await knowBeforeYouGo(id);
+  if (seq !== renderSeq) return;
+  mapTab(el, m, id, { feed: feedObj, regs, kbyg });
 }
 
 // ---------- Ouachita / Spring River (no generation schedule) ----------
@@ -197,7 +196,7 @@ async function water(seq, id, tab) {
     case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon, id === 'spring_river' ? 'at Mammoth Spring' : 'on the river'); alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } }); startRadar(el.querySelector('#radar'), wm); break;
     case 'report': el.innerHTML = await fishingTab(null, id); break;
     case 'regulations': el.innerHTML = regulationsTab(fi.regulations); break;
-    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) await mapWithSafety(el, m, id, seq); break; }
+    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) await mapWithSafety(el, m, id, seq, null, fi.regulations); break; }
     default: location.replace(`#/w/${id}/now`);
   }
 }
