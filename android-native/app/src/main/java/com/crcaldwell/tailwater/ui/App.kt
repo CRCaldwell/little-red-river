@@ -54,9 +54,9 @@ fun App(repo: FeedRepository, modifier: Modifier = Modifier) {
             val home = rememberHome(repo)
             Column(Modifier.fillMaxSize()) {
                 if (dest == 0) {
-                    HomeScreen(home.state, home.updated, home.refresh, onOpen = { nav.navigate("river/$it/now") }, onAbout = { nav.navigate("about") }, modifier = Modifier.weight(1f))
+                    HomeScreen(home.state, home.updated, home.refresh, onOpen = { nav.navigate("river/$it/now") }, onOpenWater = { nav.navigate("water/$it/now") }, onAbout = { nav.navigate("about") }, modifier = Modifier.weight(1f))
                 } else {
-                    PickRiverScreen(DESTS[dest].second, home.state, onOpen = { nav.navigate("river/$it/${DESTS[dest].first}") }, modifier = Modifier.weight(1f))
+                    PickRiverScreen(DESTS[dest].second, home.state, onOpenWater = { nav.navigate("water/$it/${if (DESTS[dest].first == "report") "report" else DESTS[dest].first}") }, onOpen = { nav.navigate("river/$it/${DESTS[dest].first}") }, modifier = Modifier.weight(1f))
                 }
                 NavigationBar {
                     DESTS.forEachIndexed { i, (_, label, icons) ->
@@ -72,6 +72,11 @@ fun App(repo: FeedRepository, modifier: Modifier = Modifier) {
             val river = rememberRiver(repo, id)
             RiverScreen(id, tab, river.state, onTab = { tab = it }, onBack = { nav.popBackStack() }, onRefresh = river.refresh)
         }
+        composable("water/{id}/{tab}") { e ->
+            val id = e.arguments?.getString("id") ?: return@composable
+            var tab by rememberSaveable { mutableStateOf(e.arguments?.getString("tab") ?: "now") }
+            WaterScreen(id, tab, onTab = { tab = it }, onBack = { nav.popBackStack() })
+        }
         composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
     }
 }
@@ -80,8 +85,8 @@ class Holder<T>(val state: Loadable<T>, val updated: String, val refresh: () -> 
 
 /** Loads the home list; refreshes every 10 minutes while open, like the other apps. */
 @Composable
-fun rememberHome(repo: FeedRepository): Holder<List<HomeRiver>> {
-    var state by remember { mutableStateOf(Loadable<List<HomeRiver>>()) }
+fun rememberHome(repo: FeedRepository): Holder<HomeData> {
+    var state by remember { mutableStateOf(Loadable<HomeData>()) }
     var updatedAt by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load(preferCache: Boolean) {
@@ -93,8 +98,16 @@ fun rememberHome(repo: FeedRepository): Holder<List<HomeRiver>> {
                     async { HomeRiver(d, runCatching { repo.dam(d.id, preferCache) }.getOrNull()?.value, repo.map(d.id)) }
                 }.awaitAll()
             }
+            val waters = kotlinx.coroutines.coroutineScope {
+                idx.value.troutWaters.map { w ->
+                    async {
+                        val m = repo.map(w.id)
+                        HomeWater(w, m, m?.gauges?.map { g -> repo.gauge(g.usgs) } ?: emptyList())
+                    }
+                }.awaitAll()
+            }
             updatedAt = idx.value.generatedAt
-            state = Loadable(rivers, offline = idx.offline)
+            state = Loadable(HomeData(rivers, waters), offline = idx.offline)
         } catch (e: Exception) {
             state = state.copy(refreshing = false, error = if (state.value == null) (e.message ?: "Network error") else null)
         }

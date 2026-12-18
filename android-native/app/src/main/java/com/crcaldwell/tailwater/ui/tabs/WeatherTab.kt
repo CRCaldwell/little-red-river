@@ -52,16 +52,28 @@ import com.crcaldwell.tailwater.ui.components.SectionCard
 import java.time.OffsetDateTime
 
 @Composable
-fun WeatherTab(f: DamFeed) {
+fun WeatherTab(f: DamFeed) = WeatherTab(f.dam.id, f.dam.lat, f.dam.lon)
+
+@Composable
+fun WeatherTab(id: String, lat: Double?, lon: Double?) {
     val repo = LocalRepo.current
-    val w by produceState<Weather?>(null, f.dam.id) { value = repo?.weather(f.dam.id) }
-    val alerts by produceState(emptyList<AlertProps>(), f.dam.id) { value = repo?.alerts(f.dam.lat, f.dam.lon) ?: emptyList() }
+    val w by produceState<Weather?>(null, id) { value = repo?.weather(id) }
+    val alerts by produceState(emptyList<AlertProps>(), id) { value = repo?.alerts(lat, lon) ?: emptyList() }
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         alerts.forEach { AlertCard(it) }
         val wx = w
-        if (wx == null) { CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp)); return@Column }
+        if (wx == null) { if (repo != null) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp)) else Text("Weather is unavailable right now."); return@Column }
         WeatherBody(wx)
     }
+}
+
+/** Live NWS alerts for a point, shown at the top of Now (the Apple apps' AlertsBanner). */
+@Composable
+fun AlertsBanner(lat: Double?, lon: Double?) {
+    val repo = LocalRepo.current
+    val alerts by produceState(emptyList<AlertProps>(), lat, lon) { value = repo?.alerts(lat, lon) ?: emptyList() }
+    if (alerts.isEmpty()) return
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { alerts.forEach { AlertCard(it) } }
 }
 
 @Composable

@@ -12,7 +12,14 @@ import kotlinx.serialization.json.JsonObject
 data class FeedIndex(
     @SerialName("generated_at") val generatedAt: String? = null,
     val dams: List<DamRef> = emptyList(),
-    @SerialName("trout_waters") val troutWaters: List<DamRef> = emptyList(),
+    @SerialName("trout_waters") val troutWaters: List<TroutWater> = emptyList(),
+)
+
+/** Trout water with no public generation schedule (Ouachita, Spring River). */
+@Serializable
+data class TroutWater(
+    val id: String, val name: String = "", val subtitle: String? = null, val kind: String? = null,
+    val season: String? = null, val lat: Double? = null, val lon: Double? = null,
 )
 
 @Serializable
@@ -131,7 +138,11 @@ data class RiverMap(
     val lakeOutline: List<List<List<Double>>> = emptyList(),
     val riverLine: List<List<Double>> = emptyList(),
     val dam: List<Double>? = null,
+    val gauges: List<GaugeRef> = emptyList(),
 )
+
+@Serializable
+data class GaugeRef(val usgs: String = "", val name: String = "")
 
 @Serializable
 data class UsaceDay(val date: String, @SerialName("release_cfs") val releaseCfs: Double? = null, @SerialName("approx_unit_hours") val approxUnitHours: Double? = null)

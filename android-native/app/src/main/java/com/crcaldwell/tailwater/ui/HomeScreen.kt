@@ -1,5 +1,6 @@
 package com.crcaldwell.tailwater.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,13 +60,18 @@ val TITLE = mapOf("greers_ferry" to "Little Red River", "bull_shoals" to "White 
 
 data class HomeRiver(val ref: DamRef, val feed: DamFeed?, val map: RiverMap?)
 
+data class HomeWater(val water: com.crcaldwell.tailwater.data.TroutWater, val map: RiverMap?, val gauges: List<com.crcaldwell.tailwater.data.GaugeFile?>)
+
+data class HomeData(val rivers: List<HomeRiver>, val waters: List<HomeWater> = emptyList())
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    state: Loadable<List<HomeRiver>>,
+    state: Loadable<HomeData>,
     updated: String,
     onRefresh: () -> Unit,
     onOpen: (String) -> Unit,
+    onOpenWater: (String) -> Unit = {},
     onAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,7 +95,15 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (state.offline) item { OfflineBanner() }
-                    items(state.value, key = { it.ref.id }) { RiverCard(it, onOpen) }
+                    items(state.value.rivers, key = { it.ref.id }) { RiverCard(it, onOpen) }
+                    if (state.value.waters.isNotEmpty()) item {
+                        Column(Modifier.padding(top = 12.dp)) {
+                            Text("More trout water", style = MaterialTheme.typography.titleLarge)
+                            Text("No generation schedule · live gauges, weather, maps and regulations", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(state.value.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater) }
+                    item { HomeFooter() }
                 }
                 state.error != null -> ErrorBox(state.error, onRefresh)
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -145,3 +159,22 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         }
     }
 }
+
+@Composable
+fun HomeFooter() {
+    Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.crcaldwell.tailwater.data.GenStatus.entries.reversed().forEach { st ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val (bg, _) = com.crcaldwell.tailwater.ui.theme.statusColors(st)
+                    androidx.compose.foundation.layout.Box(Modifier.size(10.dp).androidx_bg(bg))
+                    Text("  " + st.short, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Text("Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+private fun Modifier.androidx_bg(c: androidx.compose.ui.graphics.Color) = this.then(Modifier.background(c, RoundedCornerShape(3.dp)))

@@ -49,6 +49,7 @@ import com.crcaldwell.tailwater.ui.theme.riskColor
 @Composable
 fun NowTab(f: DamFeed) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AlertsBanner(f.dam.lat, f.dam.lon)
         HeroCard(f)
         StatGrid(f)
         SectionCard("Today and tomorrow", "Bar height = units running") {
@@ -70,6 +71,7 @@ fun NowTab(f: DamFeed) {
             Text("Chance of generation, from our generation outlook.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OnTheWater(f)
+        WaterTempPanel(f.dam.id)
     }
 }
 

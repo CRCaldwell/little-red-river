@@ -19,7 +19,10 @@ import androidx.compose.ui.test.onRoot
 import com.crcaldwell.tailwater.data.Clock
 import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.ui.DAM_TABS
+import com.crcaldwell.tailwater.ui.HomeData
 import com.crcaldwell.tailwater.ui.HomeRiver
+import com.crcaldwell.tailwater.ui.HomeWater
+import com.crcaldwell.tailwater.ui.WaterScreen
 import com.crcaldwell.tailwater.ui.HomeScreen
 import com.crcaldwell.tailwater.ui.Loadable
 import com.crcaldwell.tailwater.ui.RiverData
@@ -58,12 +61,16 @@ class Screenshots {
     private fun out(name: String) = "build/outputs/roborazzi/$name.png"
 
     @Test fun home() {
-        val rivers = runBlocking { repo.index().value.dams.map { HomeRiver(it, repo.dam(it.id).value, repo.map(it.id)) } }
+        val data = runBlocking {
+            val idx = repo.index().value
+            HomeData(idx.dams.map { HomeRiver(it, repo.dam(it.id).value, repo.map(it.id)) },
+                idx.troutWaters.map { w -> val m = repo.map(w.id); HomeWater(w, m, m?.gauges.orEmpty().map { repo.gauge(it.usgs) }) })
+        }
         compose.setContent {
             TailwatersTheme {
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.fillMaxSize()) {
-                        HomeScreen(Loadable(rivers), "Updated just now", {}, {}, {}, Modifier.weight(1f))
+                        HomeScreen(Loadable(data), "Updated just now", {}, {}, {}, {}, Modifier.weight(1f))
                         NavigationBar {
                             NavigationBarItem(true, {}, { Icon(Icons.Filled.Water, null) }, label = { Text("Rivers") })
                             NavigationBarItem(false, {}, { Icon(Icons.Outlined.Map, null) }, label = { Text("Maps") })
@@ -99,4 +106,19 @@ class Screenshots {
     @Test fun littleRedRegulations() = river("greers_ferry", "regulations")
     @Test fun littleRedResearch() = river("greers_ferry", "research")
     @Test fun littleRedMap() = river("greers_ferry", "map")
+
+    private fun water(id: String, tab: String) {
+        compose.setContent {
+            TailwatersTheme { androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides repo) { Surface(color = MaterialTheme.colorScheme.surface) { WaterScreen(id, tab, {}, {}) } } }
+        }
+        compose.waitForIdle()
+        Thread.sleep(500)
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(out("water_${id}_$tab"))
+    }
+
+    @Test fun ouachitaNow() = water("ouachita", "now")
+    @Test fun springRegulations() = water("spring_river", "regulations")
+    @Test fun springMap() = water("spring_river", "map")
 }
