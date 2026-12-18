@@ -105,54 +105,69 @@ function outlookLine(d) {
   return d.p_generate >= 0.5 ? 'Generation likely' : d.p_generate >= 0.2 ? 'Possible generation' : 'Likely calm';
 }
 
-export function scheduleTab(f) {
-  const days = [...(f.schedule || [])].sort((a, b) => b.date.localeCompare(a.date));
-  const t = todayStr();
-  const rows = days.map((d) => {
-    const sched = d.scheduled_mwh ?? (d.scheduled_mw || []).reduce((a, b) => a + b, 0);
-    const actual = (d.actual_mwh || []).filter((v) => v != null);
-    const actSum = actual.reduce((a, b) => a + b, 0);
-    return `<div class="sched-day${d.date === t ? ' today' : ''}">
-      <div class="sched-head"><b>${esc(dayLabel(d.date, true))}</b><span class="muted">${fmt(sched)} MWh planned${actual.length ? ` · ${fmt(actSum)} MWh actual${d.date === t ? ' so far' : ''}` : ''}${d.versions > 1 ? ` · revised ${d.versions - 1}×` : ''}</span></div>
-      ${dayStrip(f, d, { nowHour: d.date === t ? central().hour : null, labels: d.date === t })}
-    </div>`;
-  }).join('');
-  return panel('SWPA generation schedule', rows || '<p class="muted">No schedules yet.</p>' + '',
-    'Southwestern Power Administration posts the next day\'s schedule each afternoon (weekend and Monday on Friday).')
-    + note('Solid bars: scheduled MW. Lines: metered MWh. Revisions are archived hourly by our server.');
+// ---------- Lake: 30 days / 1 year / 5 years / All, as on the Apple apps ----------
+const RANGES = [['month', '30 days', 30], ['year', '1 year', 365], ['five', '5 years', 1826], ['all', 'All', null]];
+export function lakeTab() { return '<div id="lake" class="tab"></div>'; }
+export function wireLake(el, f, id) {
+  const root = el.querySelector('#lake');
+  let range = 'month';
+  async function draw() {
+    let pts;
+    if (range === 'month') pts = hours(f).map((r) => ({ t: Date.parse(r.start), lake: r.lake, gen: r.gen }));
+    else {
+      root.querySelector('.charts')?.insertAdjacentHTML('afterbegin', '<p class="loading">Loading history…</p>');
+      const h = await tryFeed(`${id}_history.json`, 21600);
+      const days = RANGES.find((r) => r[0] === range)[2];
+      const cut = days ? Date.now() - days * 864e5 : -Infinity;
+      pts = (h?.rows || []).map((r) => ({ t: Date.parse(r[0] + 'T12:00:00Z'), lake: r[1], gen: r[2] })).filter((p) => p.t >= cut);
+    }
+    const top = f.dam.top_conservation_ft;
+    root.innerHTML = `<div class="seg">${RANGES.map(([k, l]) => `<button data-k="${k}" class="${k === range ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="charts">${panel(`${f.dam.name} Lake level`, lineChart(pts.filter((p) => p.lake != null), top), '', 'ruler')}
+      ${panel(`Generation (${range === 'month' ? 'hourly' : 'daily'} MWh)`, barChart(pts), '', 'bolt')}
+      ${note('Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.')}</div>`;
+    root.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => { if (b.dataset.k !== range) { range = b.dataset.k; draw(); } }; });
+  }
+  draw();
 }
-
-export function forecastTab(f) {
-  const meta = f.forecast_meta || {};
-  const bt = meta.backtest || {};
-  const days = (f.forecast || []).map((d) => {
-    const cells = (d.hourly_p || []).map((p, h) => {
-      const u = d.likely_units?.[h] ?? 0;
-      return `<div class="cell fc" title="${esc(`${hourLabel(h)}: ${pct(p)} chance${u ? `, likely ${u} unit${u === 1 ? '' : 's'}` : ''}`)}"><b style="height:${Math.max(4, p * 100)}%;background:${risk(p)}"></b>${u ? `<span>${u}</span>` : ''}</div>`;
-    }).join('');
-    return `<div class="sched-day"><div class="sched-head"><b>${esc(dayLabel(d.date, true))}</b><span class="muted">${pct(d.p_generate)} chance · ${esc(outlookLine(d))}</span></div><div class="strip">${cells}</div></div>`;
-  }).join('');
-  const usace = (f.usace_release_forecast || []).map((r) => `<div class="row"><b>${esc(dayLabel(r.date))}</b><span>${fmt(r.release_cfs)} cfs average release</span><em>≈ ${fmt(r.approx_unit_hours, 1)} unit-hours</em></div>`).join('');
-  const rain = (f.rain_forecast || []).map((r) => `<div class="row"><b>${esc(dayLabel(r.date))}</b><span>${fmt(r.rain_in, 2)} in</span><em>${r.pop ?? '–'}%</em></div>`).join('');
-  return panel('Generation outlook, next 7 days', days + `<div class="strip-labels">${[0, 6, 12, 18].map((h) => `<span style="left:${(h / 24) * 100}%">${hourLabel(h)}</span>`).join('')}</div>`
-      + note('Bar height and colour: chance of generation each hour. Numbers: the most likely unit count. Once SWPA posts a schedule, trust the Schedule tab over this.'))
-    + `<div class="cols">${usace ? panel('Corps release forecast', usace, 'Daily average release published by the Corps') : ''}${rain ? panel('Rain forecast', rain, 'National Weather Service, at the lake') : ''}</div>`
-    + (bt.day_accuracy ? panel('How good is the outlook?', `<p>Tested on ${fmt(bt.days_scored)} past days (${esc(bt.test_period || '')}): it called generate / no-generate correctly <b>${pct(bt.day_accuracy)}</b> of the time, versus ${pct(bt.day_accuracy_always_yes)} for always guessing "yes".</p>`, `Model trained through ${meta.trained_through || '–'}`) : '');
+const W = 360;
+function xTicks(t0, t1, L, cw, H) {
+  const span = t1 - t0;
+  const out = [];
+  for (let i = 0; i <= 4; i++) {
+    const t = t0 + (span * i) / 4;
+    const d = new Date(t);
+    const lab = span > 400 * 864e5 ? String(d.getUTCFullYear()) : span > 40 * 864e5 ? d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    out.push(`<text x="${L + (cw * i) / 4}" y="${H - 3}" text-anchor="${i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}">${lab}</text>`);
+  }
+  return out.join('');
 }
-
-export function lakeTab(f) {
-  const rows = hours(f).filter((r) => r.lake != null);
-  if (!rows.length) return '<p class="muted">No lake readings.</p>';
-  const vals = rows.map((r) => r.lake);
-  const top = f.dam.top_conservation_ft;
-  const lo = Math.min(...vals, top) - 0.5, hi = Math.max(...vals, top) + 0.5;
-  const n = rows.length;
-  const pts = rows.map((r, i) => `${((i / (n - 1)) * 100).toFixed(2)},${(100 - ((r.lake - lo) / (hi - lo)) * 100).toFixed(2)}`).join(' ');
-  const ty = 100 - ((top - lo) / (hi - lo)) * 100;
-  const first = vals[0], last = vals[vals.length - 1];
-  return `<div class="stats">${stat('Lake level', fmt(last, 2), 'ft', timeLabel(rows[rows.length - 1].start))}${stat('Full pool', fmt(top, 2), 'ft', 'Top of conservation pool')}${stat('vs. full pool', `${last - top >= 0 ? '+' : ''}${fmt(last - top, 2)}`, 'ft')}${stat('30-day change', `${last - first >= 0 ? '+' : ''}${fmt(last - first, 2)}`, 'ft')}</div>`
-    + panel('Last 30 days', `<svg class="line" viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="180"><line x1="0" x2="100" y1="${ty}" y2="${ty}" class="ref"/><polyline points="${pts}"/></svg>
-      <div class="axis"><span>${fmt(hi, 1)} ft</span><span>${fmt(lo, 1)} ft</span></div>`, 'Dashed line: top of the conservation (full) pool. Flood pool tops out at ' + fmt(f.dam.top_flood_ft, 1) + ' ft.');
+function lineChart(pts, top) {
+  if (pts.length < 2) return '<p class="muted">No lake readings.</p>';
+  const H = 220, L = 40, B = 18, cw = W - L;
+  let lo = Math.min(...pts.map((p) => p.lake)), hi = Math.max(...pts.map((p) => p.lake));
+  if (top != null) { lo = Math.min(lo, top); hi = Math.max(hi, top); }
+  const pad = Math.max(0.5, (hi - lo) * 0.08); lo -= pad; hi += pad;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * cw, y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * (H - B - 6);
+  const step = Math.max(1, Math.floor(pts.length / 900));
+  const line = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => `${x(p.t).toFixed(1)},${y(p.lake).toFixed(1)}`).join(' ');
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = lo + ((hi - lo) * i) / 4; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v, hi - lo < 6 ? 1 : 0)}</text>`; }
+  const fp = top != null ? `<line class="full" x1="${L}" x2="${W}" y1="${y(top)}" y2="${y(top)}"/><text x="${L + 4}" y="${y(top) - 4}">Full pool ${fmt(top, 2)} ft</text>` : '';
+  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${fp}<polyline class="lk" points="${line}"/>${xTicks(t0, t1, L, cw, H)}</svg>`;
+}
+function barChart(pts) {
+  if (!pts.length) return '';
+  const H = 160, L = 40, B = 18, cw = W - L;
+  const max = Math.max(1, ...pts.map((p) => p.gen || 0));
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const bw = Math.max(0.6, cw / pts.length);
+  const y = (v) => 6 + (1 - v / max) * (H - B - 6);
+  const bars = pts.filter((p) => p.gen > 0).map((p) => `<rect class="sw" x="${(L + ((p.t - t0) / (t1 - t0 || 1)) * (cw - bw)).toFixed(1)}" width="${bw.toFixed(2)}" y="${y(p.gen).toFixed(1)}" height="${(y(0) - y(p.gen)).toFixed(1)}"/>`).join('');
+  let g = '';
+  for (let i = 0; i <= 2; i++) { const v = (max * i) / 2; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
+  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${bars}${xTicks(t0, t1, L, cw, H)}</svg>`;
 }
 
 // ---------- Data: the raw hourly table, with CSV export ----------

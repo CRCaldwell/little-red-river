@@ -3,7 +3,8 @@ import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from '
 import { genStatus, nextGeneration, windowSummary, statusText, statusShort, statusIcon } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
-import { statusPill, twoDayStrip, nowTab, scheduleTab, forecastTab, lakeTab, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
+import { statusPill, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
+import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
 import { fishingTab, regulationsTab, guidesTab, safetyTab, researchTab } from './fishing.js';
 import { mapTab, stopLocation } from './maptab.js';
 
@@ -145,9 +146,9 @@ async function river(seq, id, tab) {
   const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
   switch (tab) {
     case 'now': el.innerHTML = nowTab(f, id); later('#watertemp', waterTempPanel(id)); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); break;
-    case 'schedule': el.innerHTML = scheduleTab(f); break;
+    case 'schedule': el.innerHTML = scheduleTab(f); wireSchedule(el, f, id); break;
     case 'generation': el.innerHTML = forecastTab(f); break;
-    case 'lake': el.innerHTML = lakeTab(f); break;
+    case 'lake': el.innerHTML = lakeTab(); wireLake(el, f, id); break;
     case 'data': el.innerHTML = dataTab(f); wireCsv(el, f, id); break;
     case 'weather': el.innerHTML = await weatherTab(id, f.dam.lat, f.dam.lon); break;
     case 'report': { const [a, b] = await Promise.all([fishingTab(f, id), guidesTab(id)]); if (seq === renderSeq) el.innerHTML = a + b; break; }

@@ -1,7 +1,7 @@
 // Offline support: the app shell is cached on install; feed files are network-first with the last good copy
 // kept for when there is no signal on the river.
-const VERSION = 'at-web-2';
-const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/util.js', 'js/gen.js', 'js/map.js', 'js/maptab.js', 'js/river.js', 'js/fishing.js', 'js/icons.js', 'icons/icon-192.png'];
+const VERSION = 'at-web-3';
+const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/util.js', 'js/gen.js', 'js/map.js', 'js/maptab.js', 'js/river.js', 'js/fishing.js', 'js/icons.js', 'js/schedule.js', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
