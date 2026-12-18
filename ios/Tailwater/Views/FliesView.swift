@@ -155,15 +155,31 @@ struct RiverReportSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.source ?? "Report").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.water)
                     if let who = item.reporter {
-                        Text(who + (item.date.map { " · \($0)" } ?? "")).font(.caption).foregroundStyle(Theme.muted)
+                        Text(([who + (item.author.map { " (\($0))" } ?? "")] + [item.date].compactMap { $0 })
+                            .joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    if let t = item.title {
+                        Text(t).font(.footnote.weight(.semibold))
+                    }
+                    if let conds = item.conditions, !conds.isEmpty {
+                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
+                            ForEach(conds, id: \.self) { c in
+                                GridRow {
+                                    Text(c.label).font(.caption).foregroundStyle(Theme.muted)
+                                    Text(c.value).font(.footnote)
+                                }
+                            }
+                        }
                     }
                     if let flies = item.flies, !flies.isEmpty {
                         Text(flies.map(\.label).joined(separator: ", ")).font(.footnote)
                     }
                     ForEach(item.entries ?? [], id: \.self) { e in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text([e.reporter, e.date].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.muted)
+                            if e.reporter != item.reporter {  // a guide's own report already names him above
+                                Text([e.reporter, e.date].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(Theme.muted)
+                            }
                             if let f = e.fliesAndLures, !f.isEmpty { Text(f.joined(separator: ", ")).font(.footnote) }
                             if e.generationMentioned == true {
                                 Text("Mentions generation").font(.caption2).foregroundStyle(Theme.gen)
