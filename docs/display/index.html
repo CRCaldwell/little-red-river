@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arkansas Tailwaters display</title>
 <style>
-/* Full-screen river display for a TV. Reads ../data/<dam>.json (same feed as the iPhone app). ?dam=greers_ferry */
+/* Full-screen river display for a TV. Reads ../data/<dam>.json (same feed as the iPhone app).
+   ?dam=greers_ferry shows one river; ?dam=bull_shoals,norfork or ?dam=all rotates (?every=30 seconds).
+   With no ?dam the last choice on this TV is used, or a river picker is shown. */
 :root{--bg:#0b1118;--card:#141c26;--ink:#eef3f8;--mut:#8a9bb0;--water:#4d9edb;--gen:#f58c33;--calm:#5abf80}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:2.1vh/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
@@ -33,13 +35,27 @@ footer{grid-column:1/-1;color:var(--mut);font-size:1.6vh;display:flex;justify-co
 .warn{color:var(--gen)}
 .legend{display:flex;gap:2vw;color:var(--mut);font-size:1.7vh}
 .legend i{display:inline-block;width:1.6vh;height:1.6vh;border-radius:.3vh;vertical-align:middle;margin-right:.4vw}
+.chg{position:fixed;right:2vw;bottom:5vh;font:inherit;font-size:2vh;padding:1vh 1.6vw;border-radius:1vh;border:1px solid #2a3644;background:var(--card);color:var(--ink);cursor:pointer;opacity:0;transition:opacity .3s;pointer-events:none}
+body.awake .chg{opacity:1;pointer-events:auto}
+.pick{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:3vh;padding:4vh 4vw;overflow:auto}
+.pick.show{display:flex}
+.pick h2{margin:0;font-size:5vh}
+.pick p{margin:0;color:var(--mut);font-size:2.2vh;text-align:center;max-width:70vw}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,32vw));gap:2vh 2vw}
+.opt{font:inherit;text-align:left;background:var(--card);color:var(--ink);border:.35vh solid transparent;border-radius:1.6vh;padding:2.4vh 2vw;cursor:pointer}
+.opt b{display:block;font-size:3.6vh}.opt span{color:var(--mut);font-size:2.2vh}
+.opt:hover,.opt:focus{border-color:var(--water);outline:none}
+.opt.all{grid-column:1/-1;text-align:center}
+.pick code{color:var(--ink);font-size:2vh}
+.dots{display:inline-flex;gap:.6vw;margin-left:1vw;vertical-align:middle}.dots i{width:1.1vh;height:1.1vh;border-radius:50%;background:#2a3644}.dots i.on{background:var(--water)}
+@media (orientation:portrait){.opts{grid-template-columns:1fr}.opt.all{grid-column:auto}}
 @media (orientation:portrait){.wrap{grid-template-columns:1fr;grid-template-rows:auto;overflow:auto}html,body{overflow:auto}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div><h1 id="title">Loading…</h1><div class="sub" id="river"></div></div>
+    <div><h1 id="title">Loading…</h1><div class="sub"><span id="river"></span><span class="dots" id="dots"></span></div></div>
     <div style="text-align:right"><div class="clock" id="clock"></div><div class="sub" id="date"></div></div>
   </header>
 
@@ -75,9 +91,27 @@ footer{grid-column:1/-1;color:var(--mut);font-size:1.6vh;display:flex;justify-co
     <span>Data: SWPA schedules · U.S. Army Corps of Engineers · National Weather Service. Not an official product. Water rises fast below the dam.</span>
   </footer>
 </div>
+<button class="chg" id="chg" type="button">Change river</button>
+<div class="pick" id="pick" role="dialog" aria-label="Choose a river">
+  <h2>Which river should this TV show?</h2>
+  <p>Use the arrow keys or a mouse, then press Enter. This TV remembers the choice. To change it later, move the mouse or press any arrow key and choose <b>Change river</b>.</p>
+  <div class="opts" id="opts"></div>
+  <p id="bookmark"></p>
+</div>
 <script>
 {
-const dam = new URLSearchParams(location.search).get('dam') || 'greers_ferry';
+// Rivers with a live generation feed. index.json is the source of truth; this list is the fallback.
+let DAMS = [
+  {id:'greers_ferry', name:'Greers Ferry', river:'Little Red River'},
+  {id:'bull_shoals', name:'Bull Shoals', river:'White River'},
+  {id:'norfork', name:'Norfork', river:'North Fork River'},
+  {id:'beaver', name:'Beaver', river:'White River (Beaver tailwater)'},
+];
+const KEY = 'tailwaters.display.dam';
+const qs = new URLSearchParams(location.search);
+const every = Math.max(10, +qs.get('every') || 30) * 1000;
+let choice = qs.get('dam') || (()=>{ try{ return localStorage.getItem(KEY); }catch(e){ return null; } })();
+let ids = [], docs = {}, shown = 0, rotTimer = null;
 const TZ = 'America/Chicago';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -150,15 +184,84 @@ function render(f){
   $('updated').innerHTML = `Updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(data is stale)</span>':'');
 }
 
-async function load(){
-  try{
-    const r = await fetch(`../data/${encodeURIComponent(dam)}.json?t=${Date.now()}`);
-    if(!r.ok) throw new Error(r.status);
-    render(await r.json());
-  }catch(e){ $('updated').textContent = 'Could not load data; retrying…'; }
+const known = id => DAMS.some(d=>d.id===id);
+function resolve(c){
+  if(!c) return [];
+  if(c==='all') return DAMS.map(d=>d.id);
+  return c.split(',').map(x=>x.trim()).filter(known);
 }
+
+function show(){
+  const id = ids[shown % ids.length];
+  $('dots').innerHTML = ids.length>1 ? ids.map((x,i)=>`<i class="${i===shown%ids.length?'on':''}"></i>`).join('') : '';
+  if(docs[id]) render(docs[id]);
+  else { const d = DAMS.find(x=>x.id===id); $('title').textContent = d.name + ' Dam'; $('river').textContent = d.river; }
+}
+
+async function load(){
+  let bad = 0;
+  await Promise.all(ids.map(async id=>{
+    try{
+      const r = await fetch(`../data/${encodeURIComponent(id)}.json?t=${Date.now()}`);
+      if(!r.ok) throw new Error(r.status);
+      docs[id] = await r.json();
+    }catch(e){ bad++; }
+  }));
+  show();
+  if(bad && !Object.keys(docs).length) $('updated').textContent = 'Could not load data; retrying…';
+}
+
+function start(c){
+  ids = resolve(c);
+  if(!ids.length){ openPicker(); return; }
+  choice = c;
+  try{ localStorage.setItem(KEY, c); }catch(e){}
+  const u = new URL(location.href); u.searchParams.set('dam', c); history.replaceState(null, '', u);
+  $('pick').classList.remove('show');
+  shown = 0; docs = {};
+  clearInterval(rotTimer);
+  if(ids.length>1) rotTimer = setInterval(()=>{ shown++; show(); }, every);
+  show(); load();
+}
+
+function openPicker(){
+  const btn = (c,b,sub,cls='') => `<button class="opt ${cls}" type="button" data-c="${esc(c)}"><b>${esc(b)}</b><span>${esc(sub)}</span></button>`;
+  $('opts').innerHTML = DAMS.map(d=>btn(d.id, d.river, d.name + ' Dam')).join('')
+    + btn('all', 'Rotate through all rivers', `Changes every ${every/1000} seconds`, 'all');
+  const base = location.origin + location.pathname;
+  $('bookmark').innerHTML = `Or bookmark one river directly, for example <code>${esc(base)}?dam=bull_shoals</code>`;
+  $('pick').classList.add('show');
+  const btns = [...$('opts').querySelectorAll('.opt')];
+  (btns.find(b=>b.dataset.c===choice) || btns[0]).focus();
+}
+
+$('opts').addEventListener('click', e=>{ const b = e.target.closest('.opt'); if(b) start(b.dataset.c); });
+$('chg').addEventListener('click', openPicker);
+
+// The Change river button stays hidden on a TV until someone moves the mouse, taps, or presses a key.
+let sleepT;
+const wake = () => { document.body.classList.add('awake'); clearTimeout(sleepT); sleepT = setTimeout(()=>document.body.classList.remove('awake'), 6000); };
+['mousemove','pointerdown','touchstart'].forEach(ev=>addEventListener(ev, wake, {passive:true}));
+addEventListener('keydown', e=>{
+  const picking = $('pick').classList.contains('show');
+  if(picking){
+    const btns = [...$('opts').querySelectorAll('.opt')], i = btns.indexOf(document.activeElement);
+    const cols = getComputedStyle($('opts')).gridTemplateColumns.split(' ').length;
+    const go = n => { e.preventDefault(); btns[Math.max(0, Math.min(btns.length-1, n))].focus(); };
+    if(e.key==='ArrowRight') go(i+1); else if(e.key==='ArrowLeft') go(i-1);
+    else if(e.key==='ArrowDown') go(i<0?0:i+cols); else if(e.key==='ArrowUp') go(i-cols);
+    else if((e.key==='Escape'||e.key==='Backspace') && ids.length){ e.preventDefault(); $('pick').classList.remove('show'); }
+    return;
+  }
+  if(document.body.classList.contains('awake') && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); openPicker(); return; }
+  wake(); $('chg').focus();
+});
+
 tick(); setInterval(tick, 15000);
-load(); setInterval(load, 5*60000);
+fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=>{
+  if(ix && Array.isArray(ix.dams) && ix.dams.length) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
+}).catch(()=>{}).finally(()=>start(choice));
+setInterval(()=>{ if(ids.length) load(); }, 5*60000);
 // reload the page nightly so long-running displays pick up new versions
 setTimeout(()=>location.reload(), 6*3600000);
 }
