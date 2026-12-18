@@ -95,6 +95,16 @@ class Screenshots {
     @Test fun whiteNow() = river("bull_shoals", "now")
     @Test fun littleRedNow() = river("greers_ferry", "now")
     @Test fun whiteWeather() = river("bull_shoals", "weather")
+
+    /** Live NOAA MRMS radar (network): only when -Pradar=1 is set, as CI emulators may not reach NOAA. */
+    @Test fun radarLive() {
+        if (System.getProperty("radar") != "1") return
+        val m = runBlocking { repo.map("bull_shoals") }
+        compose.setContent { TailwatersTheme { Surface(color = MaterialTheme.colorScheme.surface) { Column { com.crcaldwell.tailwater.ui.tabs.RadarView(m) } } } }
+        compose.waitUntil(30_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Latest", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        repeat(40) { Thread.sleep(250); compose.mainClock.advanceTimeBy(250) }
+        compose.onRoot().captureRoboImage(out("radar_live"))
+    }
     @Test fun whiteSchedule() = river("bull_shoals", "schedule")
     @Test fun whiteGeneration() = river("bull_shoals", "generation")
     @Test fun littleRedLake() = river("greers_ferry", "lake")

@@ -52,6 +52,7 @@ android {
             all { t ->
                 // Optional mirror for Robolectric's runtime jars (pass -ProbolectricRepo=<url> where Maven Central is blocked).
                 (project.findProperty("robolectricRepo") as String?)?.let { t.systemProperty("robolectric.dependency.repo.url", it) }
+                (project.findProperty("radar") as String?)?.let { t.systemProperty("radar", it) }
             }
         }
     }

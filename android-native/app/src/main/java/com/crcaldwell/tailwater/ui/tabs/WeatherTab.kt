@@ -1,5 +1,7 @@
 package com.crcaldwell.tailwater.ui.tabs
 
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.log2
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -214,8 +216,14 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
             Spacer(Modifier.weight(1f))
             Text("Orange line: ${if (id == "spring_river" || id == "ouachita") "the river" else "the tailwater"}", fontSize = 14.sp, color = Tw.mut)
         }
-        Text(buildAnnotatedString { append("Radar data: "); withStyle(SpanStyle(color = Tw.lakeEdge)) { append("RainViewer") } }, fontSize = 13.sp, color = Tw.mut,
-            modifier = Modifier.padding(top = 8.dp).clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rainviewer.com"))) })
+        Row(Modifier.padding(top = 8.dp)) {
+            Text("Radar: ", fontSize = 13.sp, color = Tw.mut)
+            Text("NOAA MRMS", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.nssl.noaa.gov/projects/mrms/"))) })
+            Text(" · © ", fontSize = 13.sp, color = Tw.mut)
+            Text("OpenStreetMap", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright"))) })
+            Text(" © ", fontSize = 13.sp, color = Tw.mut)
+            Text("CARTO", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://carto.com/attributions"))) })
+        }
     }
     // Daytime period paired with the night after it, up to 7 days.
     val pairs = mutableListOf<Pair<Period, Period?>>()
@@ -282,75 +290,107 @@ private fun WxStat(icon: ImageVector, text: String) {
     }
 }
 
-// ---------- Radar: RainViewer tiles with our own lake and river on top (the Apple apps do the same over Apple Maps) ----------
+// ---------- Radar: NOAA MRMS mosaic (WMS) over a CARTO/OpenStreetMap basemap, with our lake and river on top.
+// Same source, frames, view and look as the web app (radar.js) and the iPhone app (RadarMap.swift). ----------
 
-private const val Z = 7 // RainViewer's free tiles stop at zoom 7
+private const val Z = 7 // reference zoom for the view maths
+private const val WMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
+private const val LAYER = "conus_bref_qcd"
+private const val FRAMES = 13
+private const val STEP_MIN = 10
 private fun merc(lon: Double, lat: Double): Pair<Double, Double> {
     val n = 256.0 * (1 shl Z)
     val s = sin(lat * PI / 180)
     return ((lon + 180) / 360) * n to (0.5 - ln((1 + s) / (1 - s)) / (4 * PI)) * n
 }
-private data class Frame(val url: String, val time: Long)
+/** Reference pixels at zoom Z to Web Mercator metres. */
+private fun toMetres(x: Double, y: Double): Pair<Double, Double> {
+    val n = 256.0 * (1 shl Z); val r = 6378137.0
+    return (x / n * 2 - 1) * PI * r to (1 - y / n * 2) * PI * r
+}
+private data class Frame(val time: String, val epoch: Long)
 private val tileCache = HashMap<String, ImageBitmap?>()
 
 private fun httpBytes(url: String): ByteArray? = runCatching {
     (URL(url).openConnection() as HttpURLConnection).run {
-        connectTimeout = 8000; readTimeout = 8000
+        connectTimeout = 8000; readTimeout = 10000
         setRequestProperty("User-Agent", "ArkansasTailwaters-Android (arkansastailwaters.com)")
         inputStream.use { it.readBytes() }
     }
 }.getOrNull()
 
+/** Frame times from GetCapabilities: 13 frames 10 minutes apart, oldest first, newest last. */
+private fun frameTimes(): List<Frame> {
+    val xml = String(httpBytes("$WMS?service=WMS&version=1.1.1&request=GetCapabilities") ?: return emptyList())
+    val list = Regex("""<(?:Dimension|Extent)\b[^>]*name="time"[^>]*>\s*(\d[^<]+)<""").find(xml)?.groupValues?.get(1) ?: return emptyList()
+    val all = list.split(',').map { it.trim() }.filter { it.isNotEmpty() }.sorted()
+    val ms = all.map { runCatching { Instant.parse(it).toEpochMilli() }.getOrDefault(0L) }
+    if (all.isEmpty()) return emptyList()
+    val out = mutableListOf<Int>()
+    for (k in FRAMES - 1 downTo 0) {
+        val want = ms.last() - k * STEP_MIN * 60_000L
+        val best = ms.indices.minBy { kotlin.math.abs(ms[it] - want) }
+        if (best !in out) out += best
+    }
+    return out.map { Frame(all[it], ms[it] / 1000) }
+}
+
+private fun carto(style: String, z: Int, x: Int, y: Int) = "https://${"abcd"[((x + y) % 4 + 4) % 4]}.basemaps.cartocdn.com/$style/$z/$x/$y@2x.png"
+
 @Composable
 fun RadarView(m: RiverMap?) {
     if (m == null || m.bbox.size < 4) return
-    val frames by produceState<List<Frame>?>(null) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val j = Json.parseToJsonElement(String(httpBytes("https://api.rainviewer.com/public/weather-maps.json")!!)).jsonObject
-                val host = j["host"]!!.jsonPrimitive.content
-                j["radar"]!!.jsonObject["past"]!!.jsonArray.map { f -> Frame(host + f.jsonObject["path"]!!.jsonPrimitive.content, f.jsonObject["time"]!!.jsonPrimitive.long) }
-            }.getOrDefault(emptyList())
-        }
-    }
+    val frames by produceState<List<Frame>?>(null) { value = withContext(Dispatchers.IO) { runCatching { frameTimes() }.getOrDefault(emptyList()) } }
     val fr = frames
     if (fr == null) { Text("Loading radar…", color = Tw.mut); return }
     if (fr.isEmpty()) { Text("Radar is unavailable right now. Use the NWS radar link below.", color = Tw.mut, fontSize = 16.sp); return }
     var idx by remember { mutableIntStateOf(fr.size - 1) }
     var playing by remember { mutableStateOf(false) }
-    var span by remember { mutableFloatStateOf(2.6f) }
-    LaunchedEffect(playing) { while (playing) { delay(700); idx = (idx + 1) % fr.size } }
-    val tiles = remember { mutableStateMapOf<String, ImageBitmap?>() }
+    var span by remember { mutableFloatStateOf(3.2f) }
+    var boxPx by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    LaunchedEffect(playing) { while (playing) { delay(if (idx == fr.size - 1) 1600L else 750L); idx = (idx + 1) % fr.size } }
+    val imgs = remember { mutableStateMapOf<String, ImageBitmap?>() }
     val W = 600.0; val H = 420.0
     val (w0, s0, e0, n0) = m.bbox
     val centre = m.dam ?: listOf((w0 + e0) / 2, (s0 + n0) / 2)
     val (cx, cy) = merc(centre[0], centre[1])
     val scale = W / (span * (256.0 * (1 shl Z) / 360))
     val left = cx - W / scale / 2; val top = cy - H / scale / 2
-    val f = fr[idx]
-    val need = buildList {
-        for (tx in floor(left / 256).toInt()..floor((left + W / scale) / 256).toInt())
-            for (ty in floor(top / 256).toInt()..floor((top + H / scale) / 256).toInt()) add(Triple(tx, ty, "${f.url}/256/$Z/$tx/$ty/2/1_1.png"))
+    // Basemap zoom so town labels show near their normal size on this screen.
+    val fit = if (boxPx > 0) boxPx / density / W else 1.0
+    val bz = (Z + Math.round(log2(scale * fit)).toInt()).coerceIn(Z, 11)
+    val kz = (1 shl (bz - Z)).toDouble()
+    val tiles = buildList {
+        for (tx in floor(left * kz / 256).toInt()..floor((left + W / scale) * kz / 256).toInt())
+            for (ty in floor(top * kz / 256).toInt()..floor((top + H / scale) * kz / 256).toInt()) add(tx to ty)
     }
-    LaunchedEffect(need.map { it.third }) {
-        need.forEach { (_, _, u) ->
-            if (!tiles.containsKey(u)) {
-                val bmp = tileCache.getOrPut(u) { withContext(Dispatchers.IO) { httpBytes(u)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
-                tiles[u] = bmp
-            }
+    // The radar is one WMS image for the whole view, at the screen's pixels (capped at 1600 wide like the web).
+    val (mx0, my1) = toMetres(left, top); val (mx1, my0) = toMetres(left + W / scale, top + H / scale)
+    val pw = (if (boxPx > 0) boxPx else 1200).coerceAtMost(1600); val ph = (pw * H / W).roundToInt()
+    fun radarUrl(t: String) = "$WMS?service=WMS&version=1.1.1&request=GetMap&layers=$LAYER&styles=&srs=EPSG:3857" +
+        "&bbox=${mx0.roundToInt()},${my0.roundToInt()},${mx1.roundToInt()},${my1.roundToInt()}&width=$pw&height=$ph&format=image/png&transparent=true&time=${Uri.encode(t)}"
+    val under = tiles.map { (x, y) -> carto("dark_nolabels", bz, x, y) }
+    val labels = tiles.map { (x, y) -> carto("dark_only_labels", bz, x, y) }
+    val rain = radarUrl(fr[idx].time)
+    LaunchedEffect(boxPx, rain, bz, span) {
+        (under + labels + rain + fr.map { radarUrl(it.time) }).forEach { u ->
+            if (!imgs.containsKey(u)) imgs[u] = tileCache.getOrPut(u) { withContext(Dispatchers.IO) { httpBytes(u)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
         }
     }
-    Box(Modifier.fillMaxWidth().aspectRatio((W / H).toFloat()).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0D1219))) {
+    Box(Modifier.fillMaxWidth().aspectRatio((W / H).toFloat()).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0D1219)).onSizeChanged { boxPx = it.width }) {
         Canvas(Modifier.matchParentSizeCompat()) {
             val k = size.width / W.toFloat()
             fun p(c: List<Double>): Offset { val (x, y) = merc(c[0], c[1]); return Offset(((x - left) * scale).toFloat() * k, ((y - top) * scale).toFloat() * k) }
-            need.forEach { (tx, ty, u) ->
-                tiles[u]?.let { b ->
-                    val px = ((tx * 256 - left) * scale).toFloat() * k; val py = ((ty * 256 - top) * scale).toFloat() * k
-                    val sz = (256 * scale).toFloat() * k
-                    drawImage(b, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = IntSize(sz.roundToInt() + 1, sz.roundToInt() + 1), alpha = 0.85f)
+            fun tileLayer(urls: List<String>) = tiles.forEachIndexed { i, (tx, ty) ->
+                imgs[urls[i]]?.let { b ->
+                    val px = ((tx * 256 / kz - left) * scale).toFloat() * k; val py = ((ty * 256 / kz - top) * scale).toFloat() * k
+                    val sz = (256 / kz * scale).toFloat() * k
+                    drawImage(b, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = IntSize(sz.roundToInt() + 1, sz.roundToInt() + 1))
                 }
             }
+            tileLayer(under)
+            imgs[rain]?.let { drawImage(it, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = 0.85f) }
             m.lakeOutline.filter { it.isNotEmpty() }.forEach { poly ->
                 val path = Path().apply { val a = p(poly[0]); moveTo(a.x, a.y); poly.drop(1).forEach { val q = p(it); lineTo(q.x, q.y) }; close() }
                 drawPath(path, Color(0x8C296B9E)); drawPath(path, Tw.lakeEdge, style = Stroke(1.dp.toPx()))
@@ -360,16 +400,17 @@ fun RadarView(m: RiverMap?) {
                 drawPath(path, Tw.gen, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             m.dam?.let { drawCircle(Tw.gen, 4.dp.toPx(), p(it)) }
+            tileLayer(labels)
         }
         Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MapCtl("+") { span = (span * 0.7f).coerceIn(1.2f, 6f) }
-            MapCtl("−") { span = (span * 1.4f).coerceIn(1.2f, 6f) }
+            MapCtl("+") { span = (span * 0.7f).coerceIn(0.8f, 8f) }
+            MapCtl("−") { span = (span * 1.4f).coerceIn(0.8f, 8f) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.panel(10.dp, Tw.line).clickable { playing = !playing }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(if (playing) "Pause" else "Play") }
         Slider(value = idx.toFloat(), onValueChange = { playing = false; idx = it.roundToInt() }, valueRange = 0f..(fr.size - 1).toFloat(), modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-        val t = Instant.ofEpochSecond(f.time).atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+        val t = Instant.ofEpochSecond(fr[idx].epoch).atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
         Text(if (idx == fr.size - 1) "Latest · $t" else t, fontSize = 13.sp, color = Tw.mut)
     }
 }
