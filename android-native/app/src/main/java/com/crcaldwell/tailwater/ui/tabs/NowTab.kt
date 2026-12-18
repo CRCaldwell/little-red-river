@@ -1,0 +1,159 @@
+package com.crcaldwell.tailwater.ui.tabs
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Phishing
+import androidx.compose.material.icons.outlined.Timeline
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.sp
+import com.crcaldwell.tailwater.data.nextGeneration
+import com.crcaldwell.tailwater.data.timeLabel
+import com.crcaldwell.tailwater.data.windowSummary
+import com.crcaldwell.tailwater.ui.NextLine
+import com.crcaldwell.tailwater.ui.components.BigStripLabels
+import com.crcaldwell.tailwater.ui.components.LegendRow
+import com.crcaldwell.tailwater.ui.components.NoteText
+import com.crcaldwell.tailwater.ui.components.Overline
+import com.crcaldwell.tailwater.ui.theme.Tw
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.GenStatus
+import com.crcaldwell.tailwater.data.dayLabel
+import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.genStatus
+import com.crcaldwell.tailwater.data.hours
+import com.crcaldwell.tailwater.data.localDate
+import com.crcaldwell.tailwater.data.outlookLine
+import com.crcaldwell.tailwater.data.pct
+import com.crcaldwell.tailwater.data.twoDayCells
+import com.crcaldwell.tailwater.ui.StatGrid
+import com.crcaldwell.tailwater.ui.components.GenStrip
+import com.crcaldwell.tailwater.ui.components.SectionCard
+import com.crcaldwell.tailwater.ui.components.StripLabels
+import com.crcaldwell.tailwater.ui.theme.LocalGenColors
+import com.crcaldwell.tailwater.ui.theme.riskColor
+
+@Composable
+fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        AlertsBanner(f.dam.lat, f.dam.lon)
+        StatGrid(f)
+        val end = f.current?.hourStart?.let { runCatching { java.time.OffsetDateTime.parse(it).plusHours(1).toString() }.getOrNull() }
+        SectionCard("Today and tomorrow", "Readings for the hour ending ${timeLabel(end)}", icon = Icons.Outlined.CalendarMonth) {
+            NextLine(windowSummary(f.nextGeneration()), big = true)
+            Spacer(Modifier.height(10.dp))
+            GenStrip(f.twoDayCells(), f.dam.units, 62.dp)
+            BigStripLabels()
+            LegendRow(listOf(Tw.gen to "SWPA schedule", Tw.gen.copy(alpha = 0.5f) to "Likely (our forecast)", Color.White to "Now", null to "Bar height = units running"))
+        }
+        SectionCard("Last 48 hours", "Generation, MWh per hour", icon = Icons.Outlined.Timeline) { Last48(f) }
+        if (f.forecast.isNotEmpty()) SectionCard("Next few days", icon = Icons.Outlined.WbSunny) {
+            f.forecast.take(4).forEachIndexed { i, d ->
+                if (i > 0) HorizontalDivider(color = Tw.line)
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(dayLabel(d.localDate()), fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.widthIn(min = 84.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(9.dp).background(riskColor(d.pGenerate), CircleShape))
+                    Spacer(Modifier.width(10.dp))
+                    Text(d.outlookLine(), fontSize = 16.sp, color = Tw.ink, modifier = Modifier.weight(1f))
+                    Text(pct(d.pGenerate), fontSize = 14.sp, color = Tw.mut)
+                }
+            }
+            NoteText("Chance of generation, from our generation outlook.")
+        }
+        OnTheWater(f, onTab)
+        WaterTempPanel(f.dam.id)
+    }
+}
+
+@Composable
+private fun Last48(f: DamFeed) {
+    val rows = f.hours().takeLast(48)
+    if (rows.isEmpty() || rows.none { (it.gen ?: 0.0) > 0 }) {
+        Text("No generation in the last ${if (rows.isEmpty()) 48 else (Math.round(rows.size / 24.0) * 24).coerceAtLeast(rows.size.toLong())} hours.", color = Tw.mut, fontSize = 16.sp)
+        return
+    }
+    val cap = maxOf(f.dam.units * f.dam.unitMw, rows.maxOf { it.gen ?: 0.0 })
+    Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+        val slot = size.width / rows.size
+        rows.forEachIndexed { i, r ->
+            val v = r.gen ?: 0.0
+            val h = (size.height * (v / cap)).toFloat()
+            if (v > 0) drawRect(Tw.gen, Offset(i * slot, size.height - h), Size(slot * 0.85f, h))
+            else drawRect(Color.White.copy(alpha = 0.08f), Offset(i * slot, 0f), Size(slot * 0.85f, 0f))
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp)) {
+        val w = maxWidth
+        rows.forEachIndexed { i, r ->
+            val t = r.start.atZoneSameInstant(com.crcaldwell.tailwater.data.CENTRAL)
+            if (t.hour == 0) Text(dayLabel(t.toLocalDate()), fontSize = 11.sp, color = Tw.mut, modifier = Modifier.offset(x = w * (i.toFloat() / rows.size)))
+        }
+    }
+    NoteText("Scale: ${f.dam.units} units = ${fmt(f.dam.units * f.dam.unitMw)} MWh per hour.")
+}
+
+@Composable
+private fun OnTheWater(f: DamFeed, onTab: (String) -> Unit) {
+    val fr = f.flyReport ?: return
+    val st = f.genStatus()
+    val fl = if (st == GenStatus.ON) fr.generation else fr.lowWater
+    SectionCard("On the water", icon = Icons.Outlined.Phishing) {
+        fr.hotFly?.let { h ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.background(Tw.gen.copy(alpha = 0.18f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Star, null, tint = Tw.gen, modifier = Modifier.size(12.dp))
+                    Text(" " + (h.label ?: "Hot fly").uppercase(), color = Tw.gen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(h.name ?: h.title ?: "") }
+                    h.size?.let { append(" #$it") }
+                }, fontSize = 16.sp)
+            }
+        }
+        if (fl.isNotEmpty()) {
+            Overline(if (st == GenStatus.ON) "Flies to try · generation" else "Flies to try · low water", modifier = Modifier.padding(top = 8.dp))
+            Text(fl.take(3).joinToString(" · ") { it.name + (it.size?.let { s -> " #$s" } ?: "") }, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Text("Flies, hatches and reports ›", color = Tw.lakeEdge, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp).clickable { onTab("report") })
+    }
+}
+
+@Composable
+fun PlaceholderTab(name: String) {
+    SectionCard(name) { Text("This tab is still being built for Android.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}

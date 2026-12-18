@@ -1,0 +1,153 @@
+package com.crcaldwell.tailwater.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.crcaldwell.tailwater.ui.components.StatusChip
+import com.crcaldwell.tailwater.ui.components.panel
+import com.crcaldwell.tailwater.ui.theme.Tw
+import androidx.compose.material.icons.filled.Water
+import androidx.compose.material.icons.filled.Waves
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.RiverMap
+import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.genStatus
+import com.crcaldwell.tailwater.data.nextGeneration
+import com.crcaldwell.tailwater.data.windowSummary
+import com.crcaldwell.tailwater.ui.components.RiverOutline
+import com.crcaldwell.tailwater.ui.components.statusIcon
+import com.crcaldwell.tailwater.ui.tabs.NowTab
+import com.crcaldwell.tailwater.ui.tabs.PlaceholderTab
+import com.crcaldwell.tailwater.ui.theme.statusColors
+
+/** Same tabs, names and order as the Apple apps and the web app. */
+val DAM_TABS = listOf(
+    "now" to "Now", "weather" to "Weather", "schedule" to "Schedule", "generation" to "Generation", "lake" to "Lake",
+    "data" to "Data", "report" to "River Report", "regulations" to "Regulations", "map" to "Maps", "research" to "Research",
+)
+
+val SUB = mapOf("greers_ferry" to "Greers Ferry Dam", "bull_shoals" to "Bull Shoals Dam", "norfork" to "Norfork Dam", "beaver" to "Beaver Dam")
+
+data class RiverData(val feed: DamFeed, val map: RiverMap?)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RiverScreen(
+    id: String,
+    tab: String,
+    state: Loadable<RiverData>,
+    onTab: (String) -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    tabContent: @Composable (String, RiverData) -> Unit = { t, d -> DefaultTab(t, d, onTab) },
+) {
+    val sel = DAM_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
+    Column(Modifier.fillMaxSize()) {
+        RiverHero(TITLE[id] ?: id, SUB[id], state.value?.map, onBack, onRefresh, onMap = { onTab("map") }) {
+            state.value?.feed?.let { StatusChip(it.genStatus()) }
+        }
+        PillTabs(DAM_TABS, sel, onTab)
+        PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            when {
+                state.value != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                    if (state.offline) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
+                    tabContent(DAM_TABS[sel].first, state.value)
+                    Spacer(Modifier.height(24.dp))
+                }
+                state.error != null -> ErrorBox(state.error, onRefresh)
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+        }
+    }
+}
+
+@Composable
+fun DefaultTab(tab: String, d: RiverData, onTab: (String) -> Unit = {}) {
+    when (tab) {
+        "now" -> NowTab(d.feed, onTab)
+        "weather" -> com.crcaldwell.tailwater.ui.tabs.WeatherTab(d.feed)
+        "schedule" -> com.crcaldwell.tailwater.ui.tabs.ScheduleTab(d.feed)
+        "generation" -> com.crcaldwell.tailwater.ui.tabs.GenerationTab(d.feed)
+        "lake" -> com.crcaldwell.tailwater.ui.tabs.LakeTab(d.feed)
+        "data" -> com.crcaldwell.tailwater.ui.tabs.DataTab(d.feed)
+        "report" -> com.crcaldwell.tailwater.ui.tabs.ReportTab(d.feed, d.feed.dam.id)
+        "regulations" -> com.crcaldwell.tailwater.ui.tabs.RegulationsTab(d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
+        "research" -> com.crcaldwell.tailwater.ui.tabs.ResearchTab(d.feed.research as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
+        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id, d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.current)
+        else -> PlaceholderTab(DAM_TABS.first { it.first == tab }.second)
+    }
+}
+
+@Composable
+fun StatTile(icon: ImageVector, label: String, value: String, unit: String, note: String, modifier: Modifier = Modifier) {
+    Column(modifier.panel().padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Tw.lakeEdge, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Tw.mut, letterSpacing = 0.3.sp)
+        }
+        Text(buildAnnotatedString {
+            append(value)
+            withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Tw.mut)) { append(" $unit") }
+        }, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Tw.ink, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = Tw.mut, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Release, Units, Lake, Tailwater: same four tiles, labels and notes as the Apple apps. */
+@Composable
+fun StatGrid(f: DamFeed) {
+    val c = f.current
+    val lv = c?.lakeVsTopConservationFt
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(Icons.Filled.Waves, "Release", fmt(c?.releaseCfs), "cfs", "Turbine ${fmt(c?.turbineCfs)} · spill ${fmt(c?.spillCfs)}", Modifier.weight(1f))
+            StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${f.dam.units}", c?.genMwh?.let { "${fmt(it)} MWh this hour" } ?: "", Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(Icons.Filled.Straighten, "Lake", fmt(c?.lakeFt, 2), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" } ?: "", Modifier.weight(1f))
+            StatTile(Icons.Filled.Speed, "Tailwater", fmt(c?.tailwaterFt, 2), "ft", "Stage below the dam", Modifier.weight(1f))
+        }
+    }
+}
