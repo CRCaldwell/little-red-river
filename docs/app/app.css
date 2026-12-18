@@ -156,13 +156,17 @@ header.band{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-
 .card.st-on{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-minimum{--tint:rgba(102,184,242,.22);--edge:rgba(102,184,242,.35)}
 .card.st-soon{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}.card.st-off{--tint:rgba(89,191,128,.22);--edge:rgba(89,191,128,.35)}
 .card>*{position:relative}
-.ch{display:flex;align-items:flex-start;gap:8px}.ch>div{flex:1;min-width:0}
+.ch{display:flex;align-items:flex-start;gap:16px}.ch>div{flex:1;min-width:0}
 .card h2{font-size:28px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card.small h2{font-size:22px}
 .card .sub{font-size:15px}
-.ch .outline{flex:none;width:88px;height:60px;filter:drop-shadow(0 0 8px rgba(115,189,238,.35))}
-.card.small>.outline{position:absolute;right:4%;top:38%;width:36%;height:56%;filter:drop-shadow(0 0 10px rgba(115,189,238,.35))}
-@media (min-width:700px){.card .ch{position:static}.card .ch .outline{position:absolute;right:2%;top:5%;width:56%;height:66%;filter:drop-shadow(0 0 12px rgba(115,189,238,.35));z-index:0}
- .card .ch>div,.card .pill,.card .picks{position:relative;z-index:1}}
+.ch .outline{flex:none;width:80px;height:56px;filter:drop-shadow(0 0 8px rgba(115,189,238,.35))}
+/* Outline art never shares space with text (same rule in the Apple and Android apps): it gets its own box on the
+   right, and the text beside it is held to the rest of the width, with at least 16 px between them. */
+.card.small>.outline{position:absolute;right:18px;bottom:18px;width:36%;height:40%;filter:drop-shadow(0 0 10px rgba(115,189,238,.35))}
+.card.small>:not(.outline){max-width:calc(64% - 34px)}.card.small>.ch{max-width:none}
+.cards>.card{container-type:inline-size}
+@container (min-width:480px){.card .ch{position:static}.card .ch .outline{position:absolute;right:20px;top:92px;width:38%;height:140px;filter:drop-shadow(0 0 12px rgba(115,189,238,.35))}
+ .card:not(.small)>.pill,.card:not(.small)>.picks{max-width:calc(62% - 36px)}.card .picks p{max-width:none}}
 .grow{flex:1}
 .picks small{display:block;font-size:10px;font-weight:600;color:var(--mut);letter-spacing:.03em}.picks p{margin:2px 0 0;max-width:260px;text-shadow:0 0 2px #0a1219,0 0 6px rgba(10,18,25,.8)}
 .bstats{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap}
@@ -305,7 +309,7 @@ table.counts th{white-space:nowrap}
 .wxday .dh{display:flex;justify-content:space-between;font-size:15px}.wxi{font-size:24px;line-height:1;width:34px;text-align:center;flex:none}
 .hr{width:52px;background:rgba(255,255,255,.03);gap:5px}.hr .wxi{font-size:20px;width:auto}.hr b{font-size:16px}.hr small{font-size:10px;color:var(--lakeEdge)}.hr em{font-size:10px}
 .radar{border-radius:12px;overflow:hidden}.rv{position:relative;width:100%;overflow:hidden;background:#0d1219;border-radius:12px}
-.rv-in{position:absolute;left:0;top:0;transform-origin:0 0}.rv-in img{position:absolute;image-rendering:auto}.rv-in img.rv-rain{opacity:.72}.rv-in img.rv-lbl{pointer-events:none}
+.rv-in{position:absolute;left:0;top:0;transform-origin:0 0}.rv-in img{position:absolute;image-rendering:auto}.rv-slot{position:absolute;inset:0}.rv-in .rv-slot img.rv-rain{left:0;top:0;width:100%;height:100%;opacity:.85}.rv-in img.rv-lbl{pointer-events:none}
 .rv-attr{position:absolute;right:0;bottom:0;padding:1px 5px;font-size:9px;color:#9aa3b2;background:rgba(13,18,25,.7);border-top-left-radius:6px}.rv-attr a{color:inherit}.rv-in svg{position:absolute;inset:0}
 .r-lake{fill:rgba(41,107,158,.55);stroke:var(--lakeEdge);stroke-width:1}.r-river{fill:none;stroke:var(--gen);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.r-dam{fill:var(--gen);stroke:#000;stroke-width:1.5}
 .rv-ctl{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--mut)}.rv-ctl input{flex:1;accent-color:var(--water)}

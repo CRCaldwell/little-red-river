@@ -244,7 +244,7 @@ export async function weatherTab(id, lat, lon, place = 'at the dam') {
     ${note('☂︎ chance of rain · wind direction and mph')}`, `NWS hourly forecast ${place}`, 'clock');
   const radar = panel('Radar', `<div id="radar" class="radar"><p class="muted">Loading radar…</p></div>
     <div class="row"><b>${w.radar_station ? link(`https://radar.weather.gov/station/${w.radar_station.toLowerCase()}/standard`, `NWS radar (${w.radar_station})`) : ''}</b><span></span><em>Orange line: ${id === 'spring_river' || id === 'ouachita' ? 'the river' : 'the tailwater'}</em></div>
-    <p class="note">Radar data: <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a></p>`, 'Latest, or play the last 2 hours', 'cloud');
+    <p class="note">Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a> (National Weather Service radar mosaic)</p>`, 'Latest, or play the last 2 hours', 'cloud');
   return `<div id="alerts"></div><div class="wxgrid"><div class="wa">${current}</div><div class="wr">${radar}</div><div class="wd2">${daily}</div></div>${hourly}
     <p class="note"><a href="https://www.weather.gov" target="_blank" rel="noopener">Forecasts, observations and alerts: National Weather Service (weather.gov)</a><br>Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.</p>`;
 }

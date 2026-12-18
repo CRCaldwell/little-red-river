@@ -126,6 +126,21 @@ def working(text: str) -> list[str]:
     return out
 
 
+
+SIZE = re.compile(r"^[\s,(]*(?:in\s+)?(?:(?:a|in)\s+)?(?:size|sz\.?|#)\s*(\d{1,2}(?:\s*(?:-|–|to|/)\s*#?\d{1,2})?)\b", re.I)
+
+
+def sizes(text: str) -> dict[str, str]:
+    """Hook size a report gives right after a fly ("zebra midge #18", "San Juan worms in size 12-14")."""
+    low, out = text.lower(), {}
+    for p in PATTERNS:
+        for m in re.finditer(r"\b" + re.escape(p) + r"s?\b", low):
+            g = SIZE.match(low[m.end(): m.end() + 24])
+            if g:
+                name = ALIASES.get(p, p)
+                out.setdefault(name, re.sub(r"\s*(?:-|–|to|/)\s*#?", "-", g.group(1)))
+    return out
+
 # ---------- Orvis ----------
 def parse_orvis(page: str, url: str) -> dict | None:
     who = re.search(r'class="reported-by".*?<a[^>]*href="([^"]*)"[^>]*>\s*([^<]+?)\s*</a>', page, re.S)
@@ -191,7 +206,7 @@ def parse_agfc(page: str, url: str, dam_id: str) -> dict | None:
         except ValueError:
             date = m.group(1)
         entries.append({"reporter": rep.group(1).strip(" ,") if rep else None, "date": date,
-                        "flies_and_lures": mentions(body), "working": working(body),
+                        "flies_and_lures": mentions(body), "working": working(body), "sizes": sizes(body),
                         "generation_mentioned": bool(re.search(r"\bunits?\b|generat", body, re.I))})
     note = re.search(r"(?i)NOTE:\s*([^\n]{20,600})", sec)
     return {"source": "AGFC weekly fishing report", "url": url, "entries": entries,
@@ -230,8 +245,9 @@ def parse_flys_and_guides_post(page: str, url: str) -> dict | None:
         for dam, keys in FG_RIVERS.items():
             if any(k in head for k in keys):
                 t = text_of(chunk)
-                r = rivers.setdefault(dam, {"flies": [], "working": []})
+                r = rivers.setdefault(dam, {"flies": [], "working": [], "sizes": {}})
                 r["flies"] += [f for f in mentions(t) if f not in r["flies"]]
+                r["sizes"] = {**sizes(t), **r["sizes"]}
                 r["working"] += [f for f in working(t) if f not in r["working"]]
     if not when:
         return None
@@ -268,13 +284,13 @@ def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
             w = e.get("working") or []
             for f in e.get("flies_and_lures", []):
                 out.append({"key": f, "name": display_name(f), "basis": "working" if f in w else "named",
-                            "source": src, "reporter": e.get("reporter"), "date": e.get("date"), "url": item.get("url")})
+                            "size": (e.get("sizes") or {}).get(f), "source": src, "reporter": e.get("reporter"), "date": e.get("date"), "url": item.get("url")})
         post = item.get("post")
         if post and dam_id in (post.get("rivers") or {}):
             r = post["rivers"][dam_id]
             for f in r.get("flies", []):
                 out.append({"key": f, "name": display_name(f), "basis": "working" if f in r.get("working", []) else "named",
-                            "source": "Flys & Guides fishing report", "reporter": post.get("reporter"),
+                            "size": (r.get("sizes") or {}).get(f), "source": "Flys & Guides fishing report", "reporter": post.get("reporter"),
                             "date": post.get("date"), "url": post.get("url")})
     for s in out:
         s["key"] = ALIASES.get(s["key"], s["key"])
@@ -294,6 +310,15 @@ def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
     return sorted([s for s in out if s["age_days"] is not None and s["age_days"] >= 0], key=lambda s: s["age_days"])
 
 
+def _vague(s: dict) -> bool:
+    """A bare category. Orvis rows carry the shop's full pattern name ("Rouse's J-Dub Sow Bug" is specific
+    even though it matches "sowbug"), so judge those by name; text reports only give us the matched word."""
+    if s["source"] != "Orvis fishing report":
+        return s["key"] in GENERIC
+    n = re.sub(r"[^a-z' ]", "", (s.get("name") or "").lower()).strip()
+    return n in GENERIC or n.rstrip("s") in GENERIC
+
+
 def hot_fly(signals: list[dict]) -> dict | None:
     """The fly a fresh report says is working; else the #1 fly on a fresh ranked list; else nothing.
     Flies win over lures/bait from the same report so fly anglers aren't handed PowerBait."""
@@ -305,11 +330,15 @@ def hot_fly(signals: list[dict]) -> dict | None:
         newest = cand[0]["date"]
         same = [s for s in cand if s["date"] == newest and s["source"] == cand[0]["source"]]
         flies = [s for s in same if s["key"] not in LURES] or same
-        flies = [s for s in flies if s["key"] not in GENERIC] + [s for s in flies if s["key"] in GENERIC]
+        # A bare category ("worm", "midge", "egg") is too vague to call a hot fly, and "worm" in a dock's
+        # report is often bait: skip it and fall back to a named pattern (or the next basis, or nothing).
+        flies = [s for s in flies if not _vague(s)]
+        if not flies:
+            continue
         h = dict(flies[0])
         if basis == "top_pick":  # the next flies on the same ranked list
             flies += [s for s in fresh if s["basis"] == "named" and s["source"] == h["source"] and s["date"] == newest]
-        h["also"] = [s["name"] for s in flies[1:4]]
+        h["also"] = [s["name"] for s in flies[1:4] if not _vague(s)]
         h["kind"] = "lure" if h["key"] in LURES else "fly"
         h["label"] = ("Hot fly" if h["kind"] == "fly" else "What's working") if basis == "working" else "Top pick"
         who = h.get("reporter") or h["source"]
