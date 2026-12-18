@@ -1,5 +1,9 @@
 package com.crcaldwell.tailwater.ui.tabs
 
+import kotlin.math.hypot
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.log2
 import android.content.Intent
@@ -219,10 +223,7 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
         Row(Modifier.padding(top = 8.dp)) {
             Text("Radar: ", fontSize = 13.sp, color = Tw.mut)
             Text("NOAA MRMS", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.nssl.noaa.gov/projects/mrms/"))) })
-            Text(" · © ", fontSize = 13.sp, color = Tw.mut)
-            Text("OpenStreetMap", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright"))) })
-            Text(" © ", fontSize = 13.sp, color = Tw.mut)
-            Text("CARTO", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://carto.com/attributions"))) })
+            Text(" · Map: Natural Earth, U.S. Census", fontSize = 13.sp, color = Tw.mut)
         }
     }
     // Daytime period paired with the night after it, up to 7 days.
@@ -290,7 +291,7 @@ private fun WxStat(icon: ImageVector, text: String) {
     }
 }
 
-// ---------- Radar: NOAA MRMS mosaic (WMS) over a CARTO/OpenStreetMap basemap, with our lake and river on top.
+// ---------- Radar: NOAA MRMS mosaic (WMS) over our own basemap (state lines, highways, towns), with our lake and river on top.
 // Same source, frames, view and look as the web app (radar.js) and the iPhone app (RadarMap.swift). ----------
 
 private const val Z = 7 // reference zoom for the view maths
@@ -335,7 +336,17 @@ private fun frameTimes(): List<Frame> {
     return out.map { Frame(all[it], ms[it] / 1000) }
 }
 
-private fun carto(style: String, z: Int, x: Int, y: Int) = "https://${"abcd"[((x + y) % 4 + 4) % 4]}.basemaps.cartocdn.com/$style/$z/$x/$y@2x.png"
+/** Our own basemap (assets/basemap.json, same file as the web app's docs/app/basemap.json, built by tools/build_basemap.py). */
+private class Basemap(val states: List<List<DoubleArray>>, val major: List<List<DoubleArray>>, val minor: List<List<DoubleArray>>, val lakes: List<List<DoubleArray>>, val towns: List<Town>)
+private data class Town(val name: String, val lon: Double, val lat: Double, val rank: Int)
+@Volatile private var basemapCache: Basemap? = null
+private fun loadBasemap(ctx: android.content.Context): Basemap? = basemapCache ?: runCatching {
+    val j = Json.parseToJsonElement(ctx.assets.open("basemap.json").use { String(it.readBytes()) }).jsonObject
+    fun lines(e: kotlinx.serialization.json.JsonElement?) = (e as? kotlinx.serialization.json.JsonArray).orEmpty().map { l -> l.jsonArray.map { c -> doubleArrayOf(c.jsonArray[0].jsonPrimitive.content.toDouble(), c.jsonArray[1].jsonPrimitive.content.toDouble()) } }
+    val roads = j["roads"]?.jsonObject
+    Basemap(lines(j["states"]), lines(roads?.get("major")), lines(roads?.get("minor")), lines(j["lakes"]),
+        j["towns"]!!.jsonArray.map { t -> val o = t.jsonObject; Town(o["name"]!!.jsonPrimitive.content, o["lon"]!!.jsonPrimitive.content.toDouble(), o["lat"]!!.jsonPrimitive.content.toDouble(), o["rank"]?.jsonPrimitive?.content?.toIntOrNull() ?: 3) })
+}.getOrNull()?.also { basemapCache = it }
 
 @Composable
 fun RadarView(m: RiverMap?) {
@@ -357,39 +368,42 @@ fun RadarView(m: RiverMap?) {
     val (cx, cy) = merc(centre[0], centre[1])
     val scale = W / (span * (256.0 * (1 shl Z) / 360))
     val left = cx - W / scale / 2; val top = cy - H / scale / 2
-    // Basemap zoom so town labels show near their normal size on this screen.
-    val fit = if (boxPx > 0) boxPx / density / W else 1.0
-    val bz = (Z + Math.round(log2(scale * fit)).toInt()).coerceIn(Z, 11)
-    val kz = (1 shl (bz - Z)).toDouble()
-    val tiles = buildList {
-        for (tx in floor(left * kz / 256).toInt()..floor((left + W / scale) * kz / 256).toInt())
-            for (ty in floor(top * kz / 256).toInt()..floor((top + H / scale) * kz / 256).toInt()) add(tx to ty)
-    }
     // The radar is one WMS image for the whole view, at the screen's pixels (capped at 1600 wide like the web).
     val (mx0, my1) = toMetres(left, top); val (mx1, my0) = toMetres(left + W / scale, top + H / scale)
     val pw = (if (boxPx > 0) boxPx else 1200).coerceAtMost(1600); val ph = (pw * H / W).roundToInt()
     fun radarUrl(t: String) = "$WMS?service=WMS&version=1.1.1&request=GetMap&layers=$LAYER&styles=&srs=EPSG:3857" +
         "&bbox=${mx0.roundToInt()},${my0.roundToInt()},${mx1.roundToInt()},${my1.roundToInt()}&width=$pw&height=$ph&format=image/png&transparent=true&time=${Uri.encode(t)}"
-    val under = tiles.map { (x, y) -> carto("dark_nolabels", bz, x, y) }
-    val labels = tiles.map { (x, y) -> carto("dark_only_labels", bz, x, y) }
     val rain = radarUrl(fr[idx].time)
-    LaunchedEffect(boxPx, rain, bz, span) {
-        (under + labels + rain + fr.map { radarUrl(it.time) }).forEach { u ->
+    val ctx = LocalContext.current
+    val bm by produceState(basemapCache) { if (value == null) value = withContext(Dispatchers.IO) { loadBasemap(ctx) } }
+    val tm = rememberTextMeasurer()
+    LaunchedEffect(boxPx, rain, span) {
+        (listOf(rain) + fr.map { radarUrl(it.time) }).forEach { u ->
             if (!imgs.containsKey(u)) imgs[u] = tileCache.getOrPut(u) { withContext(Dispatchers.IO) { httpBytes(u)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
         }
     }
-    Box(Modifier.fillMaxWidth().aspectRatio((W / H).toFloat()).clip(RoundedCornerShape(12.dp)).background(Color(0xFF0D1219)).onSizeChanged { boxPx = it.width }) {
+    Box(Modifier.fillMaxWidth().aspectRatio((W / H).toFloat()).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C2029)).onSizeChanged { boxPx = it.width }) {
         Canvas(Modifier.matchParentSizeCompat()) {
             val k = size.width / W.toFloat()
             fun p(c: List<Double>): Offset { val (x, y) = merc(c[0], c[1]); return Offset(((x - left) * scale).toFloat() * k, ((y - top) * scale).toFloat() * k) }
-            fun tileLayer(urls: List<String>) = tiles.forEachIndexed { i, (tx, ty) ->
-                imgs[urls[i]]?.let { b ->
-                    val px = ((tx * 256 / kz - left) * scale).toFloat() * k; val py = ((ty * 256 / kz - top) * scale).toFloat() * k
-                    val sz = (256 / kz * scale).toFloat() * k
-                    drawImage(b, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = IntSize(sz.roundToInt() + 1, sz.roundToInt() + 1))
+            fun pd(lon: Double, lat: Double): Offset { val (x, y) = merc(lon, lat); return Offset(((x - left) * scale).toFloat() * k, ((y - top) * scale).toFloat() * k) }
+            val pad = 40f * k
+            fun inView(o: Offset) = o.x > -pad && o.x < size.width + pad && o.y > -pad && o.y < size.height + pad
+            fun lineLayer(ls: List<List<DoubleArray>>, color: Color, width: Float, close: Boolean = false, fill: Boolean = false, dash: androidx.compose.ui.graphics.PathEffect? = null, alpha: Float = 1f) {
+                ls.forEach { l ->
+                    val pts = l.map { pd(it[0], it[1]) }
+                    if (pts.none(::inView)) return@forEach
+                    val path = Path().apply { pts.forEachIndexed { i, q -> if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) }; if (close) close() }
+                    if (fill) drawPath(path, color) else drawPath(path, color, alpha = alpha, style = Stroke(width * k, join = StrokeJoin.Round, pathEffect = dash))
                 }
             }
-            tileLayer(under)
+            // Under the radar: lakes, minor roads, highways, state lines (web .b-* styles).
+            bm?.let { b ->
+                lineLayer(b.lakes, Color(0xFF1D3A52), 0f, close = true, fill = true)
+                lineLayer(b.minor, Color(0xFF3D4451), 0.8f)
+                lineLayer(b.major, Color(0xFF5C6575), 1.4f)
+                lineLayer(b.states, Color(0xFF8B93A3), 1.1f, dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f * k, 3f * k)), alpha = 0.75f)
+            }
             imgs[rain]?.let { drawImage(it, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = 0.85f) }
             m.lakeOutline.filter { it.isNotEmpty() }.forEach { poly ->
                 val path = Path().apply { val a = p(poly[0]); moveTo(a.x, a.y); poly.drop(1).forEach { val q = p(it); lineTo(q.x, q.y) }; close() }
@@ -400,7 +414,26 @@ fun RadarView(m: RiverMap?) {
                 drawPath(path, Tw.gen, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             m.dam?.let { drawCircle(Tw.gen, 4.dp.toPx(), p(it)) }
-            tileLayer(labels)
+            // Above the radar: town dots and names (rank 1 first, then nearest the dam), skipping overlaps and the zoom buttons.
+            bm?.let { b ->
+                val placed = mutableListOf<androidx.compose.ui.geometry.Rect>()
+                val ctl = androidx.compose.ui.geometry.Rect(size.width - 62.dp.toPx(), 0f, size.width, 100.dp.toPx())
+                b.towns.sortedWith(compareBy<Town>({ it.rank }, { hypot(it.lon - centre[0], it.lat - centre[1]) })).forEach { t ->
+                    val o = pd(t.lon, t.lat)
+                    val big = t.rank == 1
+                    val fsz = if (big) 12.3f else 11f
+                    val style = TextStyle(fontSize = fsz.sp, color = if (big) Color.White else Color(0xFFD9DEE7), fontWeight = if (big) FontWeight.SemiBold else FontWeight.Normal)
+                    val lay = tm.measure(t.name, style)
+                    val fpx = fsz.sp.toPx()
+                    val r = androidx.compose.ui.geometry.Rect(o.x - 3f, o.y - lay.size.height / 2f, o.x + fpx * 0.45f + lay.size.width, o.y + lay.size.height / 2f)
+                    if (r.left < 2 || r.right > size.width - 2 || r.top < 2 || r.bottom > size.height - 2 || r.overlaps(ctl) || placed.any { it.overlaps(r) }) return@forEach
+                    placed += r
+                    drawCircle(Color(0xFFD9DEE7), fpx * 0.22f, o)
+                    val tl = Offset(o.x + fpx * 0.45f, o.y - lay.size.height / 2f)
+                    drawText(tm, t.name, tl, style.copy(color = Color(0xFF14171D), drawStyle = Stroke(3.dp.toPx(), join = StrokeJoin.Round)))
+                    drawText(lay, topLeft = tl)
+                }
+            }
         }
         Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MapCtl("+") { span = (span * 0.7f).coerceIn(0.8f, 8f) }
