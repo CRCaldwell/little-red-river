@@ -114,6 +114,11 @@ fun RiverScreen(
 fun DefaultTab(tab: String, d: RiverData) {
     when (tab) {
         "now" -> NowTab(d.feed)
+        "weather" -> com.crcaldwell.tailwater.ui.tabs.WeatherTab(d.feed)
+        "schedule" -> com.crcaldwell.tailwater.ui.tabs.ScheduleTab(d.feed)
+        "generation" -> com.crcaldwell.tailwater.ui.tabs.GenerationTab(d.feed)
+        "lake" -> com.crcaldwell.tailwater.ui.tabs.LakeTab(d.feed)
+        "data" -> com.crcaldwell.tailwater.ui.tabs.DataTab(d.feed)
         else -> PlaceholderTab(DAM_TABS.first { it.first == tab }.second)
     }
 }

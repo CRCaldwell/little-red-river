@@ -180,3 +180,15 @@ fun ago(iso: String?): String {
     val m = ((Clock.now().toEpochMilli() - t.toEpochMilli()) / 60_000).coerceAtLeast(0)
     return when { m < 1 -> "just now"; m < 60 -> "$m min ago"; m < 48 * 60 -> "${m / 60} hr ago"; else -> "${m / 1440} days ago" }
 }
+
+fun DamFeed.usace(): List<UsaceDay> = runCatching { FeedRepository.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(UsaceDay.serializer()), usaceReleaseForecast!!) }.getOrDefault(emptyList())
+fun DamFeed.rain(): List<RainDay> = runCatching { FeedRepository.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(RainDay.serializer()), rainForecast!!) }.getOrDefault(emptyList())
+fun DamFeed.meta(): ForecastMeta = runCatching { FeedRepository.json.decodeFromJsonElement(ForecastMeta.serializer(), forecastMeta!!) }.getOrDefault(ForecastMeta())
+
+fun timeLabel(iso: String?): String {
+    if (iso == null) return "–"
+    val t = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(CENTRAL) }.getOrNull() ?: return "–"
+    return t.format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US))
+}
+
+fun c2f(c: Double?): Double? = c?.let { it * 9 / 5 + 32 }

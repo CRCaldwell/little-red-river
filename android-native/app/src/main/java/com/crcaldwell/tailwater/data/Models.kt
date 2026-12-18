@@ -130,3 +130,80 @@ data class RiverMap(
     val riverLine: List<List<Double>> = emptyList(),
     val dam: List<Double>? = null,
 )
+
+@Serializable
+data class UsaceDay(val date: String, @SerialName("release_cfs") val releaseCfs: Double? = null, @SerialName("approx_unit_hours") val approxUnitHours: Double? = null)
+
+@Serializable
+data class RainDay(val date: String, @SerialName("rain_in") val rainIn: Double? = null, val pop: Int? = null)
+
+@Serializable
+data class Backtest(
+    @SerialName("test_period") val testPeriod: String? = null,
+    @SerialName("days_scored") val daysScored: Double? = null,
+    @SerialName("day_accuracy") val dayAccuracy: Double? = null,
+    @SerialName("day_accuracy_always_yes") val dayAccuracyAlwaysYes: Double? = null,
+)
+
+@Serializable
+data class ForecastMeta(@SerialName("trained_through") val trainedThrough: String? = null, val backtest: Backtest? = null)
+
+/** Server copy of NWS weather for a river (weather/<id>.json). */
+@Serializable
+data class Weather(
+    @SerialName("generated_at") val generatedAt: String? = null,
+    val station: Station? = null,
+    val observation: Observation? = null,
+    val hourly: List<Period> = emptyList(),
+    val daily: List<Period> = emptyList(),
+    @SerialName("radar_station") val radarStation: String? = null,
+    val source: String? = null,
+)
+
+@Serializable
+data class Station(val id: String? = null, val name: String? = null, val miles: Double? = null)
+
+@Serializable
+data class Measure(val value: Double? = null)
+
+@Serializable
+data class Observation(
+    val timestamp: String? = null,
+    val textDescription: String? = null,
+    val temperature: Measure? = null,
+    val windSpeed: Measure? = null,
+    val windGust: Measure? = null,
+    val relativeHumidity: Measure? = null,
+    val barometricPressure: Measure? = null,
+)
+
+@Serializable
+data class Period(
+    val name: String = "",
+    val startTime: String = "",
+    val isDaytime: Boolean = true,
+    val temperature: Int? = null,
+    val shortForecast: String = "",
+    val detailedForecast: String = "",
+    val probabilityOfPrecipitation: Measure? = null,
+)
+
+/** NWS active alerts (GeoJSON). */
+@Serializable
+data class AlertList(val features: List<AlertFeature> = emptyList())
+
+@Serializable
+data class AlertFeature(val properties: AlertProps = AlertProps())
+
+@Serializable
+data class AlertProps(val event: String = "", val headline: String? = null, val description: String? = null, val instruction: String? = null)
+
+/** Water temperature normals (water_temp/<id>.json). */
+@Serializable
+data class WaterTemp(val sites: List<WaterTempSite> = emptyList(), val note: String? = null, val source: String? = null)
+
+@Serializable
+data class WaterTempSite(val name: String = "", val usgs: String = "", val years: String? = null, @SerialName("normal_by_doy") val normalByDoy: List<List<Double>?> = emptyList())
+
+@Serializable
+data class GaugeFile(val series: Map<String, List<List<Double>>> = emptyMap())

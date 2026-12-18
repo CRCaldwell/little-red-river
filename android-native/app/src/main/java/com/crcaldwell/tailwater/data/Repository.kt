@@ -12,7 +12,11 @@ import java.net.URL
  * Reads the shared feed. Each file is cached on disk, so the app opens instantly and still works with
  * no signal on the river; a fresh copy replaces it whenever the network answers.
  */
-class FeedRepository(private val cacheDir: File, private val fetcher: (String) -> String = ::httpGet) {
+class FeedRepository(
+    private val cacheDir: File,
+    private val fetcher: (String) -> String = ::httpGet,
+    private val alertFetcher: (String) -> String = ::httpGet,
+) {
 
     companion object {
         const val BASE = "https://data.arkansastailwaters.com/data/"
@@ -28,6 +32,8 @@ class FeedRepository(private val cacheDir: File, private val fetcher: (String) -
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
             c.setRequestProperty("Cache-Control", "no-cache")
+            c.setRequestProperty("User-Agent", "ArkansasTailwaters-Android (arkansastailwaters.com)")
+            c.setRequestProperty("Accept", "application/geo+json, application/json")
             try {
                 if (c.responseCode !in 200..299) error("HTTP ${c.responseCode} for $url")
                 return c.inputStream.bufferedReader().use { it.readText() }
@@ -56,5 +62,18 @@ class FeedRepository(private val cacheDir: File, private val fetcher: (String) -
     suspend fun index(preferCache: Boolean = false) = text("index.json", preferCache).let { Read(json.decodeFromString<FeedIndex>(it.value), it.offline) }
     suspend fun dam(id: String, preferCache: Boolean = false) = text("$id.json", preferCache).let { Read(json.decodeFromString<DamFeed>(it.value), it.offline) }
     suspend fun map(id: String): RiverMap? = runCatching { json.decodeFromString<RiverMap>(text("maps/$id.json", true, 24 * 3600_000L).value) }.getOrNull()
+    suspend fun weather(id: String): Weather? = runCatching { json.decodeFromString<Weather>(text("weather/$id.json", true).value) }.getOrNull()
+    suspend fun waterTemp(id: String): WaterTemp? = runCatching { json.decodeFromString<WaterTemp>(text("water_temp/$id.json", true, 3600_000L).value) }.getOrNull()
+    suspend fun gauge(site: String): GaugeFile? = runCatching { json.decodeFromString<GaugeFile>(text("gauges/$site.json", true).value) }.getOrNull()
+
+    /** Live NWS alerts for a point; empty when offline. */
+    suspend fun alerts(lat: Double?, lon: Double?): List<AlertProps> = withContext(Dispatchers.IO) {
+        if (lat == null || lon == null) return@withContext emptyList()
+        runCatching {
+            val t = alertFetcher(String.format(java.util.Locale.US, "https://api.weather.gov/alerts/active?point=%.4f,%.4f", lat, lon))
+            json.decodeFromString<AlertList>(t).features.map { it.properties }
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun raw(path: String, preferCache: Boolean = false): String? = runCatching { text(path, preferCache).value }.getOrNull()
 }

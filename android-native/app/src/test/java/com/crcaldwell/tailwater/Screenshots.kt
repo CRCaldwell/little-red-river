@@ -45,10 +45,10 @@ import java.time.Instant
 class Screenshots {
     @get:Rule val compose = createComposeRule()
 
-    private val repo = FeedRepository(Files.createTempDirectory("feed").toFile()) { url ->
+    private val repo = FeedRepository(Files.createTempDirectory("feed").toFile(), { url ->
         val path = url.removePrefix(FeedRepository.BASE)
         javaClass.classLoader!!.getResource("feed/$path")?.readText() ?: error("no fixture $path")
-    }
+    }, { "{\"features\":[]}" })
 
     @Before fun freezeClock() {
         val gen = Regex("\"generated_at\":\\s*\"([^\"]+)\"").find(javaClass.classLoader!!.getResource("feed/index.json")!!.readText())!!.groupValues[1]
@@ -80,11 +80,19 @@ class Screenshots {
     private fun river(id: String, tab: String) {
         val d = runBlocking { RiverData(repo.dam(id).value, repo.map(id)) }
         compose.setContent {
-            TailwatersTheme { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, tab, Loadable(d), {}, {}, {}) } }
+            TailwatersTheme { androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides repo) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, tab, Loadable(d), {}, {}, {}) } } }
         }
+        compose.waitForIdle()
+        Thread.sleep(300)
+        compose.mainClock.advanceTimeBy(1000)
         compose.onRoot().captureRoboImage(out("${id}_$tab"))
     }
 
     @Test fun whiteNow() = river("bull_shoals", "now")
     @Test fun littleRedNow() = river("greers_ferry", "now")
+    @Test fun whiteWeather() = river("bull_shoals", "weather")
+    @Test fun whiteSchedule() = river("bull_shoals", "schedule")
+    @Test fun whiteGeneration() = river("bull_shoals", "generation")
+    @Test fun littleRedLake() = river("greers_ferry", "lake")
+    @Test fun whiteData() = river("bull_shoals", "data")
 }

@@ -24,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+/** Feed access for tabs that load extra files (weather, fishing, maps). Null in previews. */
+val LocalRepo = androidx.compose.runtime.staticCompositionLocalOf<com.crcaldwell.tailwater.data.FeedRepository?> { null }
+
 /** Simple load state: last good value, plus whether it came from the offline copy. */
 data class Loadable<T>(
     val value: T? = null,

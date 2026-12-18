@@ -20,9 +20,11 @@ class MainActivity : ComponentActivity() {
         val repo = FeedRepository.get(this)
         setContent {
             TailwatersTheme {
+              androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides repo) {
                 Scaffold(containerColor = MaterialTheme.colorScheme.surface) { pad ->
                     App(repo, Modifier.fillMaxSize().padding(pad))
                 }
+              }
             }
         }
     }
