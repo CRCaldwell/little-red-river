@@ -149,3 +149,10 @@ def test_rouse_fly_links_only_to_his_orvis_list():
     assert h["source"] == reports.ROUSE_SOURCE and h["name"] == "Zebra Midge"
     assert reports.see_it(h["name"], "greers_ferry", [], h.get("orvis_url"), reports.own_store(h["source"])) == \
         [{"shop": "Orvis", "url": "https://orvis/zebra"}]
+
+
+def test_rouse_relative_links_as_served():
+    page = (F / "rouse_fishing_report.html").read_text().replace('href="https://www.rouseflyfishing.com/', 'href="/')
+    r = reports.parse_rouse(page, "greers_ferry")
+    assert r["url"] == "https://www.rouseflyfishing.com/fishing-report/2026/12/17/little-red-river-fishing-report-mid-december-midges"
+    assert r["author"] == "Kati Rouse" and len(r["conditions"]) == 6

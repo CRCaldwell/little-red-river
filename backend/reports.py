@@ -278,7 +278,8 @@ def parse_rouse(page: str, dam_id: str) -> dict | None:
         return None
     best = None
     for art in re.split(r"(?i)<article\b", page)[1:]:
-        link = re.search(r'href="(https://www\.rouseflyfishing\.com/fishing-report/(\d{4})/(\d{1,2})/(\d{1,2})/[^"?#]+)"[^>]*>(.*?)</a>',
+        # Squarespace serves relative links ("/fishing-report/2026/12/17/slug"); browsers show them absolute.
+        link = re.search(r'href="((?:https?://(?:www\.)?rouseflyfishing\.com)?/fishing-report/(\d{4})/(\d{1,2})/(\d{1,2})/[^"?#]+)"[^>]*>(.*?)</a>',
                          art, re.S)
         if not link:
             continue
@@ -308,7 +309,8 @@ def parse_rouse(page: str, dam_id: str) -> dict | None:
                     break
         best = {"source": ROUSE_SOURCE, "reporter": "Rouse Fly Fishing",
                 "reporter_url": "https://www.rouseflyfishing.com", "author": author.group(1).strip() if author else None,
-                "title": title, "date": date, "url": link.group(1), "conditions": conditions,
+                "title": title, "date": date,
+                "url": link.group(1) if link.group(1).startswith("http") else "https://www.rouseflyfishing.com" + link.group(1), "conditions": conditions,
                 "entries": [{"reporter": "Rouse Fly Fishing", "date": date,
                              "flies_and_lures": mentions(t), "working": working(t), "sizes": sizes(t)}]}
     return best
