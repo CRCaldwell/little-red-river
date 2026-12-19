@@ -1,6 +1,54 @@
 {
- "checked_at": "2026-12-18T12:00:00+00:00",
+ "checked_at": "2026-12-19T04:50:00+00:00",
  "items": [
+  {
+   "source": "Rouse Fly Fishing report",
+   "reporter": "Rouse Fly Fishing",
+   "reporter_url": "https://www.rouseflyfishing.com",
+   "author": "Kati Rouse",
+   "title": "Little Red River Fishing Report: Mid December Midges!",
+   "date": "2026-12-17",
+   "url": "https://www.rouseflyfishing.com/fishing-report/2026/12/17/little-red-river-fishing-report-mid-december-midges",
+   "conditions": [
+    {
+     "label": "Conditions",
+     "value": "Good"
+    },
+    {
+     "label": "Flow",
+     "value": "Low"
+    },
+    {
+     "label": "Visibility",
+     "value": "60 inches"
+    },
+    {
+     "label": "Water",
+     "value": "Clear"
+    },
+    {
+     "label": "Water temp",
+     "value": "55 degrees F"
+    },
+    {
+     "label": "Hatches",
+     "value": "Midges! Midges! Midges!"
+    }
+   ],
+   "entries": [
+    {
+     "reporter": "Rouse Fly Fishing",
+     "date": "2026-12-17",
+     "flies_and_lures": [
+      "midge"
+     ],
+     "working": [
+      "midge"
+     ],
+     "sizes": {}
+    }
+   ]
+  },
   {
    "source": "Orvis fishing report",
    "reporter": "Rouse Fly Fishing",
