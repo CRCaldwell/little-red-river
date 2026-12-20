@@ -156,3 +156,25 @@ def test_rouse_relative_links_as_served():
     r = reports.parse_rouse(page, "greers_ferry")
     assert r["url"] == "https://www.rouseflyfishing.com/fishing-report/2026/12/17/little-red-river-fishing-report-mid-december-midges"
     assert r["author"] == "Kati Rouse" and len(r["conditions"]) == 6
+
+
+def test_recent_report_newest_first_and_60_day_cutoff():
+    from datetime import date
+    rep = {"checked_at": "x", "items": [
+        {"source": "Orvis fishing report", "date": "2024-11-21", "flies": []},
+        {"source": "AGFC weekly fishing report", "entries": [
+            {"reporter": "Old Dock", "date": "2026-09-01"}, {"reporter": "A", "date": "2026-12-11"},
+            {"reporter": "B", "date": "2026-12-18"}]},
+        {"source": "Flys & Guides quick reports", "posts": [
+            {"title": "Oct", "url": "o", "date": "2026-10-30"}, {"title": "Undated", "url": "u"},
+            {"title": "Dec", "url": "d", "date": "2026-12-19"}], "post": {"date": "2026-12-19"}},
+        {"source": "Rouse Fly Fishing report", "date": "2026-12-17", "entries": [{"date": "2026-12-17"}]},
+    ]}
+    r = reports.recent_report(rep, date(2026, 12, 20))
+    assert [i["source"] for i in r["items"]] == ["Flys & Guides quick reports", "AGFC weekly fishing report",
+                                                 "Rouse Fly Fishing report"]          # 2024 Orvis gone, newest first
+    assert [e["reporter"] for e in r["items"][1]["entries"]] == ["B", "A"]           # September entry dropped
+    assert [p["title"] for p in r["items"][0]["posts"]] == ["Dec", "Oct"]
+    assert r["max_age_days"] == 60 and rep["items"][0]["source"] == "Orvis fishing report"  # input untouched
+    assert reports.recent_report(rep, date(2027, 6, 1))["items"] == []               # nothing recent: empty list
+    assert reports.recent_report(None, date(2026, 12, 20)) is None
