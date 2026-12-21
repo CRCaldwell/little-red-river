@@ -151,6 +151,10 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
                         parsed.append(pp)
                 except Exception as e:
                     print(f"warn: flys&guides post: {e}")
+            dated = {pp["url"]: pp["date"] for pp in parsed}
+            for post in posts:  # so the apps can list them newest first and drop old ones
+                if post["url"] in dated:
+                    post["date"] = dated[post["url"]]
             if parsed:
                 fg["post"] = max(parsed, key=lambda pp: pp["date"])
             out["items"].append(fg)
@@ -419,7 +423,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
-        "river_report": river,
+        "river_report": reports.recent_report(river, now.tz_convert(TZ).date()),  # last 60 days, newest first
         "flies": (flies or {}).get("top", []),
         "regulations": curated("regulations", dam["id"]),
         "research": curated("research", dam["id"]),

@@ -31,7 +31,7 @@ function reportSection(items) {
     ${r.conditions?.length ? `<p>${r.conditions.map((c) => `<small>${esc(c.label)}:</small> ${esc(c.value)}`).join('<br>')}</p>` : ''}
     ${r.flies?.length ? `<p>${esc(r.flies.map(flyLabel).join(', '))}</p>` : ''}
     ${(r.entries || []).map((e) => `<div class="entry">${e.reporter !== r.reporter ? `<small>${esc([e.reporter, e.date].filter(Boolean).join(' · '))}</small>` : ''}${e.flies_and_lures?.length ? `<p>${esc(e.flies_and_lures.join(', '))}</p>` : ''}${e.generation_mentioned ? '<small class="gen">Mentions generation</small>' : ''}</div>`).join('')}
-    ${(r.posts || []).map((p) => `<p>${p.url ? link(p.url, p.title) : esc(p.title)}</p>`).join('')}
+    ${(r.posts || []).map((p) => { const t = p.title + (p.date ? ` · ${p.date}` : ''); return `<p>${p.url ? link(p.url, t) : esc(t)}</p>`; }).join('')}
     ${r.regulation_note ? `<small class="gen">${esc(r.regulation_note)}</small>` : ''}${r.url ? `<p><b>${link(r.url, 'Read full report')}</b></p>` : ''}</section>`).join('')}</div>`;
 }
 
@@ -63,6 +63,7 @@ export async function fishingTab(f, id, damIds = null, names = {}) {
   const picker = damIds ? `<select class="picker" onchange="location.hash='#/r/'+this.value+'/report'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
   let out = `<div class="tabhead"><h2 class="tabtitle">River Report</h2>${picker}</div>`;
   if (f.river_report?.items?.length) out += reportSection(f.river_report.items);
+  else if (f.river_report) out += `<section class="panel"><h3 class="plain">River report</h3><p class="note">No recent reports. None of our sources has posted about this river in the last ${f.river_report.max_age_days || 60} days.</p></section>`;
   if (fr?.hot_fly) out += hotFlyCard(fr.hot_fly);
   out += `<p class="note">${esc(DRAFT)}</p>`;
   if (fr) {

@@ -26,6 +26,15 @@ struct FliesView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let items = feed.riverReport?.items, !items.isEmpty {
                 RiverReportSection(items: items)
+            } else if let r = feed.riverReport {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("River report").font(.headline)
+                    Text("No recent reports. None of our sources has posted about this river in the last \(r.maxAgeDays ?? 60) days.")
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .cardStyle()
             }
             if let hot = feed.flyReport?.hotFly {
                 HotFlyCard(hot: hot)
@@ -187,10 +196,11 @@ struct RiverReportSection: View {
                         }
                     }
                     ForEach(item.posts ?? [], id: \.self) { p in
+                        let label = p.title + (p.date.map { " · \($0)" } ?? "")
                         if let u = p.url, let url = URL(string: u) {
-                            Link(p.title, destination: url).font(.footnote)
+                            Link(label, destination: url).font(.footnote)
                         } else {
-                            Text(p.title).font(.footnote)
+                            Text(label).font(.footnote)
                         }
                     }
                     if let reg = item.regulationNote {

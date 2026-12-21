@@ -328,6 +328,47 @@ def _age(d: str | None, today: Date) -> int | None:
         return None
 
 
+REPORT_MAX_DAYS = 60  # Charles 2026-12-20: never show a report older than this; newest report listed first
+
+
+def item_date(item: dict) -> str | None:
+    """Newest date in one stored report item (its own date, an AGFC entry, or a Flys & Guides post), yyyy-mm-dd."""
+    ds = [item.get("date"), (item.get("post") or {}).get("date")]
+    ds += [e.get("date") for e in item.get("entries") or []] + [p.get("date") for p in item.get("posts") or []]
+    return max((d for d in ds if isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d)), default=None)
+
+
+def recent_report(report: dict | None, today: Date, max_days: int = REPORT_MAX_DAYS) -> dict | None:
+    """The river report as the apps show it: only reports from the last `max_days` days, newest first.
+    Undated pieces are dropped too, since their age can't be shown. Items keep their shape, plus `latest_date`.
+    An empty `items` list means no source has a recent report (the apps say so)."""
+    if report is None:
+        return None
+
+    def fresh(d) -> bool:
+        a = _age(d, today)
+        return a is not None and -1 <= a <= max_days  # -1: a report dated tomorrow by time-zone skew
+
+    items = []
+    for item in report.get("items", []):
+        i = dict(item)
+        if "entries" in i:
+            i["entries"] = sorted((e for e in i["entries"] or [] if fresh(e.get("date"))), key=lambda e: e["date"], reverse=True)
+        if "posts" in i:
+            i["posts"] = sorted((p for p in i["posts"] or [] if fresh(p.get("date"))), key=lambda p: p["date"], reverse=True)
+        if i.get("post") and not fresh(i["post"].get("date")):
+            del i["post"]
+        if i.get("date") and not fresh(i["date"]):
+            continue  # a single-report source (Orvis, Rouse) whose report is stale
+        d = item_date(i)
+        if not fresh(d):
+            continue
+        i["latest_date"] = d
+        items.append(i)
+    items.sort(key=lambda i: i["latest_date"], reverse=True)  # stable: same-day sources keep their listed order
+    return {**report, "items": items, "max_age_days": max_days}
+
+
 def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
     """Every dated (fly, source) signal in a stored river report, newest first.
     basis: 'working' (the report says it is catching fish), 'top_pick' (first on a ranked list) or 'named'."""
