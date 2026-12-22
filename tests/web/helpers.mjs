@@ -1,0 +1,75 @@
+// Runs the published web app modules and the TV page's own script in Node, with a fixed clock and a tiny fake page.
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { mock } from 'node:test';
+
+const root = new URL('../../docs/', import.meta.url);
+globalThis.document = { baseURI: 'https://example.test/app/' };
+globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+
+await import(new URL('app/js/check.js', root));
+export const gen = await import(new URL('app/js/gen.js', root));
+export const schedule = await import(new URL('app/js/schedule.js', root));
+export const river = await import(new URL('app/js/river.js', root));
+
+export const NOW = Date.parse('2026-12-22T17:00:00-06:00'); // the R1 directive's fixed clock; the fresh reading is the hour ending 4 PM
+mock.timers.enable({ apis: ['Date'], now: NOW });
+
+const DAMS = {
+  greers_ferry: { id: 'greers_ferry', name: 'Greers Ferry', river: 'Little Red River', units: 2, unit_mw: 48, unit_cfs: 3400 },
+  bull_shoals: { id: 'bull_shoals', name: 'Bull Shoals', river: 'White River', units: 8, unit_mw: 43, unit_cfs: 2650 },
+  norfork: { id: 'norfork', name: 'Norfork', river: 'North Fork River', units: 2, unit_mw: 41, unit_cfs: 3100 },
+  beaver: { id: 'beaver', name: 'Beaver', river: 'White River (Beaver tailwater)', units: 2, unit_mw: 56, unit_cfs: 3800 },
+};
+export const day = (n) => new Date(Date.parse('2026-12-22T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const flat = (v) => Array(24).fill(v);
+
+/** A healthy TEST feed (simulated numbers; never published). `gens` = MWh for the last hours, newest last (earlier hours of the 48 are zero); everything else can be overridden. */
+export function makeFeed({ dam = 'greers_ferry', gens = [0, 0, 0, 0], release, spill = 0, turbine, hourStart = '2026-12-22T15:00:00-06:00', schedule, forecast, current = {} } = {}) {
+  const d = DAMS[dam];
+  const t0 = Date.parse(hourStart);
+  const g = gens[gens.length - 1];
+  const tq = turbine ?? Math.round((g / d.unit_mw) * d.unit_cfs) + 20;
+  return {
+    schema: 1, generated_at: '2026-12-22T22:50:00+00:00', dam: { ...d },
+    current: { hour_start: hourStart, gen_mwh: g, units_equiv: +(g / d.unit_mw).toFixed(2), turbine_cfs: tq, spill_cfs: spill, release_cfs: release === undefined ? tq + (spill ?? 0) : release, lake_ft: 455.24, tailwater_ft: 266.34, lake_vs_top_conservation_ft: -6.8, ...current },
+    schedule: schedule ?? [{ date: day(0), scheduled_mw: flat(0), actual_mwh: flat(null) }, { date: day(1), scheduled_mw: flat(0), actual_mwh: flat(null) }],
+    forecast: forecast ?? [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), p_generate: n === 3 ? 0.204 : 0.1, hourly_p: flat(0.05), likely_units: flat(0) })),
+    rain_forecast: [], flies: [{ name: `${d.name} fly` }],
+    hourly: { rows: [...Array(Math.max(0, 48 - gens.length)).fill(gens.some((v) => v != null) ? 0 : null), ...gens].map((v, i, a) => [new Date(t0 - (a.length - 1 - i) * 3600e3).toISOString(), v, null, null, null, 455, 266]) },
+  };
+}
+
+/** Loads docs/display/index.html's script. `feeds[id]` is the JSON served, or undefined for a 404, or 'hang'. */
+export async function tv(query, feeds) {
+  const html = readFileSync(new URL('display/index.html', root), 'utf8');
+  const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
+  const els = {};
+  const el = (id) => (els[id] ??= {
+    id, className: '', _h: '', dataset: {}, classList: { add() {}, remove() {}, contains: () => false }, addEventListener() {}, querySelectorAll: () => [], focus() {},
+    set innerHTML(v) { this._h = String(v); }, get innerHTML() { return this._h; },
+    set textContent(v) { this._h = String(v); }, get textContent() { return this._h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); },
+  });
+  for (const [, id] of html.matchAll(/id="([\w]+)"/g)) el(id);
+  const intervals = [], timeouts = [];
+  const ctx = vm.createContext({
+    console, Intl, Date, URL, URLSearchParams, setTimeout: (f, ms) => timeouts.push({ f, ms }), clearTimeout() {}, clearInterval() {},
+    setInterval: (f, ms) => { intervals.push({ f, ms }); return intervals.length; }, addEventListener() {}, localStorage: globalThis.localStorage,
+    history: { replaceState() {} }, getComputedStyle: () => ({ gridTemplateColumns: '' }),
+    location: { search: query, href: 'https://example.test/display/' + query, origin: 'https://example.test', pathname: '/display/', reload() {} },
+    document: { getElementById: (id) => els[id] ?? null, body: el('body') },
+    fetch: async (u) => {
+      const id = u.match(/data\/(\w+)\.json/)[1];
+      const f = id === 'index' ? undefined : feeds[id];
+      if (f === 'hang') return new Promise(() => {});
+      return { ok: f !== undefined, status: f === undefined ? 404 : 200, json: async () => { if (typeof f === 'string') return JSON.parse(f); return structuredClone(f); } };
+    },
+  });
+  ctx.window = ctx;
+  vm.runInContext(readFileSync(new URL('app/js/check.js', root), 'utf8'), ctx);
+  vm.runInContext(script, ctx);
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  await settle();
+  const every = (ms) => intervals.filter((i) => i.ms === ms).forEach((i) => i.f());
+  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, html: (id) => els[id].innerHTML, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, timeouts, settle };
+}
