@@ -89,6 +89,16 @@ jobs:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
         run: python backend/collect.py
 
+      # Before the commit on purpose: if the issue can't be opened, data/watch.json is put back, so the next
+      # run finds the same change again instead of losing it.
+      - name: Open a review issue if a regulation or research source changed or can't be checked
+        if: hashFiles('data/watch-changed.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/issues -f title="Review fishing regulations/research sources $(date -u +%F)" -F body=@data/watch-changed.txt \
+            || { echo "::warning::could not open the review issue; will retry next run"; git checkout -- data/watch.json; }
+
       - name: Commit new SWPA schedules to the archive
         run: |
           git config user.name "lrr-collector"
@@ -98,14 +108,6 @@ jobs:
             git commit -m "Archive SWPA schedules $(date -u +%FT%H:%MZ)"
             git push
           fi
-
-      - name: Open a review issue if AGFC regulations or research sources changed
-        if: hashFiles('data/watch-changed.txt') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          body="$(printf 'The weekly check found a change on these sources. Review them and update data/regulations or data/research by hand, then bump \`updated\` and \`next_review\`.\n\n'; sed 's/^/- /' data/watch-changed.txt)"
-          gh api repos/${{ github.repository }}/issues -f title="Review fishing regulations/research: source changed $(date -u +%F)" -f body="$body"
 
       - name: Build site
         run: |
