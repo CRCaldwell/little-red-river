@@ -102,8 +102,23 @@ srv.listen(0, async () => {
     open('tv-rotated-to-failed-river', '/display/?dam=norfork,bull_shoals', 1280, 720, failures, async (p) => { await p.clock.runFor(30500); }),
     open('home-page-failures', '/', 1200, 1500, failures),
   ]);
+  // Re-review B1-R01 to B1-R03: odds-only forecast for Greers Ferry; two scheduled periods plus an odds-only estimate for Bull Shoals.
+  const oddsDay = (n, p) => ({ date: day(n), p_generate: 0.9, expected_mwh: 120, hourly_p: Array(24).fill(p) });
+  const rereview = {
+    greers_ferry: (d) => ({ ...d, schedule: [], forecast: [0, 1, 2].map((n) => oddsDay(n, 0.4)) }),
+    bull_shoals: (d) => ({ ...d, schedule: [{ date: day(1), scheduled_mw: Array(24).fill(0).map((v, h) => ([6, 7, 16, 17, 18, 19].includes(h) ? 43 : 0)) }], forecast: [oddsDay(1, 0.05)] }),
+  };
+  const rr = await Promise.all([
+    open('rereview-odds-now', '/app/#/r/greers_ferry/now', 375, 1100, rereview),
+    open('rereview-home', '/app/', 375, 1100, rereview),
+    open('rereview-two-periods', '/app/#/r/bull_shoals/now', 375, 1700, rereview),
+    open('rereview-warning', '/app/#/r/bull_shoals/generation', 375, 900, rereview),
+  ]);
+  assert.match(rr[0], /Only the odds are known for tomorrow: up to 40%/); assert.match(rr[0], /90% chance of generation/);
+  assert.match(rr[2], /Scheduled 1 unit, 6am–8am, 4pm–8pm/);
+  assert.match(rr[3], /SWPA has generation scheduled this day[\s\S]*about 120 MWh expected/);
   for (const i of [1, 2, 3, 5, 6, 7]) assert.match(out[i], /Generation status unknown/, 'page ' + i);
   assert.match(out[6], /Bull Shoals Dam/); assert.doesNotMatch(out[6], /Norfork|\d cfs/);
-  console.log('all', out.length + bad.length, 'pages, 4 tabs and 2 river switches passed');
+  console.log('all', out.length + bad.length + rr.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

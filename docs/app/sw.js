@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install; feed files are network-first with the last good copy
 // kept for when there is no signal on the river.
-const VERSION = 'at-web-15';
+const VERSION = 'at-web-16';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/util.js', 'js/gen.js', 'js/check.js', 'js/map.js', 'js/maptab.js', 'js/river.js', 'js/fishing.js', 'js/icons.js', 'js/schedule.js', 'js/radar.js', 'basemap.json', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

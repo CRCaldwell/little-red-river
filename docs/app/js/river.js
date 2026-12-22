@@ -1,6 +1,6 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago } from './util.js';
-import { nextGeneration, windowSummary, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, UNKNOWN_NOTE } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, UNKNOWN_NOTE } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
@@ -15,14 +15,18 @@ export function twoDayStrip(raw, { big = false } = {}) {
   const cells = [...dayHours(f, t), ...dayHours(f, tm)];
   const gap = (from) => { const n = cells.slice(from, from + 24).filter((c) => c.na).length; return n === 24 ? 'all' : n ? 'some' : ''; };
   const say = (kind, text) => { const d2 = [gap(0) === kind && 'today', gap(24) === kind && 'tomorrow'].filter(Boolean).join(' or '); return d2 ? `<p class="unk">${text} for ${d2}.</p>` : ''; };
+  const odds = [['today', 0], ['tomorrow', 24]].map(([name, from]) => {
+    const p = cells.slice(from ? from : d.hour, from + 24).filter((c) => c.chance).map((c) => c.p);
+    return p.length ? `<p class="unk">Only the odds are known for ${name}: up to ${pct(Math.max(...p))} in ${from ? 'any' : 'any remaining'} hour.</p>` : '';
+  }).join('');
   const top = Math.max(1, f.dam.units || 0, ...cells.map((c) => c.units || 0));
   const bh = big ? 54 : 22;
   const bars = cells.map((c, i) => {
-    const h = c.na ? bh : c.on ? 6 + bh * Math.min(1, (c.units ?? 1) / top) : 3;
-    const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.on ? `${c.units ? `${c.units} unit${c.units === 1 ? '' : 's'}` : 'generation'}${c.sched ? ' scheduled' : ' likely'}` : c.na ? 'no schedule or forecast' : c.low ? `${c.mw} MW scheduled (under half a unit)` : 'off'}`;
-    return `<i class="${c.na ? 'na' : c.on ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.on && c.units ? `<span>${c.units}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
+    const h = c.na ? bh : c.chance ? 3 + (bh - 3) * c.p : c.on ? 6 + bh * Math.min(1, (c.units ?? 1) / top) : 3;
+    const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.on ? `${c.units ? `${c.units} unit${c.units === 1 ? '' : 's'}` : 'generation'}${c.sched ? ' scheduled' : ' likely'}` : c.na ? 'no schedule or forecast' : c.chance ? `${pct(c.p)} chance of generation` : c.low ? `${c.mw} MW scheduled (under half a unit)` : 'off'}`;
+    return `<i class="${c.na || c.chance ? 'na' : c.on ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.on && c.units ? `<span>${c.units}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
   }).join('');
-  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>${say('all', 'Schedule and forecast unavailable')}${say('some', 'Some hours of the schedule or forecast are missing')}`;
+  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>${say('all', 'Schedule and forecast unavailable')}${say('some', 'Some hours of the schedule or forecast are missing')}${odds}`;
   if (!big) return `${strip}<div class="tds-l"><span>Today</span><span class="tds-tm"><span>Tomorrow</span><em><b class="k-full">solid = SWPA schedule · faded = likely</b><b class="k-short">faded = likely</b></em></span></div>`;
   const labels = [0, 6, 12, 18, 24, 30, 36, 42].map((i) => `<span style="left:${(i / 48) * 100}%" class="${i % 24 ? (i % 12 ? 'minor' : '') : 'day'}">${i % 24 ? hourLabel(i % 24) : i ? 'Tomorrow' : 'Today'}</span>`).join('');
   return `${strip}<div class="tds-h">${labels}</div>
@@ -110,10 +114,11 @@ export function nowTab(raw, id) {
 function outlookLine(d, f) {
   const cells = dayHours(f, d.date), run = cells.map((c, h) => (c.sched && c.on ? h : -1)).filter((h) => h >= 0);
   // The posted schedule outranks our forecast.
-  if (run.length) { const n = Math.max(...run.map((h) => cells[h].units || 0)); return `Scheduled${n ? ` ${n} unit${n === 1 ? '' : 's'}` : ''}, ${hourLabel(run[0])}–${hourLabel(run[run.length - 1] + 1)}`; }
+  const units = (list) => { const n = Math.max(...list), vary = list.some((u) => u !== n); return n ? ` ${vary ? 'up to ' : ''}${n} unit${n === 1 ? '' : 's'}` : ''; };
+  if (run.length) return `Scheduled${units(run.map((h) => cells[h].units || 0))}, ${stretches(run)}`;
   if (cells.some((c) => c.low)) return 'Low output scheduled';
   const on = d.likely_units.map((u, h) => (u > 0 ? h : -1)).filter((h) => h >= 0);
-  if (on.length) { const n = Math.max(...d.likely_units); return `Likely ${n} unit${n === 1 ? '' : 's'}, ${hourLabel(on[0])}–${hourLabel(on[on.length - 1] + 1)}`; }
+  if (on.length) return `Likely${units(on.map((h) => d.likely_units[h]))}, ${stretches(on)}`;
   if (known(d.likely_units) === 24) return 'Likely no generation';
   if (d.p_generate == null) return 'Forecast unavailable';
   const p = Math.max(d.p_generate, ...d.hourly_p);

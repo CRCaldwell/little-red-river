@@ -93,7 +93,8 @@
 
   /**
    * One day as 24 hours, from a checked feed. Each hour: `on` (at least half a unit), `units` (null if unknown),
-   * `mw` and `sched` (true = SWPA's schedule), `na` (true = nobody has told us).
+   * `mw` and `sched` (true = SWPA's schedule), `na` (true = nobody has told us),
+   * `chance` (true = we only have the odds, `p`, for this hour: low odds are not "off").
    * SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast,
    * but a forecast of "off" does not fill the hole: that hour stays unknown.
    */
@@ -105,10 +106,10 @@
       if (mw !== null) {
         // Without the size of one unit we can't tell a small run from a large one, so any output counts.
         var on = unit ? mw >= unit * HALF_UNIT : mw > 0;
-        out.push({ on: on, low: mw > 0 && !on, units: on ? (unit ? Math.max(1, Math.round(mw / unit)) : null) : 0, mw: mw, p: p, sched: true, na: false });
+        out.push({ on: on, low: mw > 0 && !on, units: on ? (unit ? Math.max(1, Math.round(mw / unit)) : null) : 0, mw: mw, p: p, sched: true, na: false, chance: false });
       } else {
         var likely = lu !== null ? lu > 0 : p !== null && p >= (threshold || 0.5);
-        out.push({ on: likely, low: false, units: likely ? lu : 0, mw: null, p: p, sched: false, na: !likely && (posted || (lu === null && p === null)) });
+        out.push({ on: likely, low: false, units: likely ? lu : 0, mw: null, p: p, sched: false, na: !likely && (posted || (lu === null && p === null)), chance: !likely && !posted && lu === null && p !== null });
       }
     }
     return out;

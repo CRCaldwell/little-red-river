@@ -1,7 +1,7 @@
 // Schedule and Generation tabs, laid out like the Apple apps (ScheduleView.swift, ForecastView.swift).
 import { esc, fmt, pct, risk, hourLabel, central, todayStr, addDays, panel, note } from './util.js';
 import { icon } from './icons.js';
-import { checkFeed, dayHours, calmHours, known, sum } from './gen.js';
+import { checkFeed, stretches, dayHours, calmHours, known, sum } from './gen.js';
 
 const WEEK_RANGE = [-2, 1];
 const dt = (d) => { const [y, m, n] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, n, 12)); };
@@ -180,15 +180,15 @@ function dayCard(d, rain, f) {
   let units = '';
   if (on.length) {
     // Worked out from the hourly forecast itself, so a missing summary field can't turn it into "no generation".
-    const top = Math.max(...lu), start = on[0], end = on[on.length - 1] + 1;
-    units = `<p class="uline">Likely ${top > 1 ? 'up to ' : ''}${top} unit${top === 1 ? '' : 's'}, ${hourLabel(start)}–${hourLabel(end)} (${on.length} h${on.length < end - start ? ', on and off' : ''})</p>`;
+    const top = Math.max(...lu);
+    units = `<p class="uline">Likely ${top > 1 ? 'up to ' : ''}${top} unit${top === 1 ? '' : 's'}, ${stretches(on)} (${on.length} h)</p>`;
     const lv = [...new Set(on.map((h) => lu[h]))].sort((a, b) => b - a);
     if (lv.length > 1) units += note(lv.map((n) => `${n} unit${n === 1 ? '' : 's'}: ${on.filter((h) => lu[h] === n).length} h`).join(' · '));
   } else if (full) units = '<p class="uline">Likely no generation</p>';
   if (dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
   if (known(lu) && !full) units += '<p class="unk">Some hours are missing from this forecast.</p>';
   if (known(lu)) units += '<p class="note tiny">Based on the recent pattern. It is often off by a few unit-hours.</p>';
-  else if (d.p_generate >= 0.3 && d.expected_mwh != null) units = note(`If they run: about ${fmt(d.expected_mwh)} MWh expected`);
+  else if (d.p_generate >= 0.3 && d.expected_mwh != null) units += note(`If they run: about ${fmt(d.expected_mwh)} MWh expected`);
   return `<section class="panel fday"><div class="fhead"><b>${esc(title)}</b><span><strong style="color:${risk(d.p_generate)}">${pct(d.p_generate)}</strong> <small>chance</small></span></div>
     ${bar}<div class="hrs"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
     <div class="fmeta"><span>${calm ? `${icon('fish')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : ''}</span></div>${units}</section>`;

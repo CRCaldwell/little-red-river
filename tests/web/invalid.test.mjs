@@ -161,3 +161,42 @@ test('B1-09: old bars, strip and flies are removed as graphics too, not only as 
   t.rotate();
   for (const id of ['bars', 'strip', 'hrs', 'hrs2', 'calm', 'flies', 'updated']) assert.equal(t.html(id), '', id);
 });
+
+// ---------- Re-review findings B1-R01 to B1-R03 ----------
+test('B1-R01: two scheduled periods stay two periods (Norfork\'s real SWPA schedule for Dec 22, 2026)', () => {
+  const mw = [0, 0, 0, 0, 0, 0, 40, 40, 0, 0, 0, 0, 0, 0, 0, 0, 40, 40, 40, 40, 0, 0, 0, 0];
+  const now = river.nowTab(makeFeed({ dam: 'norfork', schedule: [{ date: day(0), scheduled_mw: mw }] }), 'norfork');
+  assert.match(now, /Scheduled 1 unit, 6am–8am, 4pm–8pm</);
+  assert.doesNotMatch(now, /6am–8pm/);
+});
+test('B1-R01: forecast periods are kept apart too, on the Now and Generation tabs', () => {
+  const lu = flat(0).map((v, h) => (h === 6 || h === 7 ? 2 : h === 16 || h === 23 ? 1 : 0));
+  const f = makeFeed({ schedule: [], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: flat(0.5), likely_units: lu }] });
+  assert.match(river.nowTab(f, 'greers_ferry'), /Likely up to 2 units, 6am–8am, 4pm–5pm, 11pm–12am</);
+  assert.match(schedule.forecastTab(f), /Likely up to 2 units, 6am–8am, 4pm–5pm, 11pm–12am \(4 h\)/);
+});
+
+test('B1-R02: hours with only a chance are never "off", and the chance is shown', () => {
+  const f = makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: flat(0.4) })) });
+  const now = river.nowTab(f, 'greers_ferry');
+  assert.equal((now.match(/(Today|Tomorrow) [^":]*: 40% chance of generation"/g) || []).length, 48);
+  assert.doesNotMatch(now, /(Today|Tomorrow) [^":]*: off"/);
+  assert.match(now, /Only the odds are known for tomorrow: up to 40% in any hour/);
+  assert.match(now, /Generation likely/);
+  assert.equal(next(f), 'Hours not known · 90% chance of generation Tomorrow');
+});
+test('B1-R02 controls: a scheduled zero is still "off", and a likely hour is still "likely"', () => {
+  assert.match(river.nowTab(makeFeed(), 'greers_ferry'), /Tomorrow noon: off"/);
+  const f = makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: at(flat(0.1), 12, 0.8) })) });
+  assert.match(river.nowTab(f, 'greers_ferry'), /Tomorrow noon: generation likely"/);
+  assert.equal(next(f), 'Tomorrow noon–1pm (80%)');
+});
+
+test('B1-R03: the estimate is added to the "SWPA has generation scheduled" warning, not put in its place', () => {
+  const fc = [{ date: day(1), p_generate: 0.6, expected_mwh: 120, hourly_p: flat(0.05) }];
+  const both = schedule.forecastTab(makeFeed({ schedule: [{ date: day(1), scheduled_mw: flat(48) }], forecast: fc }));
+  assert.match(both, /SWPA has generation scheduled this day[\s\S]*about 120 MWh expected/);
+  const alone = schedule.forecastTab(makeFeed({ schedule: [], forecast: fc }));
+  assert.match(alone, /about 120 MWh expected/);
+  assert.doesNotMatch(alone, /SWPA has generation scheduled/);
+});
