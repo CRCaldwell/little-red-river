@@ -7,6 +7,7 @@ const root = new URL('../../docs/', import.meta.url);
 globalThis.document = { baseURI: 'https://example.test/app/' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
+await import(new URL('app/js/check.js', root));
 export const gen = await import(new URL('app/js/gen.js', root));
 export const schedule = await import(new URL('app/js/schedule.js', root));
 export const river = await import(new URL('app/js/river.js', root));
@@ -23,7 +24,7 @@ const DAMS = {
 export const day = (n) => new Date(Date.parse('2026-12-22T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export const flat = (v) => Array(24).fill(v);
 
-/** A healthy TEST feed (simulated numbers; never published). `gens` = MWh for the last hours, newest last; everything else can be overridden. */
+/** A healthy TEST feed (simulated numbers; never published). `gens` = MWh for the last hours, newest last (earlier hours of the 48 are zero); everything else can be overridden. */
 export function makeFeed({ dam = 'greers_ferry', gens = [0, 0, 0, 0], release, spill = 0, turbine, hourStart = '2026-12-22T15:00:00-06:00', schedule, forecast, current = {} } = {}) {
   const d = DAMS[dam];
   const t0 = Date.parse(hourStart);
@@ -35,7 +36,7 @@ export function makeFeed({ dam = 'greers_ferry', gens = [0, 0, 0, 0], release, s
     schedule: schedule ?? [{ date: day(0), scheduled_mw: flat(0), actual_mwh: flat(null) }, { date: day(1), scheduled_mw: flat(0), actual_mwh: flat(null) }],
     forecast: forecast ?? [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), p_generate: n === 3 ? 0.204 : 0.1, hourly_p: flat(0.05), likely_units: flat(0) })),
     rain_forecast: [], flies: [{ name: `${d.name} fly` }],
-    hourly: { rows: gens.map((v, i) => [new Date(t0 - (gens.length - 1 - i) * 3600e3).toISOString(), v, null, null, null, 455, 266]) },
+    hourly: { rows: [...Array(Math.max(0, 48 - gens.length)).fill(gens.some((v) => v != null) ? 0 : null), ...gens].map((v, i, a) => [new Date(t0 - (a.length - 1 - i) * 3600e3).toISOString(), v, null, null, null, 455, 266]) },
   };
 }
 
@@ -64,9 +65,11 @@ export async function tv(query, feeds) {
       return { ok: f !== undefined, status: f === undefined ? 404 : 200, json: async () => { if (typeof f === 'string') return JSON.parse(f); return structuredClone(f); } };
     },
   });
+  ctx.window = ctx;
+  vm.runInContext(readFileSync(new URL('app/js/check.js', root), 'utf8'), ctx);
   vm.runInContext(script, ctx);
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   await settle();
   const every = (ms) => intervals.filter((i) => i.ms === ms).forEach((i) => i.f());
-  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, timeouts, settle };
+  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, html: (id) => els[id].innerHTML, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, timeouts, settle };
 }

@@ -80,7 +80,7 @@ test('partial coverage never claims nothing is planned', () => {
 test('48-hour chart tells missing hours from zero hours', () => {
   const h = river.nowTab(makeFeed({ gens: [0, null, 90, 0] }), 'greers_ferry');
   assert.equal((h.match(/class="na"><title>[^<]*no reading/g) || []).length, 1);
-  assert.equal((h.match(/class="off"><title>[^<]*: 0 MWh/g) || []).length, 2);
+  assert.equal((h.match(/class="off"><title>[^<]*: 0 MWh/g) || []).length, 46);
   assert.match(h, /1 hour has no reading/);
   assert.doesNotMatch(river.nowTab(makeFeed({ gens: [0, null, 0, 0] }), 'greers_ferry'), /No generation in the last/);
 });

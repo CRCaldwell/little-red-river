@@ -1,0 +1,133 @@
+// One data check for every web page: the web app and home page import it (through gen.js), the TV display loads it
+// with a <script> tag, so it stays a plain script that older TV browsers can run.
+// Rule: a value that is missing, malformed or impossible becomes null ("unknown"). It never becomes zero, "off" or "calm".
+(function (root) {
+  'use strict';
+  var HOUR = 3600e3;
+  var HALF_UNIT = 0.5; // a "unit running" starts at half a unit, as in the Apple apps
+
+  var done = new WeakSet(); // feeds that already went through checkFeed()
+
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function atLeast0(v) { return num(v) && v >= 0 ? v : null; }
+  function above0(v) { return num(v) && v > 0 ? v : null; }
+  function chance(v) { return num(v) && v >= 0 && v <= 1 ? v : null; }
+  function anyNum(v) { return num(v) ? v : null; }
+  function list(v) { return Array.isArray(v) ? v : []; }
+  function time(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) && !isNaN(Date.parse(v)) ? Date.parse(v) : null; }
+  function dateOk(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)); }
+  /** Always 24 entries, one per clock hour. A list of any other length can't be matched to hours, so all are unknown. */
+  function hours24(a, ok) {
+    var good = Array.isArray(a) && a.length === 24, out = [];
+    for (var h = 0; h < 24; h++) out.push(good ? ok(a[h]) : null);
+    return out;
+  }
+  function known(a) { return a.filter(function (v) { return v !== null; }).length; }
+  function sum(a) { return a.reduce(function (x, v) { return x + (v || 0); }, 0); }
+
+  function cleanCurrent(cur, unitMw, latest) {
+    var c = Object.assign({}, cur && typeof cur === 'object' ? cur : {});
+    ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs'].forEach(function (k) { c[k] = atLeast0(c[k]); });
+    ['lake_ft', 'tailwater_ft'].forEach(function (k) { c[k] = above0(c[k]); });
+    c.lake_vs_top_conservation_ft = anyNum(c.lake_vs_top_conservation_ft);
+    var t = time(c.hour_start);
+    if (t === null || t > latest) c.hour_start = null;
+    // units_equiv is only MWh divided by one unit's size and rounded, so near zero it proves nothing without the MWh.
+    var idle = c.units_equiv !== null && c.units_equiv < 0.05;
+    if (c.gen_mwh === null && idle) c.units_equiv = null;
+    if (c.gen_mwh === 0 && c.units_equiv !== null && !idle) c.gen_mwh = c.units_equiv = null; // the two disagree
+    if (c.gen_mwh !== null && c.units_equiv === null && unitMw) c.units_equiv = Math.round((c.gen_mwh / unitMw) * 100) / 100;
+    return c;
+  }
+
+  /** Hour-by-hour history with every missing hour put back as a row of nulls. */
+  function cleanRows(rows, latest) {
+    var at = {}, newest = null, oldest = null;
+    list(rows).forEach(function (r) {
+      var t = Array.isArray(r) ? time(r[0]) : null;
+      if (t === null || t > latest) return;
+      t = Math.floor(t / HOUR) * HOUR;
+      var v = [atLeast0(r[1]), atLeast0(r[2]), atLeast0(r[3]), atLeast0(r[4]), above0(r[5]), above0(r[6])], old = at[t];
+      at[t] = old ? v.map(function (x, i) { return x === null ? old[i] : x; }) : v;
+      newest = newest === null ? t : Math.max(newest, t);
+      oldest = oldest === null ? t : Math.min(oldest, t);
+    });
+    var out = [];
+    if (newest === null) return out;
+    for (var t = Math.max(oldest, newest - 45 * 24 * HOUR); t <= newest; t += HOUR) out.push([new Date(t).toISOString()].concat(at[t] || [null, null, null, null, null, null]));
+    return out;
+  }
+
+  /**
+   * A checked copy of one river's feed file, or null when the file isn't for the river that was asked for.
+   * `want` = {id, name, river} of the selected river; names that contradict it reject the file.
+   */
+  function checkFeed(f, want) {
+    if (!f || typeof f !== 'object' || !f.dam || typeof f.dam !== 'object') return null;
+    if (want) for (var k of ['id', 'name', 'river']) if (want[k] && (k === 'id' || f.dam[k] != null) && f.dam[k] !== want[k]) return null;
+    if (done.has(f)) return f;
+    var made = time(f.generated_at), latest = made === null ? Infinity : made + HOUR; // nothing can be measured after the feed was made
+    var out = Object.assign({}, f);
+    out.dam = Object.assign({}, f.dam, { units: above0(f.dam.units), unit_mw: above0(f.dam.unit_mw), top_conservation_ft: above0(f.dam.top_conservation_ft) });
+    out.current = cleanCurrent(f.current, out.dam.unit_mw, latest);
+    out.schedule = list(f.schedule).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
+      var mw = hours24(d.scheduled_mw, atLeast0);
+      return Object.assign({}, d, { scheduled_mw: mw, scheduled_mwh: known(mw) === 24 ? sum(mw) : null, actual_mwh: hours24(d.actual_mwh, atLeast0) });
+    });
+    out.forecast = list(f.forecast).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
+      return Object.assign({}, d, { p_generate: chance(d.p_generate), hourly_p: hours24(d.hourly_p, chance), likely_units: hours24(d.likely_units, atLeast0), expected_mwh: atLeast0(d.expected_mwh) });
+    });
+    out.rain_forecast = list(f.rain_forecast).filter(function (r) { return r && num(r.rain_in) && num(r.pop); });
+    out.hourly = Object.assign({}, f.hourly, { rows: cleanRows(f.hourly && f.hourly.rows, latest) });
+    done.add(out);
+    return out;
+  }
+
+  /** What the newest reading proves: 'running', 'zero' (a measured zero) or 'unknown'. Takes a checked feed. */
+  function reading(f) {
+    var c = f.current;
+    if (c.hour_start === null) return 'unknown';
+    if (c.gen_mwh > 0 || c.units_equiv > 0) return 'running';
+    return c.gen_mwh === 0 ? 'zero' : 'unknown';
+  }
+
+  /**
+   * One day as 24 hours, from a checked feed. Each hour: `on` (at least half a unit), `units` (null if unknown),
+   * `mw` and `sched` (true = SWPA's schedule), `na` (true = nobody has told us).
+   * SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast,
+   * but a forecast of "off" does not fill the hole: that hour stays unknown.
+   */
+  function dayHours(f, date, threshold) {
+    var s = f.schedule.filter(function (d) { return d.date === date; })[0], fc = f.forecast.filter(function (d) { return d.date === date; })[0];
+    var posted = !!s && known(s.scheduled_mw) > 0, unit = f.dam.unit_mw, out = [];
+    for (var h = 0; h < 24; h++) {
+      var mw = s ? s.scheduled_mw[h] : null, lu = fc ? fc.likely_units[h] : null, p = fc ? fc.hourly_p[h] : null;
+      if (mw !== null) {
+        // Without the size of one unit we can't tell a small run from a large one, so any output counts.
+        var on = unit ? mw >= unit * HALF_UNIT : mw > 0;
+        out.push({ on: on, low: mw > 0 && !on, units: on ? (unit ? Math.max(1, Math.round(mw / unit)) : null) : 0, mw: mw, p: p, sched: true, na: false });
+      } else {
+        var likely = lu !== null ? lu > 0 : p !== null && p >= (threshold || 0.5);
+        out.push({ on: likely, low: false, units: likely ? lu : 0, mw: null, p: p, sched: false, na: !likely && (posted || (lu === null && p === null)) });
+      }
+    }
+    return out;
+  }
+
+  /** Longest daylight run (5am to 8pm) that both the schedule and the forecast call quiet: [first hour, last hour], or null. */
+  function calmHours(f, date) {
+    var fc = f.forecast.filter(function (d) { return d.date === date; })[0];
+    if (!fc || known(fc.hourly_p) < 24) return null; // a missing hour is not a calm hour
+    var best = null, start = null;
+    dayHours(f, date).forEach(function (c, h) {
+      if (h < 5 || h > 20) return;
+      if (c.p < 0.15 && !c.on && !c.low && !c.na && !(fc.likely_units[h] > 0)) {
+        if (start === null) start = h;
+        if (!best || h - start > best[1] - best[0]) best = [start, h];
+      } else start = null;
+    });
+    return best && best[1] - best[0] >= 2 ? best : null;
+  }
+
+  root.feedCheck = { num: num, checkFeed: checkFeed, reading: reading, dayHours: dayHours, calmHours: calmHours, known: known, sum: sum };
+})(typeof window !== 'undefined' ? window : globalThis);

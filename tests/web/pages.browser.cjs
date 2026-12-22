@@ -72,6 +72,26 @@ srv.listen(0, async () => {
     if (t === 'schedule') assert.match(text, /Schedule unavailable/);
     assert.doesNotMatch(text, /likely calm|no generation|not generating|likely off/i, t);
   }));
+  // Malformed, partial and contradictory data (independent review B1-01 to B1-09) on the real pages.
+  const day = (n) => new Date(now.getTime() + (n - 0.5) * 864e5).toISOString().slice(0, 10);
+  const holes = Array(24).fill(0).map((v, h) => (h === 12 ? 48 : h === 3 ? null : v));
+  const damaged = {
+    greers_ferry: (d) => ({ ...d, current: { ...NULLS, hour_start: 'bad', release_cfs: '', units_equiv: false }, schedule: [{ date: day(1), scheduled_mw: holes, actual_mwh: [] }], forecast: [{ date: day(1), p_generate: null, likely_units: Array(24).fill(null), hourly_p: Array(24).fill(-1) }] }),
+    bull_shoals: (d) => ({ ...d, dam: { ...d.dam, name: 'Greers Ferry', river: 'Little Red River' } }),
+  };
+  const bad = await Promise.all([
+    open('damaged-home', '/app/', 375, 900, damaged),
+    open('damaged-now', '/app/#/r/greers_ferry/now', 375, 900, damaged),
+    open('damaged-schedule', '/app/#/r/greers_ferry/schedule', 375, 900, damaged, async (p) => { const b2 = p.locator(`[data-d="${day(1)}"]`); if (await b2.count()) await b2.click(); }),
+    open('damaged-generation', '/app/#/r/greers_ferry/generation', 375, 900, damaged),
+    open('damaged-white-river', '/app/#/r/bull_shoals/now', 375, 900, damaged),
+    open('damaged-landing', '/', 1200, 1500, damaged),
+    open('damaged-tv', '/display/?dam=greers_ferry', 1280, 720, damaged),
+    open('damaged-tv-name', '/display/?dam=bull_shoals', 1280, 720, damaged),
+  ]);
+  for (const [i, t] of bad.entries()) { assert.doesNotMatch(t, /likely calm|none planned|\b0(\.0)? ?cfs|NaN|undefined|Invalid/i, 'damaged ' + i); assert.match(t, /unknown|cannot be verified/i, 'damaged ' + i); }
+  assert.match(bad[2], /at least 48 MWh/); assert.match(bad[2], /1 hour is missing/);
+  assert.match(bad[6], /Scheduled: 12p \(some hours missing\)/); assert.match(bad[7], /Bull Shoals Dam/); assert.doesNotMatch(bad[7], /Greers Ferry|\d cfs/);
   const out = await Promise.all([
     open('web-normal', '/app/', 1200, 1000),
     open('web-failures', '/app/', 1200, 1000, failures),
@@ -84,6 +104,6 @@ srv.listen(0, async () => {
   ]);
   for (const i of [1, 2, 3, 5, 6, 7]) assert.match(out[i], /Generation status unknown/, 'page ' + i);
   assert.match(out[6], /Bull Shoals Dam/); assert.doesNotMatch(out[6], /Norfork|\d cfs/);
-  console.log('all', out.length, 'pages, 4 tabs and 2 river switches passed');
+  console.log('all', out.length + bad.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

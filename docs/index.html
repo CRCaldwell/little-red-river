@@ -256,7 +256,7 @@ footer a{color:var(--mut)}
 const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'Upper White River' };
 const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', norfork: 'Norfork Dam', beaver: 'Beaver Dam' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (v, d = 0) => (v == null || isNaN(v)) ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+const num = (v, d = 0) => !Number.isFinite(v) ? '–' : v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 
 async function webAppOnline() {
   try { const r = await fetch('/app/manifest.webmanifest', { method: 'HEAD', cache: 'no-cache' }); return r.ok; } catch { return false; }
@@ -269,11 +269,11 @@ async function liveStrip() {
   const feeds = await Promise.all(idx.dams.map((d) => fetch(`/data/${d.id}.json`, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)));
   const cards = idx.dams.map((d, i) => {
     // A river that fails to load stays on the page as unknown; it is never dropped or filled from another river.
-    const f = feeds[i]?.dam?.id === d.id ? feeds[i] : { dam: d };
-    const c = f.current || {};
+    const f = gen.checkFeed(feeds[i], d) || gen.checkFeed({ dam: d });
+    const c = f.current;
     const st = gen.genStatus(f);
     return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
-      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${st === 'unknown' ? `<p class="unk">${esc(gen.UNKNOWN_NOTE)}</p>` : ''}
+      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' && c.units_equiv != null ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${st === 'unknown' ? `<p class="unk">${esc(gen.UNKNOWN_NOTE)}</p>` : ''}
       <div class="nums"><span>Release<b>${c.release_cfs == null ? 'unavailable' : num(c.release_cfs) + ' cfs'}</b></span><span>Lake<b>${c.lake_ft == null ? 'unavailable' : num(c.lake_ft, 1) + ' ft'}</b></span></div>
       <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p></a>`;
   }).join('');
