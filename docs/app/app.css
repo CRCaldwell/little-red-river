@@ -166,7 +166,7 @@ header.band{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-
 .card.small>:not(.outline){max-width:calc(64% - 34px)}.card.small>.ch{max-width:none}
 .cards>.card{container-type:inline-size}
 @container (min-width:480px){.card .ch{position:static}.card .ch .outline{position:absolute;right:20px;top:92px;width:38%;height:140px;filter:drop-shadow(0 0 12px rgba(115,189,238,.35))}
- .card:not(.small)>.pill,.card:not(.small)>.picks,.card:not(.small)>.measured{max-width:calc(62% - 36px)}.card .picks p{max-width:none}}
+ .card:not(.small)>.pill,.card:not(.small)>.picks{max-width:calc(62% - 36px)}.card .picks p{max-width:none}}
 .grow{flex:1}
 .picks small{display:block;font-size:10px;font-weight:600;color:var(--mut);letter-spacing:.03em}.picks p{margin:2px 0 0;max-width:260px;text-shadow:0 0 2px #0a1219,0 0 6px rgba(10,18,25,.8)}
 .bstats{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap}
@@ -338,11 +338,10 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 #mapbox svg{height:min(440px,70vh);max-height:none}
 .kb p{font-size:14px;margin:6px 0}
 
-/* Safety states: grey and hatched means we don't know, never calm */
-.s-release{color:var(--on);background:rgba(242,92,92,.2)}.s-due{color:var(--soon);background:rgba(250,189,64,.2)}
-.s-unknown,.s-delayed{color:#dfe5ee;background:rgba(223,229,238,.14);border-style:dashed}.s-unknownx{color:#aeb7c4}
-.card.st-release{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-due{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}
-.card.st-unknown,.card.st-delayed{--tint:rgba(174,183,196,.16);--edge:rgba(174,183,196,.45)}
-.measured{margin:6px 0 0;font-size:12.5px;line-height:1.35;color:var(--mut)}
-.st-unknown .measured,.st-delayed .measured,.s-unknown+.measured,.s-delayed+.measured,.tds+.measured{color:#ffe2a0}
+/* Unknown is grey and hatched, never the calm green */
+.s-unknown{color:#dfe5ee;background:rgba(223,229,238,.14);border-style:dashed}.s-unknownx{color:#aeb7c4}
+.card.st-unknown{--tint:rgba(174,183,196,.16);--edge:rgba(174,183,196,.45)}
+.unk{margin:6px 0 0;font-size:12.5px;line-height:1.35;color:#ffe2a0}
+@container (min-width:480px){.card:not(.small)>.unk{max-width:calc(62% - 36px)}}
 .tds i.na{background:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 2px,transparent 2px 5px)}
+.tds+.unk{max-width:none!important}svg.bars .na{fill:rgba(174,183,196,.18)}

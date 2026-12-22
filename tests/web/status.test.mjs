@@ -1,98 +1,93 @@
-// Failure scenarios for generation status. Every one runs through the web app AND the TV page, which must agree.
-// Run: node --test "tests/web/*.test.mjs"
+// R1 directive S-01: missing data is "unknown", never zero, "off" or "nothing planned".
+// Status scenarios run through the web app AND the TV page. Run: node --test "tests/web/*.test.mjs"
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gen, river, makeFeed, tv, NOW, setNow, day, flat } from './helpers.mjs';
+import { gen, river, schedule, makeFeed, tv, day, flat } from './helpers.mjs';
 
-const HR = 3600e3;
 const nulls = { hour_start: null, gen_mwh: null, units_equiv: null, turbine_cfs: null, spill_cfs: null, release_cfs: null };
-const at = (h) => flat(0).map((_, i) => (i === h ? 48 : 0));
+const REASSURING = /no generation observed|not generating|likely calm|none planned|none scheduled|no generation scheduled|no generation in the|\b0 ?cfs|\b0 ?MWh/i;
 
-const SCENARIOS = [
-  ['turbines off, total release confirmed low', {}, 'off'],
-  ['audit S-01: every reading, schedule and forecast missing', { current: nulls, schedule: [], forecast: [] }, 'unknown'],
-  ['readings missing but schedule says off', { current: nulls }, 'unknown'],
-  ['generation missing, lake and release present', { current: { gen_mwh: null, units_equiv: null } }, 'unknown'],
-  ['reading has no time', { current: { hour_start: null } }, 'unknown'],
-  ['reading has an unreadable time', { current: { hour_start: 'soon' } }, 'unknown'],
-  ['reading stamped in the future', { hourStart: '2026-12-22T19:00:00-06:00' }, 'unknown'],
-  ['negative generation', { current: { gen_mwh: -5, units_equiv: -0.1 } }, 'unknown'],
-  ['generation sent as text', { current: { gen_mwh: '0', units_equiv: '0' } }, 'unknown'],
-  ['old generation reading in a freshly built feed', { hourStart: '2026-12-22T10:00:00-06:00' }, 'delayed'],
-  ['old reading that was generating', { gens: [90], hourStart: '2026-12-22T10:00:00-06:00' }, 'delayed'],
-  ['turbines off, release missing', { release: null }, 'unknown'],
-  ['turbines off, spillway missing, "total" is only turbine flow', { spill: null }, 'unknown'],
-  ['audit S-06: turbines off, 10,000 cfs released', { release: 10000, spill: 9980 }, 'release'],
-  ['Beaver gates open with no generation (9,706 cfs, as recorded)', { dam: 'beaver', release: 9706, spill: 9686 }, 'release'],
-  ['Norfork normal off flow of 205 cfs is not a release alarm', { dam: 'norfork', turbine: 20, release: 205 }, 'off'],
-  ['full generation', { gens: [0, 90, 90, 90] }, 'on'],
-  ['first partial hour of a start-up is not minimum flow', { gens: [0, 0, 0, 12] }, 'on'],
-  ['steady Bull Shoals minimum flow', { dam: 'bull_shoals', gens: [7.5, 7.5, 7.5, 7.5] }, 'minimum'],
-  ['steady low generation with the gates open', { dam: 'bull_shoals', gens: [7.5, 7.5, 7.5, 7.5], spill: 8000 }, 'release'],
-  ['low generation with no history to compare', { gens: [12] }, 'on'],
-  ['scheduled to be running this hour', { schedule: [{ date: day(0), scheduled_mw: at(16) }] }, 'due'],
-  ['scheduled later today', { schedule: [{ date: day(0), scheduled_mw: at(19) }] }, 'soon'],
-  ['a schedule with holes is not used', { schedule: [{ date: day(0), scheduled_mw: flat(null) }], forecast: [{ date: day(0), p_generate: 0.9, hourly_p: flat(0.9) }] }, 'soon'],
-];
+const UNKNOWN = {
+  'directive S-01: everything null': { current: nulls, schedule: null, forecast: null },
+  'everything absent': { current: 'absent', schedule: 'absent', forecast: 'absent' },
+  'everything empty or invalid': { current: { ...nulls, gen_mwh: 'n/a', units_equiv: 'n/a' }, schedule: [{ date: day(0), scheduled_mw: flat(null) }], forecast: [{ date: day(0), hourly_p: [] }] },
+};
+for (const [name, o] of Object.entries(UNKNOWN)) {
+  test(`${name}: web app, TV and chart all say unknown`, async () => {
+    const f = makeFeed({ gens: [null, null, null] });
+    for (const [k, v] of Object.entries(o)) if (v === 'absent') delete f[k]; else f[k] = v;
+    assert.equal(gen.genStatus(f), 'unknown');
+    assert.equal(gen.statusText.unknown, 'Generation status unknown');
+    assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'Schedule unavailable · forecast unavailable');
+    const now = river.nowTab(f, 'greers_ferry');
+    assert.match(now, /Generation status unknown/);
+    assert.match(now, /Release unavailable/);
+    assert.match(now, /No generation readings available/);
+    assert.equal((now.match(/no schedule or forecast"/g) || []).length, 48);
+    assert.doesNotMatch(now, REASSURING);
 
-for (const [name, opts, want] of SCENARIOS) {
-  test(`${name} -> ${want}`, async () => {
-    const f = makeFeed(opts);
-    assert.equal(gen.genStatus(f), want, 'web app');
-    const t = await tv(`?dam=${f.dam.id}`, { [f.dam.id]: f });
-    assert.equal(t.cls('status'), 'status ' + want, 'TV page');
-    assert.equal(t.text('status'), gen.statusText[want], 'TV wording matches the web app');
-    if (want !== 'off') {
-      const page = [gen.statusText[want], gen.readingLine(f), t.all()].join(' ');
-      assert.doesNotMatch(page, /not generating|likely calm/i);
-    }
-    if (want === 'unknown' || want === 'delayed') assert.match(gen.readingLine(f), /can't be verified|not reported/);
+    const t = await tv('?dam=greers_ferry', { greers_ferry: f });
+    assert.equal(t.text('status'), 'Generation status unknown');
+    assert.equal(t.cls('status'), 'status unknown');
+    assert.match(t.text('rel'), /unavailable/);
+    assert.match(t.text('todayLabel'), /schedule and forecast unavailable/);
+    assert.match(t.text('tomorrow'), /unavailable/);
+    assert.doesNotMatch(t.all(), REASSURING);
   });
 }
 
-test('a good reading expires on its own as the clock runs, with no new data', async () => {
+for (const [name, current] of Object.entries({
+  'generation null, release and lake present': { gen_mwh: null, units_equiv: null },
+  'generation absent': { gen_mwh: undefined, units_equiv: undefined },
+  'generation sent as text': { gen_mwh: '0', units_equiv: '0' },
+  'negative generation': { gen_mwh: -5, units_equiv: -0.1 },
+  'no measurement time': { hour_start: null },
+})) {
+  test(`${name}: unknown even though the schedule says off`, async () => {
+    const f = makeFeed({ current });
+    assert.equal(gen.genStatus(f), 'unknown');
+    assert.equal((await tv('?dam=greers_ferry', { greers_ferry: f })).text('status'), 'Generation status unknown');
+  });
+}
+
+test('control: a real observed zero says "No generation observed"', async () => {
   const f = makeFeed();
+  assert.equal(gen.statusText[gen.genStatus(f)], 'No generation observed');
   const t = await tv('?dam=greers_ferry', { greers_ferry: f });
-  assert.equal(t.text('status'), 'Not generating');
-  try {
-    setNow(NOW + 90 * 60e3); // 141 min after the hour ended: normal worst case
-    t.minute(); assert.equal(t.text('status'), 'Not generating'); assert.equal(gen.genStatus(f), 'off');
-    setNow(NOW + 2 * HR);
-    t.minute(); assert.equal(t.text('status'), 'Readings delayed'); assert.equal(gen.genStatus(f), 'delayed');
-  } finally { setNow(NOW); }
+  assert.equal(t.text('status'), 'No generation observed');
+  assert.match(t.text('rel'), /^20 cfs/);
+  assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'None planned or likely in the next 7 days');
 });
 
-test('the measurement time is shown, not the feed time (audit S-03)', async () => {
-  const f = makeFeed();
-  assert.equal(gen.readingLine(f), 'Measured 3pm–4pm · ended 51 min ago');
-  assert.match((await tv('?dam=greers_ferry', { greers_ferry: f })).text('measured'), /4:00 PM · 51 min ago/);
+test('any positive generation is never "No generation observed" (TV used to ignore anything under 10 MWh)', async () => {
+  const f = makeFeed({ dam: 'bull_shoals', gens: [7.5, 7.5, 7.5] });
+  assert.notEqual(gen.genStatus(f), 'off');
+  assert.equal((await tv('?dam=bull_shoals', { bull_shoals: f })).text('status'), 'Generating');
+});
+test('control: generating', async () => {
+  const f = makeFeed({ gens: [0, 90] });
+  assert.equal(gen.genStatus(f), 'on');
+  assert.equal((await tv('?dam=greers_ferry', { greers_ferry: f })).text('status'), 'Generating');
 });
 
-test('next line: nothing known is never "none planned"', () => {
-  assert.equal(gen.nextLine(makeFeed({ schedule: [], forecast: [] })), 'Next: No SWPA schedule available · forecast unavailable');
-});
-test('next line keeps the remaining odds visible (audit S-08)', () => {
-  assert.equal(gen.nextLine(makeFeed()), 'Next: None scheduled through tomorrow · forecast chance up to 20% (Fri, Dec 25)');
-});
-test('next line flags an earlier day with no data', () => {
-  const f = makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.9, hourly_p: flat(0.9), likely_units: at(14).map((v) => (v ? 1 : 0)) }] });
-  assert.match(gen.nextLine(f), /2pm–3pm · likely 1 unit · no data for today$/);
-});
-test('next line does not call scheduled minimum flow "none"', () => {
-  assert.match(gen.nextLine(makeFeed({ dam: 'bull_shoals', schedule: [{ date: day(0), scheduled_mw: flat(7) }] })), /Less than half a unit scheduled through today/);
+test('partial coverage never claims nothing is planned', () => {
+  const only = makeFeed({ forecast: [] }); // schedule covers today and tomorrow only
+  assert.match(gen.windowSummary(gen.nextGeneration(only)), /^Unknown · no schedule or forecast for Thu/);
+  const later = makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) }] });
+  assert.match(gen.windowSummary(gen.nextGeneration(later)), /likely 1 unit · no data for Today, Tomorrow$/);
 });
 
-test('two-day strip marks unknown hours instead of drawing 48 "off" bars', () => {
-  const s = river.twoDayStrip(makeFeed({ schedule: [], forecast: [] }));
-  assert.equal((s.match(/no schedule or forecast"/g) || []).length, 48);
-  assert.match(s, /No schedule or forecast for today or tomorrow/);
-  assert.doesNotMatch(s, /: (off|none)/);
+test('48-hour chart tells missing hours from zero hours', () => {
+  const h = river.nowTab(makeFeed({ gens: [0, null, 90, 0] }), 'greers_ferry');
+  assert.equal((h.match(/class="na"><title>[^<]*no reading/g) || []).length, 1);
+  assert.equal((h.match(/class="off"><title>[^<]*: 0 MWh/g) || []).length, 2);
+  assert.match(h, /1 hour has no reading/);
+  assert.doesNotMatch(river.nowTab(makeFeed({ gens: [0, null, 0, 0] }), 'greers_ferry'), /No generation in the last/);
 });
 
-test('Now tab with nothing but nulls gives no reassurance', () => {
-  const f = makeFeed({ gens: [null, null, null], current: nulls, schedule: [], forecast: [{ date: day(0) }] });
-  const h = river.nowTab(f, 'greers_ferry');
-  assert.match(h, /No generation readings for the last 48 hours/);
-  assert.match(h, /No forecast/);
-  assert.doesNotMatch(h, /not generating|likely calm|none planned|No generation in the/i);
+test('Generation tab: a forecast day with no hourly values is unavailable, not "likely calm" or "likely no generation"', () => {
+  const bad = makeFeed({ forecast: [{ date: day(0), p_generate: null, hourly_p: flat(null), likely_units: flat(null) }, { date: day(1), p_generate: null }] });
+  assert.doesNotMatch(schedule.forecastTab(bad), /Likely calm|Likely no generation|likely off/);
+  assert.equal((schedule.forecastTab(bad).match(/Hourly forecast unavailable/g) || []).length, 2);
+  assert.match(schedule.forecastTab({ ...bad, forecast: null }), /Forecast unavailable/);
 });

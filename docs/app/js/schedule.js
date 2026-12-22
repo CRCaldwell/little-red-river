@@ -1,6 +1,7 @@
 // Schedule and Generation tabs, laid out like the Apple apps (ScheduleView.swift, ForecastView.swift).
 import { esc, fmt, pct, risk, hourLabel, central, todayStr, addDays, panel, note } from './util.js';
 import { icon } from './icons.js';
+import { day24 } from './gen.js';
 
 const WEEK_RANGE = [-2, 1];
 const dt = (d) => { const [y, m, n] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, n, 12)); };
@@ -23,7 +24,7 @@ export function scheduleTab(f) {
 export function wireSchedule(el, f, id) {
   const root = el.querySelector('#sched');
   const days = Object.fromEntries((f.schedule || []).map((d) => [d.date, d]));
-  const mwOf = (d) => (days[d]?.scheduled_mw?.length === 24 ? days[d].scheduled_mw : null);
+  const mwOf = (d) => day24(days[d]?.scheduled_mw);
   let off = 0;
   let sel = todayStr();
 
@@ -79,6 +80,7 @@ export function wireSchedule(el, f, id) {
 
 function noSchedule(sel, f) {
   const t = todayStr();
+  if (!f.schedule?.length && sel >= t) return '<p class="big">Schedule unavailable</p><p class="muted">This does not mean the dam will be off. The app checks again every time it refreshes.</p>';
   if (sel > t) {
     const fc = (f.forecast || []).find((d) => d.date === sel);
     return `<p class="big">No schedule posted yet</p><p class="muted">SWPA usually posts each day's schedule the day before, and posts the weekend and Monday on Friday. The app checks SWPA every time it refreshes.</p>
@@ -162,14 +164,14 @@ export function forecastTab(f) {
 function dayCard(d, rain, maxUnits) {
   const title = d.date === todayStr() ? 'Today' : fmtD(d.date, { weekday: 'long', month: 'short', day: 'numeric' });
   let bar;
-  if (d.likely_units?.length === 24) {
+  if (day24(d.likely_units)) {
     bar = `<div class="ubar">${d.likely_units.map((u, h) => { const fr = maxUnits ? Math.min(1, u / maxUnits) : 0; return `<i title="${esc(`${hourLabel(h)}: ${u ? `likely ${u} unit${u === 1 ? '' : 's'}` : 'likely off'} · ${pct(d.hourly_p?.[h])}`)}">${u ? `<span>${u}</span>` : ''}<b class="${u ? 'u' : ''}" style="height:${u ? 8 + 22 * fr : 4}px;${u ? `opacity:${0.45 + 0.55 * fr}` : ''}"></b></i>`; }).join('')}</div>`;
   } else {
-    bar = `<div class="pbar">${(d.hourly_p || []).map((p, h) => `<i style="background:${risk(p)}" title="${esc(`${hourLabel(h)}: ${pct(p)}`)}"></i>`).join('')}</div>`;
+    bar = !day24(d.hourly_p) ? '<p class="unk">Hourly forecast unavailable.</p>' : `<div class="pbar">${(d.hourly_p || []).map((p, h) => `<i style="background:${risk(p)}" title="${esc(`${hourLabel(h)}: ${pct(p)}`)}"></i>`).join('')}</div>`;
   }
   const calm = calmWindow(d.hourly_p || []);
   let units = '';
-  if (d.likely_units) {
+  if (day24(d.likely_units)) {
     const w = d.gen_window;
     if (!w || !(d.unit_hours > 0)) units = '<p class="uline">Likely no generation</p>';
     else {
@@ -188,7 +190,7 @@ function dayCard(d, rain, maxUnits) {
 
 /** Longest daylight run (5am-8pm) where every hour is under 15%. */
 function calmWindow(p) {
-  if (p.length !== 24) return null;
+  if (!day24(p)) return null; // a missing hour is not a calm hour
   let best = null, start = null;
   for (let h = 5; h <= 20; h++) {
     if (p[h] < 0.15) { if (start == null) start = h; if (!best || h - start > best[1] - best[0]) best = [start, h]; } else start = null;

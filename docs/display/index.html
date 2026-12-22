@@ -19,8 +19,8 @@ h1{margin:0;font-size:5.2vh;line-height:1.05}
 .card{background:var(--card);border-radius:1.6vh;padding:2.4vh 2.4vw;display:flex;flex-direction:column;gap:1.4vh}
 .label{color:var(--mut);font-size:2vh}
 .status{font-size:7vh;font-weight:800;line-height:1}
-.status.on,.status.release{color:var(--gen)}.status.off{color:var(--calm)}.status.minimum{color:var(--water)}.status.due,.status.soon{color:#fabd40}.status.unknown,.status.delayed{color:#dfe5ee}
-.status{overflow-wrap:anywhere}.measured{font-size:2.3vh;color:var(--mut)}.measured.bad{color:#ffe2a0;font-weight:600}
+.status.on{color:var(--gen)}.status.off{color:var(--calm)}.status.unknown{color:#dfe5ee;font-size:5.4vh}
+.unk{font-size:2.3vh;color:#ffe2a0;font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6vh}
 .big{font-size:4.6vh;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .big small{font-size:2vh;color:var(--mut);font-weight:400;margin-left:.4vw}
@@ -62,9 +62,9 @@ body.awake .chg{opacity:1;pointer-events:auto}
   </header>
 
   <section class="card">
-    <div class="label">Latest reading</div>
+    <div class="label">Right now</div>
     <div class="status unknown" id="status">–</div>
-    <div class="measured" id="measured"></div>
+    <div class="unk" id="note"></div>
     <div class="stats">
       <div><div class="label">Generation</div><div class="big" id="gen">–</div></div>
       <div><div class="label">Units running</div><div class="big" id="units">–</div></div>
@@ -91,7 +91,7 @@ body.awake .chg{opacity:1;pointer-events:auto}
 
   <footer>
     <span id="updated"></span>
-    <span>Data: SWPA schedules · U.S. Army Corps of Engineers · National Weather Service. Not an official product. Generation can start without notice. Never use this screen to decide it is safe to wade.</span>
+    <span>Data: SWPA schedules · U.S. Army Corps of Engineers · National Weather Service. Not an official product. Water rises fast below the dam.</span>
   </footer>
 </div>
 <button class="chg" id="chg" type="button">Change river</button>
@@ -133,80 +133,42 @@ function tick(){
   $('date').textContent = d.toLocaleDateString('en-US',{timeZone:TZ,weekday:'long',month:'long',day:'numeric'});
 }
 
-// ---- Status. Mirrors docs/app/js/gen.js (this page stays one plain script so older TV browsers can run it);
-// tests/web/status.test.mjs runs both on the same scenarios. Missing or old readings are never "Not generating".
-const LATE_MIN = 150;
 const num = v => typeof v === 'number' && isFinite(v);
 const day24 = a => Array.isArray(a) && a.length === 24 && a.every(num) ? a : null;
-const STATUS = {on:'Generating', release:'Water being released', minimum:'Minimum flow only', due:'Scheduled to be running now', soon:'Generation later today', off:'Not generating', delayed:'Readings delayed', unknown:'Status unknown'};
-function reading(f){
-  const c = f.current || {}, start = Date.parse(c.hour_start || '');
-  const units = num(c.units_equiv) ? c.units_equiv : num(c.gen_mwh) ? c.gen_mwh / f.dam.unit_mw : null;
-  const age = Math.floor((Date.now() - start - 3600e3) / 60e3);
-  if (isNaN(start) || units == null || units < 0 || age < -5) return {state:'unknown'};
-  return {state: age > LATE_MIN ? 'delayed' : 'current', start, units, age: Math.max(0, age)};
+// Same missing-data rule as docs/app/js/gen.js hasReading() (this page stays one plain script for older TV browsers;
+// tests/web runs both on the same scenarios). No usable reading is "unknown", never zero.
+function hasReading(c){
+  const vals = [c.gen_mwh, c.units_equiv].filter(v => v != null);
+  return vals.length > 0 && vals.every(v => num(v) && v >= 0) && !isNaN(Date.parse(c.hour_start || ''));
 }
-const partial = c => num(c.release_cfs) && !num(c.spill_cfs) && c.release_cfs === c.turbine_cfs;
-function steadyLow(f, start){
-  const rows = (f.hourly && f.hourly.rows) || [];
-  return [1,2].every(k => { const r = rows.find(x => Date.parse(x[0]) === start - k*3600e3); return r && num(r[1]) && r[1] > 0 && r[1] < f.dam.unit_mw/2; });
-}
-function laterToday(f){
-  const now = partsNow(), pick = a => (a||[]).find(x => x.date === now.date) || {};
-  const s = day24(pick(f.schedule).scheduled_mw), fc = pick(f.forecast), lu = day24(fc.likely_units), hp = day24(fc.hourly_p);
-  const on = s ? s.map(v => v >= f.dam.unit_mw/2) : lu ? lu.map(v => v > 0) : hp ? hp.map(v => v >= 0.5) : [];
-  const h = on.findIndex((v,i) => i >= now.hour && v);
-  return h < 0 ? null : (s && h === now.hour ? 'due' : 'soon');
-}
-function genStatus(f){
-  const r = reading(f), c = f.current || {};
-  if (r.state !== 'current') return r.state;
-  if (r.units >= 0.5) return 'on';
-  const known = num(c.release_cfs) && !partial(c);
-  if (r.units > 0 || (num(c.gen_mwh) && c.gen_mwh > 0)){
-    if (!steadyLow(f, r.start)) return 'on';
-    return !known ? 'unknown' : c.release_cfs >= f.dam.unit_cfs/2 ? 'release' : 'minimum';
-  }
-  if (num(c.release_cfs) && c.release_cfs > f.dam.unit_cfs*0.1) return 'release';
-  return known ? (laterToday(f) || 'off') : 'unknown';
-}
-function readingLine(f, st){
-  const r = reading(f);
-  if (r.state === 'unknown') return "No current generation reading. Water conditions can't be verified.";
-  const at = new Date(r.start + 3600e3).toLocaleString('en-US',{timeZone:TZ,weekday:'short',hour:'numeric',minute:'2-digit'});
-  const age = r.age < 60 ? `${r.age} min` : r.age < 2880 ? `${Math.floor(r.age/60)} h ${r.age%60} min` : `${Math.floor(r.age/1440)} days`;
-  if (r.state === 'delayed') return `Last reading: hour ending ${at}, ${age} ago. Current conditions can't be verified.`;
-  if (st === 'unknown') return `Hour ending ${at}, ${age} ago: total release was not reported.`;
-  return `Measured for the hour ending ${at} · ${age} ago` + (partial(f.current) ? ' · release is turbines only; spillway not reported' : '');
-}
-
-const VALUES = ['gen','units','rel','lake','pool','tw','tomorrow'], BOXES = ['bars','hrs','hrs2','strip','todayLabel','calm','flies','updated'];
+const UNKNOWN = 'Generation status unknown', NOTE = 'Current water conditions cannot be verified.';
 /** Wipe every reading before showing a river, so nothing can carry over from the one before it. */
-function blank(name, river, msg){
-  $('title').textContent = name + ' Dam';
-  $('river').textContent = river;
-  $('status').textContent = STATUS.unknown;
+function blank(d, note){
+  $('title').textContent = d.name + ' Dam';
+  $('river').textContent = d.river;
+  $('status').textContent = UNKNOWN;
   $('status').className = 'status unknown';
-  $('measured').textContent = msg;
-  $('measured').className = 'measured bad';
-  VALUES.forEach(k => { $(k).textContent = '–'; });
-  BOXES.forEach(k => { $(k).innerHTML = ''; });
-  $('strip').className = 'strip';
+  $('note').textContent = note;
+  ['gen','units','rel','lake','pool','tw'].forEach(k => { $(k).textContent = '–'; });
+  $('todayLabel').textContent = 'Today: schedule unavailable';
+  $('tomorrow').textContent = 'Schedule and forecast unavailable';
+  ['bars','hrs','hrs2','strip','calm','flies','updated'].forEach(k => { $(k).innerHTML = ''; });
+  $('strip').className = 'strip na';
 }
 
 function render(f){
   const c = f.current || {}, now = partsNow();
-  const schedule = f.schedule || [], forecast = f.forecast || [];
-  const st = genStatus(f);
+  const on = (c.gen_mwh||0) > 0 || (c.units_equiv||0) > 0.05;
   $('title').textContent = f.dam.name + ' Dam';
   $('river').textContent = f.dam.river;
-  $('status').textContent = STATUS[st];
-  $('status').className = 'status ' + st;
-  $('measured').textContent = readingLine(f, st);
-  $('measured').className = 'measured' + (st === 'unknown' || st === 'delayed' ? ' bad' : '');
+  if (hasReading(c)){
+    $('status').textContent = on ? 'Generating' : 'No generation observed';
+    $('status').className = 'status ' + (on?'on':'off');
+    $('note').textContent = '';
+  }
   $('gen').innerHTML = esc(fmt(c.gen_mwh)) + '<small>MWh</small>';
   $('units').innerHTML = esc(fmt(c.units_equiv,1)) + '<small>of ' + esc(f.dam.units) + '</small>';
-  $('rel').innerHTML = esc(fmt(c.release_cfs)) + '<small>cfs</small>';
+  $('rel').innerHTML = c.release_cfs==null ? '–<small>unavailable</small>' : esc(fmt(c.release_cfs)) + '<small>cfs</small>';
   $('lake').innerHTML = esc(fmt(c.lake_ft,2)) + '<small>ft</small>';
   $('pool').innerHTML = c.lake_vs_top_conservation_ft==null?'–':esc((c.lake_vs_top_conservation_ft>0?'+':'')+fmt(c.lake_vs_top_conservation_ft,1)) + '<small>ft</small>';
   $('tw').innerHTML = esc(fmt(c.tailwater_ft,2)) + '<small>ft</small>';
@@ -214,11 +176,11 @@ function render(f){
   const hrs = [...Array(24).keys()].map(h=>`<span>${h%3===0?hl(h):''}</span>`).join('');
   $('hrs').innerHTML = hrs; $('hrs2').innerHTML = hrs;
 
-  const day = (list,date) => list.find(x=>x.date===date) || {};
-  const today = day24(day(schedule,now.date).scheduled_mw) ? day(schedule,now.date) : null;
-  const fcToday = day24(day(forecast,now.date).hourly_p) ? day(forecast,now.date) : null;
+  const day = (list,date) => (list||[]).find(x=>x.date===date) || {};
+  const today = day24(day(f.schedule,now.date).scheduled_mw) ? day(f.schedule,now.date) : null;
+  const fcToday = day24(day(f.forecast,now.date).hourly_p) ? day(f.forecast,now.date) : null;
   const maxMw = f.dam.units * f.dam.unit_mw;
-  $('todayLabel').textContent = today ? `Today: ${today.scheduled_mw.reduce((a,b)=>a+b,0)} MWh scheduled` : fcToday ? 'Today: no SWPA schedule available (bars show forecast odds)' : 'Today: no schedule or forecast available. Generation is possible at any time.';
+  $('todayLabel').textContent = today ? `Today: ${today.scheduled_mwh} MWh scheduled` : fcToday ? 'Today: schedule unavailable (bars show forecast odds)' : 'Today: schedule and forecast unavailable';
   $('bars').innerHTML = [...Array(24).keys()].map(h=>{
     const s = today ? today.scheduled_mw[h] : null;
     const a = today && today.actual_mwh ? today.actual_mwh[h] : null;
@@ -229,28 +191,28 @@ function render(f){
     return `<div class="${cls}" style="${style}">${ah}</div>`;
   }).join('');
 
-  const tmrDate = addDay(now.date,1), tmr = day(forecast,tmrDate), tmrHours = day24(tmr.hourly_p);
-  const tmrSched = day24(day(schedule,tmrDate).scheduled_mw);
+  const tmrDate = addDay(now.date,1), tmr = day(f.forecast,tmrDate), tmrHours = day24(tmr.hourly_p);
+  const tmrSched = day24(day(f.schedule,tmrDate).scheduled_mw);
   if (tmrSched){
     const runs = tmrSched.map((v,h)=>v>0?h:-1).filter(h=>h>=0);
     $('tomorrow').textContent = runs.length ? `Scheduled: ${runs.map(h=>hl(h)).join(', ')}` : 'No generation scheduled';
   } else if (num(tmr.p_generate)){
     $('tomorrow').textContent = `${Math.round(tmr.p_generate*100)}% chance of generation`;
-  } else $('tomorrow').textContent = 'No schedule or forecast available';
-  if (!tmrHours) $('strip').className = 'strip na';
-  else {
+  }
+  if (tmrHours){
+    $('strip').className = 'strip';
     $('strip').innerHTML = tmrHours.map(p=>`<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
     let best=null,start=null;
     for(let h=5;h<=20;h++){ if(tmrHours[h]<0.15){ if(start==null)start=h; if(!best||h-start>best[1]-best[0])best=[start,h]; } else start=null; }
     const rain = (f.rain_forecast||[]).find(r=>r.date===tmrDate);
-    $('calm').textContent = (best && best[1]-best[0]>=2 ? `Lowest odds ${hl(best[0])}–${hl(best[1]+1)} (each hour under 15%). ` : '')
+    $('calm').textContent = (best && best[1]-best[0]>=2 ? `Likely calm ${hl(best[0])}–${hl(best[1]+1)}. ` : 'No long calm window expected. ')
       + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : '');
   }
   if (Array.isArray(f.flies) && f.flies.length){
     $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');
-  } else $('flies').innerHTML = '<li class="label">No fly list right now.</li>';
+  }
   const age = (Date.now() - Date.parse(f.generated_at))/60000;
-  $('updated').innerHTML = `Feed updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(feed is not updating)</span>':'');
+  $('updated').innerHTML = `Updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(data is stale)</span>':'');
 }
 
 const known = id => DAMS.some(d=>d.id===id);
@@ -264,13 +226,14 @@ function show(){
   const id = ids[shown % ids.length];
   $('dots').innerHTML = ids.length>1 ? ids.map((x,i)=>`<i class="${i===shown%ids.length?'on':''}"></i>`).join('') : '';
   const d = DAMS.find(x=>x.id===id), f = docs[id];
-  blank(d.name, d.river, f || failed[id] ? "Data unavailable. Water conditions can't be verified." : 'Loading…');
+  blank(d, f || failed[id] ? 'Data unavailable. ' + NOTE : 'Loading…');
   if(!f) return;
+  $('note').textContent = NOTE;
   try{ render(f); }
-  catch(e){ blank(d.name, d.river, "Data unavailable. Water conditions can't be verified."); }
+  catch(e){ blank(d, 'Data unavailable. ' + NOTE); }
 }
 
-// A request that never answers must not freeze the screen on old readings, so each one is given up after 20 s.
+// A request that never answers is given up after 20 s so the screen says "unavailable" instead of waiting forever.
 function get(id){
   return new Promise((ok, no) => {
     const t = setTimeout(()=>no(new Error('timeout')), 20000);
@@ -281,11 +244,12 @@ function get(id){
   });
 }
 
+// Each river shows as soon as its own answer arrives; one slow river never holds up the others.
 async function load(){
   await Promise.all(ids.map(async id=>{
     try{ docs[id] = await get(id); failed[id] = false; }catch(e){ failed[id] = true; }
+    if(ids[shown % ids.length] === id) show();
   }));
-  if(ids.length) show();
 }
 
 function start(c){
@@ -339,7 +303,6 @@ fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=
   if(ix && Array.isArray(ix.dams) && ix.dams.length) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);
-setInterval(()=>{ if(ids.length) show(); }, 60000); // ages keep counting and old readings expire even when loads fail
 // reload the page nightly so long-running displays pick up new versions
 setTimeout(()=>location.reload(), 6*3600000);
 }

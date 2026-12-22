@@ -8,11 +8,11 @@ globalThis.document = { baseURI: 'https://example.test/app/' };
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 
 export const gen = await import(new URL('app/js/gen.js', root));
+export const schedule = await import(new URL('app/js/schedule.js', root));
 export const river = await import(new URL('app/js/river.js', root));
 
-export const NOW = Date.parse('2026-12-22T16:51:00-06:00'); // the moment of the audit: newest hour is 3-4 PM
+export const NOW = Date.parse('2026-12-22T17:00:00-06:00'); // the R1 directive's fixed clock; the fresh reading is the hour ending 4 PM
 mock.timers.enable({ apis: ['Date'], now: NOW });
-export const setNow = (t) => mock.timers.setTime(t);
 
 const DAMS = {
   greers_ferry: { id: 'greers_ferry', name: 'Greers Ferry', river: 'Little Red River', units: 2, unit_mw: 48, unit_cfs: 3400 },
@@ -23,14 +23,14 @@ const DAMS = {
 export const day = (n) => new Date(Date.parse('2026-12-22T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export const flat = (v) => Array(24).fill(v);
 
-/** A healthy feed. `gens` = MWh for the last hours, newest last; everything else can be overridden. */
+/** A healthy TEST feed (simulated numbers; never published). `gens` = MWh for the last hours, newest last; everything else can be overridden. */
 export function makeFeed({ dam = 'greers_ferry', gens = [0, 0, 0, 0], release, spill = 0, turbine, hourStart = '2026-12-22T15:00:00-06:00', schedule, forecast, current = {} } = {}) {
   const d = DAMS[dam];
   const t0 = Date.parse(hourStart);
   const g = gens[gens.length - 1];
   const tq = turbine ?? Math.round((g / d.unit_mw) * d.unit_cfs) + 20;
   return {
-    schema: 1, generated_at: '2026-12-22T22:43:00+00:00', dam: { ...d },
+    schema: 1, generated_at: '2026-12-22T22:50:00+00:00', dam: { ...d },
     current: { hour_start: hourStart, gen_mwh: g, units_equiv: +(g / d.unit_mw).toFixed(2), turbine_cfs: tq, spill_cfs: spill, release_cfs: release === undefined ? tq + (spill ?? 0) : release, lake_ft: 455.24, tailwater_ft: 266.34, lake_vs_top_conservation_ft: -6.8, ...current },
     schedule: schedule ?? [{ date: day(0), scheduled_mw: flat(0), actual_mwh: flat(null) }, { date: day(1), scheduled_mw: flat(0), actual_mwh: flat(null) }],
     forecast: forecast ?? [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), p_generate: n === 3 ? 0.204 : 0.1, hourly_p: flat(0.05), likely_units: flat(0) })),
@@ -68,5 +68,5 @@ export async function tv(query, feeds) {
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   await settle();
   const every = (ms) => intervals.filter((i) => i.ms === ms).forEach((i) => i.f());
-  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), minute: () => every(60000), reload: async () => { every(300000); await settle(); }, timeouts, settle };
+  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, timeouts, settle };
 }
