@@ -1,14 +1,14 @@
 {
- "checked_at": "2026-12-21T17:41:00+00:00",
+ "checked_at": "2026-12-22T05:41:00+00:00",
  "items": [
   {
    "source": "Rouse Fly Fishing report",
    "reporter": "Rouse Fly Fishing",
    "reporter_url": "https://www.rouseflyfishing.com",
    "author": "Kati Rouse",
-   "title": "Little Red River Fishing Report: Mid December Midges!",
-   "date": "2026-12-17",
-   "url": "https://www.rouseflyfishing.com/fishing-report/2026/12/17/little-red-river-fishing-report-mid-december-midges",
+   "title": "Little Red River Fishing Report: Winter Rainbow Trout & Holiday Dates",
+   "date": "2026-12-21",
+   "url": "https://www.rouseflyfishing.com/fishing-report/2026/12/21/little-red-river-fishing-report-winter-rainbow-trout-amp-holiday-dates",
    "conditions": [
     {
      "label": "Conditions",
@@ -28,19 +28,20 @@
     },
     {
      "label": "Water temp",
-     "value": "55 degrees F"
+     "value": "52 degrees F"
     },
     {
      "label": "Hatches",
-     "value": "Midges! Midges! Midges!"
+     "value": "Still midges, midges midges!"
     }
    ],
    "entries": [
     {
      "reporter": "Rouse Fly Fishing",
-     "date": "2026-12-17",
+     "date": "2026-12-21",
      "flies_and_lures": [
-      "midge"
+      "midge",
+      "soft hackle"
      ],
      "working": [
       "midge"
