@@ -18,6 +18,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -172,9 +173,13 @@ def fingerprint(url: str, body: bytes) -> tuple[str, list[str] | None]:
 
 
 def _get(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "arkansas-tailwaters-regulation-watch"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+    req = urllib.request.Request(url, headers={"User-Agent": "arkansas-tailwaters-regulation-watch", "Accept": "*/*"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:  # say why the site refused, for whoever reads the report
+        why = e.headers.get("x-amzn-waf-action") or " ".join(re.sub(r"<[^>]+>", " ", e.read(2000).decode("utf-8", "replace")).split())
+        raise OSError(f"HTTP {e.code} from {e.headers.get('server')}: {why}"[:200]) from None
 
 
 def read(url: str, get: Callable[[str], bytes], tries: int = 3, wait: float = 20) -> dict:
