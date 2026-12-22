@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-21T20:13:00+00:00",
+ "checked_at": "2026-12-22T08:41:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -70,6 +70,34 @@
     }
    ],
    "regulation_note": "Trout limits for the White River below Bull Shoals Dam were changed in February by the AGFC and effective until further notice. From the dam to the Norfork Access boat ramp, anglers may keep two rainbow trout daily; all trout 14 inches or longer must be released immediately. From the Norfork Access boat ramp to Arkansas Highway 58 (at Guion), anglers may keep two trout of any species; only one may be longer than 14 inches. Brook trout must be 14 inches or longer to keep; brown, cutthroat and tiger trout must be 24 inches or longer to keep."
+  },
+  {
+   "source": "Flys & Guides quick reports",
+   "url": "https://flysandguides.com/fishing-reports/",
+   "posts": [
+    {
+     "title": "White River & Norfork River Fly Fishing Report",
+     "url": "https://flysandguides.com/white-river-norfork-river-fly-fishing-report/",
+     "date": "2026-12-19"
+    },
+    {
+     "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
+     "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+     "date": "2026-10-31"
+    },
+    {
+     "title": "December Fishing Report: Browns, Egg Fishing and Some Good News for the Fishery",
+     "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
+     "date": "2026-12-07"
+    }
+   ],
+   "post": {
+    "title": "White River & Norfork River Fly Fishing Report",
+    "url": "https://flysandguides.com/white-river-norfork-river-fly-fishing-report/",
+    "date": "2026-12-19",
+    "reporter": "Jeremy Hunt",
+    "rivers": {}
+   }
   }
  ]
 }
