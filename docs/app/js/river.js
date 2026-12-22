@@ -16,8 +16,9 @@ export function twoDayStrip(raw, { big = false } = {}) {
   const gap = (from) => { const n = cells.slice(from, from + 24).filter((c) => c.na).length; return n === 24 ? 'all' : n ? 'some' : ''; };
   const say = (kind, text) => { const d2 = [gap(0) === kind && 'today', gap(24) === kind && 'tomorrow'].filter(Boolean).join(' or '); return d2 ? `<p class="unk">${text} for ${d2}.</p>` : ''; };
   const odds = [['today', 0], ['tomorrow', 24]].map(([name, from]) => {
-    const p = cells.slice(from ? from : d.hour, from + 24).filter((c) => c.chance).map((c) => c.p);
-    return p.length ? `<p class="unk">Only the odds are known for ${name}: up to ${pct(Math.max(...p))} in ${from ? 'any' : 'any remaining'} hour.</p>` : '';
+    const ahead = cells.slice(from ? from : d.hour, from + 24);
+    const p = ahead.filter((c) => c.p != null).map((c) => c.p); // every hour counts, also the ones already shown as likely
+    return ahead.some((c) => c.chance) ? `<p class="unk">Only the odds are known for ${name}: up to ${pct(Math.max(...p))} in ${from ? 'any' : 'any remaining'} hour.</p>` : '';
   }).join('');
   const top = Math.max(1, f.dam.units || 0, ...cells.map((c) => c.units || 0));
   const bh = big ? 54 : 22;

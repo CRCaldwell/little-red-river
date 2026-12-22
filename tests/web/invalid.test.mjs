@@ -190,6 +190,16 @@ test('B1-R02 controls: a scheduled zero is still "off", and a likely hour is sti
   const f = makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: at(flat(0.1), 12, 0.8) })) });
   assert.match(river.nowTab(f, 'greers_ferry'), /Tomorrow noon: generation likely"/);
   assert.equal(next(f), 'Tomorrow noon–1pm (80%)');
+  assert.match(river.nowTab(f, 'greers_ferry'), /Only the odds are known for tomorrow: up to 80% in any hour/); // B1-R04
+});
+test('B1-R04: the "up to" figure is the day\'s highest hourly chance; today it covers only the hours left', () => {
+  const mixed = (h, p) => makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: at(flat(0.1), h, p) })) });
+  const now = (f) => river.nowTab(f, 'greers_ferry');
+  assert.match(now(mixed(20, 0.5)), /known for today: up to 50% in any remaining hour[\s\S]*known for tomorrow: up to 50% in any hour/);
+  assert.match(now(mixed(9, 0.83)), /known for today: up to 10% in any remaining hour[\s\S]*known for tomorrow: up to 83% in any hour/); // 9 AM has passed today
+  // Units known for one hour only: that hour's chance still counts.
+  const part = makeFeed({ schedule: [], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: at(flat(0.1), 12, 0.7), likely_units: at(flat(null), 12, 1) }] });
+  assert.match(now(part), /known for tomorrow: up to 70% in any hour/);
 });
 
 test('B1-R03: the estimate is added to the "SWPA has generation scheduled" warning, not put in its place', () => {
