@@ -3,7 +3,7 @@
     python backend/watch.py report.md     # check everything; writes report.md, report.count, report.key
 
 The rule is: a source is fine only if it is identical to what data/watch-approved.json says was reviewed.
-Anything else (changed, never reviewed, or unreadable) goes in the report, every run, until a person deals
+Anything else (changed, never reviewed, unreadable, or due for a check by hand) goes in the report, every run, until a person deals
 with it. This script never writes the approved file, so it can't lose a change by recording it. It writes
 a proposed copy next to the report (report.approved.json); approving means a person compares the sources with
 data/regulations and data/research, corrects those by hand, and merges the proposed copy.
@@ -21,22 +21,23 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
+NOT_YET = "FILL IN THE DATE YOU COMPARED IT"
 MIN_WORDS = 40  # fewer than this means the page did not really load
 
-# AGFC's online Code of Regulations. The page itself loads by script, but it reads these public records, which
-# list each rule's versions, dates and document checksums.
+# AGFC's online Code of Regulations sits behind a CAPTCHA, so AGFC wants a person there, not a script. These are
+# checked by hand: the report asks for it when the last review is older than BY_HAND_DAYS.
+BY_HAND_DAYS = 30
 BROWSE = "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6"
-RECORD = "https://agfc.app.public.esper.com/api/policy-library-public/collections/"
-CODE = {
-    f"{BROWSE}/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9": "N1.03",       # Specific Trout Water Regulations
-    f"{BROWSE}/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6": "26.17",       # Snagging
-    f"{BROWSE}/sections/ba4929a4-e0b2-4e4d-94be-b80d6e5ceb5c": "27.00",       # all Trout Fishing Regulations
-    f"{BROWSE}/sections/18615b36-c5a7-4ad9-8b2a-6f08cb47ce29": "38.00",       # Temporary and Emergency Orders
+BY_HAND = {
+    f"{BROWSE}/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9": "Code N1.03, Specific Trout Water Regulations",
+    f"{BROWSE}/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6": "Code 26.17, Snagging Game Fish Prohibited",
+    f"{BROWSE}/sections/18615b36-c5a7-4ad9-8b2a-6f08cb47ce29": "Code chapter 38, Temporary and Emergency Orders",
 }
 # Official pages behind rules in the app, besides the "watch" list in each regulations and research file.
 ALSO = ["https://www.agfc.com/education/alternative-fishing-methods/",
@@ -131,44 +132,18 @@ def _check_pdf(body: bytes) -> None:
         raise ValueError("the PDF was cut off")
 
 
-def _check_code(number: str, body: bytes) -> list[str]:
-    """One line per version of a rule (or per rule in a section): number, name, status, dates, checksum."""
-    d = json.loads(body)
-    if "policy" in d:
-        p = d["policy"]
-        if p["citationId"] != number or not p["policyVersions"]:
-            raise ValueError(f"expected Code {number}, got {p['citationId']}")
-        return [f"{number} {p['name']}: {p['effectiveStatus']}"] + [
-            f"{number} version from {v.get('effectiveStartDate')} to {v.get('effectiveEndDate') or 'further notice'}: "
-            f"{'active' if v['isActive'] else 'not active'}, document {v['originalDocument']['contentHashSha256']}"
-            for v in p["policyVersions"]]
-    if d["sectionId"] != number or not d["childPolicies"]:
-        raise ValueError(f"expected Code section {number}, got {d['sectionId']}")
-    out = [f"Section {number} {d['name']}"]
-    for c in d["childPolicies"]:
-        dates = {f["key"]: f.get("value") for f in c["policyFields"]}
-        out.append(f"{c['sectionId']} {c['name']}: {c['effectiveStatus']} from {dates['effective_start_date']} "
-                   f"to {dates.get('effective_end_date') or 'further notice'}")
-    return out + [f"Subsection {s.get('sectionId')} {s['name']}: {s.get('effectiveStatus')}" for s in d["childSections"]]
-
-
 def download_url(url: str) -> str:
     """Where the document itself is, for pages that are only a viewer around it."""
-    if url in CODE:
-        return RECORD + url.split("/collections/")[1]
     m = DRIVE.match(url)
     return f"https://drive.google.com/uc?export=download&id={m.group(1)}" if m else url
 
 
 def fingerprint(url: str, body: bytes) -> tuple[str, list[str] | None]:
     """(fingerprint, wording or None for a PDF). Raises if this isn't the complete document we asked for."""
-    if url in CODE:
-        lines = _check_code(CODE[url], body)
-    elif DRIVE.match(url) or url.lower().endswith(".pdf") or "/application/pdf/" in url:
+    if DRIVE.match(url) or url.lower().endswith(".pdf") or "/application/pdf/" in url:
         _check_pdf(body)
         return hashlib.sha256(body).hexdigest(), None
-    else:
-        lines = _check_page(url, body)
+    lines = _check_page(url, body)
     return hashlib.sha256("\n".join(lines).encode()).hexdigest(), lines
 
 
@@ -198,7 +173,7 @@ def read(url: str, get: Callable[[str], bytes], tries: int = 3, wait: float = 20
 def sources(data: Path) -> list[str]:
     listed = {u for kind in ("regulations", "research") for f in (data / kind).glob("*.json")
               for u in json.loads(f.read_text()).get("watch", [])}
-    return sorted(listed | set(CODE) | set(ALSO))
+    return sorted(listed | set(ALSO))
 
 
 def _diff(old: list[str] | None, new: list[str] | None) -> list[str]:
@@ -217,22 +192,34 @@ def check(urls: list[str], approved: dict, get: Callable[[str], bytes], wait: fl
     problems, proposed = [], {u: approved[u] for u in urls if u in approved}
     for u, s in seen.items():
         ok = approved.get(u)
-        name = f"AGFC Code {CODE[u]}: {u}" if u in CODE else u
         if "error" in s:
             problems.append({"url": u, "kind": "unreadable", "key": f"{u} unreadable",
-                             "text": [f"- **Could not be checked:** {name}", f"  {s['error']}"]})
+                             "text": [f"- **Could not be checked:** {u}", f"  {s['error']}"]})
         elif not ok or ok["fp"] != s["fp"]:
             kind = "changed" if ok else "unreviewed"
-            text = [f"- **Changed since it was reviewed on {ok['reviewed']}:** {name}", *_diff(ok.get("text"), s["text"])] \
-                if ok else [f"- **Never reviewed:** {name}"]
+            text = [f"- **Changed since it was reviewed on {ok['reviewed']}:** {u}", *_diff(ok.get("text"), s["text"])] \
+                if ok else [f"- **Never reviewed:** {u}"]
             problems.append({"url": u, "kind": kind, "key": f"{u} {s['fp']}", "text": text})
-            proposed[u] = {"reviewed": "FILL IN THE DATE YOU COMPARED IT", **s}
+            proposed[u] = {"reviewed": NOT_YET, **s}
     return problems, proposed
+
+
+def due_by_hand(approved: dict, today: date) -> list[dict]:
+    out = []
+    for u, name in BY_HAND.items():
+        last = approved.get(u, {}).get("reviewed")
+        if last and today - date.fromisoformat(last) < timedelta(days=BY_HAND_DAYS):
+            continue
+        out.append({"url": u, "kind": "check by hand", "key": f"{u} after {last}", "text": [
+            f"- **Time to check by hand:** [{name}]({u})",
+            f"  Last reviewed: {last or 'never'}. In effect then: {approved.get(u, {}).get('in_effect', 'not recorded')}."]})
+    return out
 
 
 def report(problems: list[dict], checked: int) -> str:
     if not problems:
-        return f"All {checked} official sources match the versions that were reviewed.\n"
+        return (f"All {checked} official sources match the versions that were reviewed, and the hand checks of AGFC's "
+                "Code are up to date.\n")
     return ("These official sources need a person to look at them. Nothing in the app was changed.\n\n"
             + "\n".join(line for p in problems for line in p["text"])
             + "\n\n**To clear this:** compare each source with `data/regulations` and `data/research`, correct those files "
@@ -245,6 +232,10 @@ def main(out: str) -> None:
     approved = json.loads(f.read_text())
     urls = sources(ROOT / "data")
     problems, proposed = check(urls, approved, _get)
+    by_hand = due_by_hand(approved, date.today())
+    problems += by_hand
+    proposed.update({u: approved[u] for u in BY_HAND if u in approved})
+    proposed.update({p["url"]: {**approved.get(p["url"], {}), "reviewed": NOT_YET} for p in by_hand})
     key = hashlib.sha256("\n".join(sorted(p["key"] for p in problems)).encode()).hexdigest()[:16]
     text = report(problems, len(urls))
     base = Path(out).with_suffix("")

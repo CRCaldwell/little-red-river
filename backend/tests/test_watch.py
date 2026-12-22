@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -16,9 +17,6 @@ import watch  # noqa: E402
 FIXTURES = Path(__file__).parent / "fixtures"
 PAGE, OTHER = "https://www.agfc.com/rules/", "https://www.agfc.com/other/"
 DRIVE = "https://drive.google.com/file/d/abc123/view"
-SNAGGING = next(u for u, n in watch.CODE.items() if n == "26.17")
-ORDERS = next(u for u, n in watch.CODE.items() if n == "38.00")
-CODE_JSON = (FIXTURES / "agfc_code_26_17.json").read_bytes()
 FILLER = " ".join(["Anglers must follow every rule posted for this water."] * 8)
 
 
@@ -59,33 +57,14 @@ def test_changed_limit_is_reported_with_the_old_and_new_words():
     assert "-Daily limit of 2 trout." in text and "+Daily limit of 1 trout." in text
 
 
-# F06-A: AGFC's online Code
-def test_code_amendment_is_reported():
-    new = CODE_JSON.replace(b"e05cc66700f1", b"000000000000")
-    assert run(SNAGGING, CODE_JSON, approve(SNAGGING, CODE_JSON))[0] == []
-    assert run(SNAGGING, new, approve(SNAGGING, CODE_JSON))[0] == ["changed"]
-
-
-def test_code_amendment_announced_for_a_later_date_is_reported():
-    d = json.loads(CODE_JSON)
-    d["policy"]["policyVersions"].insert(0, {"effectiveStartDate": "2027-07-01", "isActive": False,
-                                             "originalDocument": {"contentHashSha256": "new"}})
-    kinds, text, _ = run(SNAGGING, json.dumps(d).encode(), approve(SNAGGING, CODE_JSON))
-    assert kinds == ["changed"] and "from 2027-07-01" in text
-
-
-def test_new_emergency_order_is_reported():
-    def orders(status, name):
-        fields = [{"key": "effective_start_date", "value": "2026-07-01"}, {"key": "effective_end_date"}]
-        return json.dumps({"sectionId": "38.00", "name": "Temporary And Emergency Orders", "childSections": [], "childPolicies": [
-            {"sectionId": "38.01", "name": name, "effectiveStatus": status, "policyFields": fields}]}).encode()
-    kinds, text, _ = run(ORDERS, orders("EFFECTIVE", "Trout Closure"), approve(ORDERS, orders("INEFFECTIVE", "RESERVED")))
-    assert kinds == ["changed"] and "Trout Closure: EFFECTIVE" in text
-
-
-def test_the_code_rules_are_always_watched():
-    urls = watch.sources(ROOT / "data")
-    assert set(watch.CODE) <= set(urls) and {"N1.03", "26.17", "27.00", "38.00"} == set(watch.CODE.values())
+# F06-A: AGFC's online Code, which only a person can open
+def test_code_check_by_hand_comes_due_and_stays_due():
+    def due(last, today):
+        approved = {u: {"reviewed": last} for u in watch.BY_HAND}
+        return len(watch.due_by_hand(approved, date.fromisoformat(today)))
+    assert due("2026-12-22", "2027-01-20") == 0
+    assert due("2026-12-22", "2027-01-21") == due("2026-12-22", "2027-06-01") == len(watch.BY_HAND) == 3
+    assert len(watch.due_by_hand({}, date(2026, 12, 22))) == 3  # never reviewed
 
 
 # F06-B: invalid, cut-off and unrelated downloads
@@ -100,13 +79,8 @@ DENIED = ("<html><body><h1>Access Denied</h1><p>" + "You do not have permission 
     (DRIVE, pdf(), b"%PDF-"),
     (DRIVE, pdf(), pdf()[:-20]),
     (DRIVE, pdf(), html()),
-    (SNAGGING, CODE_JSON, DENIED),
-    (SNAGGING, CODE_JSON, CODE_JSON[:500]),
-    (SNAGGING, CODE_JSON, CODE_JSON.replace(b"26.17", b"26.18")),
-    (SNAGGING, CODE_JSON, b"{}"),
     (PAGE, html(), OSError("timed out")),
-], ids=["denied", "other page", "cut-off page", "empty", "5-byte pdf", "cut-off pdf", "page for pdf", "code denied",
-        "cut-off code", "other rule", "empty code", "network"])
+], ids=["denied", "other page", "cut-off page", "empty", "5-byte pdf", "cut-off pdf", "page for pdf", "network"])
 def test_bad_download_is_reported_and_never_offered_for_approval(url, good, bad):
     approved = approve(url, good)
     kinds, text, proposed = run(url, bad, approved)

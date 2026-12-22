@@ -9,7 +9,7 @@ on:
     - cron: "43 12 * * *"   # daily, ~7 AM Central
   workflow_dispatch:
   pull_request:             # a live read of the sources when the watch itself changes; touches no issue or branch
-    paths: [backend/watch.py, backend/tests/test_watch.py, .github/workflows/regulation-watch.yml]
+    paths: [backend/watch.py, data/watch-approved.json, tools/regulation_watch_issue.sh, backend/tests/test_watch.py, .github/workflows/regulation-watch.yml]
 
 permissions:
   contents: write   # only for the regulation-watch/proposed branch
