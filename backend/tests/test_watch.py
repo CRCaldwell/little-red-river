@@ -146,6 +146,16 @@ def test_rotating_news_is_not_a_change():
     assert run(PAGE, html(news="A new headline"), approve(PAGE, html()))[0] == []
 
 
+def test_news_section_ends_at_the_next_section():
+    def page(headline, title):
+        card = '<a href="https://www.agfc.com/news/x/"><h4>{}</h4><p>December 21, 2026</p></a>'
+        return html(after=f"<h2>Related News and Education Content</h2><h3>News</h3>{card.format(headline)}"
+                          f"<h2>Rules</h2>{card.format(title)}")
+    approved = approve(PAGE, page("Old", "Limit 2"))
+    assert run(PAGE, page("New", "Limit 2"), approved)[0] == []
+    assert run(PAGE, page("Old", "Limit 1"), approved)[0] == ["changed"]
+
+
 def test_real_agfc_page_keeps_the_rules_and_drops_news_cards():
     text = "\n".join(watch.page_lines((FIXTURES / "agfc_321.html").read_text()))
     assert "14 inches" in text and "Recent News" in text

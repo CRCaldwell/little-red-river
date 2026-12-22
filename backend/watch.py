@@ -51,7 +51,8 @@ HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 BLOCK = HEADINGS | {"p", "li", "ul", "ol", "div", "section", "article", "main", "br", "tr", "td", "th", "table"}
 NEWS = re.compile(r"^(Recent|Related) News\b", re.I)
 REFUSED = re.compile(r"access denied|captcha|(verify|confirm) (that )?you are (a )?human|checking your browser", re.I)
-HEADING, HEADLINE = "\0h\0", "\0news\0"  # line marks: a heading, and a heading inside a link to a news story
+HEADING, HEADLINE = "\0h\0", "\0news\0"  # line marks: a heading (h is its level) and one inside a link to a news story
+MARK = re.compile(r"\0(?:([1-6])|news)\0")
 
 
 class _Page(HTMLParser):
@@ -74,7 +75,7 @@ class _Page(HTMLParser):
                 if m := DOC_LINK.match(href):
                     self.parts.append(f" [{m.group(0)}] ")
             elif tag in HEADINGS:
-                self.parts.append(HEADLINE if self.news else HEADING)
+                self.parts.append(HEADLINE if self.news else HEADING.replace("h", tag[1]))
 
     def handle_endtag(self, tag):
         if tag == "html":
@@ -99,17 +100,20 @@ def page_lines(html: str) -> list[str]:
     p.feed(html)
     p.close()
     rows = [" ".join(raw.split()) for raw in "".join(p.parts).split("\n")]
-    rows = [r for r in rows if r.replace(HEADING, "").replace(HEADLINE, "").strip()]
-    out, in_news, i = [], False, 0
+    rows = [r for r in rows if MARK.sub("", r).strip()]
+    out, in_news, i = [], 0, 0  # in_news: the level of the news heading we are under; a deeper heading stays under it
     while i < len(rows):
         row, after = rows[i], rows[i + 1] if i + 1 < len(rows) else ""
         i += 1
         if in_news and row.startswith(HEADLINE) and DATE.match(after):
             i += 1
             continue
-        line = row.replace(HEADING, "").replace(HEADLINE, "").strip()
-        if row.startswith(HEADING):
-            in_news = bool(NEWS.match(line))
+        line = MARK.sub("", row).strip()
+        level = int((MARK.match(row) or [0, 0])[1] or 0)
+        if NEWS.match(line) and level:
+            in_news = level
+        elif level and level <= in_news:
+            in_news = 0
         out.append(line)
     return out
 
