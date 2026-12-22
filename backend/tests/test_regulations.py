@@ -42,7 +42,15 @@ def test_bull_shoals_winter_closure_covers_wading_and_comes_first():
 def test_unsettled_rules_say_so():
     assert "October 1 – December 31" in section(load("greers_ferry"), "Cow Shoals")["notes"]
     snag = section(load("beaver"), "Snagging")
-    assert "conflict" in snag["name"] and "26.17" in " ".join(snag["rules"]) and "ask" in snag["notes"]
+    assert "conflict" in snag["name"] and "26.17" in " ".join(snag["rules"])
+    assert "asked AGFC" in snag["rules"][0]  # the advice comes before the conflicting rules, not under them
+
+
+@pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
+def test_banner_separates_the_full_review_from_the_later_code_check(f):
+    """The apps show "Verified <updated> against the <verified_against>"."""
+    d = json.loads(f.read_text())
+    assert ("AGFC Code" in json.dumps(d["sections"])) == ("checked December 22, 2026" in d["verified_against"])
 
 
 def test_ouachita_has_minimum_lengths():

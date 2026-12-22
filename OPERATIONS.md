@@ -41,10 +41,8 @@ in the last 20 minutes, so extra triggers cost nothing.
 - **Weekly link check** (`link-check.yml`, Mondays): checks every shop, guide, lodge, dock and source link and
   keeps one open `link-check` issue listing anything dead, parked or moved. It edits nothing; removals are
   reviewed changes (every listed business must be verified open).
-- **AGFC source watch** (`backend/watch.py`, inside the collector, weekly per source): opens a review issue when the
-  wording of an official AGFC page changes, when the guidebook PDF is replaced, or when a source could not be
-  checked for two weeks. Legal limits are never edited automatically. **Not covered:** AGFC's online Code of
-  Regulations (N1.03, 26.17) loads by script, so this watch can't read it. Check it by hand.
+- **AGFC source watch** (inside the collector, weekly): opens a review issue when an official AGFC regulation or
+  research page changes. Legal limits are never edited automatically.
 
 ## One-time setup (about 10 minutes)
 

@@ -6,6 +6,7 @@ Usage: python backend/collect.py
 from __future__ import annotations
 
 import json
+import hashlib
 import pickle
 import re
 import sys
@@ -20,7 +21,6 @@ import cwms  # noqa: E402
 import model  # noqa: E402
 import reports  # noqa: E402
 import swpa  # noqa: E402
-import watch  # noqa: E402
 import weather  # noqa: E402
 import gauges  # noqa: E402
 
@@ -240,6 +240,46 @@ def curated(kind: str, dam_id: str) -> dict | None:
     return d
 
 
+def _fingerprint(url: str, body: bytes) -> str:
+    """PDFs: hash the bytes. HTML: hash only the set of linked documents (Drive files, PDFs, news posts),
+    so rotating 'recent news' boxes don't raise false alarms but a new report or guidebook does."""
+    if body[:5] == b"%PDF-":
+        return hashlib.sha256(body).hexdigest()
+    html = body.decode("utf-8", "replace")
+    links = sorted(set(re.findall(r'https://drive\.google\.com/file/d/[\w-]+|[\w/.:-]+\.pdf', html)))
+    return hashlib.sha256("\n".join(links).encode()).hexdigest()
+
+
+def watch_sources(now: pd.Timestamp) -> list[str]:
+    """Weekly: fingerprint every 'watch' URL in data/regulations and data/research.
+    Returns URLs whose fingerprint changed; the workflow turns those into a GitHub issue for review."""
+    f = ROOT / "data" / "watch.json"
+    state = json.load(open(f)) if f.exists() else {"checked_at": None, "urls": {}}
+    if state["checked_at"] and now - pd.Timestamp(state["checked_at"]) < pd.Timedelta(days=7):
+        return []
+    urls = sorted({u for kind in ("regulations", "research") for g in (ROOT / "data" / kind).glob("*.json")
+                   for u in json.load(open(g)).get("watch", [])})
+    changed, ok = [], 0
+    for u in urls:
+        try:
+            fp = _fingerprint(u, get(u))
+            ok += 1
+        except Exception as e:
+            print(f"warn: watch {u}: {e}")
+            continue
+        old = state["urls"].get(u)
+        if old and old["fp"] != fp:
+            changed.append(u)
+        if not old or old["fp"] != fp:
+            state["urls"][u] = {"fp": fp, "changed_at": now.isoformat(timespec="seconds")}
+    if ok:
+        state["checked_at"] = now.isoformat(timespec="seconds")
+        json.dump(state, open(f, "w"), indent=1)
+    if changed:
+        (ROOT / "data" / "watch-changed.txt").write_text("\n".join(changed) + "\n")
+    return changed
+
+
 # ---------- per dam ----------
 USACE_ARCHIVE = ROOT / "data" / "usace-forecast-archive"
 
@@ -404,12 +444,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
     agfc_page: dict = {}  # fetched once per run, shared by all dams
-    try:
-        review = watch.check(ROOT / "data", now, get)
-        if review:
-            print("regulation/research sources need review:", *review, sep="\n  ")
-    except Exception as e:  # the watch must never stop dam readings from publishing
-        print(f"warn: watch: {e}")
+    changed = watch_sources(now)
+    if changed:
+        print("sources changed, review needed:", *changed, sep="\n  ")
     # Regulations/research for every river, including dams whose live feed isn't enabled yet.
     (OUT / "fishing").mkdir(parents=True, exist_ok=True)
     for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"]:
