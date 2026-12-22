@@ -49,13 +49,15 @@ DATE = re.compile(r"^[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4}$")
 SKIP = {"script", "style", "noscript", "svg", "nav", "header", "footer", "template"}
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 BLOCK = HEADINGS | {"p", "li", "ul", "ol", "div", "section", "article", "main", "br", "tr", "td", "th", "table"}
-CARD = "\0news card\0"
+NEWS = re.compile(r"^(Recent|Related) News\b", re.I)
+REFUSED = re.compile(r"access denied|captcha|(verify|confirm) (that )?you are (a )?human|checking your browser", re.I)
+HEADING, HEADLINE = "\0h\0", "\0news\0"  # line marks: a heading, and a heading inside a link to a news story
 
 
 class _Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.skip, self.news, self.card, self.canonical, self.ended, self.parts = 0, False, False, None, False, []
+        self.skip, self.news, self.canonical, self.ended, self.parts = 0, False, None, False, []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -71,9 +73,8 @@ class _Page(HTMLParser):
                 self.news = "agfc.com/news/" in href
                 if m := DOC_LINK.match(href):
                     self.parts.append(f" [{m.group(0)}] ")
-            elif tag in HEADINGS and self.news:  # a headline inside a link to a news story: a rotating news card
-                self.card = True
-                self.parts.append(CARD)
+            elif tag in HEADINGS:
+                self.parts.append(HEADLINE if self.news else HEADING)
 
     def handle_endtag(self, tag):
         if tag == "html":
@@ -83,30 +84,33 @@ class _Page(HTMLParser):
         elif not self.skip:
             if tag == "a":
                 self.news = False
-            if tag in HEADINGS:
-                self.card = False
             if tag in BLOCK:
                 self.parts.append("\n")
 
     def handle_data(self, data):
-        if not self.skip and not self.card:
+        if not self.skip:
             self.parts.append(data)
 
 
 def page_lines(html: str) -> list[str]:
-    """The page's own wording, one line per block, without menus, footers or news cards (headline and date)."""
+    """The page's own wording, one line per block, without menus, footers or rotating news cards. A news card is
+    only this: under a "Recent News" or "Related News" heading, a headline linked to a news story, then a date."""
     p = _Page()
     p.feed(html)
     p.close()
-    out, after_card = [], False
-    for raw in "".join(p.parts).split("\n"):
-        line = " ".join(raw.split())
-        if CARD in raw:
-            after_card = True
-        elif line:
-            if not (after_card and DATE.match(line)):
-                out.append(line)
-            after_card = False
+    rows = [" ".join(raw.split()) for raw in "".join(p.parts).split("\n")]
+    rows = [r for r in rows if r.replace(HEADING, "").replace(HEADLINE, "").strip()]
+    out, in_news, i = [], False, 0
+    while i < len(rows):
+        row, after = rows[i], rows[i + 1] if i + 1 < len(rows) else ""
+        i += 1
+        if in_news and row.startswith(HEADLINE) and DATE.match(after):
+            i += 1
+            continue
+        line = row.replace(HEADING, "").replace(HEADLINE, "").strip()
+        if row.startswith(HEADING):
+            in_news = bool(NEWS.match(line))
+        out.append(line)
     return out
 
 
@@ -120,6 +124,8 @@ def _check_page(url: str, body: bytes) -> list[str]:
     if (p.canonical or "").rstrip("/") != url.rstrip("/"):
         raise ValueError(f"got a different page (it says it is {p.canonical or 'nothing'})")
     lines = page_lines(html)
+    if m := REFUSED.search(" ".join(lines)):
+        raise ValueError(f"this looks like a refusal, not the page (it says {m.group(0)!r})")
     if len(" ".join(lines).split()) < MIN_WORDS:
         raise ValueError("the page has almost no readable text")
     return lines
@@ -161,8 +167,9 @@ def read(url: str, get: Callable[[str], bytes], tries: int = 3, wait: float = 20
     """{"fp", "text"} or {"error"}."""
     for n in range(tries):
         try:
-            fp, lines = fingerprint(url, get(download_url(url)))
-            return {"fp": fp, "text": lines}
+            body = get(download_url(url))
+            fp, lines = fingerprint(url, body)
+            return {"fp": fp, "text": lines, "bytes": len(body)}
         except Exception as e:  # any surprise means "not checked", which is reported
             error = f"{type(e).__name__}: {e}"[:200]
         if n + 1 < tries:
@@ -185,20 +192,43 @@ def _diff(old: list[str] | None, new: list[str] | None) -> list[str]:
     return ["  ```diff", *("  " + r.replace("```", "'''") for r in cut + more), "  ```"]
 
 
-def check(urls: list[str], approved: dict, get: Callable[[str], bytes], wait: float = 20) -> tuple[list[dict], dict]:
-    """(problems, proposed approved file). No problems means every source is exactly what was reviewed."""
+def review_date(entry: dict | None, today: date) -> date | None:
+    """When a person reviewed this, or None if the record doesn't hold a real date that has already come."""
+    try:
+        d = date.fromisoformat(entry["reviewed"])
+    except (TypeError, KeyError, ValueError):
+        return None
+    return d if d <= today else None
+
+
+def _looks_different(old: dict, new: dict) -> bool:
+    """Far from what was reviewed, so perhaps not the same document at all. Only adds a warning."""
+    if old.get("text") and new["text"]:
+        kept = sum(len(line) for line in old["text"] if line in new["text"])
+        return kept < sum(map(len, old["text"])) / 2
+    return not 0.5 < new["bytes"] / (old.get("bytes") or new["bytes"]) < 2
+
+
+def check(urls: list[str], approved: dict, get: Callable[[str], bytes], today: date, wait: float = 20) -> tuple[list[dict], dict]:
+    """(problems, proposed approved file). No problems means every source is exactly what a person reviewed."""
     with ThreadPoolExecutor(8) as ex:
         seen = dict(zip(urls, ex.map(lambda u: read(u, get, wait=wait), urls)))
     problems, proposed = [], {u: approved[u] for u in urls if u in approved}
     for u, s in seen.items():
         ok = approved.get(u)
+        reviewed = review_date(ok, today)
         if "error" in s:
             problems.append({"url": u, "kind": "unreadable", "key": f"{u} unreadable",
                              "text": [f"- **Could not be checked:** {u}", f"  {s['error']}"]})
-        elif not ok or ok["fp"] != s["fp"]:
-            kind = "changed" if ok else "unreviewed"
-            text = [f"- **Changed since it was reviewed on {ok['reviewed']}:** {u}", *_diff(ok.get("text"), s["text"])] \
-                if ok else [f"- **Never reviewed:** {u}"]
+        elif not reviewed or ok.get("fp") != s["fp"]:
+            if reviewed:
+                kind, text = "changed", [f"- **Changed since it was reviewed on {reviewed}:** {u}"]
+                if _looks_different(ok, s):
+                    text.append("  **Careful: this is very different from the reviewed version and may be the wrong "
+                                "document. Open the source yourself before approving it.**")
+                text += _diff(ok.get("text"), s["text"])
+            else:
+                kind, text = "unreviewed", [f"- **Never reviewed:** {u}" + (" (its record has no valid review date)" if ok else "")]
             problems.append({"url": u, "kind": kind, "key": f"{u} {s['fp']}", "text": text})
             proposed[u] = {"reviewed": NOT_YET, **s}
     return problems, proposed
@@ -207,40 +237,46 @@ def check(urls: list[str], approved: dict, get: Callable[[str], bytes], wait: fl
 def due_by_hand(approved: dict, today: date) -> list[dict]:
     out = []
     for u, name in BY_HAND.items():
-        last = approved.get(u, {}).get("reviewed")
-        if last and today - date.fromisoformat(last) < timedelta(days=BY_HAND_DAYS):
+        last = review_date(approved.get(u), today)
+        if last and today - last < timedelta(days=BY_HAND_DAYS):
             continue
         out.append({"url": u, "kind": "check by hand", "key": f"{u} after {last}", "text": [
             f"- **Time to check by hand:** [{name}]({u})",
-            f"  Last reviewed: {last or 'never'}. In effect then: {approved.get(u, {}).get('in_effect', 'not recorded')}."]})
+            f"  Last reviewed: {last or 'no valid date on record'}. "
+            f"In effect then: {(approved.get(u) or {}).get('in_effect', 'not recorded')}."]})
     return out
 
 
-def report(problems: list[dict], checked: int) -> str:
+def report(problems: list[dict], checked: int, branch: str) -> str:
     if not problems:
         return (f"All {checked} official sources match the versions that were reviewed, and the hand checks of AGFC's "
                 "Code are up to date.\n")
     return ("These official sources need a person to look at them. Nothing in the app was changed.\n\n"
             + "\n".join(line for p in problems for line in p["text"])
-            + "\n\n**To clear this:** compare each source with `data/regulations` and `data/research`, correct those files "
-            "by hand, then fill in the review date and merge `data/watch-approved.json` from the "
-            "`regulation-watch/proposed` branch. Closing this issue does not clear it: the next check reports it again.\n")
+            + "\n\n**To clear this:** compare each source with `data/regulations` and `data/research` and correct those "
+            "files by hand."
+            + (f" Then, on the `{branch}` branch, fill in the review dates in `data/watch-approved.json` and merge it. That "
+               "branch is yours to edit: the watch never changes a branch it has already made." if branch else "")
+            + " Closing this issue does not clear it: the next check reports it again.\n")
 
 
 def main(out: str) -> None:
     f = ROOT / "data" / "watch-approved.json"
     approved = json.loads(f.read_text())
-    urls = sources(ROOT / "data")
-    problems, proposed = check(urls, approved, _get)
-    by_hand = due_by_hand(approved, date.today())
+    urls, today = sources(ROOT / "data"), date.today()
+    problems, proposed = check(urls, approved, _get, today)
+    by_hand = due_by_hand(approved, today)
     problems += by_hand
     proposed.update({u: approved[u] for u in BY_HAND if u in approved})
-    proposed.update({p["url"]: {**approved.get(p["url"], {}), "reviewed": NOT_YET} for p in by_hand})
+    proposed.update({p["url"]: {**(approved.get(p["url"]) or {}), "reviewed": NOT_YET} for p in by_hand})
     key = hashlib.sha256("\n".join(sorted(p["key"] for p in problems)).encode()).hexdigest()[:16]
-    text = report(problems, len(urls))
+    # One branch per set of problems. No branch when there is no new version to approve (a source is just unreadable).
+    branch = f"regulation-watch/{key}" if any(p["kind"] != "unreadable" for p in problems) else ""
+    text = report(problems, len(urls), branch)
     base = Path(out).with_suffix("")
     Path(out).write_text(f"{text}\n<!-- problems {key} -->\n")
     Path(f"{base}.approved.json").write_text(json.dumps(proposed, indent=1, ensure_ascii=False) + "\n")
+    Path(f"{base}.branch").write_text(branch)
     Path(f"{base}.key").write_text(key)
     Path(f"{base}.count").write_text(str(len(problems)))  # last: the workflow needs it, so a crash above can't look clean
     print(text)

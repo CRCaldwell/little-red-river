@@ -9,14 +9,14 @@ on:
     - cron: "43 12 * * *"   # daily, ~7 AM Central
   workflow_dispatch:
   pull_request:             # a live read of the sources when the watch itself changes; touches no issue or branch
-    paths: [backend/watch.py, data/watch-approved.json, tools/regulation_watch_issue.sh, backend/tests/test_watch.py, .github/workflows/regulation-watch.yml]
+    paths: [backend/watch.py, backend/tests/**, data/regulations/**, data/watch-approved.json, tools/regulation_watch_issue.sh, .github/workflows/regulation-watch.yml, .github/workflows/collect.yml]
 
 permissions:
-  contents: write   # only for the regulation-watch/proposed branch
+  contents: write   # only to add regulation-watch/<id> branches
   issues: write
 
 concurrency:
-  group: regulation-watch-${{ github.event_name }}
+  group: regulation-watch${{ github.event_name == 'pull_request' && '-pr' || '' }}   # scheduled and manual runs take turns
   cancel-in-progress: false
 
 jobs:
@@ -36,16 +36,7 @@ jobs:
         run: python backend/watch.py report.md
       - name: Put the versions to approve on their own branch
         if: github.event_name != 'pull_request'
-        run: |
-          if [ "$(cat report.count)" -gt 0 ]; then
-            git config user.name "lrr-collector"
-            git config user.email "actions@users.noreply.github.com"
-            git switch -q -C regulation-watch/proposed
-            cp report.approved.json data/watch-approved.json
-            git add data/watch-approved.json
-            git diff --cached --quiet || git commit -q -m "Proposed: reviewed versions of AGFC's sources"
-            git push -q --force origin regulation-watch/proposed
-          fi
+        run: bash tools/regulation_watch_branch.sh
       - name: Open, update or close the review issue
         if: github.event_name != 'pull_request'
         env:

@@ -45,8 +45,9 @@ in the last 20 minutes, so extra triggers cost nothing.
   sources with the versions a person reviewed (`data/watch-approved.json`). It covers the guidebook PDF
   and the AGFC pages listed in `data/regulations` and `data/research`. Anything changed, never reviewed or unreadable goes
   in one open `regulation-watch` issue and stays there until it is dealt with. Rules are never edited automatically.
-  - **To clear it:** compare each source with the rule files, correct them by hand, then merge
-    `data/watch-approved.json` from the `regulation-watch/proposed` branch with the review date filled in.
+  - **To clear it:** compare each source with the rule files, correct them by hand, fill in the review
+    dates in `data/watch-approved.json` on the `regulation-watch/…` branch the issue names, and merge that branch. A
+    missing, invalid or future date counts as not reviewed. The watch never changes a branch it has already made.
   - **AGFC's online Code is checked by hand, every 30 days.** It sits behind a CAPTCHA, so the watch can't read it. The
     same issue asks for the check when it is due, with links to N1.03, 26.17 and the emergency orders (chapter 38):
     compare them with the rule files, then update `reviewed` and `in_effect` in `data/watch-approved.json`.

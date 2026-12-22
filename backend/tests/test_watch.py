@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 import watch  # noqa: E402
 
+TODAY = date(2026, 12, 22)
 FIXTURES = Path(__file__).parent / "fixtures"
 PAGE, OTHER = "https://www.agfc.com/rules/", "https://www.agfc.com/other/"
 DRIVE = "https://drive.google.com/file/d/abc123/view"
@@ -35,7 +36,7 @@ def pdf(text="two trout"):
 
 def approve(url, body):
     fp, lines = watch.fingerprint(url, body)
-    return {url: {"reviewed": "2026-12-22", "fp": fp, "text": lines}}
+    return {url: {"reviewed": "2026-12-22", "fp": fp, "text": lines, "bytes": len(body)}}
 
 
 def run(url, body, approved=None):
@@ -43,7 +44,7 @@ def run(url, body, approved=None):
         if isinstance(body, Exception):
             raise body
         return body
-    problems, proposed = watch.check([url], approved or {}, get, wait=0)
+    problems, proposed = watch.check([url], approved or {}, get, TODAY, wait=0)
     return [p["kind"] for p in problems], "\n".join(line for p in problems for line in p["text"]), proposed
 
 
@@ -68,11 +69,13 @@ def test_code_check_by_hand_comes_due_and_stays_due():
 
 
 # F06-B: invalid, cut-off and unrelated downloads
+DENIED_HERE = html().replace(b"Daily limit of 2 trout.", b"Access Denied")
 DENIED = ("<html><body><h1>Access Denied</h1><p>" + "You do not have permission to view this page. " * 10 + "</p></body></html>").encode()
 
 
 @pytest.mark.parametrize("url,good,bad", [
     (PAGE, html(), DENIED),
+    (PAGE, html(), DENIED_HERE),
     (PAGE, html(), html(url=OTHER)),
     (PAGE, html(), html()[:-30]),
     (PAGE, html(), b""),
@@ -80,7 +83,7 @@ DENIED = ("<html><body><h1>Access Denied</h1><p>" + "You do not have permission 
     (DRIVE, pdf(), pdf()[:-20]),
     (DRIVE, pdf(), html()),
     (PAGE, html(), OSError("timed out")),
-], ids=["denied", "other page", "cut-off page", "empty", "5-byte pdf", "cut-off pdf", "page for pdf", "network"])
+], ids=["denied", "denied at the right address", "other page", "cut-off page", "empty", "5-byte pdf", "cut-off pdf", "page for pdf", "network"])
 def test_bad_download_is_reported_and_never_offered_for_approval(url, good, bad):
     approved = approve(url, good)
     kinds, text, proposed = run(url, bad, approved)
@@ -89,7 +92,28 @@ def test_bad_download_is_reported_and_never_offered_for_approval(url, good, bad)
     assert run(url, bad)[2] == {}  # nor on a first check
 
 
-# F06-C: the first baseline
+def test_a_complete_but_different_document_carries_a_warning():
+    other = html().replace(FILLER.encode(), b"Something else entirely is written on this page today. " * 8).replace(b"Daily", b"Weekly")
+    for url, good, bad in ((PAGE, html(), other), (DRIVE, pdf("two trout" * 900), pdf())):
+        kinds, text, _ = run(url, bad, approve(url, good))
+        assert kinds == ["changed"] and "may be the wrong document" in text
+    assert "wrong document" not in run(PAGE, html("Daily limit of 1 trout."), approve(PAGE, html()))[1]
+
+
+# F06-C and F06-G: what counts as reviewed
+@pytest.mark.parametrize("bad", [watch.NOT_YET, "", None, "2026-99-99", "2099-01-01", "2026-12-23", 20261222])
+def test_no_valid_review_date_means_not_reviewed(bad):
+    record = approve(PAGE, html())
+    record[PAGE]["reviewed"] = bad
+    assert run(PAGE, html(), record)[0] == ["unreviewed"]
+    assert len(watch.due_by_hand({u: {"reviewed": bad} for u in watch.BY_HAND}, TODAY)) == 3
+
+
+def test_the_file_the_watch_proposes_does_not_approve_itself():
+    proposed = run(PAGE, html())[2]
+    assert run(PAGE, html(), proposed)[0] == ["unreviewed"]
+
+
 def test_first_check_of_a_source_asks_for_review():
     kinds, _, proposed = run(PAGE, html())
     assert kinds == ["unreviewed"]
@@ -98,7 +122,7 @@ def test_first_check_of_a_source_asks_for_review():
 
 def test_every_approved_version_has_a_real_review_date():
     for u, a in json.loads((ROOT / "data" / "watch-approved.json").read_text()).items():
-        assert re.fullmatch(r"\d{4}-\d\d-\d\d", a["reviewed"]), u
+        assert watch.review_date(a, date.today()), u
 
 
 # F06-D: wording after a news heading
@@ -109,6 +133,12 @@ def test_rule_after_a_news_heading_is_reported():
 
 def test_rule_linked_to_a_news_story_is_reported():
     a, b = (html(f'<a href="https://www.agfc.com/news/new-limit/">Limit {n}</a>') for n in (2, 1))
+    assert run(PAGE, b, approve(PAGE, a))[0] == ["changed"]
+
+
+@pytest.mark.parametrize("where", ["rule", "after"])
+def test_rule_in_a_linked_heading_is_reported(where):
+    a, b = (html(**{where: f'<a href="https://www.agfc.com/news/change/"><h3>Daily limit {n} trout</h3></a>'}) for n in (2, 1))
     assert run(PAGE, b, approve(PAGE, a))[0] == ["changed"]
 
 
@@ -176,9 +206,45 @@ def test_issue_stays_quiet_until_the_list_changes_and_closes_when_clear(issue):
     assert issue(0, "c")[1]["open"] is False
 
 
+# F06-H: a reviewer's branch
+def test_the_watch_never_touches_a_branch_it_already_made(tmp_path):
+    def git(*a, cwd):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def watch_run():
+        w = tmp_path / f"run{len(list(tmp_path.glob('run*')))}"
+        git("clone", "-q", "-b", "main", str(tmp_path / "hub.git"), str(w), cwd=tmp_path)
+        (w / "report.branch").write_text("regulation-watch/abc")
+        (w / "report.approved.json").write_text('{"proposed": 1}')
+        subprocess.run(["bash", str(ROOT / "tools" / "regulation_watch_branch.sh")], cwd=w, check=True, capture_output=True)
+        return git("ls-remote", str(tmp_path / "hub.git"), "refs/heads/regulation-watch/abc", cwd=w)
+
+    git("init", "-q", "--bare", "-b", "main", "hub.git", cwd=tmp_path)
+    seed = tmp_path / "seed"
+    git("clone", "-q", str(tmp_path / "hub.git"), str(seed), cwd=tmp_path)
+    (seed / "data").mkdir()
+    (seed / "data" / "watch-approved.json").write_text("{}")
+    git("add", ".", cwd=seed)
+    git("commit", "-qm", "x", cwd=seed)
+    git("push", "-q", "origin", "HEAD:main", cwd=seed)
+    assert watch_run()  # the branch is offered
+    git("fetch", "-q", "origin", cwd=seed)
+    git("switch", "-q", "regulation-watch/abc", cwd=seed)
+    (seed / "data" / "watch-approved.json").write_text('{"dates": "filled in"}')
+    git("commit", "-qam", "my review", cwd=seed)
+    git("push", "-q", "origin", "HEAD", cwd=seed)
+    assert watch_run().startswith(git("rev-parse", "HEAD", cwd=seed))  # the next run leaves the reviewer's commit alone
+
+
 # F06-F: the watch can't hold up dam data
+def test_regulation_tests_do_not_run_in_the_dam_data_job():
+    cmd = next(x for x in (ROOT / ".github/workflows/collect.yml").read_text().splitlines() if "pytest" in x)
+    assert "--ignore=backend/tests/test_watch.py" in cmd and "--ignore=backend/tests/test_regulations.py" in cmd
+
+
 def test_publishing_dam_data_does_not_involve_the_watch():
     for f in ("backend/collect.py", ".github/workflows/collect.yml"):
-        assert not re.search(r"import watch|watch\.(py|check|json)|regulation.watch", (ROOT / f).read_text()), f
+        assert not re.search(r"import watch|watch\.(py|check|json)|regulation.watch", re.sub(r"#.*|.*pytest.*", "", (ROOT / f).read_text())), f
     w = (ROOT / ".github/workflows/regulation-watch.yml").read_text()
     assert "group: regulation-watch" in w and "timeout-minutes: 15" in w and "HEAD:main" not in w
