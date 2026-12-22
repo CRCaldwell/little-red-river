@@ -1,0 +1,22 @@
+name: Web and TV safety tests
+
+# Failure scenarios for the web app, home page logic and TV display (tests/web). Kept apart from the collector so a
+# failing web test can never stop fresh dam readings from being published.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test "tests/web/*.test.mjs"
