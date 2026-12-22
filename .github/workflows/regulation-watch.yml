@@ -1,0 +1,54 @@
+name: Regulation watch
+
+# Compares AGFC's official sources with the versions a person reviewed (data/watch-approved.json) and keeps one
+# open "regulation-watch" issue listing anything changed, never reviewed or unreadable. It never edits a rule.
+# It is separate from "Collect data and publish" on purpose, so a slow or broken AGFC site can't delay dam data.
+# Nothing is saved as "seen": if any step here fails, the next run finds the same differences again.
+on:
+  schedule:
+    - cron: "43 12 * * *"   # daily, ~7 AM Central
+  workflow_dispatch:
+  pull_request:             # a live read of the sources when the watch itself changes; touches no issue or branch
+    paths: [backend/watch.py, backend/tests/test_watch.py, .github/workflows/regulation-watch.yml]
+
+permissions:
+  contents: write   # only for the regulation-watch/proposed branch
+  issues: write
+
+concurrency:
+  group: regulation-watch-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - if: github.event_name == 'pull_request'
+        run: pip install -r backend/requirements.txt && python -m pytest -q backend/tests
+      - name: Check the sources
+        run: python backend/watch.py report.md
+      - name: Put the versions to approve on their own branch
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ "$(cat report.count)" -gt 0 ]; then
+            git config user.name "lrr-collector"
+            git config user.email "actions@users.noreply.github.com"
+            git switch -q -C regulation-watch/proposed
+            cp report.approved.json data/watch-approved.json
+            git add data/watch-approved.json
+            git diff --cached --quiet || git commit -q -m "Proposed: reviewed versions of AGFC's sources"
+            git push -q --force origin regulation-watch/proposed
+          fi
+      - name: Open, update or close the review issue
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash tools/regulation_watch_issue.sh

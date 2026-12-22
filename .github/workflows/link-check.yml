@@ -3,8 +3,7 @@ name: Weekly link check
 # Checks every shop, guide, lodge, dock and source link the app shows (tools/check_links.py) and keeps one open
 # "link-check" issue up to date with anything dead, parked or moved. It never edits data: under the project rule
 # that every listed business must be verified open, removals are reviewed changes.
-# AGFC regulation/research pages are watched separately by the collector (data/watch.json), which opens its own
-# review issue when an official page changes.
+# AGFC regulation/research sources are watched separately, by regulation-watch.yml.
 # GitHub's schedule is best effort; the monthly Claude upkeep task also runs this by hand.
 on:
   schedule:

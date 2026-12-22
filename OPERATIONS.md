@@ -41,8 +41,15 @@ in the last 20 minutes, so extra triggers cost nothing.
 - **Weekly link check** (`link-check.yml`, Mondays): checks every shop, guide, lodge, dock and source link and
   keeps one open `link-check` issue listing anything dead, parked or moved. It edits nothing; removals are
   reviewed changes (every listed business must be verified open).
-- **AGFC source watch** (inside the collector, weekly): opens a review issue when an official AGFC regulation or
-  research page changes. Legal limits are never edited automatically.
+- **Regulation watch** (`regulation-watch.yml`, daily, separate from the dam-data job): compares AGFC's official
+  sources with the versions a person reviewed (`data/watch-approved.json`). It covers the guidebook PDF, the AGFC
+  pages listed in `data/regulations` and `data/research`, and AGFC's online Code: N1.03, 26.17, every trout rule in
+  chapter 27 and the temporary and emergency orders in chapter 38. Anything changed, never reviewed or unreadable goes
+  in one open `regulation-watch` issue and stays there until it is dealt with. Rules are never edited automatically.
+  - **To clear it:** compare each source with the rule files, correct them by hand, then merge
+    `data/watch-approved.json` from the `regulation-watch/proposed` branch with the review date filled in.
+  - **Not covered:** Code chapters other than those above. Do a full read of the guidebook and Code before each July 1.
+  - If the *Regulation watch* workflow shows no run for a week, start it by hand from the Actions tab.
 
 ## One-time setup (about 10 minutes)
 
