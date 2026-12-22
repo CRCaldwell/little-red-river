@@ -79,7 +79,8 @@ export const fmt = (v, digits = 0) => (v == null || Number.isNaN(v)) ? '–' : N
 export const pct = (p) => p == null ? '–' : `${Math.round(p * 100)}%`;
 /** Green (calm) to orange (generating) for a probability, same ramp as the Apple apps. */
 export function risk(p) {
-  const x = Math.min(Math.max(p ?? 0, 0), 1);
+  if (typeof p !== 'number' || Number.isNaN(p)) return '#5b6472'; // unknown is grey, never calm green
+  const x = Math.min(Math.max(p, 0), 1);
   return `rgb(${Math.round(255 * (0.35 + 0.61 * x))},${Math.round(255 * (0.75 - 0.20 * x))},${Math.round(255 * (0.50 - 0.30 * x))})`;
 }
 

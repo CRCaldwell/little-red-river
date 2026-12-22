@@ -79,6 +79,8 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:-.01em;line-hei
 .pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
 .st-on .pill{color:#ff8a7e;background:#e8574a22}.st-minimum .pill{color:#7cc0f0;background:#4fa3e022}
 .st-soon .pill{color:var(--soon);background:#f2b84b22}.st-off .pill{color:#6fd99b;background:#46c37b22}
+.st-release .pill{color:#ff8a7e;background:#e8574a22}.st-due .pill{color:var(--soon);background:#f2b84b22}.st-unknown .pill,.st-delayed .pill{color:#dfe5ee;background:#dfe5ee22}
+.river .measured{font-size:12.5px;color:var(--mut);margin:8px 0 0}.st-unknown .measured,.st-delayed .measured{color:#ffe2a0}
 .river .nums{display:flex;gap:18px;margin:10px 0 6px;font-size:13px;color:var(--mut)}
 .river .nums b{display:block;font:600 19px var(--sans);color:var(--ink)}
 .river .next{font-size:13px;color:#c7d5da;margin:0}
@@ -163,7 +165,7 @@ footer a{color:var(--mut)}
     </div>
     <p class="fine">App Store release is coming. Until then, the TestFlight beta is the way in on Apple devices.</p>
     <ul class="checks">
-      <li>Fresh data every 30 minutes, around the clock</li>
+      <li>New readings collected about every 30 minutes, each marked with when it was measured</li>
       <li>Little Red, White, North Fork and Upper White, plus the Ouachita and Spring River</li>
       <li>No ads, no account, no tracking</li>
     </ul>
@@ -175,9 +177,9 @@ footer a{color:var(--mut)}
 </div></div>
 
 <div class="live" id="live" hidden><div class="wrap">
-  <div class="live-head"><span class="dot" aria-hidden="true"></span><h2>On the water right now</h2><span class="mut" id="liveAge"></span></div>
+  <div class="live-head"><span class="dot" aria-hidden="true"></span><h2>Latest dam readings</h2><span class="mut" id="liveAge"></span></div>
   <div class="rivers" id="rivers"></div>
-  <p class="fine">Live from the same feed the app uses: Southwestern Power Administration schedules and U.S. Army Corps of Engineers readings. Schedules change; always watch for rising water.</p>
+  <p class="fine">From the same feed the app uses: Southwestern Power Administration schedules and U.S. Army Corps of Engineers hourly readings, which post after each hour ends. Water can rise without notice. Never rely on this page to decide it is safe to wade.</p>
 </div></div>
 
 <section id="features"><div class="wrap">
@@ -264,21 +266,33 @@ async function webAppOnline() {
 async function liveStrip() {
   const gen = await import('/app/js/gen.js');
   const { ago } = await import('/app/js/util.js');
-  const idx = await (await fetch('/data/index.json', { cache: 'no-cache' })).json();
-  const feeds = await Promise.all(idx.dams.map((d) => fetch(`/data/${d.id}.json`, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)));
-  const cards = idx.dams.map((d, i) => {
-    const f = feeds[i];
-    if (!f?.current) return '';
-    const st = gen.genStatus(f);
-    return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
-      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' ? ` · ${num(f.current.units_equiv, 1)} units` : ''}</span>
-      <div class="nums"><span>Release<b>${num(f.current.release_cfs)} cfs</b></span><span>Lake<b>${num(f.current.lake_ft, 1)} ft</b></span></div>
-      <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p></a>`;
-  }).join('');
-  if (!cards) return;
-  document.getElementById('rivers').innerHTML = cards;
-  if (idx.generated_at) document.getElementById('liveAge').textContent = `Updated ${ago(idx.generated_at)}`;
-  document.getElementById('live').hidden = false;
+  const get = (path) => fetch(path, { cache: 'no-cache', signal: AbortSignal.timeout?.(20000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  let idx = null, feeds = [];
+  function draw() {
+    document.getElementById('rivers').innerHTML = idx.dams.map((d, i) => {
+      const f = feeds[i];
+      const head = (st, text) => `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p><span class="pill"><i></i>${esc(text)}</span>`;
+      if (f?.dam?.id !== d.id) return `${head('unknown', gen.statusText.unknown)}<p class="measured">Data unavailable. Water conditions can't be verified.</p></a>`;
+      const st = gen.genStatus(f);
+      const c = f.current || {};
+      return `${head(st, gen.statusText[st] + (st === 'on' ? ` · ${num(c.units_equiv, 1)} units` : ''))}
+        <p class="measured">${esc(gen.readingLine(f))}</p>
+        <div class="nums"><span>Release${gen.releaseInfo(f).partial ? ' (turbines only)' : ''}<b>${num(c.release_cfs)} cfs</b></span><span>Lake<b>${num(c.lake_ft, 1)} ft</b></span></div>
+        <p class="next">${esc(gen.nextLine(f))}</p></a>`;
+    }).join('');
+    document.getElementById('liveAge').textContent = idx.generated_at ? `Feed updated ${ago(idx.generated_at)}` : '';
+    document.getElementById('live').hidden = false;
+  }
+  async function load() {
+    try { idx = await get('/data/index.json'); } catch { /* keep the last list; each card ages out on its own */ }
+    if (!idx) return;
+    const got = await Promise.all(idx.dams.map((d) => get(`/data/${d.id}.json`).catch(() => null)));
+    feeds = idx.dams.map((d, i) => got[i] || feeds.find((f) => f?.dam?.id === d.id) || null);
+    draw();
+  }
+  await load();
+  setInterval(() => { load().catch(() => {}); }, 5 * 60e3);
+  setInterval(() => { if (idx) draw(); }, 60e3); // ages keep counting, and old readings expire, even with no connection
 }
 
 if (await webAppOnline()) {
