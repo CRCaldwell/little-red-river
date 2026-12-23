@@ -473,6 +473,13 @@ final class SafetyScreens: XCTestCase {
         expect(try banner(flood, "alerts, warning"), has: ["Flash Flood Warning", "Heavy rain"], never: ["not currently verified", "unavailable", "No active warnings"])
         let saved = await ask(nil)
         expect(try banner(saved, "alerts, saved warning"), has: ["Weather alerts unavailable", "may be out of date", "Saved \(seen)", "not currently verified", "Flash Flood Warning"], never: ["No active warnings"])
+        // B3-AND-01: a damaged answer is a failed check too. It never replaces the saved warning.
+        for bad in ["{features:[]}", #"{"features":[{"properties":{"event":42}}]}"#, #"{"features":[{"properties":{"id":"1","event":42}}]}"#, #"{"features":[{"properties":{"id":"1","event":"Flood Warning","ends":42}}]}"#, #"{"features":[]"#, #"{"features":[42]}"#] {
+            _ = await ask(#"{"features":[{"properties":{"id":"1","event":"Flash Flood Warning","ends":"\#(ends)"}}]}"#)
+            let kept = await ask(bad)
+            XCTAssertFalse(kept.current, bad)
+            XCTAssertEqual(kept.list.map(\.properties.event), ["Flash Flood Warning"], bad)
+        }
         clock.addTimeInterval(3 * 3600)
         let ended = await ask(nil)
         XCTAssertFalse(ended.current)
