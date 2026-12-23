@@ -92,7 +92,7 @@ fun RiverScreen(
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             when {
                 state.value != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    if (state.offline) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
+                    if (state.offline) { Spacer(Modifier.height(12.dp)); OfflineBanner(); Spacer(Modifier.height(12.dp)) }
                     tabContent(DAM_TABS[sel].first, state.value)
                     Spacer(Modifier.height(24.dp))
                 }

@@ -78,7 +78,7 @@ fun rememberHome(repo: FeedRepository): Holder<HomeData> {
             val idx = repo.index(preferCache)
             val rivers = kotlinx.coroutines.coroutineScope {
                 idx.value.dams.map { d ->
-                    async { HomeRiver(d, runCatching { repo.dam(d.id, preferCache) }.getOrNull()?.value, repo.map(d.id)) }
+                    async { val f = runCatching { repo.dam(d.id, preferCache) }.getOrNull(); HomeRiver(d, f?.value, repo.map(d.id), f?.offline == true) }
                 }.awaitAll()
             }
             val waters = kotlinx.coroutines.coroutineScope {
@@ -110,7 +110,7 @@ fun rememberRiver(repo: FeedRepository, id: String): Holder<RiverData> {
             val f = repo.dam(id, preferCache)
             state = Loadable(RiverData(f.value, repo.map(id)), offline = f.offline)
         } catch (e: Exception) {
-            state = state.copy(refreshing = false, error = if (state.value == null) (e.message ?: "Network error") else null)
+            state = state.copy(refreshing = false, offline = true, error = if (state.value == null) (e.message ?: "Network error") else null)
         }
     }
     RefreshLoop(id) { load(it) }

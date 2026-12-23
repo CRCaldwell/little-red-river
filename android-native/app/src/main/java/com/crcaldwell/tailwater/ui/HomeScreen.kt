@@ -77,7 +77,7 @@ import com.crcaldwell.tailwater.ui.components.ValueText
 
 val TITLE = mapOf("greers_ferry" to "Little Red River", "bull_shoals" to "White River", "norfork" to "North Fork River", "beaver" to "Upper White River")
 
-data class HomeRiver(val ref: DamRef, val feed: DamFeed?, val map: RiverMap?)
+data class HomeRiver(val ref: DamRef, val feed: DamFeed?, val map: RiverMap?, val saved: Boolean = false)
 
 data class HomeWater(val water: com.crcaldwell.tailwater.data.TroutWater, val map: RiverMap?, val gauges: List<com.crcaldwell.tailwater.data.GaugeFile?>)
 
@@ -104,8 +104,10 @@ fun HomeScreen(
             val v = state.value
             when {
                 v != null -> {
-                    if (state.offline) item { OfflineBanner() }
-                    items(v.rivers, key = { it.ref.id }) { RiverCard(it, onOpen) }
+                    // One banner when nothing is live; otherwise a line on each river whose own update failed.
+                    val allSaved = v.rivers.none { it.feed != null && !it.saved } && (state.offline || v.rivers.any { it.saved })
+                    if (allSaved) item { OfflineBanner() }
+                    items(v.rivers, key = { it.ref.id }) { RiverCard(it.copy(saved = it.saved && !allSaved), onOpen) }
                     if (v.waters.isNotEmpty()) item { SectionHeading("More trout water", "No generation schedule · live gauges, weather, maps and regulations") }
                     items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater) }
                     item { HomeFooter(onAbout) }
@@ -173,6 +175,7 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         val c = f.current
         val rel = f.releaseInfo()
         ObservedLine(f, text)
+        if (r.saved) UnknownText(SAVED, text)
         CautionLine(f, text)
         f.flyPicks(st)?.let { (k, v) ->
             Column(Modifier.widthIn(max = if (wide) textMax else fullW)) { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp)) }

@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import com.crcaldwell.tailwater.data.Alerts
+import com.crcaldwell.tailwater.data.observed
+import com.crcaldwell.tailwater.ui.SAVED
 import com.crcaldwell.tailwater.data.Clock
 import com.crcaldwell.tailwater.data.FeedCheck
 import com.crcaldwell.tailwater.data.scheduleFor
@@ -225,7 +227,7 @@ class SafetyScreens {
         cache.listFiles()!!.forEach { assertTrue(it.setLastModified(System.currentTimeMillis() - 3600_000L)) }
         now = now.plusSeconds(5 * 3600)
         open()
-        sees("No connection")
+        sees(SAVED)
         sees("Data delayed · observed at 4:00 PM (6 hours ago)")
         never("No generation observed", "Not generating")
         shot("offline_home")
@@ -376,6 +378,106 @@ class SafetyScreens {
         sees("Saved 5:00 PM · not currently verified")
         sees("Flash Flood Warning until 9 PM")
         never("No active warnings")
+    }
+
+    private val good670 get() = case("fresh zero").replaceFirst(Regex("\"turbine_cfs\":[0-9.]+"), "\"turbine_cfs\":670").replaceFirst(Regex("\"spill_cfs\":[0-9.]+"), "\"spill_cfs\":0").replaceFirst(Regex("\"release_cfs\":[0-9.]+"), "\"release_cfs\":670")
+
+    /** R-04: answers with HTTP 200 that must not replace the saved copy. */
+    private fun damaged() = mapOf(
+        "not JSON" to "<html>Bad gateway</html>", "empty" to "", "cut off" to good670.dropLast(40), "bare keys" to "{dam:{id:greers_ferry}}", "text after the end" to "$good670 x", "bare word" to good670.replaceFirst("670", "oops"),
+        "null" to "null", "list" to "[]", "empty object" to "{}", "error message" to """{"error":"unavailable"}""", "another river" to case("wrong river"),
+        "only the dam" to """{"generated_at":"2026-12-22T22:50:00+00:00","dam":{"id":"greers_ferry"}}""", "text for a reading" to good670.replaceFirst("\"release_cfs\":670", "\"release_cfs\":\"670\""),
+        "current is text" to good670.replaceFirst(Regex("\"current\":\\{[^}]*\\}"), "\"current\":\"none\""), "schedule is text" to good670.replaceFirst(Regex("\"schedule\":\\["), "\"schedule\":\"x\",\"other\":["),
+    )
+
+    /** R-04: 670 cfs at 4 PM is saved. A damaged answer leaves the file as it was, byte for byte, and a later good one replaces it. */
+    @Test fun damagedFileNeverReplacesTheSavedOne() {
+        val repo = FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)] ?: error("HTTP 404") }, { alerts() })
+        val ask = { kotlinx.coroutines.runBlocking { repo.dam("greers_ferry") } }
+        val saved = java.io.File(cache, "greers_ferry.json")
+        for ((name, bad) in damaged()) {
+            assertTrue(name, bad != good670)
+            served["greers_ferry.json"] = good670
+            assertTrue(name, ask().let { !it.offline && it.value.current?.releaseCfs == 670.0 })
+            served["greers_ferry.json"] = bad
+            val r = ask()
+            assertTrue(name, r.offline)
+            assertEquals(name, 670.0, r.value.current?.releaseCfs)
+            assertEquals(name, "2026-12-22T22:00:00Z", r.value.observed()?.end.toString())
+            assertEquals(name, good670, saved.readText())
+        }
+        served["greers_ferry.json"] = case("every reading null") // whole, and says "unknown": it does replace the old reading
+        assertTrue(ask().let { !it.offline && it.value.current?.releaseCfs == null })
+        assertEquals("no leftovers", listOf("greers_ferry.json"), cache.list()!!.toList())
+        val list = served["index.json"]!!
+        kotlinx.coroutines.runBlocking { repo.index() }
+        for (bad in listOf("{", "{}", """{"dams":[]}""", """{dams:[{id:x}]}""")) {
+            served["index.json"] = bad
+            assertTrue(bad, kotlinx.coroutines.runBlocking { repo.index() }.let { it.offline && it.value.dams.size == 1 })
+            assertEquals(list, java.io.File(cache, "index.json").readText())
+        }
+    }
+
+    /** Every real feed file in the tests is whole, so none of them would be refused. */
+    @Test fun realFeedsAreWhole() {
+        for (id in listOf("greers_ferry", "bull_shoals", "norfork", "beaver")) {
+            served["$id.json"] = resource("feed/$id.json")!!
+            val r = kotlinx.coroutines.runBlocking { FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)]!! }).dam(id) }
+            assertTrue(id, !r.offline && java.io.File(cache, "$id.json").exists())
+        }
+    }
+
+    /** R-04 on the screens: saved reading with its own time and the label, then an offline restart, then a good answer. */
+    @Test fun savedDataSurvivesADamagedAnswer() {
+        served["greers_ferry.json"] = good670
+        open()
+        sees("670")
+        never(SAVED)
+        served["greers_ferry.json"] = "{\"dam\":"
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees(SAVED)
+        sees("670")
+        sees("Observed: 4:00 PM")
+        shot("saved_home")
+        openRiver()
+        sees(SAVED)
+        sees("670")
+        shot("saved_now")
+        served["greers_ferry.json"] = good670.replace("670", "680")
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees("680")
+        never(SAVED)
+    }
+
+    /** One river's answer is damaged and the other's is good: only the damaged one is marked. */
+    @Test fun onlyTheDamagedRiverIsMarked() {
+        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"},{"id":"bull_shoals","name":"Bull Shoals","river":"White River"}]}"""
+        served["greers_ferry.json"] = good670
+        served["bull_shoals.json"] = good670.replace("greers_ferry", "bull_shoals").replace("Greers Ferry", "Bull Shoals").replace("Little Red River", "White River").replace("670", "890")
+        open()
+        sees("890")
+        never(SAVED)
+        served["greers_ferry.json"] = "{}"
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees(SAVED)
+        compose.onAllNodes(hasText(SAVED)).assertCountEquals(1)
+        sees("670")
+        shot("saved_one_of_two_home")
+    }
+
+    @Test fun savedDataSurvivesAnOfflineRestart() {
+        val before = FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)] ?: error("HTTP 404") })
+        served["greers_ferry.json"] = good670
+        kotlinx.coroutines.runBlocking { before.index(); before.dam("greers_ferry") }
+        served["greers_ferry.json"] = "<html>"
+        kotlinx.coroutines.runBlocking { before.dam("greers_ferry") }
+        cache.listFiles()!!.forEach { it.setLastModified(System.currentTimeMillis() - 3600_000L) }
+        online = false
+        open()
+        sees(SAVED)
+        sees("670")
+        sees("Observed: 4:00 PM")
+        shot("saved_offline_home")
     }
 
     /** B2-APL-04 on Android: a missing hour is a grey block, a measured zero is not, and a scheduled run doesn't hide it. */
