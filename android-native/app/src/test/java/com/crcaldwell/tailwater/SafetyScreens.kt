@@ -1,0 +1,208 @@
+package com.crcaldwell.tailwater
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.FeedRepository
+import com.crcaldwell.tailwater.ui.App
+import com.crcaldwell.tailwater.ui.theme.TailwatersTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.nio.file.Files
+import java.time.Instant
+
+/**
+ * M-04: the whole app, fed simulated TEST files (never published) and network failures, with the directive's clock:
+ * December 22, 2026, 5:00 PM Central.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w412dp-h2400dp-night-xxhdpi")
+class SafetyScreens {
+    @get:Rule val compose = createComposeRule()
+
+    private val cases = Json.parseToJsonElement(resource("parity/cases.json")!!).jsonObject["cases"]!!.jsonArray
+        .associate { c -> c.jsonObject.let { it["name"]!!.jsonPrimitive.content to it["feed"]!!.jsonPrimitive.content } }
+    private var now = Instant.parse("2026-12-22T23:00:00Z")
+    private val served = mutableMapOf<String, String>()
+    private var online = true
+    private val cache = Files.createTempDirectory("feed").toFile()
+
+    private fun resource(p: String) = javaClass.classLoader!!.getResource(p)?.readText()
+    private fun case(name: String) = cases[name] ?: error("no test case $name")
+
+    @Before fun setUp() {
+        Clock.now = { now }
+        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"}]}"""
+    }
+
+    @After fun clock() { Clock.now = { Instant.now() } }
+
+    private fun open() {
+        val repo = FeedRepository(cache, { url ->
+            val path = url.removePrefix(FeedRepository.BASE)
+            if (!online) error("timeout")
+            served[path] ?: (if (path.startsWith("maps/")) resource("feed/$path") else null) ?: error("HTTP 404 for $path")
+        }, { "{\"features\":[]}" })
+        compose.setContent {
+            TailwatersTheme {
+                androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides repo) {
+                    Surface(color = MaterialTheme.colorScheme.surface) { App(repo) }
+                }
+            }
+        }
+    }
+
+    private fun sees(text: String, ms: Long = 15_000) = compose.waitUntil("\"$text\" on screen", ms) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    private fun never(vararg text: String) = text.forEach { compose.onAllNodes(hasText(it, substring = true)).assertCountEquals(0) }
+    private fun shot(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/safety_$name.png")
+    private fun openRiver() { compose.onAllNodesWithText("Little Red River").onFirst().performClick(); sees("Today and tomorrow") }
+    private val calm = arrayOf("Not generating", "Minimum flow only", "No generation observed", "None planned")
+
+    @Test fun missingReadingsAreUnknown() {
+        served["greers_ferry.json"] = case("every reading null")
+        open()
+        sees("Generation status unknown")
+        never(*calm, "0 cfs", "20 cfs")
+        sees("Schedule unavailable")
+        shot("missing_home")
+        openRiver()
+        never(*calm)
+        shot("missing_now")
+    }
+
+    @Test fun emptyHistoryIsNotAQuietRiver() {
+        served["greers_ferry.json"] = case("sections missing")
+        open()
+        sees("Generation status unknown")
+        openRiver()
+        sees("No generation readings available")
+        never(*calm, "No generation in the last 48 hours")
+        shot("no_history_now")
+    }
+
+    @Test fun anotherRiversFileIsRefused() {
+        served["greers_ferry.json"] = case("wrong river")
+        open()
+        sees("Generation status unknown")
+        never(*calm, "455.2")
+        shot("wrong_river_home")
+    }
+
+    @Test fun missingFileIsUnknown() {
+        open()
+        sees("Generation status unknown")
+        never(*calm)
+    }
+
+    @Test fun brokenFileIsUnknown() {
+        served["greers_ferry.json"] = """{"schema":1,"dam":{"id":"greers_ferry","na"""
+        open()
+        sees("Generation status unknown")
+        never(*calm)
+    }
+
+    @Test fun oldReadingIsDelayedNotCurrent() {
+        served["greers_ferry.json"] = case("stale zero")
+        open()
+        sees("Data delayed · observed at noon (5 hours ago)")
+        never(*calm.take(3).toTypedArray())
+        shot("delayed_home")
+        openRiver()
+        shot("delayed_now")
+    }
+
+    /** B1: the app stays open with no signal; the reading must go from current to delayed by itself. */
+    @Test fun readingAgesWhileTheAppStaysOpen() {
+        served["greers_ferry.json"] = case("fresh zero")
+        open()
+        sees("No generation observed")
+        sees("60 min ago")
+        openRiver()
+        online = false
+        now = now.plusSeconds(121 * 60)
+        compose.mainClock.advanceTimeBy(61_000)
+        sees("Data delayed")
+        never("No generation observed")
+    }
+
+    @Test fun waterReleasedWithoutGenerationIsNotCalm() {
+        served["greers_ferry.json"] = case("turbine 20, spillway 2000, no total")
+        open()
+        sees("Water is being released without generation.")
+        sees("2,020")
+        never("Not generating", "Minimum flow only")
+        shot("release_home")
+        openRiver()
+        shot("release_now")
+    }
+
+    @Test fun turbineFlowIsNotCalledTheRelease() {
+        served["greers_ferry.json"] = case("old feed: turbine flow passed off as the total")
+        open()
+        sees("No generation observed")
+        openRiver()
+        sees("Turbine 20 cfs")
+        sees("unavailable")
+        shot("no_total_now")
+    }
+
+    /** B2-R06: a spot saved on a map that was already open keeps the newest reading, not the one from when it opened. */
+    @Test fun spotSavedAfterARefreshHasTheNewReading() {
+        served["greers_ferry.json"] = case("fresh zero")
+        open()
+        sees("No generation observed")
+        openRiver()
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(8)
+        compose.onAllNodesWithText("Maps").onFirst().performClick()
+        sees("Pinch to zoom")
+        served["greers_ferry.json"] = case("fresh, generating")
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees("Generating")
+        compose.onRoot().performTouchInput { longClick(androidx.compose.ui.geometry.Offset(width / 2f, 330 * density)) }
+        val saved = { ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("pins", Context.MODE_PRIVATE).getString("greers_ferry", null) }
+        compose.waitUntil(5_000) { saved() != null }
+        val pin = Json.parseToJsonElement(saved()!!).jsonArray.last().jsonObject
+        assertEquals("6820.0", pin["release"].toString().toDouble().toString())
+    }
+
+    @Test fun savedCopyWithoutSignalStillAges() {
+        served["greers_ferry.json"] = case("fresh zero")
+        val repo = FeedRepository(cache, { u -> served[u.removePrefix(FeedRepository.BASE)] ?: error("404") })
+        kotlinx.coroutines.runBlocking { repo.index(); repo.dam("greers_ferry") }
+        online = false
+        cache.listFiles()!!.forEach { assertTrue(it.setLastModified(System.currentTimeMillis() - 3600_000L)) }
+        now = now.plusSeconds(5 * 3600)
+        open()
+        sees("No connection")
+        sees("Data delayed · observed at 4:00 PM (6 hours ago)")
+        never("No generation observed", "Not generating")
+        shot("offline_home")
+    }
+}

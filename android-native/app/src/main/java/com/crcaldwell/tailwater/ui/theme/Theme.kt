@@ -36,6 +36,11 @@ object Tw {
     val on = Color(0xFFF25C5C)
     val min = Color(0xFF66B8F2)
     val pin = Color(0xFFB873FA)
+    /** No generation observed: a plain grey-blue. Never green, because it does not mean the river is safe. */
+    val off = Color(0xFFB9CBE0)
+    val unknown = Color(0xFFDFE5EE)
+    /** Text for a warning or something we don't know. */
+    val warnInk = Color(0xFFFFE2A0)
 
     /** Panel and stat-tile fill: a soft top-to-bottom gradient. */
     val panel = Brush.verticalGradient(listOf(Color(0xFF1C232F), Color(0xFF171A24)))
@@ -92,10 +97,11 @@ fun TailwatersTheme(content: @Composable () -> Unit) {
 
 /** The status colour (pill text, card tint, legend dot), as on the Apple apps. */
 fun statusColor(st: GenStatus): Color = when (st) {
-    GenStatus.ON -> Tw.on
-    GenStatus.MINIMUM -> Tw.min
-    GenStatus.SOON -> Tw.soon
-    GenStatus.OFF -> Tw.calm
+    GenStatus.ON, GenStatus.RELEASE -> Tw.on
+    GenStatus.LOW -> Tw.gen
+    GenStatus.DUE, GenStatus.SOON -> Tw.soon
+    GenStatus.OFF -> Tw.off
+    GenStatus.DELAYED, GenStatus.UNKNOWN -> Tw.unknown
 }
 
 /** Container / content colours for a status: 20% tint behind the status colour. */
@@ -103,7 +109,8 @@ fun statusColor(st: GenStatus): Color = when (st) {
 fun statusColors(st: GenStatus): Pair<Color, Color> = statusColor(st).let { it.copy(alpha = 0.2f) to it }
 
 /** Green (calm) to orange (generating) for a probability, the same ramp as the Apple apps (web: risk()). */
-fun riskColor(p: Double): Color {
+fun riskColor(p: Double?): Color {
+    if (p == null) return Tw.unknown.copy(alpha = 0.4f)
     val x = p.coerceIn(0.0, 1.0).toFloat()
     return Color(0.35f + 0.61f * x, 0.75f - 0.20f * x, 0.50f - 0.30f * x)
 }

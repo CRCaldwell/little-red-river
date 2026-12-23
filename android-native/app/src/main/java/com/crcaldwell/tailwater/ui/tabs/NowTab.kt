@@ -50,15 +50,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.crcaldwell.tailwater.data.DamFeed
-import com.crcaldwell.tailwater.data.GenStatus
+import com.crcaldwell.tailwater.data.HourRow
+import com.crcaldwell.tailwater.data.lowWater
+import com.crcaldwell.tailwater.ui.CautionBanner
+import com.crcaldwell.tailwater.ui.LocalTick
+import com.crcaldwell.tailwater.ui.liveStatus
+import com.crcaldwell.tailwater.ui.components.StripNotes
 import com.crcaldwell.tailwater.data.dayLabel
 import com.crcaldwell.tailwater.data.fmt
-import com.crcaldwell.tailwater.data.genStatus
 import com.crcaldwell.tailwater.data.hours
 import com.crcaldwell.tailwater.data.localDate
 import com.crcaldwell.tailwater.data.outlookLine
 import com.crcaldwell.tailwater.data.pct
-import com.crcaldwell.tailwater.data.twoDayCells
 import com.crcaldwell.tailwater.ui.StatGrid
 import com.crcaldwell.tailwater.ui.components.GenStrip
 import com.crcaldwell.tailwater.ui.components.SectionCard
@@ -68,14 +71,17 @@ import com.crcaldwell.tailwater.ui.theme.riskColor
 
 @Composable
 fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
+    LocalTick.current // drawn again every minute, so "Next" and the day names move on while the page stays open
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AlertsBanner(f.dam.lat, f.dam.lon)
+        CautionBanner(f)
         StatGrid(f)
         val end = f.current?.hourStart?.let { runCatching { java.time.OffsetDateTime.parse(it).plusHours(1).toString() }.getOrNull() }
-        SectionCard("Today and tomorrow", "Readings for the hour ending ${timeLabel(end)}", icon = Icons.Outlined.CalendarMonth) {
+        SectionCard("Today and tomorrow", if (end != null) "Readings for the hour ending ${timeLabel(end)}" else "No reading available", icon = Icons.Outlined.CalendarMonth) {
             NextLine(windowSummary(f.nextGeneration()), big = true)
             Spacer(Modifier.height(10.dp))
-            GenStrip(f.twoDayCells(), f.dam.units, 62.dp)
+            GenStrip(f, 62.dp)
+            StripNotes(f)
             BigStripLabels()
             LegendRow(listOf(Tw.gen to "SWPA schedule", Tw.gen.copy(alpha = 0.5f) to "Likely (our forecast)", Color.White to "Now", null to "Bar height = units running"))
         }
@@ -88,7 +94,7 @@ fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.size(9.dp).background(riskColor(d.pGenerate), CircleShape))
                     Spacer(Modifier.width(10.dp))
-                    Text(d.outlookLine(), fontSize = 16.sp, color = Tw.ink, modifier = Modifier.weight(1f))
+                    Text(f.outlookLine(d), fontSize = 16.sp, color = Tw.ink, modifier = Modifier.weight(1f))
                     Text(pct(d.pGenerate), fontSize = 14.sp, color = Tw.mut)
                 }
             }
@@ -101,19 +107,20 @@ fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
 
 @Composable
 private fun Last48(f: DamFeed) {
-    val rows = f.hours().takeLast(48)
-    if (rows.isEmpty() || rows.none { (it.gen ?: 0.0) > 0 }) {
-        Text("No generation in the last ${if (rows.isEmpty()) 48 else (Math.round(rows.size / 24.0) * 24).coerceAtLeast(rows.size.toLong())} hours.", color = Tw.mut, fontSize = 16.sp)
-        return
-    }
-    val cap = maxOf(f.dam.units * f.dam.unitMw, rows.maxOf { it.gen ?: 0.0 })
+    // Hours the feed doesn't have are kept as gaps, so 40 readings are never "the last 48 hours".
+    val got = f.hours().takeLast(48)
+    val rows = if (got.isEmpty()) got else List(48 - got.size) { i -> HourRow(got[0].start.minusHours((48 - got.size - i).toLong()), null, null, null, null, null, null) } + got
+    val missing = rows.count { it.gen == null }
+    if (missing == rows.size) { Text("No generation readings available. This does not mean the dam was off.", color = Tw.mut, fontSize = 16.sp); return }
+    if (missing == 0 && rows.none { it.gen!! > 0 }) { Text("No generation in the last 48 hours.", color = Tw.mut, fontSize = 16.sp); return }
+    val full = f.dam.units?.let { u -> f.dam.unitMw?.let { u * it } }
+    val cap = maxOf(1.0, full ?: 0.0, rows.maxOf { it.gen ?: 0.0 })
     Canvas(Modifier.fillMaxWidth().height(140.dp)) {
         val slot = size.width / rows.size
         rows.forEachIndexed { i, r ->
-            val v = r.gen ?: 0.0
-            val h = (size.height * (v / cap)).toFloat()
-            if (v > 0) drawRect(Tw.gen, Offset(i * slot, size.height - h), Size(slot * 0.85f, h))
-            else drawRect(Color.White.copy(alpha = 0.08f), Offset(i * slot, 0f), Size(slot * 0.85f, 0f))
+            val v = r.gen
+            if (v == null) drawRect(Tw.unknown.copy(alpha = 0.18f), Offset(i * slot, 0f), Size(slot * 0.85f, size.height))
+            else if (v > 0) { val h = (size.height * (v / cap)).toFloat(); drawRect(Tw.gen, Offset(i * slot, size.height - h), Size(slot * 0.85f, h)) }
         }
     }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp)) {
@@ -123,14 +130,15 @@ private fun Last48(f: DamFeed) {
             if (t.hour == 0) Text(dayLabel(t.toLocalDate()), fontSize = 11.sp, color = Tw.mut, modifier = Modifier.offset(x = w * (i.toFloat() / rows.size)))
         }
     }
-    NoteText("Scale: ${f.dam.units} units = ${fmt(f.dam.units * f.dam.unitMw)} MWh per hour.")
+    NoteText(listOfNotNull(full?.let { "Scale: ${fmt(f.dam.units)} units = ${fmt(it)} MWh per hour." },
+        missing.takeIf { it > 0 }?.let { "$it hour${if (it == 1) " has" else "s have"} no reading (shown grey)." }).joinToString(" "))
 }
 
 @Composable
 private fun OnTheWater(f: DamFeed, onTab: (String) -> Unit) {
     val fr = f.flyReport ?: return
-    val st = f.genStatus()
-    val fl = if (st == GenStatus.ON) fr.generation else fr.lowWater
+    val low = f.lowWater(f.liveStatus())
+    val fl = when (low) { null -> emptyList(); true -> fr.lowWater; false -> fr.generation }
     SectionCard("On the water", icon = Icons.Outlined.Phishing) {
         fr.hotFly?.let { h ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +154,7 @@ private fun OnTheWater(f: DamFeed, onTab: (String) -> Unit) {
             }
         }
         if (fl.isNotEmpty()) {
-            Overline(if (st == GenStatus.ON) "Flies to try · generation" else "Flies to try · low water", modifier = Modifier.padding(top = 8.dp))
+            Overline(if (low == false) "Flies to try · generation" else "Flies to try · low water", modifier = Modifier.padding(top = 8.dp))
             Text(fl.take(3).joinToString(" · ") { it.name + (it.size?.let { s -> " #$s" } ?: "") }, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Text("Flies, hatches and reports ›", color = Tw.lakeEdge, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp).clickable { onTab("report") })

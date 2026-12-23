@@ -16,7 +16,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,12 +33,12 @@ import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.ago
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun App(repo: FeedRepository, modifier: Modifier = Modifier) {
     val nav = rememberNavController()
+    androidx.compose.runtime.CompositionLocalProvider(LocalTick provides rememberMinuteTick()) {
     NavHost(nav, startDestination = "home", modifier = modifier) {
         composable("home") {
             val home = rememberHome(repo)
@@ -61,6 +60,7 @@ fun App(repo: FeedRepository, modifier: Modifier = Modifier) {
             WaterScreen(id, tab, onTab = { tab = it }, onBack = { nav.popBackStack() })
         }
         composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
+    }
     }
 }
 
@@ -95,11 +95,9 @@ fun rememberHome(repo: FeedRepository): Holder<HomeData> {
             state = state.copy(refreshing = false, error = if (state.value == null) (e.message ?: "Network error") else null)
         }
     }
-    LaunchedEffect(Unit) {
-        load(true)
-        while (true) { delay(10 * 60_000L); load(false) }
-    }
-    return Holder(state, updatedAt?.let { "Updated ${ago(it)}" } ?: "", { scope.launch { load(false) } })
+    RefreshLoop(Unit) { load(it) }
+    LocalTick.current
+    return Holder(state, updatedAt?.let { "Feed updated ${ago(it)}" } ?: "", { scope.launch { load(false) } })
 }
 
 @Composable
@@ -115,9 +113,6 @@ fun rememberRiver(repo: FeedRepository, id: String): Holder<RiverData> {
             state = state.copy(refreshing = false, error = if (state.value == null) (e.message ?: "Network error") else null)
         }
     }
-    LaunchedEffect(id) {
-        load(true)
-        while (true) { delay(10 * 60_000L); load(false) }
-    }
+    RefreshLoop(id) { load(it) }
     return Holder(state, "", { scope.launch { load(false) } })
 }
