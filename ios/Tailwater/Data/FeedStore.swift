@@ -52,10 +52,13 @@ final class FeedStore {
     /// When the server last built the feed (index.json generated_at).
     var feedGeneratedAt: Date? { index.flatMap { Dates.iso.date(from: $0.generatedAt) } }
 
-    private func startClock() {
+    static let clockInterval: Duration = .seconds(60)
+
+    /// `wait` returns once a minute; a test passes its own to move the clock without waiting.
+    private func startClock(_ wait: @escaping @MainActor () async -> Void) {
         Task { [weak self] in
             while true {
-                try? await Task.sleep(for: .seconds(60))
+                await wait()
                 guard let self else { return }
                 self.tick()
             }
@@ -78,10 +81,10 @@ final class FeedStore {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed", isDirectory: true)
     }
 
-    init() {
+    init(everyMinute wait: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: FeedStore.clockInterval) }) {
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         if let i: FeedIndex = loadCached("index.json") { index = i }
-        startClock()
+        startClock(wait)
     }
 
     func refreshAll() async {

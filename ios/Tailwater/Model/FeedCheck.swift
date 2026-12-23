@@ -67,18 +67,21 @@ enum FeedCheck {
         return (nil, nil)
     }
 
+    /// The Corps posts turbine flow before spillway flow, so a total that only repeats the turbine flow, with no
+    /// spillway figure, is not proof of the total.
+    private static func onlyTurbine(_ total: Double?, turbine: Double?, spill: Double?) -> Bool {
+        guard let total, let turbine, spill == nil else { return false }
+        return abs(total - turbine) <= 1
+    }
+
     private static func current(_ raw: [String: JSON], unitMw: Double?, latest: Date) -> [String: JSON] {
         var gen = atLeast0(raw["gen_mwh"]), units = atLeast0(raw["units_equiv"])
         let turbine = atLeast0(raw["turbine_cfs"]), spill = atLeast0(raw["spill_cfs"])
         var release = atLeast0(raw["release_cfs"])
         var source = raw["release_source"]?.string
         if source != "reported" && source != "calculated" { source = nil }
-        // The Corps posts turbine flow before spillway flow, so a total without a spillway figure is only the turbine
-        // part. A feed without `release_source` (before R1 Batch 2) counted a missing spillway as zero.
-        if let r = release, spill == nil {
-            let onlyTurbine = turbine.map { abs(r - $0) <= 1 } ?? false
-            if source == "calculated" || (source == nil && onlyTurbine) { release = nil }
-        }
+        // A feed without `release_source` (before R1 Batch 2) counted a missing spillway as zero.
+        if spill == nil, source == "calculated" || (source == nil && onlyTurbine(release, turbine: turbine, spill: spill)) { release = nil }
         let total = totalRelease(release, turbine: turbine, spill: spill)
         if total.source != "reported" { source = total.source } // a feed that doesn't say where its total came from stays unlabelled
         let start = raw["hour_start"]?.string.flatMap { s in Dates.time(s).flatMap { $0 <= latest ? s : nil } }
@@ -101,7 +104,9 @@ enum FeedCheck {
         for r in raw?.array ?? [] {
             guard let r = r.array, let t = r.first?.string.flatMap(Dates.time), t <= latest else { continue }
             func cell(_ i: Int) -> JSON? { i < r.count ? r[i] : nil }
-            let v = (1...4).map { atLeast0(cell($0)) } + (5...6).map { above0(cell($0)) }
+            var v = (1...4).map { atLeast0(cell($0)) } + (5...6).map { above0(cell($0)) }
+            // [generation, turbine, spillway, total, lake, tailwater]. An hour never says where its total came from.
+            if onlyTurbine(v[3], turbine: v[1], spill: v[2]) { v[3] = nil }
             let hour = Int((t.timeIntervalSince1970 / 3600).rounded(.down))
             if let old = at[hour] { at[hour] = zip(v, old).map { $0 ?? $1 } } else { at[hour] = v }
         }

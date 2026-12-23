@@ -21,8 +21,16 @@ final class SafetyScreens: XCTestCase {
     }
 
     private func words<V: View>(_ view: V, _ store: FeedStore, _ picture: String, width: CGFloat = 390) throws -> String {
+        try read(screen(view, store, width: width), picture)
+    }
+
+    private func screen<V: View>(_ view: V, _ store: FeedStore, width: CGFloat = 390) -> ImageRenderer<some View> {
         let r = ImageRenderer(content: view.environment(store).frame(width: width).padding(12).background(Theme.bg).environment(\.colorScheme, .dark))
         r.scale = 2
+        return r
+    }
+
+    private func read<V: View>(_ r: ImageRenderer<V>, _ picture: String) throws -> String {
         let image = try XCTUnwrap(r.cgImage)
         let shot = XCTAttachment(image: image, name: picture)
         add(shot)
@@ -100,10 +108,41 @@ final class SafetyScreens: XCTestCase {
         expect(try now("stale, was generating"), has: ["Data delayed", "last readings received"])
     }
 
-    /// The same picture, left open: it must stop saying "No generation observed" on its own.
-    func testReadingAgesWhileOpen() throws {
-        expect(try home("fresh zero", minutesLater: 119), has: ["No generation observed"])
-        expect(try home("fresh zero", minutesLater: 121), has: ["Data delayed", "3 hours ago"], never: ["No generation observed"])
+    /// One store and one card, left open across the 3-hour limit with no refresh. Only the app's own clock may change it.
+    func testReadingAgesWhileOpen() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" })
+        let start = try XCTUnwrap(Dates.time(c.now)), before = start.addingTimeInterval(119 * 60), after = start.addingTimeInterval(121 * 60)
+        let minute = AsyncStream<Void>.makeStream()
+        Dates.now = { before }
+        let s = FeedStore(everyMinute: { for await _ in minute.stream { return } })
+        s.feeds = [c.id: try FeedCheck.parse(Data(c.feed.utf8), id: c.id)]
+        let card = screen(RiverCard(id: c.id, feed: s.feeds[c.id]), s)
+        expect(try read(card, "open card, 119 min later"), has: ["No generation observed"], never: ["Data delayed"])
+
+        Dates.now = { after }
+        XCTAssertEqual(s.now, before, "nothing but the clock may move the time")
+        minute.continuation.yield()
+        for _ in 0..<200 where s.now != after { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(s.now, after, "the clock did not move on by itself")
+        expect(try read(card, "open card, 121 min later"), has: ["Data delayed", "3 hours ago"], never: ["No generation observed"])
+        XCTAssertEqual(s.refreshCount, 0)
+        XCTAssertTrue(s.attempted.isEmpty, "a refresh ran")
+        XCTAssertEqual(FeedStore.clockInterval, .seconds(60))
+    }
+
+    /// B2-APL-01: an earlier hour whose "total" only repeats the turbine flow, with no spillway figure, is not a total.
+    func testLastTotalIsNeverTheTurbinesAlone() throws {
+        for (spill, total, shown) in [("null", "752", nil), ("null", "900", 900), ("0", "752", 752)] as [(String, String, Double?)] {
+            let json = #"{"generated_at":"2026-12-22T22:50:00Z","dam":{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River","units":2,"unit_mw":48,"unit_cfs":3400},"#
+                + #""current":{"hour_start":"2026-12-22T21:00:00Z","gen_mwh":0,"units_equiv":0,"turbine_cfs":20,"spill_cfs":null,"release_cfs":null,"release_source":null},"#
+                + #""hourly":{"rows":[["2026-12-22T20:00:00Z",10,752,\#(spill),\#(total),455,270],["2026-12-22T21:00:00Z",0,20,null,null,455,270]]}}"#
+            let now = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z"))
+            Dates.now = { now }
+            let f = try FeedCheck.parse(Data(json.utf8), id: "greers_ferry")
+            XCTAssertEqual(f.lastRelease()?.cfs, shown, "spillway \(spill), total \(total)")
+            XCTAssertEqual(f.hours.first { $0.genMwh == 10 }?.releaseCfs, shown)
+            XCTAssertEqual(f.releaseInfo().parts.contains("Last total: \(total) cfs"), shown != nil)
+        }
     }
 
     func testSpillwayReleaseWithoutGeneration() throws {
