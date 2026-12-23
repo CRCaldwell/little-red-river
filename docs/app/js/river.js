@@ -1,6 +1,6 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago, store } from './util.js';
-import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, clock, gaugeSeen } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, levels, clock, gaugeSeen, forecastAge } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
@@ -97,7 +97,7 @@ export function nowTab(raw, id) {
   const outlook = f.forecast.slice(0, 4).map((d) => `<div class="row"><b>${esc(dayLabel(d.date))}</b><i class="dot" style="background:${risk(d.p_generate)}"></i><span>${esc(outlookLine(d, f))}</span><em>${pct(d.p_generate)}</em></div>`).join('');
   const end = c.hour_start ? new Date(new Date(c.hour_start).getTime() + 3600e3).toISOString() : null;
   const fr = f.fly_report;
-  const low = lowWater(f, st), rel = releaseInfo(f), warn = caution(f);
+  const low = lowWater(f, st), rel = releaseInfo(f), warn = caution(f), lv = levels(f);
   const fl = (low === null ? [] : low ? fr?.low_water : fr?.generation) || [];
   return `
   <div id="alerts"><p class="wxok">Checking for weather alerts…</p></div>
@@ -105,8 +105,8 @@ export function nowTab(raw, id) {
   <div class="stats">
     ${stat('Release', fmt(rel.cfs), 'cfs', rel.parts, 'waves')}
     ${stat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh in the hour observed` : '', 'bolt')}
-    ${stat('Lake', fmt(c.lake_ft, 2), 'ft', c.lake_vs_top_conservation_ft != null ? `${c.lake_vs_top_conservation_ft >= 0 ? '+' : ''}${fmt(c.lake_vs_top_conservation_ft, 1)} ft vs. full pool` : '', 'ruler')}
-    ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', c.tailwater_ft != null ? 'Stage below the dam' : 'No recent reading', 'gauge')}
+    ${stat('Lake', fmt(lv.lake, 2), 'ft', lv.lake == null ? 'No recent reading' : [lv.vs != null ? `${lv.vs >= 0 ? '+' : ''}${fmt(lv.vs, 1)} ft vs. full pool` : '', lv.lakeNote].filter(Boolean).join(' · '), 'ruler')}
+    ${stat('Tailwater', fmt(lv.tailwater, 2), 'ft', lv.tailwater != null ? 'Stage below the dam' : 'No recent reading', 'gauge')}
   </div>
   ${panel('Today and tomorrow', `<p class="nextline">${icon('clock')}Next: ${esc(windowSummary(w))}</p>${twoDayStrip(f, { big: true })}`, end ? `Readings for the hour ending ${timeLabel(end)}` : 'No reading available', 'calendar')}
   <div class="cols">
@@ -262,7 +262,8 @@ export async function alertsBanner(lat, lon) {
     const list = (await r.json())?.features;
     if (!Array.isArray(list) || !list.every((a) => typeof a?.properties?.event === 'string' && a.properties.event)) throw new Error('unreadable answer');
     const al = list.map(({ properties: p }) => ({ event: p.event, headline: p.headline, description: p.description, instruction: p.instruction, ends: p.ends }));
-    store.set(key, { at: now, al });
+    const before = store.get(key, null); // an answer to an earlier question can arrive last, and must not replace a newer one
+    if (!(before?.at > now && before.at <= Date.now() + 5 * 60e3)) store.set(key, { at: now, al });
     return al.length ? al.map((a) => card(a)).join('') : `<p class="wxok">No active warnings reported. <span>National Weather Service, ${esc(clock(now))}</span></p>`;
   } catch {
     const s = at ? store.get(key, null) : null, seen = num(s?.at) && s.at <= now + 5 * 60e3 && Array.isArray(s.al) ? s : null;
@@ -289,27 +290,31 @@ function wxIcon(t, day) {
 export async function weatherTab(id, lat, lon, place = 'at the dam') {
   const w = await tryFeed(`weather/${id}.json`, 600);
   if (!w) return `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div>${panel('Weather', '<p class="muted">Couldn\'t reach the National Weather Service. Check your connection.</p>', '', 'cloud')}`;
-  const o = w.observation || {};
+  // A saved forecast can be hours or days old, so everything here is judged by the clock: an observation more than 3 hours old says
+  // so, one from yesterday isn't shown, and hours and days that are over are left out. The forecast says how old it is in the same way.
+  const now = Date.now(), seenAt = Date.parse(w.observation?.timestamp), o = now - seenAt < 864e5 ? w.observation : {}, seen = o.timestamp ? gaugeSeen(seenAt / 1000) : null;
+  const fc = forecastAge(w.generated_at), old = fc.text && !fc.gone ? `<p class="unk">${esc(fc.text)}</p>` : '';
+  const ahead = (l, length) => (l || []).filter((p, i) => !fc.gone && (Date.parse(l[i + 1]?.startTime) || Date.parse(p.startTime) + length) > now), hourList = ahead(w.hourly, 36e5);
   const t = C2F(o.temperature?.value);
   const ws = o.windSpeed?.value != null ? o.windSpeed.value / 1.609 : null;
   const gust = o.windGust?.value != null ? `, gusts ${Math.round(o.windGust.value / 1.609)}` : '';
   const dir = o.windDirection?.value != null ? COMPASS[Math.round(o.windDirection.value / 22.5) % 16] + ' ' : '';
   const wind = ws == null ? 'Wind –' : ws < 1 ? 'Calm' : `${dir}${Math.round(ws)} mph${gust}`;
   const st = w.station || {};
-  const obsT = o.timestamp ? ' · ' + new Date(o.timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : '';
-  const next = (w.hourly || [])[0];
-  const current = panel('Right now', `<div class="wxnow"><div><b class="bigt">${t != null ? Math.round(t) + '°' : '–'}</b><p>${esc(o.textDescription || '')}</p></div>
+  const next = hourList[0];
+  const current = panel(seen && !seen.late ? 'Right now' : 'Last observation', `<div class="wxnow"><div><b class="bigt">${t != null ? Math.round(t) + '°' : '–'}</b><p>${esc(o.textDescription || '')}</p></div>
     <div class="wxst"><p>${icon('waves')}${esc(wind)}</p><p>${icon('drop')}${o.relativeHumidity?.value != null ? Math.round(o.relativeHumidity.value) + '% humidity' : '–'}</p><p>${icon('gauge')}${o.barometricPressure?.value ? (o.barometricPressure.value / 3386.39).toFixed(2) + ' inHg' : '–'}</p></div></div>
-    ${next ? `<p class="nextline">${icon('clock')}Next hours: ${esc(next.shortForecast)}${rainP(next) ? `, ${rainP(next)} chance of rain` : ''}</p>` : ''}`,
-    st.id ? `${st.name} (${st.id}), ${Math.round(st.miles)} mi away${obsT}` : st.name || '', 'thermo');
+    <p class="${seen && !seen.late ? 'seen' : 'unk'}">${esc(seen ? seen.text : 'No recent observation')}</p>
+    ${next ? `<p class="nextline">${icon('clock')}Next hours: ${esc(next.shortForecast)}${rainP(next) ? `, ${rainP(next)} chance of rain` : ''}</p>${old}` : ''}`,
+    st.id ? `${st.name} (${st.id}), ${Math.round(st.miles)} mi away` : st.name || '', 'thermo');
   const pairs = [];
-  const d = w.daily || [];
+  const d = ahead(w.daily, 12 * 36e5);
   for (let i = 0; i < d.length && pairs.length < 7;) {
     if (d[i].isDaytime) { pairs.push([d[i], d[i + 1] && !d[i + 1].isDaytime ? d[i + 1] : null]); i += 2; } else { pairs.push([d[i], null]); i += 1; }
   }
-  const daily = panel('Next 7 days', `<div class="wxdays">${pairs.map(([a, n]) => `<div class="wxday">${wxIcon(a.shortForecast, a.isDaytime)}<div><p class="dh"><b>${esc(a.name)}</b><span>${a.temperature}°${n ? ` / ${n.temperature}°` : ''}</span></p>
-    <p>${esc(a.shortForecast)}</p><small>Wind ${esc(a.windDirection)} ${esc(a.windSpeed)}${rainP(a) ? ` · rain ${rainP(a)}` : ''}</small></div></div>`).join('')}</div>`, '', 'calendar');
-  const hourly = panel('Next 24 hours', `<div class="hours">${(w.hourly || []).slice(0, 24).map((h) => `<div class="hr"><span>${esc(hourLabel(central(new Date(h.startTime)).hour))}</span>${wxIcon(h.shortForecast, h.isDaytime)}<b>${h.temperature}°</b><small>${rainP(h) ? '☂︎ ' + rainP(h) : '&nbsp;'}</small><em>${esc(`${h.windDirection} ${String(h.windSpeed).replace(' mph', '')}`)}</em></div>`).join('')}</div>
+  const daily = panel('Next 7 days', `${old}<div class="wxdays">${pairs.map(([a, n]) => `<div class="wxday">${wxIcon(a.shortForecast, a.isDaytime)}<div><p class="dh"><b>${esc(a.name)}</b><span>${a.temperature}°${n ? ` / ${n.temperature}°` : ''}</span></p>
+    <p>${esc(a.shortForecast)}</p><small>Wind ${esc(a.windDirection)} ${esc(a.windSpeed)}${rainP(a) ? ` · rain ${rainP(a)}` : ''}</small></div></div>`).join('') || '<p class="muted">Forecast unavailable</p>'}</div>`, '', 'calendar');
+  const hourly = panel('Next 24 hours', `${old}<div class="hours">${hourList.slice(0, 24).map((h) => `<div class="hr"><span>${esc(hourLabel(central(new Date(h.startTime)).hour))}</span>${wxIcon(h.shortForecast, h.isDaytime)}<b>${h.temperature}°</b><small>${rainP(h) ? '☂︎ ' + rainP(h) : '&nbsp;'}</small><em>${esc(`${h.windDirection} ${String(h.windSpeed).replace(' mph', '')}`)}</em></div>`).join('') || '<p class="muted">Forecast unavailable</p>'}</div>
     ${note('☂︎ chance of rain · wind direction and mph')}`, `NWS hourly forecast ${place}`, 'clock');
   const radar = panel('Radar', `<div id="radar" class="radar"><p class="muted">Loading radar…</p></div>
     <div class="row"><b>${w.radar_station ? link(`https://radar.weather.gov/station/${w.radar_station.toLowerCase()}/standard`, `NWS radar (${w.radar_station})`) : ''}</b><span></span><em>Orange line: ${id === 'spring_river' || id === 'ouachita' ? 'the river' : 'the tailwater'}</em></div>

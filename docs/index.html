@@ -267,7 +267,7 @@ async function webAppOnline() {
 async function liveStrip() {
   const gen = await import('/app/js/gen.js');
   const { ago } = await import('/app/js/util.js');
-  let dams = Object.entries(globalThis.feedCheck.RIVERS).map(([id, d]) => ({ id, ...d })), made = null, loaded = 0, failed = false;
+  let dams = Object.entries(globalThis.feedCheck.RIVERS).map(([id, d]) => ({ id, ...d })), idx = null, loaded = 0, failed = false;
   const feeds = {}, good = {};
   const get = async (id) => { const r = await fetch(`/data/${id}.json`, { cache: 'no-cache', signal: AbortSignal.timeout?.(20e3) }); if (!r.ok) throw new Error(r.status); return r.json(); };
   // An update that fails, is damaged, is for another river or is older than the one shown never replaces the last good reading, which keeps its own age.
@@ -276,7 +276,7 @@ async function liveStrip() {
   const update = async () => {
     loaded = Date.now();
     let bad = false;
-    try { const idx = await get('index'); if (!whole('index', idx)) throw new Error('no rivers'); dams = idx.dams; made = idx.generated_at; } catch { bad = true; }
+    try { const next = await get('index'); if (!whole('index', next) || !globalThis.feedCheck.replaces(next, idx, Date.now())) throw new Error('not usable'); idx = next; dams = idx.dams; } catch { bad = true; }
     await Promise.all(dams.map(async (d) => { try { const raw = await get(d.id), f = gen.checkFeed(raw, d), ok = whole(d.id, raw); if (!ok) bad = true; if (!f || (good[d.id] && !ok) || !globalThis.feedCheck.replaces(f, feeds[d.id], Date.now())) throw new Error('not usable'); feeds[d.id] = f; good[d.id] = ok; } catch { bad = true; } }));
     failed = bad;
     draw();
@@ -285,15 +285,15 @@ async function liveStrip() {
   const cards = dams.map((d) => {
     // A river that fails to load stays on the page as unknown; it is never dropped or filled from another river.
     const f = gen.checkFeed(feeds[d.id], d) || gen.checkFeed({ dam: d });
-    const c = f.current, rel = gen.releaseInfo(f), seen = gen.observedText(f), warn = gen.caution(f), old = gen.oldScheduleNote(f);
+    const c = f.current, rel = gen.releaseInfo(f), lv = gen.levels(f), seen = gen.observedText(f), warn = gen.caution(f), old = gen.oldScheduleNote(f);
     const st = gen.genStatus(f);
     return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
       <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' && c.units_equiv != null ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${seen ? `<p class="seen">${esc(seen)}</p>` : ''}${warn ? `<p class="unk${st === 'unknown' || st === 'delayed' ? ' big' : ''}">${esc(warn)}</p>` : ''}
-      <div class="nums"><span>${rel.cfs == null ? 'Total release' : rel.sub ? 'Release, ' + rel.sub : 'Release'}<b>${rel.cfs == null ? 'unavailable' : num(rel.cfs) + ' cfs'}</b></span><span>Lake<b>${c.lake_ft == null ? 'unavailable' : num(c.lake_ft, 1) + ' ft'}</b></span></div>${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
+      <div class="nums"><span>${rel.cfs == null ? 'Total release' : rel.sub ? 'Release, ' + rel.sub : 'Release'}<b>${rel.cfs == null ? 'unavailable' : num(rel.cfs) + ' cfs'}</b></span><span>Lake<b>${lv.lake == null ? 'unavailable' : num(lv.lake, 1) + ' ft'}</b></span></div>${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}${lv.lakeNote ? `<p class="seen parts">Lake level: ${esc(lv.lakeNote)}</p>` : ''}
       <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p>${old ? `<p class="unk">${esc(old)}</p>` : ''}</a>`;
   }).join('');
   document.getElementById('rivers').innerHTML = cards;
-  document.getElementById('liveAge').textContent = [failed ? 'Latest update failed' : '', made ? `Feed updated ${ago(made)}` : ''].filter(Boolean).join(' · ');
+  document.getElementById('liveAge').textContent = [failed ? 'Latest update failed' : '', idx ? `Feed updated ${ago(idx.generated_at)}` : ''].filter(Boolean).join(' · ');
   document.getElementById('live').hidden = false;
   };
   await update();

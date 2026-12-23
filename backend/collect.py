@@ -340,6 +340,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
 
     tg, g = last(gen)
     te, e = last(elev)
+    ttw = last(tw)
     release, release_source = _release(tg, out, plant, spill)
     current = {
         "hour_start": tg.isoformat() if tg is not None else None,
@@ -351,7 +352,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "release_source": release_source,  # "reported" by the Corps, "calculated" (turbine + spillway), or null
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
-        "tailwater_ft": last(tw)[1],
+        "tailwater_ft": ttw[1],
+        "tailwater_at": ttw[0].isoformat() if ttw[0] is not None else None,  # each level says when it was measured
         "lake_vs_top_conservation_ft": round(e - dam["top_conservation_ft"], 2) if e is not None and dam.get("top_conservation_ft") else None,
     }
 
@@ -425,6 +427,24 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
     }
 
 
+def publish(kind: str, name: str, data: dict, now: pd.Timestamp):
+    """Writes one of the supporting files with the time it was published. The apps never let a file without that time, or an
+    older one, take the place of the copy they have saved."""
+    (OUT / kind).mkdir(parents=True, exist_ok=True)
+    (OUT / kind / name).write_text(json.dumps({**data, "generated_at": now.isoformat(timespec="seconds")}, separators=(",", ":"), ensure_ascii=False))
+
+
+def river_map(mp: dict, river_id: str, dams: set[str]) -> dict:
+    """A river map ready to publish: `areas` (special regulations) and `closures` (closed water) are always there, as an empty
+    list for a river that has none. A dam always has both, so a map that lost them is refused (the apps refuse it too)."""
+    for ok, what in [(mp.get("id") == river_id, "wrong id"), (len(mp.get("riverLine", [])) > 10, "no river line"), (mp.get("points"), "no points"),
+                     (river_id not in dams or (mp.get("areas") and mp.get("closures")), "regulation areas or closures missing")]:
+        if not ok:
+            raise ValueError(what)
+    parts = {k: mp.get(k) or [] for k in ("areas", "closures")}
+    return {**mp, **parts, "counts": {k: len(v) for k, v in parts.items()}}  # so a reader can tell when one got lost
+
+
 def main():
     now = pd.Timestamp.now(tz="UTC").floor("min")
     dams = [d for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"] if d["enabled"]]
@@ -433,45 +453,28 @@ def main():
     index = []
     agfc_page: dict = {}  # fetched once per run, shared by all dams
     # Regulations/research for every river, including dams whose live feed isn't enabled yet.
-    (OUT / "fishing").mkdir(parents=True, exist_ok=True)
     for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"]:
-        json.dump({"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
-                   "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])},
-                  open(OUT / "fishing" / f"{d['id']}.json", "w"), separators=(",", ":"))
-    # Guides & lodges directory (built by tools/build_guides.py), so listing changes go live without an app update.
-    (OUT / "guides").mkdir(parents=True, exist_ok=True)
-    for g in sorted((ROOT / "data" / "guides").glob("*.json")):
-        if g.name != "directory.json":
-            (OUT / "guides" / g.name).write_text(g.read_text())
-    # Know before you go: emergency contacts, safety, rise times and flow notes per river (hand-curated, sourced).
-    (OUT / "local").mkdir(parents=True, exist_ok=True)
-    for g in sorted((ROOT / "data" / "local").glob("*.json")):
-        try:
-            (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
-        except Exception as e:
-            print(f"warn: local {g.name}: {e}")
-    # Hatch calendars and water-temperature normals: bundled in the Apple apps, published here for the web app
-    # (Android/Windows), which has no bundle of its own.
-    for sub in ("hatches", "water_temp"):
-        (OUT / sub).mkdir(parents=True, exist_ok=True)
-        for g in sorted((ROOT / "data" / sub).glob("*.json")):
+        publish("fishing", f"{d['id']}.json", {"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
+                "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])}, now)
+    # Files kept by hand or built by tools/: the guides & lodges directory; "know before you go" (emergency contacts, safety, rise
+    # times and flow notes); hatch calendars and water-temperature normals, which the Apple apps also bundle. Published here so
+    # changes go live without an app update.
+    for kind in ("guides", "local", "hatches", "water_temp"):
+        for g in sorted((ROOT / "data" / kind).glob("*.json")):
+            if g.name == "directory.json":
+                continue
             try:
-                (OUT / sub / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+                publish(kind, g.name, json.loads(g.read_text()), now)
             except Exception as e:
-                print(f"warn: {sub} {g.name}: {e}")
+                print(f"warn: {kind} {g.name}: {e}")
     # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
-    # over their bundled one, so access points, docks and notes go live without an app update. Only files that
-    # parse and still have a river line and points are published.
-    (OUT / "maps").mkdir(parents=True, exist_ok=True)
+    # over their bundled one, so access points, docks and notes go live without an app update.
+    with_dam = {d["id"] for d in dams}
     for m in sorted((ROOT / "data" / "rivermaps").glob("*.json")):
         try:
-            mp = json.loads(m.read_text())
-            if mp.get("id") == m.stem and len(mp.get("riverLine", [])) > 10 and mp.get("points"):
-                (OUT / "maps" / m.name).write_text(json.dumps(mp, separators=(",", ":")))
-            else:
-                print(f"warn: map {m.name} failed checks; not published")
+            publish("maps", m.name, river_map(json.loads(m.read_text()), m.stem, with_dam), now)
         except Exception as e:
-            print(f"warn: map {m.name}: {e}")
+            print(f"warn: map {m.name} not published: {e}")
     # Every SWPA page we hold (all dams, latest version per date), so phones read SWPA from here and only go to
     # energy.gov themselves if this copy is stale. Same shape as the apps' own page reader: {date: {code: [24 MW]}}.
     cutoff = (now.tz_convert(TZ) - pd.Timedelta(days=14)).strftime("%Y-%m-%d")
@@ -488,9 +491,8 @@ def main():
     trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
     for w in trout_waters:
         mp = ROOT / "data" / "maps" / f"{w['id']}.json"
-        json.dump({"water": w, "regulations": curated("regulations", w["id"]),
-                   "map": json.load(open(mp)) if mp.exists() else None},
-                  open(OUT / "fishing" / f"{w['id']}.json", "w"), separators=(",", ":"))
+        publish("fishing", f"{w['id']}.json", {"water": w, "regulations": curated("regulations", w["id"]),
+                "map": json.load(open(mp)) if mp.exists() else None}, now)
     for dam in dams:
         doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))

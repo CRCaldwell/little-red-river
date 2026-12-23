@@ -64,15 +64,28 @@
     return c;
   }
 
-  /** The feed gives the last known lake and tailwater level without its time, so the history has to show how old each one is.
-   *  A tailwater level more than 3 hours older than the reading it stands beside, or one that nothing dates, is unknown. The
-   *  lake moves slowly and gets a day. */
-  function dropOldLevels(c, rows, made) {
-    var start = time(c.hour_start), seen = [null, null];
+  /** The lake and tailwater level, taken out of `current` so that no page can show one without asking levels() how old it is.
+   *  The history says when each was last measured, and a time in the feed itself counts too: the older of the two is believed. */
+  function takeLevels(c, rows, latest) {
+    var seen = [null, null];
     rows.forEach(function (r) { for (var i = 0; i < 2; i++) if (r[5 + i] !== null) seen[i] = Date.parse(r[0]); });
-    var ref = start !== null ? start : made;
-    if (ref === null || seen[0] === null || ref - seen[0] > 24 * HOUR) c.lake_ft = c.lake_vs_top_conservation_ft = null;
-    if (start === null || seen[1] === null || start - seen[1] > LATE_MIN * 60e3) c.tailwater_ft = null;
+    function at(row, own) {
+      var t = [row, time(own)].filter(function (x) { return x !== null && x <= latest; });
+      return t.length ? Math.min.apply(null, t) : null;
+    }
+    var out = { lake: c.lake_ft, vs: c.lake_vs_top_conservation_ft, lakeAt: at(seen[0], c.lake_at), tailwater: c.tailwater_ft, tailwaterAt: at(seen[1], c.tailwater_at) };
+    ['lake_ft', 'lake_vs_top_conservation_ft', 'tailwater_ft'].forEach(function (k) { delete c[k]; });
+    return out;
+  }
+
+  /** The levels that may be shown at this moment. Each one's age is measured against the clock, on its own, whatever the age of
+   *  the generation reading beside it. A tailwater level more than 3 hours old, or one that nothing dates, is unknown. The lake
+   *  moves slowly: after 3 hours it is `lakeLate` and only shown with its time, and after a day it is unknown too. */
+  function levels(f, now) {
+    var l = f.levels;
+    function fresh(t, max) { return t !== null && now - t <= max && now - t >= -5 * 60e3; }
+    var lake = l.lake !== null && fresh(l.lakeAt, 24 * HOUR), tail = l.tailwater !== null && fresh(l.tailwaterAt, LATE_MIN * 60e3);
+    return { lake: lake ? l.lake : null, vs: lake ? l.vs : null, lakeAt: lake ? l.lakeAt : null, lakeLate: lake && gaugeLate(l.lakeAt, now), tailwater: tail ? l.tailwater : null, tailwaterAt: tail ? l.tailwaterAt : null };
   }
 
   /** Hour-by-hour history with every missing hour put back as a row of nulls. */
@@ -125,7 +138,7 @@
     });
     out.rain_forecast = list(f.rain_forecast).filter(function (r) { return r && num(r.rain_in) && num(r.pop); });
     out.hourly = Object.assign({}, f.hourly, { rows: cleanRows(f.hourly && f.hourly.rows, latest) });
-    dropOldLevels(out.current, out.hourly.rows, made);
+    out.levels = takeLevels(out.current, out.hourly.rows, latest);
     done.add(out);
     return out;
   }
@@ -134,15 +147,16 @@
    * Whether a downloaded file may replace the last good copy. `f` is the file as it arrived, before checkFeed, and `path` its
    * name in the feed ("norfork.json"). A damaged file can often still be shown, but it never takes a good one's place: every
    * part that backend/collect.py always writes must be there and sound. A reading may be null, because that is how the
-   * collector says "unknown"; one that is missing, negative or not a number is damage. Same rules as Android's FeedWhole.kt.
+   * collector says "unknown"; one that is missing, negative or not a number is damage. Every kind of file must say when it was
+   * published, or nothing could tell an old copy from a new one. Same rules as FeedWhole.kt (Android) and FeedWhole.swift (Apple).
    */
   function whole(path, f) {
-    if (!obj(f)) return false;
+    if (!obj(f) || !isTime(f.generated_at)) return false;
     var id = path.replace(/\.json$/, '').split('/').pop();
-    if (path === 'index.json') return time(f.generated_at) !== null && every(f.dams, function (d) { return text(d.id) && text(d.name) && text(d.river); }) && Object.keys(RIVERS).every(function (k) { return f.dams.some(function (d) { return d.id === k; }); });
+    if (path === 'index.json') return every(f.dams, function (d) { return text(d.id) && text(d.name) && text(d.river); }) && Object.keys(RIVERS).every(function (k) { return f.dams.some(function (d) { return d.id === k; }); });
     if (RIVERS[id] && path === id + '.json') return wholeRiver(f, id);
     // USGS readings: every list is [[time, value]], and a list that the gauge has nothing for is left out.
-    if (path.indexOf('gauges/') === 0) return f.site === id && isTime(f.generated_at) && obj(f.series) && Object.keys(f.series).length > 0 && Object.keys(f.series).every(function (k) { return rowsOk(f.series[k], function (r) { return r.length >= 2 && r.every(num); }); });
+    if (path.indexOf('gauges/') === 0) return f.site === id && obj(f.series) && Object.keys(f.series).length > 0 && Object.keys(f.series).every(function (k) { return rowsOk(f.series[k], function (r) { return r.length >= 2 && r.every(num); }); });
     // Daily lake level and generation, [[date, lake, MWh]].
     if (path === id + '.json' && /_history$/.test(id)) return f.dam === id.replace(/_history$/, '') && rowsOk(f.rows, function (r) { return r.length === 3 && dateOk(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); });
     var kind = OTHER[path.split('/')[0]];
@@ -152,30 +166,48 @@
   /** The files without river readings: for the river in their name, and with the parts their screen needs. */
   var OTHER = {
     maps: function (f, id) {
-      return f.id === id && text(f.river) && pair(f.dam) && ['bbox', 'mapBbox'].every(function (k) { return Array.isArray(f[k]) && f[k].length === 4 && f[k].every(num); }) &&
+      // The closed water and special-regulation areas are part of a whole map: a map that lost them would show closed water as open.
+      // Every dam has both (the 100 yards below it are always closed); a river without any says so with an empty list.
+      // `counts` says how many the collector wrote, so that losing one of them shows too.
+      function areas(k) { var l = f[k]; return every(l, area) && (l.length > 0 || !RIVERS[id]) && (f.counts == null || (obj(f.counts) && f.counts[k] === l.length)); }
+      return f.id === id && areas('areas') && areas('closures') && text(f.river) && pair(f.dam) && ['bbox', 'mapBbox'].every(function (k) { return Array.isArray(f[k]) && f[k].length === 4 && f[k].every(num); }) &&
         Array.isArray(f.riverLine) && f.riverLine.length > 10 && f.riverLine.every(pair) && ['lake', 'lakeOutline'].every(function (k) { return Array.isArray(f[k]) && f[k].every(function (l) { return Array.isArray(l) && l.every(pair); }); }) &&
         some(f.points, function (p) { return text(p.name) && pair(p.coord); }) && (f.gauges == null || every(f.gauges, function (g) { return text(g.usgs); }));
     },
     weather: function (f) {
       function period(p) { return isTime(p.startTime) && written(p, ['temperature'], num) && typeof p.shortForecast === 'string'; }
-      return isTime(f.generated_at) && written(f, ['station'], obj) && some(f.hourly, period) && some(f.daily, period) &&
+      return written(f, ['station'], obj) && some(f.hourly, period) && some(f.daily, period) &&
         written(f, ['observation'], function (o) { return obj(o) && (o.temperature == null || (obj(o.temperature) && written(o.temperature, ['value'], num))); });
     },
     // Normal water temperature: one entry for each day of the year, or null for a gauge without enough years.
     water_temp: function (f, id) { return f.river === id && some(f.sites, function (s) { return text(s.usgs) && text(s.name) && written(s, ['normal_by_doy'], function (l) { return Array.isArray(l) && l.length >= 365 && l.every(function (d) { return d === null || (Array.isArray(d) && d.length >= 3 && d.every(num)); }); }); }); },
-    fishing: function (f, id) { var d = f.dam || f.water; return obj(d) && d.id === id && obj(f.regulations) && text(f.regulations.summary) && some(f.regulations.sections, obj); },
-    local: function (f, id) { return f.river === id && obj(f.emergency) && obj(f.safety); },
+    fishing: function (f, id) { var d = f.dam || f.water; return obj(d) && d.id === id && rules(f.regulations); },
+    local: function (f, id) { return f.river === id && obj(f.emergency) && text(f.emergency.call_first) && obj(f.safety) && Array.isArray(f.safety.tips) && f.safety.tips.length > 0 && f.safety.tips.every(text); },
     hatches: function (f, id) { return f.river === id && some(f.hatches, function (h) { return text(h.name) && Array.isArray(h.months) && h.months.every(num); }); },
     guides: function (f, id) { return f.dam_id === id && some(f.entries, function (e) { return text(e.name); }); }
   };
+  /** A stretch of river with its own rule: what it is, where it runs, its line on the map, and its dates if it has any. */
+  function area(a) {
+    return text(a.name) && text(a.kind) && num(a.fromMile) && num(a.toMile) && Array.isArray(a.line) && a.line.length > 1 && a.line.every(pair) &&
+      (a.season == null || (Array.isArray(a.season) && a.season.length === 2 && a.season.every(function (d) { return /^\d\d-\d\d$/.test(d); })));
+  }
+  /** A river's fishing rules: the summary, and sections that each have a name and at least one rule. */
+  function rules(r) { return obj(r) && text(r.summary) && some(r.sections, function (s) { return text(s.name) && Array.isArray(s.rules) && s.rules.length > 0 && s.rules.every(text); }); }
   function pair(v) { return Array.isArray(v) && v.length >= 2 && v.every(num); }
   function some(l, ok) { return every(l, ok) && l.length > 0; }
 
   /** Whether a whole file should take the place of the good copy `saved`: not when it was made earlier, as when a server in
-   *  between hands out an old copy. A saved time in the future comes from a wrong clock and holds nothing back. */
+   *  between hands out an old copy, and not when it doesn't say when it was made. A saved copy without a time comes from an
+   *  earlier version of the app; a saved time in the future comes from a wrong clock. Neither holds anything back. */
   function replaces(f, saved, now) {
-    var a = obj(f) ? time(f.generated_at) : null, b = obj(saved) ? time(saved.generated_at) : null;
-    return a === null || b === null || a >= b || b > now + 5 * 60e3;
+    return obj(f) && time(f.generated_at) !== null && notOlder(f, saved, now);
+  }
+
+  /** The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one, but never of
+   *  one that was made later, or that says when it was made when this one doesn't. */
+  function notOlder(f, shown, now) {
+    var a = obj(f) ? time(f.generated_at) : null, b = obj(shown) ? time(shown.generated_at) : null;
+    return b === null || (a !== null && (a >= b || b > now + 5 * 60e3));
   }
 
   /** Whether a gauge reading (ms) is too old, or too far ahead, to stand for the water now. */
@@ -190,7 +222,7 @@
   function isTime(v) { return time(v) !== null; }
   function wholeRiver(f, id) {
     var c = f.current, h = f.hourly;
-    return !!checkFeed(f, { id: id }) && isTime(f.generated_at) && ['name', 'river'].every(function (k) { return text(f.dam[k]); }) && ['units', 'unit_mw', 'unit_cfs'].every(function (k) { return above0(f.dam[k]) !== null; }) &&
+    return !!checkFeed(f, { id: id }) && ['name', 'river'].every(function (k) { return text(f.dam[k]); }) && ['units', 'unit_mw', 'unit_cfs'].every(function (k) { return above0(f.dam[k]) !== null; }) &&
       obj(c) && written(c, ['hour_start', 'lake_at'], isTime) && written(c, ['lake_vs_top_conservation_ft'], num) &&
       written(c, ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs', 'lake_ft', 'tailwater_ft'], min0) && [undefined, null, 'reported', 'calculated'].indexOf(c.release_source) >= 0 &&
       every(f.schedule, function (d) { return dateOk(d.date) && hours(d.scheduled_mw, min0) && hours(d.actual_mwh, num) && ['fetched_at', 'checked_at'].every(function (k) { return d[k] == null || isTime(d[k]); }); }) &&
@@ -199,7 +231,7 @@
       // does not stop every update until it is gone.
       obj(h) && String(h.columns) === 'hour_start,gen_mwh,turbine_cfs,spill_cfs,release_cfs,lake_ft,tailwater_ft' && Array.isArray(h.rows) &&
       h.rows.every(function (r) { return Array.isArray(r) && r.length === 7 && isTime(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); }) &&
-      written(f, ['research', 'fly_report', 'river_report'], obj) && written(f, ['regulations'], function (r) { return obj(r) && text(r.summary) && some(r.sections, obj); }) && Array.isArray(f.flies) && written(f, ['rain_forecast'], Array.isArray);
+      written(f, ['research', 'fly_report', 'river_report'], obj) && written(f, ['regulations'], rules) && Array.isArray(f.flies) && written(f, ['rain_forecast'], Array.isArray);
   }
 
   /** What the newest reading proves: 'running', 'zero' (a measured zero) or 'unknown'. Takes a checked feed. */
@@ -298,5 +330,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, replaces: replaces, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, replaces: replaces, notOlder: notOlder, rules: rules, levels: levels, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);

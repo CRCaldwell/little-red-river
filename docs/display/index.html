@@ -176,8 +176,8 @@ function ahead(f, now){
 }
 /** Fills in the screen from a checked feed (feedCheck.checkFeed). blank() has already named the river; the feed never renames it. */
 function render(f){
-  const { status, statusText, observed, lastRelease, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
-  const c = f.current, now = partsNow(), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
+  const { status, statusText, observed, lastRelease, levels, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
+  const c = f.current, now = partsNow(), lv = levels(f, Date.now()), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
   $('status').textContent = statusText[st];
   $('status').className = 'status ' + st;
   $('note').textContent = st === 'unknown' ? NOTE : st === 'delayed' ? 'These are the last readings received. ' + NOTE
@@ -191,9 +191,10 @@ function render(f){
     const last = lastRelease(f, Date.now()), part = v => v==null ? 'unknown' : fmt(v) + ' cfs';
     $('parts').textContent = `Total release unavailable. Turbine ${part(c.turbine_cfs)} · spillway ${part(c.spill_cfs)}` + (last ? `. Last total: ${fmt(last.cfs)} cfs${last.source==='calculated' ? ' (calculated)' : ''} at ${at(last.end)}` : '');
   }
-  $('lake').innerHTML = esc(fmt(c.lake_ft,2)) + '<small>ft</small>';
-  $('pool').innerHTML = c.lake_vs_top_conservation_ft==null?'–':esc((c.lake_vs_top_conservation_ft>0?'+':'')+fmt(c.lake_vs_top_conservation_ft,1)) + '<small>ft</small>';
-  $('tw').innerHTML = esc(fmt(c.tailwater_ft,2)) + '<small>ft</small>';
+  $('lake').innerHTML = esc(fmt(lv.lake,2)) + '<small>' + (lv.lake==null ? 'unavailable' : 'ft') + '</small>';
+  $('pool').innerHTML = lv.vs==null?'–':esc((lv.vs>0?'+':'')+fmt(lv.vs,1)) + '<small>ft</small>';
+  $('tw').innerHTML = esc(fmt(lv.tailwater,2)) + '<small>' + (lv.tailwater==null ? 'unavailable' : 'ft') + '</small>';
+  if (lv.lakeLate) $('parts').textContent += `${$('parts').textContent ? ' · ' : ''}Lake level: data delayed · measured ${at(lv.lakeAt)}`;
 
   const hrs = [...Array(24).keys()].map(h=>`<span>${h%3===0?hl(h):''}</span>`).join('');
   $('hrs').innerHTML = hrs; $('hrs2').innerHTML = hrs;
@@ -257,17 +258,22 @@ function show(){
   catch(e){ blank(d, 'Data unavailable. ' + NOTE); }
 }
 
-// A damaged or older file never replaces a good one (good[id]); with no good one yet, what it still holds is shown.
-const good = {};
 // A request that never answers is given up after 20 s so the screen says "unavailable" instead of waiting forever.
 function get(id){
   return new Promise((ok, no) => {
     const t = setTimeout(()=>no(new Error('timeout')), 20000);
     fetch(`../data/${encodeURIComponent(id)}.json?t=${Date.now()}`)
       .then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
-      .then(f => { const ok = window.feedCheck.checkFeed(f, DAMS.find(d=>d.id===id)), whole = window.feedCheck.whole(id + '.json', f); if(!ok || (good[id] && (!whole || !window.feedCheck.replaces(f, docs[id], Date.now())))) throw new Error('not usable'); good[id] = whole; return ok; })
-      .then(ok, no).then(()=>clearTimeout(t));
+      .then(f => keep(id, f)).then(ok, no).then(()=>clearTimeout(t));
   });
+}
+// A damaged or older file never replaces a good one (good[id]); with no good one yet, what the newest one still holds is shown. Requests can
+// overlap, so the comparison and the replacement happen here in one step, with whatever is held by then.
+const good = {};
+function keep(id, f){
+  const { checkFeed, whole, notOlder } = window.feedCheck, next = checkFeed(f, DAMS.find(d=>d.id===id)), sound = whole(id + '.json', f);
+  if(!next || (good[id] && !sound) || (docs[id] && !notOlder(f, docs[id], Date.now()))) throw new Error('not usable');
+  docs[id] = next; good[id] = sound;
 }
 
 // The data check lives in the web app's folder. If it didn't load, ask again; without it every river stays "unknown".
@@ -283,7 +289,7 @@ function loadCheck(){
 async function load(){
   if(!window.feedCheck) await loadCheck();
   await Promise.all(ids.map(async id=>{
-    try{ docs[id] = await get(id); failed[id] = false; }catch(e){ failed[id] = true; }
+    try{ await get(id); failed[id] = false; }catch(e){ failed[id] = true; }
     if(ids[shown % ids.length] === id) show();
   }));
 }
@@ -295,7 +301,7 @@ function start(c){
   try{ localStorage.setItem(KEY, c); }catch(e){}
   const u = new URL(location.href); u.searchParams.set('dam', c); history.replaceState(null, '', u);
   $('pick').classList.remove('show');
-  shown = 0; docs = {}; failed = {};
+  shown = 0; failed = {}; // readings already held stay: they show their own age
   clearInterval(rotTimer);
   if(ids.length>1) rotTimer = setInterval(()=>{ shown++; show(); }, every);
   show(); load();

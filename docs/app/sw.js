@@ -29,15 +29,26 @@ self.addEventListener('fetch', (e) => {
 /** Network first. Only a whole answer that is not older than the saved copy is saved; a failed, damaged or older one gives the saved copy (cache-busting query strings are
  *  ignored). With nothing saved, a damaged answer goes to the page as it is, and the page's own checks decide what to show. */
 async function feedFile(request, path) {
-  const saved = await caches.open('at-feed'), check = self.feedCheck;
-  const old = await saved.match(path);
-  let r = null;
+  let r = null, f = null;
   try {
     r = await fetch(request);
-    if (r.ok) {
-      const f = await r.clone().json();
-      if (check.whole(path.slice('/data/'.length), f) && (!old || check.replaces(f, await old.clone().json().catch(() => null), Date.now()))) { await saved.put(path, r.clone()).catch(() => {}); return r; }
-    }
+    if (r.ok) f = await r.clone().json();
   } catch { /* no signal, or not JSON */ }
-  return old || r || Response.error();
+  // Requests for one file can overlap. They are compared and saved one at a time, each with the copy that is saved by then.
+  return oneAtATime(path, async () => {
+    const saved = await caches.open('at-feed'), check = self.feedCheck, old = await saved.match(path);
+    if (f && check.whole(path.slice('/data/'.length), f) && (!old || check.replaces(f, await old.clone().json().catch(() => null), Date.now()))) {
+      await saved.put(path, r.clone()).catch(() => {});
+      return r;
+    }
+    return old || r || Response.error();
+  });
+}
+const queue = new Map();
+function oneAtATime(path, job) {
+  // The browser's own lock also covers the moment when an old and a new version of this script run side by side.
+  if (self.navigator?.locks) return navigator.locks.request('feed:' + path, job);
+  const run = (queue.get(path) ?? Promise.resolve()).then(job, job);
+  queue.set(path, run);
+  return run;
 }

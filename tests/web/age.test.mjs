@@ -1,6 +1,6 @@
 // Found by a separate review of R1: values that could pass for the present without showing how old they are, and older or
 // stripped files that could take a good one's place.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -10,21 +10,72 @@ const { whole, replaces, checkFeed } = globalThis.feedCheck;
 /** The newest `n` hours of history have no lake (5) or tailwater (6) level. */
 const without = (col, n, o) => { const f = makeFeed(o); f.hourly.rows.slice(-n).forEach((r) => { r[col] = null; }); return f; };
 
-test('a tailwater level more than 3 hours older than the reading beside it is unknown', async () => {
-  assert.equal(checkFeed(makeFeed()).current.tailwater_ft, 266.34);
-  assert.equal(checkFeed(without(6, 3)).current.tailwater_ft, 266.34);
-  assert.equal(checkFeed(without(6, 4)).current.tailwater_ft, null);
-  assert.equal(checkFeed({ ...makeFeed(), hourly: undefined }).current.tailwater_ft, null, 'nothing says when it was measured');
-  assert.equal(checkFeed(makeFeed({ current: { hour_start: null } })).current.tailwater_ft, null);
-  assert.match(river.nowTab(without(6, 4), 'greers_ferry'), /No recent reading/);
-  const t = await tv('?dam=greers_ferry', { greers_ferry: without(6, 4) });
-  assert.match(t.text('tw'), /^–/);
+/** Runs `f` with the clock at `t` ("17:00" today, or a full time). */
+const atTime = async (t, f) => { mock.timers.setTime(Date.parse(t.length > 5 ? t : `2026-12-22T${t}:00-06:00`)); try { return await f(); } finally { mock.timers.setTime(NOW); } };
+const newest = (f) => { const l = gen.levels(f); return [l.lake, l.vs, l.lakeNote, l.tailwater]; };
+
+test('each level is judged by the clock, on its own, not by the generation reading beside it', async () => {
+  // The reading is the hour ending 4 PM in every case, and the clock says 5 PM. ChatGPT's case: tailwater from noon, lake from yesterday 3 PM.
+  const f = without(6, 3);
+  f.hourly.rows.slice(-24).forEach((r) => { r[5] = null; });
+  assert.equal(gen.genStatus(f), 'off', 'the generation reading itself is current');
+  assert.deepEqual(newest(f), [null, null, '', null]);
+  const now = river.nowTab(f, 'greers_ferry'), home = (await landing({ greers_ferry: f })).text(), t = await tv('?dam=greers_ferry', { greers_ferry: f });
+  assert.doesNotMatch(now + home + t.all(), /455\.2|266\.3|-6\.8/);
+  assert.equal(now.match(/No recent reading/g).length, 2);
+  assert.match(home, /Lake unavailable/);
+  assert.deepEqual([t.text('lake'), t.text('pool'), t.text('tw')], ['– unavailable', '–', '– unavailable']);
 });
 
-test('a lake level more than a day older than the reading is unknown', () => {
-  assert.equal(checkFeed(without(5, 24)).current.lake_ft, 455.24);
-  const c = checkFeed(without(5, 25)).current;
-  assert.deepEqual([c.lake_ft, c.lake_vs_top_conservation_ft], [null, null]);
+test('tailwater: three hours by the clock, then unknown', async () => {
+  assert.deepEqual(newest(without(6, 1)), [455.24, -6.8, '', 266.34], 'measured at 2 PM');
+  assert.equal(newest(without(6, 2))[3], null, 'measured at 1 PM');
+  await atTime('18:00', () => assert.equal(newest(makeFeed())[3], 266.34));
+  await atTime('18:01', () => { assert.equal(newest(makeFeed())[3], null); assert.equal(gen.genStatus(makeFeed()), 'off', 'one goes without the other'); });
+});
+
+test('lake: after three hours it shows when it was measured, after a day it is unknown', async () => {
+  assert.deepEqual(newest(without(5, 2)).slice(0, 3), [455.24, -6.8, 'Data delayed · measured 1:00 PM']);
+  assert.deepEqual(newest(without(5, 22)).slice(0, 3), [455.24, -6.8, 'Data delayed · measured Dec 21, 5:00 PM']);
+  assert.deepEqual(newest(without(5, 23)).slice(0, 3), [null, null, '']);
+  const f = without(5, 2), t = await tv('?dam=greers_ferry', { greers_ferry: f });
+  assert.match(river.nowTab(f, 'greers_ferry'), /455\.24[\s\S]*-6\.8 ft vs\. full pool · Data delayed · measured 1:00 PM/);
+  assert.match((await landing({ greers_ferry: f })).text(), /Lake 455\.2 ft .*Lake level: Data delayed · measured 1:00 PM/);
+  assert.match(t.text('parts'), /Lake level: data delayed · measured 1:00 PM/);
+});
+
+test('a page left open takes down a level when its time is up', async () => {
+  const p = await landing({ greers_ferry: makeFeed() }), t = await tv('?dam=greers_ferry', { greers_ferry: makeFeed() });
+  assert.match(t.text('tw'), /266\.34/); assert.match(p.text(), /Lake 455\.2 ft/);
+  await atTime('18:01', () => { t.minute(); p.minute(); assert.match(t.text('tw'), /unavailable/); assert.match(p.text(), /Lake level: Data delayed · measured 3:00 PM/); });
+  await atTime('2026-12-23T15:01:00-06:00', () => { p.minute(); assert.match(p.text(), /Lake unavailable/); });
+});
+
+test('a level that nothing dates, or that comes from the future, is unknown; the older of two times counts', () => {
+  assert.deepEqual(newest({ ...makeFeed(), hourly: undefined }), [null, null, '', null]);
+  assert.equal(newest(makeFeed({ current: { hour_start: null } }))[3], 266.34, 'its age has nothing to do with the generation reading');
+  assert.equal(newest(makeFeed({ current: { tailwater_at: '2026-12-22T12:00:00-06:00' } }))[3], null);
+  assert.equal(newest(makeFeed({ current: { lake_at: '2026-12-21T15:00:00-06:00' } }))[0], null);
+  return atTime('14:50', () => assert.deepEqual(newest(makeFeed()), [null, null, '', null]));
+});
+
+test('a saved weather report never passes for the present', async () => {
+  const real = globalThis.fetch, util = await import(new URL('../../docs/app/js/util.js', import.meta.url)), iso = (h) => new Date(NOW + h * 36e5).toISOString();
+  const w = (seen, made) => ({ generated_at: made === undefined ? iso(0) : made === null ? undefined : iso(-made), station: { id: 'KHBZ', name: 'Heber Springs', miles: 3 }, observation: { timestamp: iso(-seen), temperature: { value: 10 }, textDescription: 'Fair' },
+    hourly: [-3, -2, -1, 0].map((h) => ({ startTime: iso(h), temperature: 40 + h, shortForecast: h < 0 ? 'Past hour' : 'Coming hour', windDirection: 'N', windSpeed: '5 mph' })),
+    daily: [-20, -8, 4].map((h) => ({ startTime: iso(h), name: h < -12 ? 'Yesterday' : h < 0 ? 'Today' : 'Tonight', isDaytime: false, temperature: 30, shortForecast: 'Clear', windDirection: 'N', windSpeed: '5 mph' })) });
+  const show = async (seen, made) => { util.clearFeedMemo(); globalThis.fetch = async () => ({ ok: true, json: async () => w(seen, made) }); return (await river.weatherTab(`w${seen}${made}`, 35, -92)).replace(/<[^>]*>/g, ' '); };
+  try {
+    assert.match(await show(1), /Right now[\s\S]*50°[\s\S]*Measured 4:00 PM/);
+    const late = await show(5), old = await show(30);
+    assert.match(late, /Last observation[\s\S]*50°[\s\S]*Data delayed · measured noon/); assert.doesNotMatch(late, /Right now|Past hour|Yesterday/); assert.match(late, /Next hours: Coming hour/);
+    assert.match(old, /No recent observation/); assert.doesNotMatch(old, /50°/);
+    // The forecast has an age of its own: when the report was made.
+    assert.doesNotMatch(await show(1, 3), /Data delayed/);
+    const aged = await show(1, 5), gone = [await show(1, 25), await show(1, null)];
+    assert.equal(aged.match(/Data delayed · forecast from noon/g).length, 3, 'next hours, 7 days and 24 hours'); assert.match(aged, /Next hours: Coming hour/);
+    for (const g of gone) { assert.match(g, /Right now[\s\S]*50°/); assert.match(g, /Next 7 days\s+Forecast unavailable/); assert.doesNotMatch(g, /Coming hour|Tonight/); }
+  } finally { globalThis.fetch = real; }
 });
 
 test('a time without a time zone is no time', () => {
@@ -62,6 +113,9 @@ const older = () => ({ ...makeFeed({ gens: [0, 96] }), generated_at: '2026-12-22
 test('an older file does not replace a newer one, unless the newer one has an impossible time', async () => {
   assert.ok(replaces(makeFeed(), older(), NOW)); assert.ok(!replaces(older(), makeFeed(), NOW));
   assert.ok(replaces(makeFeed(), { ...makeFeed(), generated_at: '2027-01-22T22:50:00+00:00' }, NOW));
+  assert.ok(!replaces({ ...makeFeed(), generated_at: undefined }, makeFeed(), NOW), 'a file that doesn\'t say when it was made');
+  assert.ok(!replaces({ ...makeFeed(), generated_at: 'today' }, makeFeed(), NOW));
+  assert.ok(replaces(makeFeed(), { ...makeFeed(), generated_at: undefined }, NOW), 'a copy saved by an earlier version of the app');
   const feeds = { greers_ferry: makeFeed() }, p = await landing(feeds), t = await tv('?dam=greers_ferry', feeds), before = [p.text(), t.text('gen')];
   feeds.greers_ferry = older(); await p.refresh(); await t.reload();
   assert.deepEqual([p.text(), t.text('gen')], before);
@@ -94,19 +148,27 @@ test('web app: the page and the offline copy keep the newer file, and a refresh 
 
 test('whole: a supporting file that lost a part its screen needs is refused', () => {
   const line = Array.from({ length: 12 }, (_, i) => [-92 + i / 100, 35.5]);
+  const stretch = { name: 'Quarry Park', kind: 'catch_release', fromMile: 0, toMile: 1, line: line.slice(0, 3) };
   const good = {
-    'local/norfork.json': { river: 'norfork', emergency: { call_first: '911' }, safety: {} },
-    'fishing/ouachita.json': { water: { id: 'ouachita' }, regulations: { summary: 'Rules', sections: [{ title: 'Trout' }] } },
+    'local/norfork.json': { river: 'norfork', emergency: { call_first: '911' }, safety: { tips: ['Watch the water'] } },
+    'fishing/ouachita.json': { water: { id: 'ouachita' }, regulations: { summary: 'Rules', sections: [{ name: 'Trout', rules: ['Five a day'] }] } },
     'hatches/norfork.json': { river: 'norfork', hatches: [{ name: 'Sulphur', months: [5, 6] }] },
     'guides/norfork.json': { dam_id: 'norfork', entries: [{ name: 'A guide' }] },
     'water_temp/norfork.json': { river: 'norfork', sites: [{ usgs: '1', name: 'Dam', normal_by_doy: null }] },
     'weather/norfork.json': { generated_at: '2026-12-22T22:50:00Z', station: null, observation: null, hourly: [{ startTime: '2026-12-22T17:00:00-06:00', temperature: 40, shortForecast: 'Clear' }], daily: [{ startTime: '2026-12-22T17:00:00-06:00', temperature: 40, shortForecast: 'Clear' }] },
-    'maps/norfork.json': { id: 'norfork', river: 'North Fork River', dam: [-92, 35.5], bbox: [0, 0, 1, 1], mapBbox: [0, 0, 1, 1], riverLine: line, lake: [], lakeOutline: [], points: [{ name: 'Ramp', coord: [-92, 35.5] }] },
+    'maps/norfork.json': { id: 'norfork', river: 'North Fork River', dam: [-92, 35.5], bbox: [0, 0, 1, 1], mapBbox: [0, 0, 1, 1], riverLine: line, lake: [], lakeOutline: [], points: [{ name: 'Ramp', coord: [-92, 35.5] }], areas: [stretch], closures: [{ ...stretch, kind: 'closed' }] },
   };
-  for (const [path, f] of Object.entries(good)) {
+  for (const [path, body] of Object.entries(good)) {
+    const f = { generated_at: '2026-12-22T22:50:00Z', ...body };
     assert.ok(whole(path, f), path);
     for (const k of Object.keys(f)) { const { [k]: gone, ...rest } = f; assert.ok(!whole(path, rest), `${path} without ${k}`); }
     assert.ok(!whole(path.replace(/\/.*/, '/beaver.json'), f) || path.startsWith('weather/'), `${path} for another river`);
   }
-  assert.ok(!whole('unknown/norfork.json', { id: 'norfork' }));
+  const map = { generated_at: '2026-12-22T22:50:00Z', ...good['maps/norfork.json'] }, rules = (sections) => ({ generated_at: '2026-12-22T22:50:00Z', water: { id: 'ouachita' }, regulations: { summary: 'Rules', sections } });
+  for (const k of ['areas', 'closures']) for (const bad of [[], null, {}, ['x'], [{}], [{ ...stretch, line: [] }], [{ ...stretch, fromMile: null }], [{ ...stretch, season: ['Nov 1'] }]])
+    assert.ok(!whole('maps/norfork.json', { ...map, [k]: bad }), `${k}: ${JSON.stringify(bad)}`);
+  assert.ok(whole('maps/ouachita.json', { ...map, id: 'ouachita', areas: [], closures: [] }), 'a river without any says so');
+  assert.ok(!whole('maps/ouachita.json', { ...map, id: 'ouachita', areas: [], closures: undefined }));
+  for (const bad of [[{}], [{ name: 'Trout' }], [{ name: 'Trout', rules: [] }], [{ rules: ['Five a day'] }], [{ name: 'Trout', rules: [null] }]]) assert.ok(!whole('fishing/ouachita.json', rules(bad)), JSON.stringify(bad));
+  assert.ok(!whole('unknown/norfork.json', { generated_at: '2026-12-22T22:50:00Z', id: 'norfork' }));
 });

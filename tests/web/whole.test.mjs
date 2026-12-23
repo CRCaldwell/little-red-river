@@ -2,7 +2,7 @@
 // app, on the TV page or in the web app's offline copy. The same rules as Android (B4-AND-01 and B4-AND-02).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import { gen, landing, makeFeed, tv } from './helpers.mjs';
 
@@ -31,9 +31,22 @@ test('whole: every damaged file is refused, a reading that is explicitly null is
   const gauge = { site: '07359002', generated_at: '2026-12-22T22:50:00+00:00', series: { '00060': [[1766440800, 310]] } };
   assert.ok(whole('gauges/07359002.json', gauge));
   for (const bad of [{ ...gauge, site: '07076000' }, { ...gauge, series: undefined }, { ...gauge, series: {} }, { ...gauge, series: { '00060': [] } }, { ...gauge, series: { '00060': [[1766440800, null]] } }, {}, [], null]) assert.ok(!whole('gauges/07359002.json', bad));
-  const lake = { dam: 'norfork', rows: [['2026-12-21', 552.1, null]] };
+  const lake = { dam: 'norfork', generated_at: '2026-12-22T06:00:00+00:00', rows: [['2026-12-21', 552.1, null]] };
   assert.ok(whole('norfork_history.json', lake));
-  for (const bad of [{ ...lake, dam: 'beaver' }, { dam: 'norfork' }, { ...lake, rows: [] }, { ...lake, rows: [['2026-12-21', 'x', null]] }]) assert.ok(!whole('norfork_history.json', bad));
+  for (const bad of [{ ...lake, dam: 'beaver' }, { ...lake, rows: undefined }, { ...lake, generated_at: undefined }, { ...lake, generated_at: 'yesterday' }, { ...lake, generated_at: '2026-12-22T06:00:00' }, { ...lake, rows: [] }, { ...lake, rows: [['2026-12-21', 'x', null]] }]) assert.ok(!whole('norfork_history.json', bad));
+});
+
+test('whole: the maps, rules, safety pages, hatches and guides kept in this repository all pass, so a refused one is noticed here', () => {
+  const dir = new URL('../../data/', import.meta.url), read = (p) => JSON.parse(readFileSync(new URL(p, dir), 'utf8')), generated_at = '2026-12-22T22:50:00+00:00';
+  for (const [kind, from] of [['maps', 'rivermaps'], ['local', 'local'], ['hatches', 'hatches'], ['guides', 'guides'], ['water_temp', 'water_temp'], ['fishing', 'regulations']])
+    for (const name of readdirSync(new URL(from, dir)).filter((n) => n !== 'directory.json')) {
+      const f = read(`${from}/${name}`), id = name.replace('.json', '');
+      assert.ok(whole(`${kind}/${name}`, kind === 'maps' ? { areas: [], closures: [], ...f, generated_at } : kind === 'fishing' ? { dam: { id }, regulations: f, generated_at } : { ...f, generated_at }), `${kind}/${name}`);
+    }
+  const { closures, areas, ...lost } = { ...read('rivermaps/bull_shoals.json'), generated_at };
+  assert.ok(closures.length && areas.length); assert.ok(!whole('maps/bull_shoals.json', lost)); assert.ok(!whole('maps/bull_shoals.json', { ...lost, areas })); assert.ok(!whole('maps/bull_shoals.json', { ...lost, closures }));
+  const map = { ...lost, areas, closures, counts: { areas: areas.length, closures: closures.length } }; // what the collector wrote, so losing one of several shows
+  assert.ok(closures.length > 1 && whole('maps/bull_shoals.json', map)); assert.ok(!whole('maps/bull_shoals.json', { ...map, closures: closures.slice(1) })); assert.ok(!whole('maps/bull_shoals.json', { ...map, areas: areas.slice(1) }));
 });
 
 for (const [name, bad] of Object.entries(DAMAGED)) test(`website and TV page: ${name} doesn't replace the last good reading`, async () => {

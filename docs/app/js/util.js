@@ -22,17 +22,21 @@ const mem = new Map();
 /** Fetch a feed file. Network first (the CDN caches for 2 minutes); the service worker keeps the last good copy
  *  for offline use. Results are memoised for `maxAge` seconds so tab switches don't refetch. */
 export async function feed(path, maxAge = 240) {
-  const hit = mem.get(path);
-  if (hit && Date.now() - hit.at < maxAge * 1000) return hit.data;
+  const first = mem.get(path);
+  if (first && Date.now() - first.at < maxAge * 1000) return first.data;
   try {
     const r = await fetch(FEED + path, { cache: 'no-cache' });
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     const data = await r.json();
     const whole = globalThis.feedCheck.whole(path, data);
-    if (hit?.whole && (!whole || !globalThis.feedCheck.replaces(data, hit.data, Date.now()))) return hit.data; // a damaged or older file never replaces a good one
+    // Another request may have finished while this one waited, so the copy to compare with is looked up now. From here to
+    // `set` nothing else can run.
+    const hit = mem.get(path);
+    if (hit && ((hit.whole && !whole) || !globalThis.feedCheck.notOlder(data, hit.data, Date.now()))) return hit.data; // a damaged file never replaces a good one, nor an older file a newer one
     mem.set(path, { at: Date.now(), data, whole });
     return data;
   } catch (e) {
+    const hit = mem.get(path);
     if (hit) return hit.data;
     throw e;
   }

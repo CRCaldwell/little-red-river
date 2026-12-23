@@ -1,6 +1,6 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugeSeen, caution, releaseInfo, oldScheduleNote, SAFETY } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugeSeen, caution, releaseInfo, oldScheduleNote, levels, SAFETY } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
 import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
@@ -91,13 +91,13 @@ function riverCard(d, f, m) {
   const st = genStatus(f);
   const c = f.current, rel = releaseInfo(f);
   const fp = flyPicks(f, st);
-  const lv = c.lake_vs_top_conservation_ft;
+  const lv = levels(f);
   return `<a class="card st-${st}" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(SUB[d.id] || d.name + ' Dam')}</p></div>${art}</div>
     ${statusPill(st)}
     ${observedLine(f)}${cautionLine(f)}
     ${fp ? `<div class="picks"><small>${esc(fp[0])}</small><p>${esc(fp[1])}</p></div>` : ''}
     <div class="grow"></div>
-    <div class="bstats">${bigStat('Release', fmt(rel.cfs), 'cfs', rel.sub)}${bigStat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    <div class="bstats">${bigStat('Release', fmt(rel.cfs), 'cfs', rel.sub)}${bigStat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`)}${bigStat('Lake', fmt(lv.lake, 1), 'ft', lv.lakeNote || (lv.vs != null ? `${lv.vs >= 0 ? '+' : ''}${fmt(lv.vs, 1)} vs full` : ''))}</div>
     ${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
     <p class="nextline">${icon('clock')}Next: ${esc(windowSummary(nextGeneration(f)))}</p>
     ${twoDayStrip(f)}</a>`;
@@ -142,8 +142,8 @@ async function home(seq) {
   keepCurrent = { age: draw };
 }
 
-/** A river's map, or none: a file that says it is for another river would show that river's rules. */
-const tryMap = async (id) => { const m = await tryFeed(`maps/${id}.json`, 3600); return m?.id === id ? m : null; };
+/** A river's map, or none: a map for another river, or one that lost its closed and special-regulation areas, would show wrong rules. */
+const tryMap = async (id) => { const m = await tryFeed(`maps/${id}.json`, 3600); return globalThis.feedCheck.whole(`maps/${id}.json`, m) ? m : null; };
 
 /** River screen title band: serif name, dam, live status and the river's outline (tap for Maps). */
 function hero(title, sub, pill, m, mapHref) {
@@ -169,7 +169,7 @@ async function river(seq, id, tab) {
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
   app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
   wireRefresh();
-  const state = () => genStatus(f) + oldScheduleNote(f);
+  const state = () => { const l = levels(f); return [genStatus(f), oldScheduleNote(f), l.lake, l.lakeNote, l.tailwater].join('|'); };
   const warn = () => { app.querySelector('#unsure').innerHTML = unsureLine(f, tab); };
   warn();
   let shown = state();
@@ -177,7 +177,7 @@ async function river(seq, id, tab) {
     age() {
       const st = genStatus(f), box = app.querySelector('#status');
       if (box) { box.innerHTML = statusPill(st) + observedLine(f); warn(); }
-      if (state() !== shown) { shown = state(); if (['now', 'schedule', 'generation'].includes(tab)) route(true); } // their warnings, flies and readings change with it
+      if (state() !== shown) { shown = state(); if (['now', 'schedule', 'generation'].includes(tab)) route(true); } // their warnings, flies and levels change with it
     },
     // The Maps tab is never redrawn, so it keeps its zoom; only the status above it is brought up to date.
     async reload() { const n = checkFeed(await tryFeed(`${id}.json`), want); if (n && seq === renderSeq) { f = n; keepCurrent.age(); } },
@@ -222,7 +222,7 @@ async function water(seq, id, tab) {
   switch (tab) {
     case 'now': {
       const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
-      const regSum = fi.regulations?.summary;
+      const regSum = globalThis.feedCheck.rules(fi.regulations) ? fi.regulations.summary : null; // rules with a part missing aren't shown
       el.innerHTML = `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river with no generation schedule. Heavy rain can still raise the river fast: watch the water, not just your phone.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
         ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
         ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}

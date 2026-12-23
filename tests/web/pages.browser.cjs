@@ -267,6 +267,20 @@ srv.listen(0, async () => {
     assert.match(await card(), /Data delayed · observed at/); assert.doesNotMatch(await card(), /Generating/);
     await p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop));
   });
-  console.log('all', b5 + 1 + gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  // Levels are judged by the clock, each on its own: a current generation reading beside a lake level from 8 hours ago and a tailwater
+  // level from 6 hours ago (Little Red), and beside levels from two days ago (White River).
+  const lost = (d, col, h) => { d.hourly.rows.filter((r) => now - Date.parse(r[0]) < h * 3600e3).forEach((r) => { r[col] = null; }); d.current.lake_at = null; delete d.current.tailwater_at; return cur(d, { hour_start: iso(2) }); };
+  const levels = { greers_ferry: (d) => lost(lost(d, 5, 8), 6, 6), bull_shoals: (d) => lost(lost(d, 5, 48), 6, 48) };
+  const lv = await Promise.all([
+    open('levels-home', '/app/', 375, 1100, levels),
+    open('levels-now', '/app/#/r/greers_ferry/now', 375, 900, levels),
+    open('levels-landing', '/', 375, 1100, levels, (p) => p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop))),
+    open('levels-tv', '/display/?dam=greers_ferry', 1280, 720, levels, async (p) => assert.ok(await p.evaluate(() => [...document.querySelectorAll('.card,footer')].every((c) => c.scrollHeight <= c.clientHeight + 1 && c.getBoundingClientRect().bottom <= innerHeight)), 'levels TV: something is cut off')),
+    open('levels-gone-now', '/app/#/r/bull_shoals/now', 375, 900, levels),
+    open('levels-weather', '/app/#/r/greers_ferry/weather', 375, 900),
+  ]);
+  for (const t of lv.slice(0, 4)) assert.match(t, /data delayed · measured/i);
+  assert.match(lv[1], /Tailwater[\s\S]{0,20}No recent reading/i); assert.equal(lv[4].match(/No recent reading/g).length, 2);
+  console.log('all', lv.length + b5 + 1 + gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

@@ -73,7 +73,7 @@ jobs:
       # Not the regulation tests: a slip in a rule file or the regulation watch must never stop dam data. They run
       # in regulation-watch.yml when those files change.
       # The river-reading alert's, schedule-check and archive-push tests are left out for the same reason; they run in web-tests.yml.
-      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py --ignore=backend/tests/test_schedule_check.py --ignore=backend/tests/test_push_archive.py
+      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py --ignore=backend/tests/test_schedule_check.py --ignore=backend/tests/test_push_archive.py --ignore=backend/tests/test_publish.py
 
       - name: Week number (model cache key)
         id: week

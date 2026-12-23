@@ -62,7 +62,7 @@ export async function tv(query, feeds) {
     document: { getElementById: (id) => els[id] ?? null, body: el('body') },
     fetch: async (u) => {
       const id = u.match(/data\/(\w+)\.json/)[1];
-      const f = id === 'index' ? undefined : feeds[id];
+      const f = await (id === 'index' ? undefined : feeds[id]);
       if (f === 'hang') return new Promise(() => {});
       return { ok: f !== undefined, status: f === undefined ? 404 : 200, json: async () => { if (typeof f === 'string') return JSON.parse(f); return structuredClone(f); } };
     },
@@ -83,7 +83,7 @@ export async function landing(feeds) {
   const doc = { hidden: false, addEventListener: (_, f) => { doc.shown = f; }, getElementById: (id) => (els[id] ??= { innerHTML: '', textContent: '', hidden: true }) };
   const get = async (u) => {
     const id = u.match(/data\/(\w+)\.json/)?.[1];
-    const f = id === 'index' ? feeds.index === null ? undefined : { generated_at: '2026-12-22T22:50:00+00:00', dams: Object.keys(feeds).filter((k) => DAMS[k]).map((k) => DAMS[k]) } : feeds[id];
+    const f = id === 'index' ? feeds.index === null ? undefined : { generated_at: feeds.indexAt ?? '2026-12-22T22:50:00+00:00', dams: Object.keys(feeds).filter((k) => DAMS[k]).map((k) => DAMS[k]) } : await feeds[id];
     return { ok: !id || f !== undefined, json: async () => (typeof f === 'string' ? JSON.parse(f) : structuredClone(f)) };
   };
   const AsyncFunction = (async () => {}).constructor;
@@ -93,5 +93,5 @@ export async function landing(feeds) {
   await settle();
   const every = (ms) => timers.filter((t) => t.ms === ms).forEach((t) => t.f());
   const text = () => (els.rivers?.innerHTML ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-  return { text, head: () => els.liveAge?.textContent, visible: () => els.live?.hidden === false, minute: () => every(60e3), refresh: async () => { every(600e3); await settle(); }, comeBack: async () => { doc.shown?.(); await settle(); } };
+  return { text, settle, head: () => els.liveAge?.textContent, visible: () => els.live?.hidden === false, minute: () => every(60e3), refresh: async () => { every(600e3); await settle(); }, comeBack: async () => { doc.shown?.(); await settle(); } };
 }

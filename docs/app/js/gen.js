@@ -147,6 +147,18 @@ export function gaugeSeen(sec) {
   return { late, text: `${late ? 'Data delayed · measured' : 'Measured'} ${clock(sec * 1000)}` };
 }
 
+/** How old a weather forecast is, by when its report was made. After 3 hours it says so; after a day it is `gone`: not shown any more. */
+export function forecastAge(made) {
+  const t = Date.parse(made), late = globalThis.feedCheck.gaugeLate(t, Date.now());
+  return { gone: !(Date.now() - t <= 864e5), text: late && t ? `Data delayed · forecast from ${clock(t)}` : '' };
+}
+
+/** The lake and tailwater level as far as they may be shown now (check.js `levels`), with `lakeNote` = when a late lake level was measured. */
+export function levels(raw) {
+  const l = globalThis.feedCheck.levels(checkFeed(raw), Date.now());
+  return { ...l, lakeNote: l.lakeLate ? gaugeSeen(l.lakeAt / 1000).text : '' };
+}
+
 /** What a reader must know beside the status, or ''. */
 export function caution(raw) {
   const f = checkFeed(raw), st = genStatus(f);
