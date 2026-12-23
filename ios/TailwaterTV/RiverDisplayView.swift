@@ -124,7 +124,7 @@ struct RiverDisplayView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     let hours = f.dayHours(today, now: now)
                     let sched = f.scheduledMw(today)
-                    Text(todayTitle(sched, hours)).font(.tvText).foregroundStyle(TVTheme.muted)
+                    Text(todayTitle(sched, hours, f.forecastAge(now: now).from)).font(.tvText).foregroundStyle(TVTheme.muted)
                     oldSchedule(f, today)
                     Text(sched != nil ? "Orange = SWPA schedule, white = metered, tall grey = unknown" : "Forecast odds by hour, tall grey = unknown")
                         .font(.tvSmall).foregroundStyle(TVTheme.muted)
@@ -203,12 +203,12 @@ extension RiverDisplayView {
 }
 
 /// "Today: 384 MWh scheduled", or exactly what is missing.
-private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell]) -> String {
+private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell], _ from: String?) -> String {
     if let mw {
         let total = Dates.whole(mw.compactMap { $0 }.reduce(0, +))
         return mw.contains { $0 == nil } ? "Today: at least \(total) MWh scheduled (some hours missing)" : "Today: \(total) MWh scheduled"
     }
-    return hours.contains { $0.p != nil } ? "Today: schedule unavailable (bars show forecast odds)" : "Today: schedule and forecast unavailable"
+    return hours.contains { $0.p != nil } ? "Today: schedule unavailable (bars show forecast odds)" + (from.map { " (delayed forecast from \($0))" } ?? "") : "Today: schedule and forecast unavailable"
 }
 
 private func tomorrowLine(_ mw: [Double?]?, old: Bool, _ odds: Odds?) -> String {

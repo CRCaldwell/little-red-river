@@ -216,12 +216,13 @@ struct GaugeSeen {
 /// How old a forecast is, by when its file was made. After 3 hours it is late and says so; after a day, or when nothing says how old
 /// it is, it is gone: not shown any more.
 struct ForecastAge {
-    let gone: Bool, late: Bool, note: String?
+    let gone: Bool, late: Bool, from: String?
+    var note: String? { from.map { "Data delayed · forecast from \($0)" } }
 
     init(_ made: Date?, now: Date) {
         gone = made.map { now.timeIntervalSince($0) > 86_400 } ?? true
         late = made.map { GaugeSeen($0, now: now).late } ?? true
-        note = late && !gone ? made.map { "Data delayed · forecast from \(Dates.clock($0, now: now))" } : nil
+        from = late && !gone ? made.map { Dates.clock($0, now: now) } : nil
     }
 }
 

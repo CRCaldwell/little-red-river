@@ -27,7 +27,7 @@ struct WatchFace: Equatable {
         }
         let n = f.nextGeneration(now: date)
         next = n.summary(now: date)
-        nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" + (!$0.scheduled ? " (forecast)" : $0.old ? " (not verified)" : "") }
+        nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" + (!$0.scheduled ? $0.from == nil ? " (forecast)" : " (old forecast)" : $0.old ? " (not verified)" : "") }
     }
 
     /// The newest answer or, when it fails or is damaged, the last good one saved here, which keeps its own time. Nil when

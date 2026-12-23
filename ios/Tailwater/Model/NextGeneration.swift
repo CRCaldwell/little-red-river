@@ -6,11 +6,13 @@ import Foundation
 /// come from separate models and are never mixed: the hourly one is always named as such.
 struct Odds: Equatable {
     let p: Double?, top: Double?, part: Bool
+    var from: String? // when a forecast more than 3 hours old was made
 
     var text: String {
         let high = p.map { Self.topHour($0, top) } ?? ""
         return (p.map { "forecast generation probability \(Self.percent($0))\(high.isEmpty ? "" : " (\(high))")" }
                 ?? "highest hourly forecast probability \(Self.percent(top ?? 0))") + (part ? " (hourly forecast incomplete)" : "")
+            + (from.map { " (delayed forecast from \($0))" } ?? "")
     }
     /// "highest hour 83%" when one hour is likelier than the figure for the whole day, which would otherwise hide it.
     static func topHour(_ p: Double, _ top: Double?) -> String {
@@ -30,6 +32,7 @@ struct NextGen: Equatable {
         var old = false         // that schedule was not rechecked in the last 3 hours
         let units: Int?         // scheduled units, or the forecast's likely units
         let probability: Double? // forecast odds (peak hour) when not scheduled
+        var from: String?       // when a forecast more than 3 hours old was made
     }
     /// A day without a complete, verified schedule: why, and what our forecast says. A forecast never closes such a day.
     struct OpenDay: Equatable { let date: String, why: String, odds: Odds? }
@@ -67,7 +70,8 @@ struct NextGen: Equatable {
             return base + (w.units.map { " · " + Self.units($0) } ?? "")
                 + (w.old ? " · schedule not verified" : unsure.isEmpty ? "" : " · no confirmed schedule for \(days(unsure))") + gap
         }
-        return base + (w.units.map { " · likely \(Self.units($0))" } ?? w.probability.map { " (\(Dates.percent($0)))" } ?? "") + " · no confirmed schedule" + gap
+        return base + (w.units.map { " · likely \(Self.units($0))" } ?? w.probability.map { " (\(Dates.percent($0)))" } ?? "") + " · no confirmed schedule"
+            + (w.from.map { " · delayed forecast from \($0)" } ?? "") + gap
     }
 
     static func units(_ n: Int) -> String { "\(n) unit\(n == 1 ? "" : "s")" }
@@ -102,7 +106,8 @@ extension DamFeed {
                 while e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled { e += 1 }
                 let run = cells[s...e], units = run.map { $0.units ?? 0 }.max() ?? 0
                 out.window = .init(date: date, startHour: s, endHour: e, scheduled: cells[s].scheduled, old: cells[s].old, units: units > 0 ? units : nil,
-                                   probability: cells[s].scheduled ? nil : run.compactMap(\.p).max())
+                                   probability: cells[s].scheduled ? nil : run.compactMap(\.p).max(),
+                                   from: cells[s].scheduled ? nil : forecastAge(now: now).from)
                 out.low = nil
                 return out
             }
@@ -122,7 +127,7 @@ extension DamFeed {
     func dayOdds(_ date: String, now: Date) -> Odds? {
         let fc = outlook(now: now).first { $0.date == date }, today = date == Dates.add(0, to: now), first = today ? Dates.hour(now) : 0
         let ps = (fc?.hourlyP ?? []).dropFirst(first).compactMap { $0 }, day = today ? nil : fc?.pGenerate
-        return day == nil && ps.isEmpty ? nil : Odds(p: day, top: ps.max(), part: !ps.isEmpty && ps.count < 24 - first)
+        return day == nil && ps.isEmpty ? nil : Odds(p: day, top: ps.max(), part: !ps.isEmpty && ps.count < 24 - first, from: forecastAge(now: now).from)
     }
 
     /// "Tomorrow: schedule unavailable; forecast generation probability 20%", or empty when that day has a complete, verified schedule.

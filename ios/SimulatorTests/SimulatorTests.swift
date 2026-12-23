@@ -172,6 +172,7 @@ final class SimulatorTests: XCTestCase {
             ("turbine 20, spillway 2000, no total", ["Water is being released without generation", release(2020), "calculated"], []),
             ("no generation: turbine null, spillway 10000, total null", ["Water is being released", "Total release unavailable"], [release(10000)]),
             ("low output, steady", ["Generating at low output"], [none]),
+            ("forecast made 4 hours ago", ["delayed forecast from 1:00 PM"], []),
             ("stale zero", ["Data delayed", "5 hours ago"], [none]),
             ("no schedule or forecast", ["Schedule unavailable|schedule and forecast unavailable"], ["None planned", "No generation scheduled"]),
             ("schedule last checked yesterday", ["schedule not verified|verification unavailable"], []),

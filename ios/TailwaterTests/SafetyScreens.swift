@@ -613,9 +613,10 @@ final class SafetyScreens: XCTestCase {
         }
         let fresh = try shown(1), late = try shown(5)
         expect(fresh[0], has: ["80%", "70%", "4,321"], never: ["Data delayed · forecast", "Dec 21"])
-        expect(fresh[1], has: ["Likely 1 unit"], never: ["Data delayed · forecast"])
+        expect(fresh[1], has: ["Likely 1 unit"], never: ["Data delayed · forecast", "delayed forecast"])
         expect(late[0], has: ["80%", "70%", "4,321", "Data delayed · forecast from noon"])
-        expect(late[1], has: ["Likely 1 unit", "Data delayed · forecast from noon"])
+        expect(late[1], has: ["Likely 1 unit", "Data delayed · forecast from noon", "(delayed forecast from noon)"]) // also in "Today and tomorrow"
+        expect(try words(RiverDisplayView().frame(height: 1080), try store(c.name).0, "tv, forecast 4 h", width: 1920), has: ["delayed forecast from 1:00 PM"])
         for hours in [25, nil] as [Double?] { for page in try shown(hours) { expect(page, has: ["Forecast unavailable"], never: ["70%", "4,321", "Likely 1 unit", "forecast from"]) } }
     }
 
@@ -660,12 +661,12 @@ final class SafetyScreens: XCTestCase {
         for c in try ParityTests.cases() {
             let now = try XCTUnwrap(Dates.time(c.now))
             guard let f = try? FeedCheck.parse(Data(c.feed.utf8), id: c.id), let w = f.nextGeneration(now: now).window else { continue }
-            let mark = !w.scheduled ? "(forecast)" : w.old ? "(not verified)" : ""
+            let mark = !w.scheduled ? w.from == nil ? "(forecast)" : "(old forecast)" : w.old ? "(not verified)" : ""
             let next = WatchFace(date: now, feed: f).nextStart ?? ""
             XCTAssertTrue(mark.isEmpty ? !next.contains("(") : next.hasSuffix(mark), "\(c.name): \(next)")
             seen.insert(mark)
         }
-        XCTAssertEqual(seen, ["", "(forecast)", "(not verified)"])
+        XCTAssertEqual(seen, ["", "(forecast)", "(old forecast)", "(not verified)"])
     }
 
     /// S-10: a reading saved at noon and no signal at 5 PM; nothing saved; and a damaged answer. Never an example reading.
