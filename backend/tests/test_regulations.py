@@ -50,9 +50,40 @@ def test_unsettled_rules_say_so():
 def test_banner_separates_the_full_review_from_the_later_code_check(f):
     """The apps show "Verified <updated> against the <verified_against>"."""
     d = json.loads(f.read_text())
-    assert ("AGFC Code" in json.dumps(d["sections"])) == ("checked December 22, 2026" in d["verified_against"])
+    assert ("AGFC Code" in json.dumps(d["sections"])) == ("checked December 23, 2026" in d["verified_against"])
 
 
 def test_ouachita_has_minimum_lengths():
     text = " ".join(section(load("ouachita"), "Statewide")["rules"])
     assert "Brown Trout, daily limit of 2, 16 inch minimum" in text and "Brook Trout, daily limit of 2, 14 inch" in text
+
+
+# Each of these was left out of the app until the December 23, 2026 check, which started from AGFC's text.
+@pytest.mark.parametrize("river, name, words", [
+    ("bull_shoals", "Big Spring", "All fish caught must be released"),
+    ("greers_ferry", "Collins Creek", "anglers with a fishing license and a trout permit who are accompanying a youth"),
+    ("greers_ferry", "Smallmouth", "2 fish, 12-inch minimum"),
+    ("norfork", "Smallmouth", "2 fish, 12-inch minimum"),
+    ("beaver", "Paddlefish", "All other sportfish snagged must be immediately released"),
+    ("beaver", "Bass and crappie", "Smallmouth or largemouth bass must be 15 inches"),
+    ("ouachita", "Within 100 yards below Blakely", "No vessel may enter within 100 yards"),
+    ("ouachita", "Downstream from Remmel", "Hogging and noodling are not allowed"),
+    ("spring_river", "Handling trout", "baitfish may not be taken within 100 yards below a dam"),
+])
+def test_rule_is_not_left_out(river, name, words):
+    assert words in " ".join(section(load(river), name)["rules"])
+
+
+@pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
+def test_every_water_has_the_statewide_trout_handling_rules(f):
+    text = " ".join(section(json.loads(f.read_text()), "Handling trout")["rules"])
+    assert "Cull any species of trout" in text and "filleted" in text and "San Juan Shuffle" in text
+
+
+def test_summary_gives_the_white_river_minimum_lengths():
+    assert "24 inches or longer to keep, a brook 14" in load("bull_shoals")["summary"]
+
+
+def test_unsettled_minimums_and_dates_say_so():
+    assert "release cutthroats under 16 inches and brooks under 14" in section(load("spring_river"), "Spring River trout")["notes"]
+    assert "names only brown trout" in section(load("bull_shoals"), "Seasonal Brown")["notes"]

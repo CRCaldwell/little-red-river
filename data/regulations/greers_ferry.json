@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12",
+ "updated": "2026-12-23",
  "next_review": "2027-06-15",
  "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
@@ -12,7 +12,7 @@
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9"
   }
  ],
- "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 22, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
+ "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
  "watch": [
   "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
@@ -93,13 +93,35 @@
     "Fishing is allowed from sunrise to sunset.",
     "Only youths under 16 may fish on Collins Creek from its source to the wooden vehicle bridge in JFK Park.",
     "From the wooden vehicle bridge to the Little Red River, fishing is restricted to youths under 16, anglers over 16 accompanied by an actively fishing youth under 16, and mobility-impaired anglers.",
+    "Downstream of the wooden vehicle road bridge in John F. Kennedy Park, fishing is limited to youths under age 16, anglers with a fishing license and a trout permit who are accompanying a youth under age 16 in the act of fishing, and mobility impaired anglers. (AGFC Code N1.03)",
     "Mobility-impaired anglers may fish from only the piers.",
     "Mobility-impaired card required for mobility-impaired adult anglers."
    ],
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Collins Creek, from its source in JFK Park to the confluence of the Little Red River.",
    "age": "Under 16. Below the JFK Park wooden bridge, also adults fishing with an actively fishing youth under 16, and mobility-impaired anglers (piers only)."
+  },
+  {
+   "name": "Smallmouth bass",
+   "area": "Little Red River below Greers Ferry Dam",
+   "youth": false,
+   "rules": [
+    "All other flowing waters, the smallmouth daily creel limit is 2 fish, 12-inch minimum.",
+    "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, New This Year and statewide lengths and daily limits. The guidebook lists no special smallmouth rule for this water."
+  },
+  {
+   "name": "Handling trout: rules on all these waters",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "IT IS ILLEGAL TO: Cull any species of trout. Once a trout has been retained on a stringer, within a fish basket, a live well or ice chest, it must be kept and counted in the angler's limit.",
+    "IT IS ILLEGAL TO: Possess fish that are filleted or have head or tail removed while fishing from the shore, boat or transporting fish by boat on catch-and-release areas and length/slot limit waters.",
+    "Dislodging material from the streambed to attract trout by working or shuffling one’s feet, known as the “San Juan Shuffle,” is considered chumming. Dragging chains or anchors is not considered chumming."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations."
   }
  ],
- "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 22, 2026 against AGFC's Code of Regulations",
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",
  "quoted": true
 }

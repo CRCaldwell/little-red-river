@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12",
+ "updated": "2026-12-23",
  "next_review": "2027-06-15",
  "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
@@ -16,7 +16,7 @@
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
   }
  ],
- "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 22, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
+ "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
  "watch": [
   "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
@@ -74,8 +74,44 @@
     "Walleye must be at 18 inches or longer with a daily limit of 4."
    ],
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River."
+  },
+  {
+   "name": "Paddlefish snagging: Houseman Access to Missouri",
+   "area": "White River below the Houseman Access boat ramp downstream to the Missouri state line (Table Rock Lake)",
+   "youth": false,
+   "rules": [
+    "Paddlefish can be snagged from a boat or bank on the White River below the Houseman Access Boat Ramp downstream to the Missouri state line (Table Rock Lake) April 15-June 15.",
+    "All other sportfish snagged must be immediately released.",
+    "Paddlefish must be 34 inches (eye-to-fork) to keep.",
+    "Paddlefish DAILY LIMIT: 2"
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River, and statewide daily limits."
+  },
+  {
+   "name": "Bass and crappie",
+   "area": "From Beaver Lake Dam to Table Rock Dam",
+   "youth": false,
+   "rules": [
+    "Smallmouth or largemouth bass must be 15 inches or longer to keep.",
+    "Spotted bass must be at least 12 inches or longer to keep.",
+    "Largemouth, smallmouth and spotted bass combined limit is 6.",
+    "Crappie (black and white) combined daily limit is 15.",
+    "Crappie shorter than 10 inches must be released immediately."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Table Rock, which says “These regulations apply to the waters from Beaver Lake Dam to Table Rock Dam.”"
+  },
+  {
+   "name": "Handling trout: rules on all these waters",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "IT IS ILLEGAL TO: Cull any species of trout. Once a trout has been retained on a stringer, within a fish basket, a live well or ice chest, it must be kept and counted in the angler's limit.",
+    "IT IS ILLEGAL TO: Possess fish that are filleted or have head or tail removed while fishing from the shore, boat or transporting fish by boat on catch-and-release areas and length/slot limit waters.",
+    "Dislodging material from the streambed to attract trout by working or shuffling one’s feet, known as the “San Juan Shuffle,” is considered chumming. Dragging chains or anchors is not considered chumming."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations."
   }
  ],
- "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 22, 2026 against AGFC's Code of Regulations",
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",
  "quoted": true
 }
