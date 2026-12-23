@@ -59,7 +59,11 @@ jobs:
     environment:
       name: github-pages
     steps:
+      # The branch as it is now, not as it was when this run was requested: a run that waited behind another one would
+      # otherwise miss the archive commit that run just pushed.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -68,8 +72,8 @@ jobs:
       - run: pip install -r backend/requirements.txt
       # Not the regulation tests: a slip in a rule file or the regulation watch must never stop dam data. They run
       # in regulation-watch.yml when those files change.
-      # The river-reading alert's and schedule-check tests are left out for the same reason; they run in web-tests.yml.
-      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py --ignore=backend/tests/test_schedule_check.py
+      # The river-reading alert's, schedule-check and archive-push tests are left out for the same reason; they run in web-tests.yml.
+      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py --ignore=backend/tests/test_schedule_check.py --ignore=backend/tests/test_push_archive.py
 
       - name: Week number (model cache key)
         id: week
@@ -88,39 +92,47 @@ jobs:
         run: python backend/train.py
 
       - name: Collect
+        id: collect
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
         run: python backend/collect.py
-
-      - name: Commit new SWPA schedules to the archive
-        run: |
-          git config user.name "lrr-collector"
-          git config user.email "actions@users.noreply.github.com"
-          git add data/swpa-archive data/reports data/usace-forecast-archive
-          if ! git diff --cached --quiet; then
-            git commit -m "Archive SWPA schedules $(date -u +%FT%H:%MZ)"
-            git push
-          fi
 
       - name: Build site
         run: |
           mkdir -p site
           cp -r docs/. site/
-      # Publishing needs Pages enabled (public repo or paid plan). Until then, keep archiving without failing the run.
-      - id: pages
-        uses: actions/configure-pages@v5
-        continue-on-error: true
-      - if: steps.pages.outcome == 'success'
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - if: steps.pages.outcome == 'success'
+      # About 1 deploy in 20 fails within a second because GitHub doesn't list the upload above yet ("Found 0
+      # artifacts"), so try up to three times. Only the last try can fail the run.
+      - name: Publish
+        id: publish1
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with:
+          timeout: 300000
+      - if: steps.publish1.outcome == 'failure'
+        run: sleep 15
+      - name: Publish (second try)
+        id: publish2
+        if: steps.publish1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with:
+          timeout: 300000
+      - if: steps.publish2.outcome == 'failure'
+        run: sleep 45
+      - name: Publish (last try)
+        if: steps.publish2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          timeout: 300000
 
       # Publishing on time doesn't prove each river has readings. This opens an issue (which emails the owner) while any
       # river's readings are missing or more than 3 hours old, and closes it when they return. It never fails the run.
       - name: Check each river's readings
-        if: success() && steps.pages.outcome == 'success'
+        if: success()
         continue-on-error: true
         timeout-minutes: 2
         env:
@@ -131,7 +143,7 @@ jobs:
       # Dead-man's switch: Healthchecks.io emails Charles if these pings stop (feed older than ~90 min).
       # Set the repo secret HEALTHCHECK_PING_URL to enable; harmless when unset.
       - name: Ping Healthchecks.io
-        if: success() && steps.pages.outcome == 'success'
+        if: success()
         env:
           PING: ${{ secrets.HEALTHCHECK_PING_URL }}
         run: |
@@ -144,7 +156,7 @@ jobs:
           if [ -n "$PING" ]; then curl -fsS -m 10 --retry 3 "$PING/fail" > /dev/null || true; fi
 
       - name: Close any open "feed is stale" issue
-        if: success() && steps.pages.outcome == 'success'
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -152,3 +164,12 @@ jobs:
             gh api "repos/${{ github.repository }}/issues/$n/comments" -f body="Recovered: the feed was rebuilt at $(date -u +%FT%H:%MZ) (run ${{ github.run_id }})." > /dev/null
             gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed > /dev/null
           done
+
+      # Last, so that a refused push can never hold back fresh readings or set off the feed alarm above. It still runs
+      # when publishing failed. If it fails, the run is marked failed, which emails the owner.
+      - name: Commit new SWPA schedules to the archive
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
+        timeout-minutes: 3
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: bash backend/push_archive.sh "$BRANCH"
