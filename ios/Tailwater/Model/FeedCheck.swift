@@ -46,7 +46,7 @@ enum FeedCheck {
     private static func atLeast0(_ v: JSON?) -> Double? { v?.number.flatMap { $0 >= 0 ? $0 : nil } }
     private static func above0(_ v: JSON?) -> Double? { v?.number.flatMap { $0 > 0 ? $0 : nil } }
     private static func chance(_ v: JSON?) -> Double? { v?.number.flatMap { (0...1).contains($0) ? $0 : nil } }
-    private static func hasDay(_ d: [String: JSON]) -> Bool {
+    static func hasDay(_ d: [String: JSON]) -> Bool {
         guard let s = d["date"]?.string, s.count == 10, let t = Dates.day.date(from: s) else { return false }
         return Dates.day.string(from: t) == s
     }

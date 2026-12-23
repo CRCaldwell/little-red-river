@@ -33,11 +33,13 @@ struct WatchFace: Equatable {
     /// there is neither.
     static func feed(_ damId: String, folder: URL, download: () async throws -> Data) async -> DamFeed? {
         let file = folder.appendingPathComponent("face-\(damId).json")
-        if let data = try? await download(), let f = try? FeedCheck.parse(data, id: damId) {
+        let data = try? await download(), new = data.flatMap { try? FeedCheck.parse($0, id: damId) }
+        if let data, let new, FeedWhole.check("\(damId).json", data) {
             try? data.write(to: file, options: .atomic)
-            return f
+            return new
         }
-        return (try? Data(contentsOf: file)).flatMap { try? FeedCheck.parse($0, id: damId) }
+        // Damaged or no answer: the last good one, or, with none saved, what the damaged one still holds.
+        return (try? Data(contentsOf: file)).flatMap { try? FeedCheck.parse($0, id: damId) } ?? new
     }
 
     /// The system may not ask again for hours, so the face gets every change in advance: the moment this reading becomes

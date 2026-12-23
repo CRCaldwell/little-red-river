@@ -306,6 +306,29 @@ final class SafetyScreens: XCTestCase {
         XCTAssertTrue(WatchFace.timeline(m.feeds[id], damId: id, now: m.now).allSatisfy { $0.status == .unknown && $0.releaseCfs == nil && $0.line == "Unavailable" })
     }
 
+    /// A file with a missing or broken part is never saved over a good one (as on Android, B4-AND-01). Here water is being released
+    /// without generation, and the file that would hide it has lost its flow figures.
+    func testOnlyAWholeFileReplacesTheSavedOne() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "turbine 20, spillway 2000, no total" }), now = try XCTUnwrap(Dates.time(c.now))
+        Dates.now = { now }
+        defer { Dates.now = { Date() } }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func status(_ answer: String) async -> GenStatus? { await WatchFace.feed(c.id, folder: folder) { Data(answer.utf8) }?.genStatus() }
+        let good = await status(c.feed)
+        XCTAssertEqual(good, .release)
+        for part in ["turbine_cfs", "current", "schedule", "forecast", "hourly", "generated_at"] {
+            let bad = c.feed.replacingOccurrences(of: "\"\(part)\":", with: "\"lost\":")
+            XCTAssertNotEqual(bad, c.feed)
+            XCTAssertFalse(FeedWhole.check("\(c.id).json", Data(bad.utf8)), part)
+            let kept = await status(bad)
+            XCTAssertEqual(kept, .release, part)
+        }
+        XCTAssertFalse(FeedWhole.check("index.json", Data(#"{"dams":[{"id":"greers_ferry"}]}"#.utf8)))
+        XCTAssertFalse(FeedWhole.check("gauges/07359002.json", Data("{}".utf8)))
+    }
+
     /// S-10: a reading saved at noon and no signal at 5 PM; nothing saved; and a damaged answer. Never an example reading.
     func testWatchFaceWithoutSignal() async throws {
         let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "stale zero" }), now = try XCTUnwrap(Dates.time(c.now))
