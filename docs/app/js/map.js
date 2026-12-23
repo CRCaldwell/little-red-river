@@ -3,6 +3,7 @@
 export const POINT_LABEL = { ramp: 'Boat ramp', walkin: 'Walk-in access', shoal: 'Shoal', youth: 'Youth fishing area', dock: 'Trout dock', lodge: 'Lodging', landmark: 'Landmark', dam: 'Dam' };
 export const POINT_COLOR = { ramp: '#24506b', walkin: '#a4372a', shoal: '#2f8f86', youth: '#b67a00', dock: '#7a5a2b', lodge: '#7a5a2b', landmark: '#6b6455', creek: '#4f93a8', dam: '#3a352c' };
 export const AREA_COLOR = { cr: '#d63f4c', seasonal: '#e8862a', special: '#8a55c8' };
+export const AREA_NIGHT = { cr: '#ff6f79', seasonal: '#ff9f45', special: '#bb93f2' };
 export const AREA_LABEL = { cr: 'Catch-and-release', seasonal: 'Seasonal catch-and-release', special: 'Special regulations' };
 
 export function projection(bbox, w, h, pad = 0) {

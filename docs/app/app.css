@@ -145,6 +145,13 @@ svg.line .ref{stroke:var(--mut);stroke-dasharray:4 4;vector-effect:non-scaling-s
 .map-ctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .map-ctl button{width:40px;height:40px;padding:0;border-radius:10px;background:rgba(30,32,41,.92);font-size:20px}
 .map-hint{position:absolute;right:10px;bottom:8px;margin:0;padding:3px 9px;border-radius:999px;background:rgba(246,240,227,.9);color:#4b473d;font-size:12px;pointer-events:none}
+@media (prefers-color-scheme:dark){
+.north,.scale{color:#f1ece0}.scale i{border-color:#f1ece0}.map-wrap{background:#19212a}.map-wrap .map-hint{background:rgba(16,22,28,.9);color:#b9c0c4}
+.rivermap text{fill:#f1ece0;stroke:#141a21}.rivermap .t-minor{fill:#c3c1b8}.rivermap .t-creek,.rivermap .t-river{fill:#93cfe4}
+.rivermap .t-lake{fill:#d8eef5;stroke:#23566b}.rivermap .sel{fill:#fff}.rivermap .lead{stroke:#9a9688}.rivermap .towndot{stroke:#141a21}
+.rivermap .shield rect{fill:#2a323b;stroke:#a89f8b}.rivermap .shield.us rect{fill:#e9e1cf;stroke:#141a21}.rivermap .shield.us text{fill:#2b2a25}
+.m-pt .ring{fill:rgba(242,234,216,.3);stroke:#fffaf0}.m-pt:focus-visible,.m-pin:focus-visible{outline-color:#fffaf0}
+}
 .mapcard{position:absolute;left:0;right:0;bottom:0;max-height:52%;overflow-y:auto;overscroll-behavior:contain}
 .mapcard .panel{border-radius:16px 16px 0 0;border-top:4px solid #fff;box-shadow:0 -4px 18px rgba(0,0,0,.3)}
 @media (min-width:640px){.mapcard{left:12px;right:auto;bottom:12px;width:330px;max-height:calc(100% - 24px)}.mapcard{border-radius:14px}.mapcard .panel{border-radius:14px}}

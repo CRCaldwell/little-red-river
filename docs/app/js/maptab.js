@@ -2,9 +2,9 @@
 import { genStatus } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
-import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_LABEL } from './map.js';
+import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_NIGHT, AREA_LABEL } from './map.js';
 import { buildScene, fit, stretch, layout, hit, toScreen, nearestAccess, areasAt, isMouth, typeOf, FONTS, MILE } from './rivermap.js';
-import { drawGround, fontCss } from './mapdraw.js';
+import { drawGround, fontCss, INK, NIGHT } from './mapdraw.js';
 
 let watchId = null;
 export function stopLocation() { if (watchId != null) navigator.geolocation?.clearWatch(watchId); watchId = null; }
@@ -93,9 +93,13 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     view.x = Math.max(Math.min(...xs) - 1500, Math.min(Math.max(...xs) + 1500, view.x));
     view.y = Math.max(Math.min(...ys) - 1500, Math.min(Math.max(...ys) + 1500, view.y));
   }
+  // Paper by day; the same map on slate when the device is in dark mode.
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const tone = () => (dark.matches ? { ink: NIGHT, areaColor: AREA_NIGHT } : { ink: INK, areaColor: AREA_COLOR });
+  dark.onchange = () => { if (canvas.isConnected) draw(); };
   const n1 = (v) => v.toFixed(1);
   function words(l) {
-    const f = FONTS[l.font], cls = `t-${l.font}${l.sel ? ' sel' : ''}${l.town ? ' town' : ''}`, col = l.area ? ` style="fill:${AREA_COLOR[l.of]}"` : '';
+    const f = FONTS[l.font], cls = `t-${l.font}${l.sel ? ' sel' : ''}${l.town ? ' town' : ''}`, col = l.area ? ` style="fill:${tone().areaColor[l.of]}"` : '';
     if (l.angle != null) return `<text class="${cls}" transform="translate(${n1(l.x)},${n1(l.y)}) rotate(${n1((l.angle * 180) / Math.PI)})" text-anchor="middle" dy=".33em">${esc(l.lines[0])}</text>`;
     const lead = l.leader ? `<path class="lead" d="M${l.leader.map(n1).join(' ')}"/>` : '';
     return `${lead}<text class="${cls}"${col} text-anchor="${l.anchor}">${l.lines.map((t, i) => `<tspan x="${n1(l.x)}" y="${n1(l.y + l.lh * i + f.size * 0.88)}">${esc(t)}</tspan>`).join('')}</text>`;
@@ -106,7 +110,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     const [W, H] = size;
     view ||= home();
     clampView();
-    drawGround(canvas, scene, view, W, H, { selected, areaColor: AREA_COLOR });
+    drawGround(canvas, scene, view, W, H, { selected, ...tone() });
     const card = root.querySelector('#detail');
     const covered = card.innerHTML && card.offsetHeight ? [[card.offsetLeft, card.offsetTop, card.offsetLeft + card.offsetWidth, card.offsetTop + card.offsetHeight]] : [];
     lay = layout(scene, view, W, H, measure, { selected, keepClear: [[W - 58, 0, W, Math.min(H, (root.querySelector('.map-ctl').offsetHeight || 280) + 14)], [0, H - 34, W < 500 ? W : 150, H], [W - 290, H - 32, W, H], [0, 0, 34, 44], ...covered] });
@@ -172,7 +176,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
       view.x -= (now[0] - prev[0]) / view.s; view.y -= (now[1] - prev[1]) / view.s;
       slid = [slid[0] + now[0] - prev[0], slid[1] + now[1] - prev[1]];
       // While the map slides, the names slide with it; they are placed again when it stops.
-      drawGround(canvas, scene, view, ...size, { selected, areaColor: AREA_COLOR });
+      drawGround(canvas, scene, view, ...size, { selected, ...tone() });
       svg.querySelector('g')?.setAttribute('transform', `translate(${n1(slid[0])},${n1(slid[1])})`);
       return;
     }
