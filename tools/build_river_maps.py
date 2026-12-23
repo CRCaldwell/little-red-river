@@ -136,7 +136,7 @@ def place(full, cum, spec):
         res = lambda v: by_name[v]["mile"] if isinstance(v, str) else v
         m0 = res(a["from_mile"])
         m1 = res(a["to_mile"]) if a.get("to_mile") is not None else m0 + 1.0
-        q = {k: v for k, v in a.items() if k not in ("from_mile", "to_mile")}
+        q = {k: v for k, v in a.items() if k not in ("from_mile", "to_mile", "starts_at")}
         q.update({"fromMile": round(m0, 2), "toMile": round(m1, 2), "line": [r(x) for x in segment(full, cum, m0, m1)]})
         areas.append(q)
     pts.sort(key=lambda q: q["mile"])
@@ -233,9 +233,13 @@ def svg(o, path):
 
 if __name__ == "__main__":
     import sys
+    import sync_map_points
     prev = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
     for d in (sys.argv[2:] or DAMS):
         o = build(d)
+        # Closures, estimated positions and areas that start at a closure are placed by sync_map_points.py, from the feed's copy.
+        (sync_map_points.BUILT / f"{d}.json").write_text(json.dumps(o, separators=(",", ":")))
+        sync_map_points.sync(d)
         if prev:
             prev.mkdir(parents=True, exist_ok=True)
             svg(o, prev / f"{d}.svg")

@@ -86,7 +86,11 @@ const isDay = (d) => typeof d === 'string' && /^\d\d-\d\d$/.test(d) && +d.slice(
 /** The feed's map, ready to draw. Closed water comes under its own key, because app versions that don't know it would
  *  paint it as catch-and-release. Dates that can't be read are dropped (`undated`), so the rule shows all year instead of vanishing. */
 export function ready(m) {
-  const areas = [...(m.closures || []), ...(m.areas || [])].map((a) => {
+  // One damaged entry must not take the whole map down, and anything listed as closed counts as closed.
+  const list = (v) => (Array.isArray(v) ? v : []).filter((a) => a && typeof a === 'object');
+  const spot = (c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]);
+  const sound = (a, name, kind) => ({ ...a, name: typeof a.name === 'string' && a.name ? a.name : name, kind: typeof a.kind === 'string' ? a.kind : kind, line: (Array.isArray(a.line) ? a.line : []).filter(spot) });
+  const areas = [...list(m.closures).map((a) => ({ ...sound(a, 'Closed water', 'closed'), kind: 'closed' })), ...list(m.areas).map((a) => sound(a, 'Special rules', 'cr'))].map((a) => {
     if (a.season === undefined || (Array.isArray(a.season) && a.season.length === 2 && a.season.every(isDay))) return a;
     const { season, ...rest } = a; return { ...rest, undated: true };
   });

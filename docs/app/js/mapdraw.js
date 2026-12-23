@@ -61,8 +61,8 @@ export function drawGround(canvas, scene, view, W, H, { selected = {}, areaColor
   }
   if (scene.banks.length) { stroke(p.banks, ink.shore, 1.4); fill(p.banks, ink.water); }
   if (wide < 9 || !scene.banks.length) stroke(p.river, ink.water, line);
-  // Right below a dam the water is wider than the river, and would cover the band: there the closure lies on the water.
-  for (const { a, path } of p.areas) if (a.kind === 'closed' && !a.season && shown.has(a)) {
+  // Close in, water wider than the river's usual width would cover the band and look open: there the closure lies on the water too.
+  for (const { a, path } of p.areas) if (a.kind === 'closed' && shown.has(a) && inSeason(a, day) && (!a.season || wide >= 14)) {
     ctx.lineCap = 'butt'; stroke(path, areaColor.closed, 9); dash(3, 6); stroke(path, ink.bar, 9); dash(); ctx.lineCap = 'round';
   }
   for (const [path, color, w] of [[p.ar, ink.ar, 1.8], [p.us, ink.us, 2.8]]) { stroke(path, ink.halo, w + 2); stroke(path, color, w); }

@@ -252,3 +252,12 @@ test('The wait for the next day ends at midnight Central, also when the clocks c
     assert.equal(new Date(t).toISOString(), new Date(mid).toISOString());
   }
 });
+
+test('One damaged closure neither breaks the map nor loses its closed status', () => {
+  const m = json('data/rivermaps/norfork.json'), g = json('docs/app/rivers/norfork.json'), real = m.closures[0];
+  for (const closures of [[null, real], 'x', { 0: real }, [{ ...real, name: null }], [{ ...real, kind: undefined }], [{ ...real, line: [null, ...real.line, ['a', 1]] }], [{ ...real, line: 5 }]]) {
+    const r = ready({ ...m, closures }), s = buildScene(r, g), v = fit(s.river, 393, 520);
+    assert.doesNotThrow(() => layout(s, v, 393, 520, measure, { day: WINTER }), JSON.stringify(closures));
+    if (Array.isArray(closures)) assert.ok(r.areas.some((a) => a.kind === 'closed' && a.name), JSON.stringify(closures));
+  }
+});

@@ -386,7 +386,7 @@
    "reg_section": "Greers Ferry Tailwater (whole river)",
    "approx": true,
    "source": "AGFC Code N1.03 (100 yards below the dam); measured from the dam and powerhouse outlines (OpenStreetMap) along the USGS river line",
-   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it.",
+   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it. The marked line follows the middle of the river, so keep 100 yards from every part of the dam.",
    "line": [
     [
      -91.99386,

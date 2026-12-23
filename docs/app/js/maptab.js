@@ -358,15 +358,17 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     shut.querySelectorAll('.near').forEach((b) => { b.onclick = () => showArea(b.dataset.area); });
   }
   // The river's rules change at midnight, and a map can stay open for days: look again at that moment and on waking.
+  // Also every half minute, because a computer that slept through midnight wakes with its timers behind.
   let clock = null;
+  const wakes = [[globalThis.document, 'visibilitychange'], [globalThis, 'focus'], [globalThis, 'pageshow']];
   const newDay = () => {
     clearTimeout(clock);
-    if (!box.isConnected) { globalThis.document?.removeEventListener?.('visibilitychange', newDay); return; }
+    if (!box.isConnected) { wakes.forEach(([on, e]) => on?.removeEventListener?.(e, newDay)); return; }
     if (riverDay() !== day) { day = riverDay(); dated(); reopen ? reopen() : draw(); }
-    clock = setTimeout(newDay, Math.max(1, untilMidnight())); clock.unref?.();
+    clock = setTimeout(newDay, Math.max(1, Math.min(30_000, untilMidnight()))); clock.unref?.();
   };
-  clock = setTimeout(newDay, untilMidnight()); clock.unref?.();
-  globalThis.document?.addEventListener?.('visibilitychange', newDay);
+  clock = setTimeout(newDay, Math.min(30_000, untilMidnight())); clock.unref?.();
+  wakes.forEach(([on, e]) => on?.addEventListener?.(e, newDay));
   dated(); refresh();
   if (globalThis.ResizeObserver) { const ro = new ResizeObserver(() => { if (!box.isConnected) return ro.disconnect(); if (box.clientWidth && (box.clientWidth !== size[0] || box.clientHeight !== size[1])) draw(); }); ro.observe(box); }
 }
