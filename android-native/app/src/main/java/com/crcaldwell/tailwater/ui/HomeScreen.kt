@@ -62,6 +62,7 @@ import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.DamRef
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.levels
 import com.crcaldwell.tailwater.data.flyPicks
 import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
 import com.crcaldwell.tailwater.data.releaseInfo
@@ -185,8 +186,8 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Bottom) {
             BigStat("Release", fmt(rel.cfs), "cfs", rel.sub.ifEmpty { null })
             BigStat("Units", fmt(c?.unitsEquiv, 1), "of ${fmt(f.dam.units)}")
-            val lv = c?.lakeVsTopConservationFt?.takeIf { c.lakeFt != null }
-            BigStat("Lake", fmt(c?.lakeFt, 1), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} vs full" })
+            val lv = f.levels()
+            BigStat("Lake", fmt(lv.lake, 1), "ft", lv.lakeNote.ifEmpty { null } ?: lv.vsFull?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} vs full" })
         }
         if (rel.cfs == null && rel.anyKnown) Text(rel.parts, fontSize = 12.5.sp, lineHeight = 17.sp, color = Tw.mut)
         NextLine(windowSummary(f.nextGeneration()))

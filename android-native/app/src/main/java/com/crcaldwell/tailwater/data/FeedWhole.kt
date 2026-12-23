@@ -13,7 +13,8 @@ import java.time.LocalDate
  * for display: a damaged file can often still be shown, but it is never good enough to save.
  *
  * The rule: everything backend/collect.py always writes must be there and have the right shape. A reading may be null,
- * because that is how the collector says "unknown". A reading that is missing, negative or not a number is damage.
+ * because that is how the collector says "unknown". A reading that is missing, negative or not a number is damage. Every kind
+ * of file must also say when it was published, or nothing could tell an old copy from a new one.
  */
 object FeedWhole {
     val DAMS = setOf("greers_ferry", "bull_shoals", "norfork", "beaver")
@@ -21,7 +22,10 @@ object FeedWhole {
 
     /** [path] is the feed path ("maps/norfork.json"). [rivers] are the rivers the list of rivers must name. A kind of file
      *  this doesn't know is never whole, so a new one can't be saved unchecked. */
-    fun check(path: String, e: JsonElement, rivers: Set<String> = DAMS + WATERS): Boolean {
+    fun check(path: String, e: JsonElement, rivers: Set<String> = DAMS + WATERS): Boolean = (e as? JsonObject)?.time("generated_at") == true && complete(path, e, rivers)
+
+    /** Every part is there and sound. A copy saved by an earlier version of the app can be complete and still have no time. */
+    fun complete(path: String, e: JsonElement, rivers: Set<String> = DAMS + WATERS): Boolean {
         val f = e as? JsonObject ?: return false
         val id = path.substringAfterLast('/').removeSuffix(".json")
         return when (path.substringBefore('/', "")) {
@@ -33,15 +37,18 @@ object FeedWhole {
             "maps" -> map(f, id)
             "weather" -> weather(f)
             "water_temp" -> f.text("river") == id && f.list("sites") { s -> s.text("usgs") != null && s.text("name") != null && normals(s["normal_by_doy"]) }
-            "gauges" -> f.text("site") == id && f.time("generated_at") &&
+            "gauges" -> f.text("site") == id &&
                 (f["series"] as? JsonObject).let { s -> !s.isNullOrEmpty() && s.values.all { l -> l is JsonArray && l.isNotEmpty() && l.all { pair(it) } } }
-            "fishing" -> ((f["dam"] ?: f["water"]) as? JsonObject)?.text("id") == id && rules(f["regulations"])
-            "local" -> f.text("river") == id && f["emergency"] is JsonObject && f["safety"] is JsonObject
+            "fishing" -> fishingId(f) == id && rules(f["regulations"])
+            "local" -> f.text("river") == id && (f["emergency"] as? JsonObject)?.text("call_first") != null && texts((f["safety"] as? JsonObject)?.get("tips"))
             "hatches" -> f.text("river") == id && f.list("hatches") { h -> h.text("name") != null && (h["months"] as? JsonArray)?.all { it.num() != null } == true }
             "guides" -> f.text("dam_id") == id && f.list("entries") { it.text("name") != null }
             else -> false
         }
     }
+
+    /** The river a file of fishing rules is for. */
+    fun fishingId(f: JsonObject): String? = ((f["dam"] ?: f["water"]) as? JsonObject)?.text("id")
 
     private fun JsonElement?.num(): Double? =
         (this as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull && it.booleanOrNull == null }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
@@ -78,8 +85,7 @@ object FeedWhole {
         val hourly = f["hourly"] as? JsonObject ?: return false
         val rows = hourly["rows"] as? JsonArray ?: return false
         val checked = FeedCheck.check(f, id) ?: return false // another river
-        return f.time("generated_at") &&
-            listOf("id", "name", "river").all { dam.text(it) != null } && listOf("units", "unit_mw", "unit_cfs").all { dam.above0(it) } &&
+        return listOf("id", "name", "river").all { dam.text(it) != null } && listOf("units", "unit_mw", "unit_cfs").all { dam.above0(it) } &&
             now.nullOr("hour_start", ::isTime) && now.nullOr("lake_at", ::isTime) && now.nullOr("lake_vs_top_conservation_ft", ::number) &&
             listOf("gen_mwh", "units_equiv", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "tailwater_ft").all { now.nullOr(it, ::atLeast0) } &&
             now.absentOr("release_source") { it.str() in listOf("reported", "calculated") } &&
@@ -97,21 +103,25 @@ object FeedWhole {
     private fun index(f: JsonObject, rivers: Set<String>): Boolean {
         val named = { it: JsonObject -> it.text("id") != null && it.text("name") != null }
         val ids = listOf("dams", "trout_waters").flatMap { k -> (f[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.text("id") } }
-        return f.time("generated_at") && f.list("dams") { named(it) && it.text("river") != null } && (f["trout_waters"] as? JsonArray)?.all { it is JsonObject && named(it) } == true &&
+        return f.list("dams") { named(it) && it.text("river") != null } && (f["trout_waters"] as? JsonArray)?.all { it is JsonObject && named(it) } == true &&
             ids.containsAll(rivers) && ids.size == ids.toSet().size
     }
 
-    /** backend/collect.py publishes a map only with more than 10 river points and at least one place on it. */
+    /** backend/collect.py publishes a map only with more than 10 river points and at least one place on it. The closed water and
+     *  special-regulation areas are part of it: a map that lost them would show closed water as open. Every dam has both (the 100
+     *  yards below it are always closed); a river without any says so with an empty list. */
     private fun map(f: JsonObject, id: String): Boolean =
         f.text("id") == id && f.text("river") != null && pair(f["dam"]) && listOf("bbox", "mapBbox").all { k -> (f[k] as? JsonArray).let { b -> b?.size == 4 && b.all { number(it) } } } &&
             (f["riverLine"] as? JsonArray).let { l -> l != null && l.size > 10 && l.all { pair(it) } } &&
             listOf("lake", "lakeOutline").all { k -> (f[k] as? JsonArray)?.all { l -> l is JsonArray && l.all { pair(it) } } == true } &&
+            // `counts` says how many the collector wrote, so that losing one of them shows too.
+            listOf("areas", "closures").all { k -> (f[k] as? JsonArray).let { l -> l != null && (l.isNotEmpty() || id !in DAMS) && l.all { it is JsonObject && area(it) } && f.absentOr("counts") { c -> (c as? JsonObject)?.get(k).num() == l.size.toDouble() } } } &&
             f.list("points") { it.text("name") != null && pair(it["coord"]) } &&
             (f["gauges"] == null || (f["gauges"] as? JsonArray)?.all { it is JsonObject && it.text("usgs") != null } == true)
 
     private fun weather(f: JsonObject): Boolean {
         val period = { p: JsonObject -> p.time("startTime") && p.nullOr("temperature", ::number) && p["shortForecast"].str() != null }
-        return f.time("generated_at") && f.nullOr("station") { it is JsonObject } && f.list("hourly", period) && f.list("daily", period) &&
+        return f.nullOr("station") { it is JsonObject } && f.list("hourly", period) && f.list("daily", period) &&
             f.nullOr("observation") { o -> o is JsonObject && (o["temperature"] == null || o.nullOr("temperature") { t -> t is JsonObject && t.nullOr("value", ::number) }) }
     }
 
@@ -121,5 +131,13 @@ object FeedWhole {
     private fun history(f: JsonObject, id: String): Boolean =
         f.text("dam") == id && (f["rows"] as? JsonArray).let { l -> !l.isNullOrEmpty() && l.all { r -> r is JsonArray && r.size == 3 && runCatching { LocalDate.parse(r[0].str()) }.isSuccess && r.drop(1).all { it is JsonNull || number(it) } } }
 
-    private fun rules(e: JsonElement?) = e is JsonObject && e.text("summary") != null && e.list("sections") { true }
+    /** A stretch of river with its own rule: what it is, where it runs, its line on the map, and its dates if it has any. */
+    private fun area(a: JsonObject) = a.text("name") != null && a.text("kind") != null && a["fromMile"].num() != null && a["toMile"].num() != null &&
+        (a["line"] as? JsonArray).let { l -> l != null && l.size > 1 && l.all { pair(it) } } &&
+        a.absentOr("season") { s -> s is JsonArray && s.size == 2 && s.all { it.str()?.matches(Regex("\\d\\d-\\d\\d")) == true } }
+
+    private fun texts(e: JsonElement?) = e is JsonArray && e.isNotEmpty() && e.all { !it.str().isNullOrBlank() }
+
+    /** A river's fishing rules: the summary, and sections that each have a name and at least one rule. */
+    fun rules(e: JsonElement?) = e is JsonObject && e.text("summary") != null && e.list("sections") { it.text("name") != null && texts(it["rules"]) }
 }

@@ -649,6 +649,75 @@ class SafetyScreens {
         assertEquals(good670, java.io.File(cache, "greers_ferry.json").readText())
     }
 
+    /** Levels are judged by the clock, each on its own: the reading is from 3 PM, the tailwater from noon and the lake from yesterday. */
+    @Test fun oldLevelsDoNotStandBesideACurrentReading() {
+        served["greers_ferry.json"] = case("5 PM: reading from 3 PM, tailwater from noon, lake from yesterday 3 PM")
+        open()
+        sees("No generation observed")
+        never("455.2", "vs full")
+        openRiver()
+        never("455.24", "266.34", "vs. full pool")
+        compose.onAllNodes(hasText("No recent reading")).assertCountEquals(2)
+        shot("levels_old_now")
+    }
+    @Test fun aLateLakeLevelShowsItsTime() {
+        served["greers_ferry.json"] = case("lake measured at 1 PM")
+        open()
+        sees("Data delayed · measured 1:00 PM")
+        shot("levels_late_home")
+        openRiver()
+        sees("vs. full pool · Data delayed · measured 1:00 PM"); sees("266.34")
+        shot("levels_late_now")
+        now = Instant.parse("2026-12-23T00:01:00Z") // 6:01 PM: the screen changes by itself, without a new file
+        compose.mainClock.advanceTimeBy(61_000L)
+        sees("No recent reading"); never("266.34")
+    }
+
+    /** A saved weather report never passes for the present, and hours that are over are gone. */
+    @Test fun savedWeatherSaysHowOldItIs() {
+        fun at(h: Long) = now.plusSeconds(h * 3600)
+        val wx = { seen: Long, made: Long? -> com.crcaldwell.tailwater.data.Weather(generatedAt = made?.let { at(-it).toString() }, observation = com.crcaldwell.tailwater.data.Observation(at(-seen).toString(), "Fair", com.crcaldwell.tailwater.data.Measure(10.0)),
+            hourly = (-3L..0L).map { com.crcaldwell.tailwater.data.Period(startTime = at(it).toString(), temperature = 40, shortForecast = if (it < 0) "Past hour" else "Coming hour") },
+            daily = listOf(-20L to "Yesterday", -8L to "Today", 4L to "Tonight").map { (h, n) -> com.crcaldwell.tailwater.data.Period(n, at(h).toString(), n != "Tonight", 40, "Clear") }) }
+        var shown by androidx.compose.runtime.mutableStateOf(wx(1, 0))
+        compose.setContent { TailwatersTheme { Column { com.crcaldwell.tailwater.ui.tabs.WeatherBody(shown, "greers_ferry", null) } } }
+        sees("Right now"); sees("50°"); sees("Measured 4:00 PM"); sees("Coming hour"); never("Past hour", "Yesterday")
+        shown = wx(5, 0)
+        sees("Last observation"); sees("50°"); sees("Data delayed · measured noon"); never("Right now")
+        shot("weather_old")
+        shown = wx(30, 0)
+        sees("No recent observation"); never("50°")
+        // The forecast has an age of its own: when the report was made.
+        shown = wx(1, 3)
+        never("Data delayed · forecast from 2:00 PM")
+        shown = wx(1, 5)
+        sees("Right now"); sees("Coming hour"); compose.onAllNodesWithText("Data delayed · forecast from noon", substring = true).assertCountEquals(3)
+        shot("forecast_old")
+        for (made in listOf(25L, null)) { shown = wx(1, made); sees("50°"); sees("Forecast unavailable"); never("Coming hour", "Tonight", "Data delayed") }
+    }
+
+    /** Two loads overlap (the timer and the refresh button): the one that started first and ends last does not change the screen. */
+    @Test fun anOverlappingOlderLoadDoesNotReachTheScreen() {
+        served["greers_ferry.json"] = good670
+        val slow = java.util.concurrent.CompletableFuture<Unit>()
+        var maps = 0
+        val repo = FeedRepository(cache, { url ->
+            val path = url.removePrefix(FeedRepository.BASE)
+            if (path.startsWith("maps/") && maps++ == 0) slow.get(20, java.util.concurrent.TimeUnit.SECONDS) // the first load has the older reading and waits for its map
+            served[path] ?: error("HTTP 404 for $path")
+        }, { alerts() }, setOf("greers_ferry"))
+        lateinit var refresh: () -> Unit
+        lateinit var state: () -> Double?
+        compose.setContent { val h = com.crcaldwell.tailwater.ui.rememberRiver(repo, "greers_ferry"); refresh = h.refresh; state = { h.state.value?.feed?.current?.releaseCfs } }
+        compose.waitUntil(15_000) { maps == 1 }
+        served["greers_ferry.json"] = edit(good670) { it["generated_at"] = json("\"2026-12-22T22:55:00+00:00\"") }.replace("670", "9670")
+        compose.runOnIdle { refresh() }
+        compose.waitUntil(15_000) { state() == 9670.0 }
+        slow.complete(Unit)
+        Thread.sleep(500); compose.waitForIdle()
+        assertEquals(9670.0, state())
+    }
+
     /** R-04 on the screens: saved reading with its own time and the label, then an offline restart, then a good answer. */
     @Test fun savedDataSurvivesADamagedAnswer() {
         served["greers_ferry.json"] = good670

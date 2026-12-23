@@ -322,9 +322,9 @@ private fun HatchCalendar(file: JsonObject, id: String) {
     val repo = LocalRepo.current
     val month = Clock.today().monthValue
     val now = list.filter { month in it.ints("months") }
-    val water by produceState<Pair<Double, Boolean>?>(null, id) {
+    val water by produceState<Triple<Long, Double, Boolean>?>(null, id) {
         value = repo?.waterTemp(id)?.value?.sites?.firstOrNull()?.let { s -> repo.gauge(s.usgs) }
-            ?.let { g -> g.value.latest("00010")?.takeIf { !FeedCheck.gaugeLate(java.time.Instant.ofEpochSecond(it.first)) }?.let { c2f(it.second) }?.let { it to g.offline } }
+            ?.let { g -> g.value.latest("00010")?.let { (at, c) -> c2f(c)?.let { Triple(at, it, g.offline) } } }
     }
     val ctx = LocalContext.current
     SectionCard("Hatch calendar", if (file.s("status")?.startsWith("DRAFT") == true) "Draft · planning guide, not a forecast" else null, icon = Icons.Outlined.BugReport) {
@@ -334,11 +334,12 @@ private fun HatchCalendar(file: JsonObject, id: String) {
                 Text(if (now.isNotEmpty()) now.joinToString(" · ") { it.s("name") ?: "" } else "Nothing listed for this month", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        val w = water
+        com.crcaldwell.tailwater.ui.LocalTick.current
+        val w = water?.takeIf { !FeedCheck.gaugeLate(java.time.Instant.ofEpochSecond(it.first)) } // only while it still stands for the water now
         if (w != null) Column(Modifier.padding(bottom = 10.dp)) {
             Text("WATER NOW", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Tw.mut)
-            Text("${Math.round(w.first)}°F water", fontWeight = FontWeight.Bold)
-            com.crcaldwell.tailwater.ui.SavedLine(w.second)
+            Text("${Math.round(w.second)}°F water", fontWeight = FontWeight.Bold)
+            com.crcaldwell.tailwater.ui.SavedLine(w.third)
         } else file.s("water_temp_note")?.let { Text(it, fontSize = 13.sp, color = Tw.mut, modifier = Modifier.padding(bottom = 10.dp)) }
         // Month header
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -430,6 +431,12 @@ fun RegulationsTab(reg: JsonObject?, id: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TabHead("Regulations", id, "regulations")
         if (reg == null) { NoteText("Regulations for this river are loading or not published yet."); return@Column }
+        // Rules with a part missing are not shown at all: what is left could read as all there is.
+        if (!com.crcaldwell.tailwater.data.FeedWhole.rules(reg)) {
+            NoteText("These regulations could not be read completely, so they are not shown. Use AGFC's official regulations.")
+            LinkButton("AGFC regulations", "https://www.agfc.com/regulations/", bold = true)
+            return@Column
+        }
         val day = reg.s("updated")?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)) }.getOrNull() }
         val va = reg.s("verified_against")
         val vt = when { day != null && va != null -> "Verified $day against the $va"; day != null -> "Last verified $day"; va != null -> "Verified against the $va"; else -> null }

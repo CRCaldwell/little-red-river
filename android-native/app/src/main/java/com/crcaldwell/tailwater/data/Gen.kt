@@ -179,6 +179,35 @@ fun gaugeSeen(epochSeconds: Long): GaugeSeen {
     return FeedCheck.gaugeLate(t).let { GaugeSeen(it, "${if (it) "Data delayed · measured" else "Measured"} ${clock(t)}") }
 }
 
+/** The lake and tailwater level as far as they may be shown now. [lakeNote] says when a late lake level was measured. */
+data class Levels(val lake: Double?, val vsFull: Double?, val lakeNote: String, val tailwater: Double?)
+
+/** Each level's age is measured against the clock, on its own, whatever the age of the generation reading beside it. A tailwater
+ *  level more than 3 hours old, or one that nothing dates, is unknown. The lake moves slowly: after 3 hours it is only shown with
+ *  its time, and after a day it is unknown too. Same rule as `levels` in check.js. */
+fun DamFeed.levels(): Levels {
+    fun at(s: String?, hours: Long) = FeedCheck.time(s)?.takeIf { t -> (Clock.now().toEpochMilli() - t.toEpochMilli()) in -5 * 60_000L..hours * 3_600_000L }
+    val c = current
+    val lakeAt = at(c?.lakeAt, 24)?.takeIf { c?.lastLake != null }
+    return Levels(
+        lake = c?.lastLake.takeIf { lakeAt != null }, vsFull = c?.lastLakeVsFull.takeIf { lakeAt != null },
+        lakeNote = if (lakeAt != null && FeedCheck.gaugeLate(lakeAt)) gaugeSeen(lakeAt.epochSecond).text else "",
+        tailwater = c?.lastTailwater.takeIf { at(c?.tailwaterAt, FeedCheck.LATE_MIN / 60) != null },
+    )
+}
+
+/** How old a weather forecast is, by when its report was made. After 3 hours it says so; after a day it is [gone]: not shown any more. */
+data class ForecastAge(val gone: Boolean, val text: String)
+fun forecastAge(made: String?): ForecastAge {
+    val t = FeedCheck.time(made) ?: return ForecastAge(true, "")
+    return ForecastAge(t.plusSeconds(86_400) < Clock.now(), if (FeedCheck.gaugeLate(t)) "Data delayed · forecast from ${clock(t)}" else "")
+}
+
+/** The hours or days of a forecast that aren't over yet. A saved forecast can be old. The next entry's start is one's end; the last lasts [hours]. */
+fun List<Period>.ahead(hours: Long): List<Period> = filterIndexed { i, p ->
+    (FeedCheck.time(getOrNull(i + 1)?.startTime) ?: FeedCheck.time(p.startTime)?.plusSeconds(hours * 3600))?.let { it > Clock.now() } == true
+}
+
 /** When the readings were measured. This is never the time the feed was published. Empty when there is no reading. */
 fun DamFeed.observedText(): String {
     val o = observed() ?: return ""

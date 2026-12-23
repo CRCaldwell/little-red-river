@@ -50,6 +50,8 @@ class FeedRepository(
             is JsonPrimitive -> e.isString || e.content in listOf("true", "false", "null") || number.matches(e.content)
         }
 
+        private val turns = java.util.concurrent.ConcurrentHashMap<String, Turn>()
+
         @Volatile private var instance: FeedRepository? = null
         fun get(context: Context): FeedRepository = instance ?: synchronized(this) {
             instance ?: FeedRepository(File(context.cacheDir, "feed")).also { instance = it }
@@ -81,27 +83,53 @@ class FeedRepository(
 
     /** One feed file. An answer replaces the saved copy only if it is not older and it is whole: valid JSON that [FeedWhole] finds complete and
      *  [read] accepts. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
-     *  make of the answer is shown (missing parts are then unknown) but not saved. */
+     *  make of the newest answer is shown (missing parts are then unknown) but not saved. A map or a file of fishing rules that lost a
+     *  part is not even shown: what is left could read as all there is. */
     private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
         val f = File(cacheDir, path.replace('/', '_'))
-        fun saved(): Read<T>? = runCatching { Read(read(f.readText()), true) }.getOrNull()
+        val turn = turnFor(f)
+        val strict = path.startsWith("maps/") || path.startsWith("fishing/")
+        fun json(t: String) = runCatching { parse(t) }.getOrNull()
+        fun complete(t: String) = !strict || json(t)?.let { FeedWhole.complete(path, it, rivers) } == true
+        /** The copy to use when an answer brings nothing better. */
+        fun saved(): Read<T>? = runCatching { (turn.unsaved ?: f.readText()).takeIf(::complete)?.let { Read(read(it), true) } }.getOrNull()
+        /** What a damaged answer can still show. Of incomplete fishing rules, only the rest of the file. */
+        fun rest(t: String): String? = if (complete(t)) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") && FeedWhole.fishingId(it) == f.name.removePrefix("fishing_").removeSuffix(".json") }?.let { JsonObject(it - "regulations").toString() }
         if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
+        val before = turn.saves
+        /** The saved copy, for when this request brought nothing better. It is marked as such, unless another request saved it
+         *  while this one was under way: then it is up to date. */
+        fun keep(): Read<T>? { if (turn.saves == before) failed(f); return saved()?.copy(offline = mark(f).exists()) }
         try {
             val t = fetcher(BASE + path)
             val good = runCatching { parse(t).takeIf { FeedWhole.check(path, it, rivers) } }.getOrNull()
-            // An answer older than the saved copy is no update either.
-            if (good != null && FeedCheck.replaces(good, runCatching { parse(f.readText()) }.getOrNull())) {
-                val value = read(t)
-                // The mark goes only once the new copy is in place. If it can't be written, the old copy is still there and still marked.
-                if (save(f, t)) mark(f).delete() else failed(f)
-                Read(value, false)
-            } else { failed(f); saved() ?: Read(read(t), false) }
+            // The app and the widget can ask for the same file at once. From reading the saved copy to replacing it, one goes at a time.
+            synchronized(turn) {
+                val held = saved()?.let { json(turn.unsaved ?: f.readText()) }
+                if (good != null && FeedCheck.replaces(good, held)) {
+                    val value = read(t)
+                    // The mark goes only once the new copy is in place. If it can't be written, the old copy is still there and still
+                    // marked, and the new one is kept in memory so that nothing older takes its place.
+                    if (save(f, t)) { turn.saves++; turn.unsaved = null; mark(f).delete() } else { turn.unsaved = t; failed(f) }
+                    Read(value, false)
+                } else {
+                    // Only while there is no whole copy: the newest damaged one.
+                    val shown = turn.unsaved
+                    val none = held == null || (shown != null && !FeedWhole.check(path, held, rivers))
+                    val part = if (good == null && none && FeedCheck.notOlder(json(t), held)) rest(t) else null
+                    if (part != null) Read(read(part), false).also { if (complete(t)) turn.unsaved = t } else keep() ?: error("incomplete file")
+                }
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            failed(f)
-            saved() ?: throw e
+            synchronized(turn) { keep() } ?: throw e
         }
     }
+
+    /** One per saved file, for the whole app: the lock for replacing it, how often that was done, and the newest answer when it is
+     *  not saved (it was damaged and there is no good one, or it could not be written). */
+    private class Turn { @Volatile var saves = 0; @Volatile var unsaved: String? = null }
+    private fun turnFor(f: File) = turns.getOrPut(f.path) { Turn() }
 
     /** Written beside the old copy and then swapped in, so an app killed halfway through can't leave half a file. */
     private fun save(f: File, text: String): Boolean = runCatching {
@@ -129,7 +157,12 @@ class FeedRepository(
         val saved = File(cacheDir, "alerts_$at.json")
         try {
             val list = warnings(alertFetcher("https://api.weather.gov/alerts/active?point=$at"))
-            save(saved, json.encodeToString(SavedAlerts.serializer(), SavedAlerts(now.toEpochMilli(), list)))
+            // An answer to an earlier question can arrive last, and must not replace a newer one.
+            synchronized(turnFor(saved)) {
+                val newer = runCatching { json.decodeFromString<SavedAlerts>(saved.readText()) }.getOrNull()?.takeIf { it.at > now.toEpochMilli() && it.at <= Clock.now().toEpochMilli() + 5 * 60_000L }
+                if (newer != null) return@withContext Alerts(true, Instant.ofEpochMilli(newer.at), newer.list)
+                save(saved, json.encodeToString(SavedAlerts.serializer(), SavedAlerts(now.toEpochMilli(), list)))
+            }
             Alerts(true, now, list)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e

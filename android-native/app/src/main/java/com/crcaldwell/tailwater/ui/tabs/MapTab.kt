@@ -124,6 +124,7 @@ import com.crcaldwell.tailwater.data.RiverChart
 import com.crcaldwell.tailwater.data.a
 import com.crcaldwell.tailwater.data.arr
 import com.crcaldwell.tailwater.data.currentForPin
+import com.crcaldwell.tailwater.data.levels
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.o
@@ -338,7 +339,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         val l = locate(river, lon, lat)
         val current = newest?.currentForPin()
         pins = pins + Pin("My spot", "", Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Instant.now().toString(),
-            l?.takeIf { it.second < 1609 }?.let { Math.round(it.first * 100) / 100.0 }, current?.releaseCfs, current?.unitsEquiv, current?.lakeFt)
+            l?.takeIf { it.second < 1609 }?.let { Math.round(it.first * 100) / 100.0 }, current?.releaseCfs, current?.unitsEquiv, newest?.levels()?.takeIf { it.lakeNote.isEmpty() }?.lake)
         savePins(ctx, id, pins); placing = false; selected = RiverChart.Selected(); openPin = pins.size - 1; newPin = true
     }
     fun savePinAt(x: Double, y: Double) { val v = view ?: return; val (lon, lat) = scene.lonLat(RiverChart.P((x - W / 2) / v.s + v.x, (y - H / 2) / v.s + v.y)); addPin(lon, lat) }

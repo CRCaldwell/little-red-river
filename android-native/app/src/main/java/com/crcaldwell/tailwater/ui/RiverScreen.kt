@@ -54,6 +54,7 @@ import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
 import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.levels
 import com.crcaldwell.tailwater.data.releaseInfo
 import com.crcaldwell.tailwater.data.nextGeneration
 import com.crcaldwell.tailwater.data.windowSummary
@@ -121,7 +122,7 @@ fun DefaultTab(tab: String, d: RiverData, onTab: (String) -> Unit = {}) {
         "report" -> com.crcaldwell.tailwater.ui.tabs.ReportTab(d.feed, d.feed.dam.id)
         "regulations" -> com.crcaldwell.tailwater.ui.tabs.RegulationsTab(d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
         "research" -> com.crcaldwell.tailwater.ui.tabs.ResearchTab(d.feed.research as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
-        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id, d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed)
+        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id, (d.feed.regulations as? kotlinx.serialization.json.JsonObject)?.takeIf { com.crcaldwell.tailwater.data.FeedWhole.rules(it) }, d.feed)
         else -> PlaceholderTab(DAM_TABS.first { it.first == tab }.second)
     }
 }
@@ -148,15 +149,15 @@ fun StatGrid(f: DamFeed) {
     LocalTick.current
     val c = f.current
     val rel = f.releaseInfo()
-    val lv = c?.lakeVsTopConservationFt?.takeIf { c.lakeFt != null }
+    val lv = f.levels()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile(Icons.Filled.Waves, "Release", fmt(rel.cfs), "cfs", rel.parts, Modifier.weight(1f).fillMaxHeight())
             StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${fmt(f.dam.units)}", c?.genMwh?.let { "${fmt(it)} MWh in the hour observed" } ?: "", Modifier.weight(1f).fillMaxHeight())
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile(Icons.Filled.Straighten, "Lake", fmt(c?.lakeFt, 2), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" } ?: "", Modifier.weight(1f))
-            StatTile(Icons.Filled.Speed, "Tailwater", fmt(c?.tailwaterFt, 2), "ft", if (c?.tailwaterFt != null) "Stage below the dam" else "No recent reading", Modifier.weight(1f))
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(Icons.Filled.Straighten, "Lake", fmt(lv.lake, 2), "ft", if (lv.lake == null) "No recent reading" else listOfNotNull(lv.vsFull?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" }, lv.lakeNote.ifEmpty { null }).joinToString(" · "), Modifier.weight(1f).fillMaxHeight())
+            StatTile(Icons.Filled.Speed, "Tailwater", fmt(lv.tailwater, 2), "ft", if (lv.tailwater != null) "Stage below the dam" else "No recent reading", Modifier.weight(1f).fillMaxHeight())
         }
     }
 }

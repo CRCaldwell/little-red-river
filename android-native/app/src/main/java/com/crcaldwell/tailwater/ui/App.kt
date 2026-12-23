@@ -72,7 +72,11 @@ fun rememberHome(repo: FeedRepository): Holder<HomeData> {
     var state by remember { mutableStateOf(Loadable<HomeData>()) }
     var updatedAt by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val turn = remember { java.util.concurrent.atomic.AtomicInteger() }
     suspend fun load(preferCache: Boolean) {
+        // Loads can overlap (the ten-minute timer and the refresh button). Only the one that started last may change the screen,
+        // so an older answer that arrives late never takes the place of a newer one.
+        val mine = turn.incrementAndGet()
         state = state.copy(refreshing = state.value != null)
         try {
             val idx = repo.index(preferCache)
@@ -90,10 +94,11 @@ fun rememberHome(repo: FeedRepository): Holder<HomeData> {
                     }
                 }.awaitAll()
             }
+            if (mine != turn.get()) return
             updatedAt = idx.value.generatedAt
             state = Loadable(HomeData(rivers, waters), offline = idx.offline)
         } catch (e: Exception) {
-            state = state.copy(refreshing = false, error = if (state.value == null) (e.message ?: "Network error") else null)
+            if (mine == turn.get()) state = state.copy(refreshing = false, error = if (state.value == null) (e.message ?: "Network error") else null)
         }
     }
     RefreshLoop(Unit) { load(it) }
@@ -105,13 +110,18 @@ fun rememberHome(repo: FeedRepository): Holder<HomeData> {
 fun rememberRiver(repo: FeedRepository, id: String): Holder<RiverData> {
     var state by remember(id) { mutableStateOf(Loadable<RiverData>()) }
     val scope = rememberCoroutineScope()
+    val turn = remember(id) { java.util.concurrent.atomic.AtomicInteger() }
     suspend fun load(preferCache: Boolean) {
+        // Loads can overlap (the ten-minute timer and the refresh button). Only the one that started last may change the screen,
+        // so an older answer that arrives late never takes the place of a newer one.
+        val mine = turn.incrementAndGet()
         state = state.copy(refreshing = state.value != null)
         try {
             val f = repo.dam(id, preferCache)
-            state = Loadable(RiverData(f.value, repo.map(id)), offline = f.offline)
+            val next = Loadable(RiverData(f.value, repo.map(id)), offline = f.offline)
+            if (mine == turn.get()) state = next
         } catch (e: Exception) {
-            state = state.copy(refreshing = false, offline = true, error = if (state.value == null) (e.message ?: "Network error") else null)
+            if (mine == turn.get()) state = state.copy(refreshing = false, offline = true, error = if (state.value == null) (e.message ?: "Network error") else null)
         }
     }
     RefreshLoop(id) { load(it) }
