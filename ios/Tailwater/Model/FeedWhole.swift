@@ -41,7 +41,7 @@ enum FeedWhole {
         return lists.allSatisfy { l in l.array.map { !$0.isEmpty && $0.allSatisfy { p in p.array.map { $0.count >= 2 && $0.allSatisfy(number) } ?? false } } ?? false }
     }
 
-    /// Daily lake levels, [[date, lake, tailwater]].
+    /// Daily lake level and generation, [[date, lake, MWh]].
     private static func history(_ f: Object, _ id: String) -> Bool {
         guard f["dam"]?.string == id, let rows = f["rows"]?.array, !rows.isEmpty else { return false }
         return rows.allSatisfy { r in r.array.map { $0.count == 3 && $0[0].string != nil && $0.dropFirst().allSatisfy { $0.isNull || number($0) } } ?? false }
