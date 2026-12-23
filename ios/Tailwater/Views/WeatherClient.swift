@@ -106,14 +106,9 @@ struct DamWeather {
 }
 
 extension DamWeather {
-    /// How old the forecast is, by when its report was made. After 3 hours it says so; after a day it isn't shown any more.
-    func forecastNote(now: Date) -> String? {
-        GaugeSeen(made, now: now).late && !forecastGone(now: now) ? "Data delayed · forecast from \(Dates.clock(made, now: now))" : nil
-    }
-    func forecastGone(now: Date) -> Bool { now.timeIntervalSince(made) > 86_400 }
     /// What is still ahead of the forecast.
-    func hours(now: Date) -> [NWSPeriod] { forecastGone(now: now) ? [] : hourly.ahead(1, now: now) }
-    func days(now: Date) -> [NWSPeriod] { forecastGone(now: now) ? [] : daily.ahead(12, now: now) }
+    func hours(now: Date) -> [NWSPeriod] { ForecastAge(made, now: now).gone ? [] : hourly.ahead(1, now: now) }
+    func days(now: Date) -> [NWSPeriod] { ForecastAge(made, now: now).gone ? [] : daily.ahead(12, now: now) }
 }
 
 extension [NWSPeriod] {

@@ -60,6 +60,7 @@ struct WaterTempPanel: View {
                 // USGS can take 10+ s for a week of readings: show today's first, then the week.
                 // Detached so a redraw of the screen doesn't cancel the slow request.
                 let ids = file.sites.map(\.usgs)
+                series.removeAll { !ids.contains($0.site) } // another river's
                 if let day = try? await Task.detached(operation: { try await USGSClient.series(sites: ids, period: "P1D", params: "00010") }).value, !Task.isCancelled {
                     series = day
                 }

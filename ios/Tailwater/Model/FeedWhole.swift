@@ -35,11 +35,19 @@ enum FeedWhole {
     /// between hands out an old copy, and not when it doesn't say when it was made. A saved copy without a time comes from an
     /// earlier version of the app; a saved time in the future comes from a wrong clock. Neither holds anything back.
     static func replaces(_ data: Data, _ saved: Data?, now: Date = Dates.now()) -> Bool {
+        made(data) != nil && notOlder(made(data), saved.flatMap(made), now: now)
+    }
+
+    /// The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one, but never of
+    /// one that was made later, or that says when it was made when this one doesn't.
+    static func notOlder(_ new: Date?, _ shown: Date?, now: Date = Dates.now()) -> Bool {
+        guard let shown, shown <= now.addingTimeInterval(5 * 60) else { return true }
+        return new.map { $0 >= shown } ?? false
+    }
+
+    static func made(_ data: Data) -> Date? {
         struct Made: Decodable { let generated_at: String? }
-        func made(_ d: Data) -> Date? { (try? JSONDecoder().decode(Made.self, from: d))?.generated_at.flatMap(Dates.time) }
-        guard let new = made(data) else { return false }
-        guard let old = saved.flatMap(made) else { return true }
-        return new >= old || old > now.addingTimeInterval(5 * 60)
+        return (try? JSONDecoder().decode(Made.self, from: data))?.generated_at.flatMap(Dates.time)
     }
 
     private static let turn = NSLock()
@@ -55,6 +63,23 @@ enum FeedWhole {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
         return data
+    }
+
+    /// Whether a file is for the river or gauge in its name. One that isn't, or that isn't an object, is no answer at all.
+    static func ours(_ path: String, _ data: Data) -> Bool {
+        guard let f = (try? JSONDecoder().decode(JSON.self, from: data))?.object else { return false }
+        let parts = path.split(separator: "/").map(String.init), id = String((parts.last ?? "").dropLast(".json".count)), of = (f["dam"]?.object ?? f["water"]?.object)?["id"]?.string
+        guard parts.count > 1 else {
+            return FeedCheck.identity[id] != nil ? of == id : id.hasSuffix("_history") ? f["dam"]?.string == String(id.dropLast("_history".count)) : true
+        }
+        switch parts[0] {
+        case "maps": return f["id"]?.string == id
+        case "gauges": return f["site"]?.string == id
+        case "fishing": return of == id
+        case "guides": return f["dam_id"]?.string == id
+        case "local", "hatches", "water_temp": return f["river"]?.string == id
+        default: return true
+        }
     }
 
     /// The files without river readings: for the river in their name, and with the parts their screen needs. A kind this doesn't

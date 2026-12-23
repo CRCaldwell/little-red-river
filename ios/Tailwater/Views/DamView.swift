@@ -152,7 +152,8 @@ struct NowView: View {
     /// The next few days at a glance from the forecast.
     private var outlook: some View {
         Panel("Next few days", symbol: "sun.haze.fill") {
-            ForEach(feed.forecast.prefix(4)) { d in
+            ForecastNote(made: feed.generatedAt.flatMap(Dates.time), now: store.now)
+            ForEach(feed.outlookDays(now: store.now).prefix(4)) { d in
                 HStack(spacing: 10) {
                     Text(dayLabel(d.date)).font(.system(.subheadline, design: .rounded).weight(.semibold)).frame(width: 64, alignment: .leading)
                     Capsule().fill(RiverPalette.risk(d.pGenerate)).frame(width: 8, height: 8)
@@ -161,7 +162,7 @@ struct NowView: View {
                     Text(d.pGenerate.map(Dates.percent) ?? "–").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
-            if feed.forecast.isEmpty { WarnText("Forecast unavailable.") }
+            if feed.outlookDays(now: store.now).isEmpty { WarnText("Forecast unavailable.") }
             Text("Chance of generation, from our generation outlook.").font(.caption).foregroundStyle(Theme.muted)
         }
     }

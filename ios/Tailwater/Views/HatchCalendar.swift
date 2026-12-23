@@ -40,9 +40,9 @@ struct HatchCalendar: View {
     @Environment(FeedStore.self) private var store
     let river: String
     @State private var open: String?
-    @State private var water: (Date, Double)?
-    /// Only a reading that still stands for the water now.
-    private var waterNow: Double? { water.flatMap { GaugeSeen($0.0, now: store.now).late ? nil : WaterTemp.f($0.1) } }
+    @State private var water: (river: String, at: Date, celsius: Double)?
+    /// Only a reading of this river that still stands for the water now.
+    private var waterNow: Double? { water.flatMap { $0.river != river || GaugeSeen($0.at, now: store.now).late ? nil : WaterTemp.f($0.celsius) } }
 
     private static let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
 
@@ -160,8 +160,9 @@ struct HatchCalendar: View {
 
     /// The main (first) water-temperature gauge for context; uses the shared USGS cache.
     private func loadWater() async {
+        let river = river
         guard let site = WaterTempFile.load(river)?.sites.first?.usgs else { return }
         let s = try? await Task.detached(operation: { try await USGSClient.series(sites: [site], period: "P1D", params: "00010") }).value
-        if let t = s?.first(where: { $0.param == "00010" })?.latest { water = t }
+        if let t = s?.first(where: { $0.param == "00010" })?.latest, !Task.isCancelled { water = (river, t.0, t.1) }
     }
 }

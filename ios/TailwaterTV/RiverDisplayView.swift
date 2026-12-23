@@ -137,7 +137,7 @@ struct RiverDisplayView: View {
                 // tomorrow + flies
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Tomorrow").font(.tvText).foregroundStyle(TVTheme.muted)
-                    let fc = f.forecast.first(where: { $0.date == tomorrow })
+                    let fc = f.outlook(now: now).first(where: { $0.date == tomorrow })
                     Text(tomorrowLine(f.scheduledMw(tomorrow), old: f.scheduleCheck(tomorrow, now: now)?.old == true, f.dayOdds(tomorrow, now: now)))
                         .font(.system(size: 36, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
@@ -145,7 +145,7 @@ struct RiverDisplayView: View {
                     if f.scheduledMw(tomorrow) == nil, let fc {
                         HourStrip(values: fc.hourlyP.map { RiverPalette.risk($0) })
                             .frame(height: 36)
-                        if let rain = f.rainForecast?.first(where: { $0.date == tomorrow }) {
+                        if !f.forecastAge(now: now).late, let rain = f.rain(tomorrow, now: now) {
                             Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.tvText).foregroundStyle(TVTheme.muted)
                         }
                     }

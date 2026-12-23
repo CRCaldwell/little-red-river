@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ForecastView: View {
+    @Environment(FeedStore.self) private var store
     let feed: DamFeed
     let damId: String
 
@@ -9,16 +10,18 @@ struct ForecastView: View {
             Text("Generation outlook · next 7 days").font(.system(.title2, design: .serif).weight(.bold))
             Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
                 .font(.footnote).foregroundStyle(Theme.muted)
-            if feed.forecast.isEmpty {
+            ForecastNote(made: feed.generatedAt.flatMap(Dates.time), now: store.now)
+            if feed.outlookDays(now: store.now).isEmpty {
                 WarnText("Forecast unavailable. This does not mean the dam will be off.")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: Spacing.m, alignment: .top)], spacing: Spacing.m) {
-                ForEach(feed.forecast) { day in
-                    ForecastDayCard(feed: feed, day: day, rain: feed.rainForecast?.first(where: { $0.date == day.date }))
+                ForEach(feed.outlookDays(now: store.now)) { day in
+                    ForecastDayCard(feed: feed, day: day, rain: feed.rain(day.date, now: store.now))
                 }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: Spacing.m, alignment: .top)], spacing: Spacing.m) {
-                if let corps = feed.usaceReleaseForecast, !corps.isEmpty {
+                let corps = feed.corpsDays(now: store.now)
+                if !corps.isEmpty {
                     CorpsReleaseCard(days: corps)
                 }
                 if let bt = feed.forecastMeta?.backtest {

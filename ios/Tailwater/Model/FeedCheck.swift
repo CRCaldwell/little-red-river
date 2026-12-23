@@ -213,6 +213,28 @@ struct GaugeSeen {
     }
 }
 
+/// How old a forecast is, by when its file was made. After 3 hours it is late and says so; after a day, or when nothing says how old
+/// it is, it is gone: not shown any more.
+struct ForecastAge {
+    let gone: Bool, late: Bool, note: String?
+
+    init(_ made: Date?, now: Date) {
+        gone = made.map { now.timeIntervalSince($0) > 86_400 } ?? true
+        late = made.map { GaugeSeen($0, now: now).late } ?? true
+        note = late && !gone ? made.map { "Data delayed · forecast from \(Dates.clock($0, now: now))" } : nil
+    }
+}
+
+extension DamFeed {
+    func forecastAge(now: Date) -> ForecastAge { ForecastAge(generatedAt.flatMap(Dates.time), now: now) }
+    /// Our generation forecast, as long as it may still be used.
+    func outlook(now: Date) -> [ForecastDay] { forecastAge(now: now).gone ? [] : forecast }
+    /// The days of our forecast, the Corps' or the rain forecast that are not over.
+    func outlookDays(now: Date) -> [ForecastDay] { outlook(now: now).filter { $0.date >= Dates.day.string(from: now) } }
+    func corpsDays(now: Date) -> [CorpsRelease] { forecastAge(now: now).gone ? [] : (usaceReleaseForecast ?? []).filter { $0.date >= Dates.day.string(from: now) } }
+    func rain(_ date: String, now: Date) -> RainDay? { forecastAge(now: now).gone ? nil : rainForecast?.first { $0.date == date } }
+}
+
 /// One status for every screen, the Watch and the watch face. None of them means the river is safe.
 enum GenStatus: String, CaseIterable {
     case on, low, release, due, soon, off, delayed, unknown
@@ -303,7 +325,7 @@ extension DamFeed {
     /// SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast, but a
     /// forecast of "off" does not fill the hole: that hour stays unknown.
     func dayHours(_ date: String, likelyAt threshold: Double = 0.5, now: Date = Dates.now()) -> [HourCell] {
-        let s = schedule.first { $0.date == date }, fc = forecast.first { $0.date == date }
+        let s = schedule.first { $0.date == date }, fc = outlook(now: now).first { $0.date == date }
         let posted = s?.isPosted ?? false, old = posted && !(s?.isVerified(now: now) ?? false)
         return (0..<24).map { h in
             let lu = fc?.likelyUnits[h], p = fc?.hourlyP[h]
@@ -322,7 +344,7 @@ extension DamFeed {
     /// Longest daylight run (5am to 8pm) with nothing on a verified SWPA schedule, where our forecast agrees: first and last
     /// hour, or nil. A forecast alone never makes such a run.
     func calmHours(_ date: String, now: Date = Dates.now()) -> ClosedRange<Int>? {
-        guard let fc = forecast.first(where: { $0.date == date }), fc.hourlyP.allSatisfy({ $0 != nil }) else { return nil } // a missing hour is not a calm hour
+        guard let fc = outlook(now: now).first(where: { $0.date == date }), fc.hourlyP.allSatisfy({ $0 != nil }) else { return nil } // a missing hour is not a calm hour
         var best: ClosedRange<Int>?, start: Int?
         for (h, c) in dayHours(date, now: now).enumerated() where (5...20).contains(h) {
             guard c.scheduled, !c.old, c.mw == 0, (c.p ?? 1) < 0.15, (fc.likelyUnits[h] ?? 0) <= 0 else { start = nil; continue }

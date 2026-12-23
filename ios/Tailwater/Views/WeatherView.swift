@@ -62,7 +62,7 @@ struct WeatherView: View {
 
     private func hourly(_ w: DamWeather) -> some View {
         Panel("Next 24 hours", subtitle: "NWS hourly forecast \(placeLabel)", symbol: "clock") {
-            ForecastNote(weather: w, now: store.now)
+            ForecastNote(made: w.made, now: store.now)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     let hours = w.hours(now: store.now)
@@ -118,7 +118,7 @@ struct WeatherView: View {
     private func daily(_ w: DamWeather, columns: Int) -> some View {
         Panel("Next 7 days", symbol: "calendar") {
             let days = w.days(now: store.now)
-            ForecastNote(weather: w, now: store.now)
+            ForecastNote(made: w.made, now: store.now)
             if days.isEmpty { Text("Forecast unavailable").foregroundStyle(Theme.muted) }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), spacing: 12) {
                 ForEach(dayPairs(days), id: \.0.number) { day, night in
@@ -208,7 +208,7 @@ struct WeatherNow: View {
                 Label("Next hours: \(next.shortForecast)\(next.rain.map { ", \($0) chance of rain" } ?? "")",
                       systemImage: "clock")
                     .font(.system(.subheadline, design: .rounded))
-                ForecastNote(weather: weather, now: now)
+                ForecastNote(made: weather.made, now: now)
             }
         }
     }
@@ -234,9 +234,9 @@ struct WeatherNow: View {
 
 /// Stands on every part of a forecast that is more than 3 hours old.
 struct ForecastNote: View {
-    let weather: DamWeather, now: Date
+    let made: Date?, now: Date
     var body: some View {
-        if let note = weather.forecastNote(now: now) { Text(note).font(.caption).foregroundStyle(RiverPalette.warnInk) }
+        if let note = ForecastAge(made, now: now).note { Text(note).font(.caption).foregroundStyle(RiverPalette.warnInk) }
     }
 }
 

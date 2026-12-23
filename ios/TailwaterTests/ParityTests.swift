@@ -55,7 +55,7 @@ struct ParityCase: Decodable {
         same("today", e.today.map { $0.map(text).joined(separator: ",") }, cells(days[0]))
         same("tomorrow", e.tomorrow.map { $0.map(text).joined(separator: ",") }, cells(days[1]))
         same("calm", e.calm, days.map { f.calmHours($0).map { [$0.lowerBound, $0.upperBound] } })
-        same("outlook", e.outlook, f.forecast.prefix(4).map { f.outlookLine($0) })
+        same("outlook", e.outlook, f.outlookDays(now: Dates.now()).prefix(4).map { f.outlookLine($0) })
         same("gaps", e.gaps, days.map { f.dayGap($0) })
         same("schedule check", e.check, days.map { f.scheduleCheck($0)?.text })
         same("old schedule", e.oldSchedule, f.oldScheduleNote())

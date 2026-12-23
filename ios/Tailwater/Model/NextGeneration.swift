@@ -120,7 +120,7 @@ extension DamFeed {
 
     /// Today's daily figure includes hours already gone, so today only the hours left count.
     func dayOdds(_ date: String, now: Date) -> Odds? {
-        let fc = forecast.first { $0.date == date }, today = date == Dates.add(0, to: now), first = today ? Dates.hour(now) : 0
+        let fc = outlook(now: now).first { $0.date == date }, today = date == Dates.add(0, to: now), first = today ? Dates.hour(now) : 0
         let ps = (fc?.hourlyP ?? []).dropFirst(first).compactMap { $0 }, day = today ? nil : fc?.pGenerate
         return day == nil && ps.isEmpty ? nil : Odds(p: day, top: ps.max(), part: !ps.isEmpty && ps.count < 24 - first)
     }

@@ -217,7 +217,7 @@ final class FeedStore {
         for id in Rivers.fishingIds {
             if guides[id] == nil { guides[id] = GuideDirectory.bundled(id) }
             let name = "guides/\(id).json"
-            if let cached: GuideDirectory = loadCached(name) { guides[id] = cached }
+            if inUse[name] == nil, let cached: GuideDirectory = loadCached(name) { guides[id] = cached }
             if let g: GuideDirectory = try? await fetch(name) { guides[id] = g }
         }
     }
@@ -255,7 +255,7 @@ final class FeedStore {
 
     func loadHistory(dam id: String) async {
         if histories[id] != nil { return }
-        if let cached: History = loadCached("\(id)_history.json") { histories[id] = cached }
+        if histories[id] == nil, let cached: History = loadCached("\(id)_history.json") { histories[id] = cached }
         if let h: History = try? await fetch("\(id)_history.json") { histories[id] = h }
     }
 
@@ -264,6 +264,9 @@ final class FeedStore {
     private func fetch<T: Decodable>(_ name: String) async throws -> T {
         try await fetch(name) { try decoder.decode(T.self, from: $0) }
     }
+
+    /// When the file now in use was made, by its name. It also counts when that file could not be saved.
+    @ObservationIgnored private var inUse: [String: Date] = [:]
 
     /// Saves the file only if it is whole, so a broken download never replaces a good copy, and neither does an older one: the newer
     /// saved copy is returned instead. A damaged one counts as a failed update; with nothing saved yet, what it still holds is
@@ -276,16 +279,20 @@ final class FeedStore {
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
             throw URLError(.badServerResponse)
         }
-        let value = try read(data)
-        guard let kept = FeedWhole.save(name, data, to: cacheDir.appendingPathComponent(name)) else {
-            if cachedData(name) != nil { throw URLError(.cannotParseResponse) }
-            return value
-        }
-        return (try? read(kept)) ?? value
+        guard FeedWhole.ours(name, data) else { throw URLError(.cannotParseResponse) }
+        let value = try read(data), saved = FeedWhole.save(name, data, to: cacheDir.appendingPathComponent(name))
+        if saved == nil, cachedData(name) != nil { throw URLError(.cannotParseResponse) }
+        // An answer older than the one in use is no news: the screen keeps what it has.
+        let kept = saved ?? data, made = FeedWhole.made(kept)
+        guard FeedWhole.notOlder(made, inUse[name]) else { throw URLError(.cannotParseResponse) }
+        inUse[name] = made
+        return kept == data ? value : (try? read(kept)) ?? value
     }
 
     private func loadCached<T: Decodable>(_ name: String) -> T? {
-        cachedData(name).flatMap { try? decoder.decode(T.self, from: $0) }
+        guard let data = cachedData(name), let value = try? decoder.decode(T.self, from: data) else { return nil }
+        if FeedWhole.notOlder(FeedWhole.made(data), inUse[name]) { inUse[name] = FeedWhole.made(data) }
+        return value
     }
 
     private func cachedData(_ name: String) -> Data? { try? Data(contentsOf: cacheDir.appendingPathComponent(name)) }

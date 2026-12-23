@@ -579,9 +579,79 @@ final class SafetyScreens: XCTestCase {
         expect(try panel(1, made: 3), has: ["Right now", "Coming hour"], never: ["Data delayed"])
         expect(try panel(1, made: 5), has: ["Right now", "Coming hour", "Data delayed · forecast from noon"], never: [])
         expect(try panel(1, made: 25), has: ["Right now", "50"], never: ["Coming hour", "Data delayed"])
+        // The same for the next 7 days and the next 24 hours, which are drawn from these lists and this note.
+        func report(_ made: Double) -> DamWeather {
+            DamWeather(stationName: "Airport", stationId: "KXYZ", stationMiles: 9, observedAt: now, description: "Fair", tempF: 50, windMph: 0, gustMph: nil, windFrom: nil, humidity: 80, pressureInHg: 30,
+                       hourly: [period(2, 0, "Coming hour")], daily: [period(3, 4, "Tonight")], radarStation: "KLZK", made: now.addingTimeInterval(-made * 3600))
+        }
+        for (made, count, note) in [(3, 1, nil), (5, 1, "Data delayed · forecast from noon"), (25, 0, nil)] as [(Double, Int, String?)] {
+            let w = report(made)
+            XCTAssertEqual([w.hours(now: now).count, w.days(now: now).count], [count, count], "\(made) h")
+            XCTAssertEqual(ForecastAge(w.made, now: now).note, note, "\(made) h")
+        }
         let days = [period(1, -20, "Yesterday"), period(2, -8, "Today"), period(3, 4, "Tonight")]
         XCTAssertEqual(days.ahead(12, now: now).map(\.name), ["Today", "Tonight"])
         XCTAssertEqual(days.ahead(12, now: now.addingTimeInterval(17 * 3600)).map(\.name), [])
+    }
+
+    /// Our generation and rain forecast has an age of its own: when the feed was made. Days that are over are gone.
+    func testTheGenerationForecastSaysHowOldItIs() throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "forecast made 4 hours ago" }), now = try XCTUnwrap(Dates.time(c.now))
+        let dates = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"], units = (0..<24).map { $0 == 19 ? 1 : 0 }
+        func shown(_ hours: Double?) throws -> [String] {
+            let (s, id) = try store(c.name)
+            var f = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(c.feed.utf8)) as? [String: Any])
+            f["generated_at"] = hours.map { Dates.iso.string(from: now.addingTimeInterval(-$0 * 3600)) }
+            f["forecast"] = dates.map { ["date": $0, "p_generate": 0.8, "likely_units": units, "hourly_p": Array(repeating: 0.1, count: 24)] as [String: Any] }
+            f["rain_forecast"] = dates.map { ["date": $0, "rain_in": 0.5, "pop": 70] as [String: Any] }
+            f["usace_release_forecast"] = dates.map { ["date": $0, "release_cfs": 4321, "approx_unit_hours": 5] as [String: Any] }
+            let feed = try FeedCheck.parse(JSONSerialization.data(withJSONObject: f), id: id)
+            s.feeds[id] = feed
+            XCTAssertEqual(feed.outlookDays(now: s.now).count, hours.map { $0 <= 24 } == true ? 3 : 0)
+            let age = hours.map { "\($0) h" } ?? "undated"
+            return [try words(ForecastView(feed: feed, damId: id), s, "forecast tab, \(age)"), try words(NowView(feed: feed, damId: id), s, "now tab, \(age)")]
+        }
+        let fresh = try shown(1), late = try shown(5)
+        expect(fresh[0], has: ["80%", "70%", "4,321"], never: ["Data delayed · forecast", "Dec 21"])
+        expect(fresh[1], has: ["Likely 1 unit"], never: ["Data delayed · forecast"])
+        expect(late[0], has: ["80%", "70%", "4,321", "Data delayed · forecast from noon"])
+        expect(late[1], has: ["Likely 1 unit", "Data delayed · forecast from noon"])
+        for hours in [25, nil] as [Double?] { for page in try shown(hours) { expect(page, has: ["Forecast unavailable"], never: ["70%", "4,321", "Likely 1 unit", "forecast from"]) } }
+    }
+
+    /// Nothing whole is saved, so the damaged file on screen is the newest there is: an older damaged one or a lost network keeps it.
+    func testADamagedFileOnScreenIsNotReplacedByAnOlderOne() async throws {
+        let now = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z")), id = "ouachita"
+        Dates.now = { now }
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/fishing/\(id).json"), before = try? Data(contentsOf: file)
+        try? FileManager.default.removeItem(at: file)
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; try? FileManager.default.removeItem(at: file); try? before?.write(to: file) }
+        let s = FeedStore()
+        func rules(_ made: String, river: String = "ouachita") -> Data { // no "sections": damaged
+            Data(#"{"generated_at":"\#(made)","water":{"id":"\#(river)","name":"Ouachita River"},"regulations":{"summary":"\#(made)"}}"#.utf8)
+        }
+        for (answer, want) in [(rules("2026-12-22T22:50:00Z"), "2026-12-22T22:50:00Z"), (rules("2026-12-22T22:40:00Z"), "2026-12-22T22:50:00Z"), (nil, "2026-12-22T22:50:00Z"),
+                               (rules("2026-12-22T22:55:00Z", river: "spring_river"), "2026-12-22T22:50:00Z"), (rules("2026-12-22T22:55:00Z"), "2026-12-22T22:55:00Z")] as [(Data?, String)] {
+            SimulatedServer.files = answer.map { ["\(id).json": $0] } ?? [:]
+            await s.loadFishing()
+            XCTAssertEqual(s.fishing[id]?.regulations?.summary, want)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a damaged file is never saved")
+    }
+
+    /// A file for another river or gauge is no answer, whatever kind it is.
+    func testAnotherRiversFileIsNoAnswer() {
+        let good = ["greers_ferry.json": "{'dam':{'id':'greers_ferry'}}", "greers_ferry_history.json": "{'dam':'greers_ferry'}", "maps/ouachita.json": "{'id':'ouachita'}", "gauges/07076000.json": "{'site':'07076000'}",
+                    "fishing/greers_ferry.json": "{'dam':{'id':'greers_ferry'}}", "fishing/ouachita.json": "{'water':{'id':'ouachita'}}", "guides/norfork.json": "{'dam_id':'norfork'}",
+                    "local/norfork.json": "{'river':'norfork'}", "hatches/norfork.json": "{'river':'norfork'}", "water_temp/norfork.json": "{'river':'norfork'}"]
+        func ours(_ path: String, _ t: String) -> Bool { FeedWhole.ours(path, Data(t.replacingOccurrences(of: "'", with: "\"").utf8)) }
+        for (path, t) in good {
+            XCTAssertTrue(ours(path, t), path)
+            for bad in [t.replacingOccurrences(of: ":'[a-z_0-9]+'", with: ":'beaver'", options: .regularExpression), "{}", "null", "[]"] { XCTAssertFalse(ours(path, bad), "\(path) \(bad)") }
+        }
+        XCTAssertTrue(ours("index.json", "{'dams':[]}"))
+        XCTAssertFalse(ours("index.json", "null"))
     }
 
     /// S-07, S-08: the short "next" on a watch face says when it is a forecast or a schedule that was not rechecked.
