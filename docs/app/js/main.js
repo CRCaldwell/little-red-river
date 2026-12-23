@@ -156,7 +156,7 @@ async function river(seq, id, tab) {
   let f, m;
   try { [f, m] = await Promise.all([feed(`${id}.json`), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
-  const want = { id, name: SUB[id]?.replace(/ Dam$/, '') };
+  const want = { id }; // its names are checked too, see check.js
   f = checkFeed(f, want);
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
   app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
@@ -212,7 +212,7 @@ async function water(seq, id, tab) {
     case 'now': {
       const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
       const regSum = fi.regulations?.summary;
-      el.innerHTML = `<div id="alerts"></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
+      el.innerHTML = `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
         ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
         ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
         ${fi.map?.links?.length ? panel('Links', fi.map.links.map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join(''), '', 'link') : ''}`;

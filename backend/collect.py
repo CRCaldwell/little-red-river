@@ -6,6 +6,7 @@ Usage: python backend/collect.py
 from __future__ import annotations
 
 import json
+import os
 import pickle
 import re
 import sys
@@ -37,10 +38,37 @@ def get(url: str, accept: str = "*/*") -> bytes:
 
 
 # ---------- SWPA ----------
+def last_checks(url: str | None = None) -> dict:
+    """The feed we published last time: {"checked_at": {date: time}, "pages": {...}}. It is the only place that remembers
+    when an unchanged schedule was last confirmed (the archive only gets a line when SWPA changes something)."""
+    try:
+        doc = json.loads(get(url or os.environ.get("FEED_URL", "https://data.arkansastailwaters.com/data/").rstrip("/") + "/swpa.json"))
+        return doc if isinstance(doc, dict) else {}
+    except Exception as e:
+        print(f"warn: last published schedule check: {e}")
+        return {}
+
+
+def checked_at(rec: dict, prior: dict, now: pd.Timestamp) -> str:
+    """When this schedule was last confirmed on SWPA's site, for one that couldn't be read this time. Never later than
+    we can prove: the published time counts only if it was for this same schedule."""
+    v = rec["versions"][-1]
+    times = [pd.Timestamp(v["fetched_at"])]
+    try:
+        if prior["pages"][rec["date"]] == v["projects"]:
+            t = pd.Timestamp(prior["checked_at"][rec["date"]])
+            if t <= now:
+                times.append(t)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return max(times).isoformat(timespec="seconds")
+
+
 def archive_swpa(now: pd.Timestamp) -> dict:
-    """Fetch all 7 weekday pages; store each distinct version per date. Returns {date: latest schedule}."""
+    """Fetch all 7 weekday pages; store each distinct version per date. Returns {date: latest schedule}, each with
+    `checked_at`: when SWPA's page last showed this schedule (S-07)."""
     ARCHIVE.mkdir(parents=True, exist_ok=True)
-    latest = {}
+    latest, missed = {}, {}
     for day in swpa.DAY_FILES:
         try:
             s = swpa.parse(get(swpa.URL.format(day=day)).decode("utf-8", "replace"))
@@ -52,11 +80,16 @@ def archive_swpa(now: pd.Timestamp) -> dict:
         if not rec["versions"] or rec["versions"][-1]["projects"] != s["projects"]:
             rec["versions"].append({"fetched_at": now.isoformat(timespec="seconds"), "projects": s["projects"]})
             json.dump(rec, open(f, "w"), separators=(",", ":"))
-        latest[s["date"]] = rec
+        latest[s["date"]] = dict(rec, checked_at=now.isoformat(timespec="seconds"))  # not archived: it changes every run
     # also include archived dates from the last 14 days that are no longer on SWPA's site
     for f in sorted(ARCHIVE.glob("*.json"))[-21:]:
         rec = json.load(open(f))
-        latest.setdefault(rec["date"], rec)
+        missed.setdefault(rec["date"], rec)
+    missed = {d: r for d, r in missed.items() if d not in latest and r["versions"]}
+    today = now.tz_convert(TZ).strftime("%Y-%m-%d")
+    prior = last_checks() if any(d >= today for d in missed) else {}  # days already over can't change any more
+    for d, r in missed.items():
+        latest[d] = dict(r, checked_at=checked_at(r, prior, now))
     return latest
 
 
@@ -333,7 +366,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         actual = [gen.get(day0 + pd.Timedelta(hours=h)) for h in range(24)]  # hour h = h:00-(h+1):00
         schedule.append({"date": date, "weekday": rec["weekday"], "scheduled_mw": v,
                          "scheduled_mwh": int(sum(v)), "actual_mwh": actual,
-                         "versions": len(rec["versions"]), "fetched_at": rec["versions"][-1]["fetched_at"]})
+                         "versions": len(rec["versions"]), "fetched_at": rec["versions"][-1]["fetched_at"], "checked_at": rec["checked_at"]})
     schedule = schedule[-15:]
 
     # forecast
@@ -444,6 +477,7 @@ def main():
     cutoff = (now.tz_convert(TZ) - pd.Timedelta(days=14)).strftime("%Y-%m-%d")
     json.dump({"generated_at": now.isoformat(timespec="seconds"),
                "fetched_at": {d: r["versions"][-1]["fetched_at"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]},
+               "checked_at": {d: r["checked_at"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]},
                "pages": {d: r["versions"][-1]["projects"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]}},
               open(OUT / "swpa.json", "w"), separators=(",", ":"))
     # Weather per river from NWS, fetched once here for every user instead of by each phone (alerts stay live).

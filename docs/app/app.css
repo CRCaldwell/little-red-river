@@ -349,3 +349,5 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 @container (min-width:480px){.card:not(.small)>.unk,.card:not(.small)>.seen{max-width:calc(62% - 36px)}}
 .tds i.na{background:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 2px,transparent 2px 5px)}
 .tds+.unk{max-width:none!important}svg.bars .na{fill:rgba(174,183,196,.18)}
+
+.wxok{margin:0 0 8px;font-size:13px;color:var(--mut)}.alertban.old{background:#3a2a2e;border:1px dashed #d98a90}.alertban summary em{font-style:normal;font-weight:600;font-size:13px;color:#ffe2a0}.banner a{color:inherit}

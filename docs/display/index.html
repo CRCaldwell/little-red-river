@@ -132,7 +132,7 @@ const partsNow = () => {
   return {date:`${p.year}-${p.month}-${p.day}`, hour:+p.hour};
 };
 const addDay = (d,n) => { const t = new Date(d+'T12:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
-const risk = p => `rgb(${Math.round(90+155*p)},${Math.round(191-51*p)},${Math.round(128-77*p)})`;
+const risk = p => `rgb(${Math.round(125+120*p)},${Math.round(150-10*p)},${Math.round(180-129*p)})`; // never green: low odds don't make a river safe
 
 // "4:00 PM", "noon", or "Dec 21, 4:00 PM" when it wasn't today: when a reading was measured, not when the feed was published.
 const at = ms => {
@@ -164,14 +164,19 @@ function blank(d, note){
   $('strip').className = 'strip na';
 }
 
+/** Says so when "later today" doesn't come from a schedule SWPA has just confirmed. */
+function ahead(f, now){
+  const x = window.feedCheck.dayHours(f, now.date).slice(now.hour).find(c=>c.on);
+  return !x || !x.sched ? ' Later today is our forecast, not a confirmed schedule.' : x.old ? ' The schedule has not been verified.' : '';
+}
 /** Fills in the screen from a checked feed (feedCheck.checkFeed). blank() has already named the river; the feed never renames it. */
 function render(f){
-  const { status, statusText, observed, lastRelease, dayHours, calmHours, num, known, sum } = window.feedCheck;
+  const { status, statusText, observed, lastRelease, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
   const c = f.current, now = partsNow(), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
   $('status').textContent = statusText[st];
   $('status').className = 'status ' + st;
   $('note').textContent = st === 'unknown' ? NOTE : st === 'delayed' ? 'These are the last readings received. ' + NOTE
-    : st === 'release' ? 'Water is being released without generation.' : st === 'due' || st === 'soon' ? 'No generation in the last hour observed.' : '';
+    : st === 'release' ? 'Water is being released without generation.' : st === 'due' || st === 'soon' ? 'No generation in the last hour observed.' + ahead(f, now) : '';
   if (o) $('seen').textContent = o.late ? `Data delayed · observed at ${at(o.end)} (${spell(o.min)})` : `Observed: ${at(o.end)} · ${o.min} min ago`;
   $('stats').className = st === 'delayed' ? 'stats old' : 'stats';
   $('gen').innerHTML = esc(fmt(c.gen_mwh)) + '<small>MWh</small>';
@@ -189,11 +194,13 @@ function render(f){
   $('hrs').innerHTML = hrs; $('hrs2').innerHTML = hrs;
 
   const row = f.schedule.find(x=>x.date===now.date), act = row ? row.actual_mwh : [];
-  const today = dayHours(f, now.date), mw = today.map(x=>x.mw), posted = known(mw);
+  const old = d => { const s = f.schedule.find(x=>x.date===d); return s && known(s.scheduled_mw) && !verified(s, Date.now()) ? ` ${OLD_SCHEDULE}. Last verified: ${s.checked==null ? 'unknown' : at(s.checked)}.` : ''; },
+    today = dayHours(f, now.date), mw = today.map(x=>x.mw), posted = known(mw);
   const maxMw = Math.max(1, (f.dam.units||0) * (f.dam.unit_mw||0), ...mw.map(v=>v||0));
   $('todayLabel').textContent = posted === 24 ? `Today: ${fmt(sum(mw))} MWh scheduled`
     : posted ? `Today: at least ${fmt(sum(mw))} MWh scheduled (some hours missing)`
     : today.some(x=>x.p!=null) ? 'Today: schedule unavailable (bars show forecast odds)' : 'Today: schedule and forecast unavailable';
+  if (old(now.date)) $('todayLabel').innerHTML += `.<div class="unk">${esc(old(now.date).trim())}</div>`;
   $('bars').innerHTML = today.map((x,h)=>{
     const odds = !posted && x.p != null, na = x.mw == null && !odds, a = act[h];
     const ht = na ? 100 : odds ? 100*x.p : Math.max(4, 100*x.mw/maxMw);
@@ -203,17 +210,19 @@ function render(f){
 
   const date = addDay(now.date,1), tmr = dayHours(f, date), fc = f.forecast.find(x=>x.date===date);
   const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.mw>0?h:-1).filter(h=>h>=0);
-  const odds = fc && fc.p_generate != null ? `${Math.round(fc.p_generate*100)}% chance of generation` : '';
+  const pr = fc && fc.p_generate, odds = pr != null ? `forecast generation probability ${pr>0 && pr<.005 ? 'under 1' : Math.round(pr*100)}%` : 'forecast unavailable';
   $('tomorrow').textContent = runs.length ? `Scheduled: ${runs.map(h=>hl(h)).join(', ')}${got<24?' (some hours missing)':''}`
-    : got === 24 ? 'No generation scheduled'
-    : got ? 'Schedule incomplete' + (odds ? ` · ${odds}` : '')
-    : odds || 'Schedule and forecast unavailable';
+    : got === 24 && !old(date) ? 'No generation scheduled'
+    : got === 24 ? `Schedule not verified; ${odds}`
+    : got ? `Schedule incomplete; ${odds}`
+    : pr != null ? `Schedule unavailable; ${odds}` : 'Schedule and forecast unavailable';
+  $('calm').innerHTML = old(date) ? `<div class="unk">${esc(old(date).trim())}</div>` : '';
   if (fc && known(fc.hourly_p)){
     $('strip').className = 'strip';
     $('strip').innerHTML = fc.hourly_p.map(p=>p==null ? '<div class="na" title="No forecast"></div>' : `<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
     const calm = calmHours(f, date), rain = f.rain_forecast.find(x=>x.date===date);
-    $('calm').textContent = (calm ? `Likely calm ${hl(calm[0])}–${hl(calm[1]+1)}. ` : known(fc.hourly_p) < 24 ? 'Hourly forecast incomplete. ' : 'No long calm window expected. ')
-      + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : '');
+    $('calm').innerHTML += esc((calm ? `No generation scheduled ${hl(calm[0])}–${hl(calm[1]+1)}. ` : known(fc.hourly_p) < 24 ? 'Hourly forecast incomplete. ' : '')
+      + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : ''));
   }
   if (Array.isArray(f.flies) && f.flies.length){
     $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');

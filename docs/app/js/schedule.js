@@ -1,7 +1,7 @@
 // Schedule and Generation tabs, laid out like the Apple apps (ScheduleView.swift, ForecastView.swift).
 import { esc, fmt, pct, risk, hourLabel, central, todayStr, addDays, panel, note } from './util.js';
 import { icon } from './icons.js';
-import { checkFeed, stretches, dayHours, calmHours, known, sum } from './gen.js';
+import { checkFeed, stretches, dayHours, calmHours, known, sum, dayGap, scheduleCheck } from './gen.js';
 
 const WEEK_RANGE = [-2, 1];
 const dt = (d) => { const [y, m, n] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, n, 12)); };
@@ -46,13 +46,14 @@ export function wireSchedule(el, raw, id) {
       const tot = m ? sum(m) : null;
       const holes = m && known(m) < 24;
       return `<button class="wd${d === sel ? ' on' : ''}${tot == null && d > t && d !== sel ? ' dim' : ''}" data-d="${d}" aria-label="${esc(longDate(d) + (tot == null ? (d > t ? ', no schedule posted yet' : ', no schedule saved') : ''))}">
-        <small>${d === t ? 'TODAY' : fmtD(d, { weekday: 'short' }).toUpperCase()}</small><b>${dt(d).getUTCDate()}</b><em class="${tot > 0 ? 'g' : ''}">${tot == null ? '–' : tot > 0 ? `${holes ? '≥' : ''}${fmt(tot)}<span> MWh</span>` : holes ? '?' : 'off'}</em></button>`;
+        <small>${d === t ? 'TODAY' : fmtD(d, { weekday: 'short' }).toUpperCase()}</small><b>${dt(d).getUTCDate()}</b><em class="${tot > 0 ? 'g' : ''}">${tot == null ? '–' : tot > 0 ? `${holes ? '≥' : ''}${fmt(tot)}<span> MWh</span>` : holes || (d >= t && scheduleCheck(f, d)?.old) ? '?' : 'off'}</em></button>`;
     }).join('');
     const m = mwOf(sel);
     const day = days[sel];
     let body;
     if (m) {
-      body = `<div class="cols">${chartPanel(m, day)}${tablePanel(m, day, f.dam.unit_mw)}</div>${reliability(f)}
+      const chk = sel >= t ? scheduleCheck(f, sel) : null; // a day that is over can no longer change
+      body = `${chk ? `<p class="${chk.old ? 'banner' : 'note'}">${esc(chk.text)}</p>` : ''}<div class="cols">${chartPanel(m, day)}${tablePanel(m, day, f.dam.unit_mw)}</div>${reliability(f)}
         <p><button id="share">${icon('out')} Share this day's schedule</button></p>`;
     } else {
       body = panel(longDate(sel), noSchedule(sel, f), '', 'calendar') + reliability(f);
@@ -82,13 +83,13 @@ export function wireSchedule(el, raw, id) {
 
 function noSchedule(sel, f) {
   const t = todayStr();
-  if (!f.schedule.length && sel >= t) return '<p class="big">Schedule unavailable</p><p class="muted">This does not mean the dam will be off. The app checks again every time it refreshes.</p>';
+  const gap = sel >= t ? `<p class="unk">${esc(dayGap(f, sel))}.</p>` : '';
+  if (!f.schedule.length && sel >= t) return `<p class="big">Schedule unavailable</p><p class="muted">This does not mean the dam will be off. The app checks again every time it refreshes.</p>${gap}`;
   if (sel > t) {
-    const fc = f.forecast.find((d) => d.date === sel);
     return `<p class="big">No schedule posted yet</p><p class="muted">SWPA usually posts each day's schedule the day before, and posts the weekend and Monday on Friday. The app checks SWPA every time it refreshes.</p>
-      ${fc?.p_generate != null ? `<p class="muted">Our forecast: ${pct(fc.p_generate)} chance of generation. See the Generation tab for the hour-by-hour odds.</p>` : ''}`;
+      ${gap}<p class="muted">See the Generation tab for the hour-by-hour odds.</p>`;
   }
-  if (sel === t) return `<p class="big">SWPA hasn't posted today's schedule yet.</p><p class="muted">Check back later, or see the Generation tab for our forecast.</p>`;
+  if (sel === t) return `<p class="big">SWPA hasn't posted today's schedule yet.</p><p class="muted">Check back later, or see the Generation tab for our forecast.</p>${gap}`;
   return `<p class="muted">No SWPA schedule saved for this day. SWPA overwrites each day's page a week later, and this app only has the days it saved.</p>`;
 }
 
@@ -144,7 +145,7 @@ function share(f, sel, m) {
     if (on && s == null) s = h;
     if ((!on || h === 23) && s != null) { const e = on ? 24 : h; runs.push(`${hourLabel(s)}–${hourLabel(e % 24)}${f.dam.unit_mw ? ` (${Math.max(1, Math.round(Math.max(...m.slice(s, e)) / f.dam.unit_mw))} units)` : ''}`); s = null; }
   });
-  const text = `${f.dam.name} Dam (${f.dam.river}), ${longDate(sel)}: ${runs.length ? 'generation ' + runs.join(', ') : known(m) < 24 ? 'schedule incomplete' : sum(m) > 0 ? 'low output only (under half a unit)' : 'no generation scheduled'}.${runs.length && known(m) < 24 ? ' Some hours are missing from this schedule.' : ''} SWPA schedule, via Arkansas Tailwaters.`;
+  const text = `${f.dam.name} Dam (${f.dam.river}), ${longDate(sel)}: ${runs.length ? 'generation ' + runs.join(', ') : known(m) < 24 ? 'schedule incomplete' : sum(m) > 0 ? 'low output only (under half a unit)' : 'no generation scheduled'}.${runs.length && known(m) < 24 ? ' Some hours are missing from this schedule.' : ''}${sel >= todayStr() ? ` ${scheduleCheck(f, sel).text.replace(/\.$/, '')}.` : ''} SWPA schedule, via Arkansas Tailwaters.`;
   if (navigator.share) navigator.share({ text }).catch(() => {});
   else navigator.clipboard?.writeText(text).then(() => alertCopied());
 }
@@ -171,12 +172,12 @@ function dayCard(d, rain, f) {
   const full = known(lu) === 24;
   let bar;
   if (known(lu)) {
-    bar = `<div class="ubar">${lu.map((u, h) => { const fr = Math.min(1, (u || 0) / maxUnits); return `<i title="${esc(`${hourLabel(h)}: ${u ? `likely ${u} unit${u === 1 ? '' : 's'}` : u === 0 ? 'likely off' : 'no forecast'} · ${pct(d.hourly_p[h])}`)}">${u ? `<span>${u}</span>` : ''}<b class="${u ? 'u' : u === 0 ? '' : 'na'}" style="height:${u ? 8 + 22 * fr : u === 0 ? 4 : 30}px;${u ? `opacity:${0.45 + 0.55 * fr}` : ''}"></b></i>`; }).join('')}</div>`;
+    bar = `<div class="ubar">${lu.map((u, h) => { const fr = Math.min(1, (u || 0) / maxUnits); return `<i title="${esc(`${hourLabel(h)}: ${u ? `likely ${u} unit${u === 1 ? '' : 's'}` : u === 0 ? 'no run predicted' : 'no forecast'} · ${pct(d.hourly_p[h])}`)}">${u ? `<span>${u}</span>` : ''}<b class="${u ? 'u' : u === 0 ? '' : 'na'}" style="height:${u ? 8 + 22 * fr : u === 0 ? 4 : 30}px;${u ? `opacity:${0.45 + 0.55 * fr}` : ''}"></b></i>`; }).join('')}</div>`;
   } else if (known(d.hourly_p)) {
     bar = `<div class="pbar">${d.hourly_p.map((p, h) => `<i style="background:${risk(p)}" title="${esc(`${hourLabel(h)}: ${p == null ? 'no forecast' : pct(p)}`)}"></i>`).join('')}</div>`;
   } else bar = '<p class="unk">Hourly forecast unavailable.</p>';
   const c = calmHours(f, d.date);
-  const calm = c ? `Likely calm ${hourLabel(c[0])}–${hourLabel(c[1] + 1)}` : '';
+  const calm = c ? `No generation scheduled ${hourLabel(c[0])}–${hourLabel(c[1] + 1)}` : '';
   let units = '';
   if (on.length) {
     // Worked out from the hourly forecast itself, so a missing summary field can't turn it into "no generation".
@@ -184,14 +185,16 @@ function dayCard(d, rain, f) {
     units = `<p class="uline">Likely ${top > 1 ? 'up to ' : ''}${top} unit${top === 1 ? '' : 's'}, ${stretches(on)} (${on.length} h)</p>`;
     const lv = [...new Set(on.map((h) => lu[h]))].sort((a, b) => b - a);
     if (lv.length > 1) units += note(lv.map((n) => `${n} unit${n === 1 ? '' : 's'}: ${on.filter((h) => lu[h] === n).length} h`).join(' · '));
-  } else if (full) units = '<p class="uline">Likely no generation</p>';
+  } else if (full) units = '<p class="uline">No hours of generation predicted</p>';
   if (dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
+  const gap = dayGap(f, d.date);
+  if (gap) units += `<p class="unk">${esc(gap)}.</p>`;
   if (known(lu) && !full) units += '<p class="unk">Some hours are missing from this forecast.</p>';
   if (known(lu)) units += '<p class="note tiny">Based on the recent pattern. It is often off by a few unit-hours.</p>';
   else if (d.p_generate >= 0.3 && d.expected_mwh != null) units += note(`If they run: about ${fmt(d.expected_mwh)} MWh expected`);
   return `<section class="panel fday"><div class="fhead"><b>${esc(title)}</b><span><strong style="color:${risk(d.p_generate)}">${pct(d.p_generate)}</strong> <small>chance</small></span></div>
     ${bar}<div class="hrs"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
-    <div class="fmeta"><span>${calm ? `${icon('fish')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : ''}</span></div>${units}</section>`;
+    <div class="fmeta"><span>${calm ? `${icon('calendar')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : ''}</span></div>${units}</section>`;
 }
 
 function corpsCard(days) {

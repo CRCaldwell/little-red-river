@@ -77,11 +77,11 @@ export function ago(iso) {
 // ---------- numbers ----------
 export const fmt = (v, digits = 0) => !Number.isFinite(v) ? '–' : v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const pct = (p) => !Number.isFinite(p) ? '–' : `${Math.round(p * 100)}%`;
-/** Green (calm) to orange (generating) for a probability, same ramp as the Apple apps. */
+/** Blue-grey to orange for a probability. Never green: low odds don't make a river safe. */
 export function risk(p) {
-  if (typeof p !== 'number' || Number.isNaN(p)) return '#5b6472'; // unknown is grey, never calm green
+  if (typeof p !== 'number' || Number.isNaN(p)) return '#5b6472'; // unknown is grey
   const x = Math.min(Math.max(p, 0), 1);
-  return `rgb(${Math.round(255 * (0.35 + 0.61 * x))},${Math.round(255 * (0.75 - 0.20 * x))},${Math.round(255 * (0.50 - 0.30 * x))})`;
+  return `rgb(${Math.round(125 + 120 * x)},${Math.round(150 - 10 * x)},${Math.round(180 - 129 * x)})`;
 }
 
 // ---------- storage ----------

@@ -31,4 +31,4 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r backend/requirements.txt
-      - run: python -m pytest -q backend/tests/test_data_health.py
+      - run: python -m pytest -q backend/tests/test_data_health.py backend/tests/test_schedule_check.py
