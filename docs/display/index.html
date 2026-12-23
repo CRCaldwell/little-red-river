@@ -19,7 +19,11 @@ h1{margin:0;font-size:5.2vh;line-height:1.05}
 .card{background:var(--card);border-radius:1.6vh;padding:2.4vh 2.4vw;display:flex;flex-direction:column;gap:1.4vh}
 .label{color:var(--mut);font-size:2vh}
 .status{font-size:7vh;font-weight:800;line-height:1}
-.status.on{color:var(--gen)}.status.off{color:var(--calm)}.status.unknown{color:#dfe5ee;font-size:5.4vh}
+/* No status is green: a measured zero is not an all-clear. */
+.status.on,.status.low{color:var(--gen)}.status.off{color:#b9cbe0}.status.release{color:#f25c5c}.status.due,.status.soon{color:#fabd40}
+.status.unknown,.status.delayed{color:#dfe5ee}.status:not(.on){font-size:5.4vh}
+.stats.old .big{opacity:.55}
+.seen{font-size:2.3vh}.unk:empty,.seen:empty,.parts:empty{display:none}
 .unk{font-size:2.3vh;color:#ffe2a0;font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6vh}
 .big{font-size:4.6vh;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -62,10 +66,11 @@ body.awake .chg{opacity:1;pointer-events:auto}
   </header>
 
   <section class="card">
-    <div class="label">Right now</div>
+    <div class="label">Latest reading</div>
     <div class="status unknown" id="status">–</div>
+    <div class="seen" id="seen"></div>
     <div class="unk" id="note"></div>
-    <div class="stats">
+    <div class="stats" id="stats">
       <div><div class="label">Generation</div><div class="big" id="gen">–</div></div>
       <div><div class="label">Units running</div><div class="big" id="units">–</div></div>
       <div><div class="label">Release</div><div class="big" id="rel">–</div></div>
@@ -73,6 +78,7 @@ body.awake .chg{opacity:1;pointer-events:auto}
       <div><div class="label">vs. full pool</div><div class="big" id="pool">–</div></div>
       <div><div class="label">Tailwater</div><div class="big" id="tw">–</div></div>
     </div>
+    <div class="label parts" id="parts"></div>
     <div class="label" id="todayLabel" style="margin-top:1vh">Today</div>
     <div class="bars" id="bars"></div>
     <div class="hrs" id="hrs"></div>
@@ -128,6 +134,14 @@ const partsNow = () => {
 const addDay = (d,n) => { const t = new Date(d+'T12:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
 const risk = p => `rgb(${Math.round(90+155*p)},${Math.round(191-51*p)},${Math.round(128-77*p)})`;
 
+// "4:00 PM", "noon", or "Dec 21, 4:00 PM" when it wasn't today: when a reading was measured, not when the feed was published.
+const at = ms => {
+  const d = new Date(ms), f = o => d.toLocaleString('en-US', Object.assign({timeZone:TZ}, o)), t = f({hour:'numeric',minute:'2-digit'}), day = () => f({month:'short',day:'numeric'});
+  const w = t==='12:00 PM' ? 'noon' : t==='12:00 AM' ? 'midnight' : t;
+  return day() === new Date().toLocaleString('en-US',{timeZone:TZ,month:'short',day:'numeric'}) ? w : `${day()}, ${w}`;
+};
+const spell = min => { const h = Math.floor(min/60); return h < 48 ? `${h} hours ago` : `${Math.floor(h/24)} days ago`; };
+
 function tick(){
   const d = new Date();
   $('clock').textContent = d.toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'});
@@ -145,22 +159,28 @@ function blank(d, note){
   ['gen','units','rel','lake','pool','tw'].forEach(k => { $(k).textContent = '–'; });
   $('todayLabel').textContent = 'Today: schedule unavailable';
   $('tomorrow').textContent = 'Schedule and forecast unavailable';
-  ['bars','hrs','hrs2','strip','calm','flies','updated'].forEach(k => { $(k).innerHTML = ''; });
+  $('stats').className = 'stats';
+  ['bars','hrs','hrs2','strip','calm','flies','updated','seen','parts'].forEach(k => { $(k).innerHTML = ''; });
   $('strip').className = 'strip na';
 }
 
 /** Fills in the screen from a checked feed (feedCheck.checkFeed). blank() has already named the river; the feed never renames it. */
 function render(f){
-  const { reading, dayHours, calmHours, num, known, sum } = window.feedCheck;
-  const c = f.current, now = partsNow(), r = reading(f);
-  if (r !== 'unknown'){
-    $('status').textContent = r === 'running' ? 'Generating' : 'No generation observed';
-    $('status').className = 'status ' + (r === 'running' ? 'on' : 'off');
-    $('note').textContent = '';
-  }
+  const { status, statusText, observed, lastRelease, dayHours, calmHours, num, known, sum } = window.feedCheck;
+  const c = f.current, now = partsNow(), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
+  $('status').textContent = statusText[st];
+  $('status').className = 'status ' + st;
+  $('note').textContent = st === 'unknown' ? NOTE : st === 'delayed' ? 'These are the last readings received. ' + NOTE
+    : st === 'release' ? 'Water is being released without generation.' : st === 'due' || st === 'soon' ? 'No generation in the last hour observed.' : '';
+  if (o) $('seen').textContent = o.late ? `Data delayed · observed at ${at(o.end)} (${spell(o.min)})` : `Observed: ${at(o.end)} · ${o.min} min ago`;
+  $('stats').className = st === 'delayed' ? 'stats old' : 'stats';
   $('gen').innerHTML = esc(fmt(c.gen_mwh)) + '<small>MWh</small>';
   $('units').innerHTML = esc(fmt(c.units_equiv,1)) + '<small>of ' + esc(fmt(f.dam.units)) + '</small>';
-  $('rel').innerHTML = c.release_cfs==null ? '–<small>unavailable</small>' : esc(fmt(c.release_cfs)) + '<small>cfs</small>';
+  $('rel').innerHTML = c.release_cfs==null ? '–<small>unavailable</small>' : esc(fmt(c.release_cfs)) + '<small>cfs' + (c.release_source==='calculated' ? ', calculated' : '') + '</small>';
+  if (c.release_cfs == null){
+    const last = lastRelease(f, Date.now()), part = v => v==null ? 'unknown' : fmt(v) + ' cfs';
+    $('parts').textContent = `Total release unavailable. Turbine ${part(c.turbine_cfs)} · spillway ${part(c.spill_cfs)}` + (last ? `. Last total: ${fmt(last.cfs)} cfs${last.source==='calculated' ? ' (calculated)' : ''} at ${at(last.end)}` : '');
+  }
   $('lake').innerHTML = esc(fmt(c.lake_ft,2)) + '<small>ft</small>';
   $('pool').innerHTML = c.lake_vs_top_conservation_ft==null?'–':esc((c.lake_vs_top_conservation_ft>0?'+':'')+fmt(c.lake_vs_top_conservation_ft,1)) + '<small>ft</small>';
   $('tw').innerHTML = esc(fmt(c.tailwater_ft,2)) + '<small>ft</small>';
@@ -199,7 +219,7 @@ function render(f){
     $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');
   }
   const age = (Date.now() - Date.parse(f.generated_at))/60000;
-  $('updated').innerHTML = isNaN(age) ? '' : `Updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(data is stale)</span>':'');
+  $('updated').innerHTML = isNaN(age) ? '' : `Feed updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(feed is late)</span>':'');
 }
 
 const known = id => DAMS.some(d=>d.id===id);
@@ -215,7 +235,6 @@ function show(){
   const d = DAMS.find(x=>x.id===id), f = docs[id];
   blank(d, f || failed[id] ? 'Data unavailable. ' + NOTE : 'Loading…');
   if(!f) return;
-  $('note').textContent = NOTE;
   try{ render(f); }
   catch(e){ blank(d, 'Data unavailable. ' + NOTE); }
 }
@@ -300,6 +319,7 @@ fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=
   if(ix && Array.isArray(ix.dams) && ix.dams.length) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);
+setInterval(()=>{ if(ids.length) show(); }, 60000); // a reading keeps ageing between loads
 // reload the page nightly so long-running displays pick up new versions
 setTimeout(()=>location.reload(), 6*3600000);
 }

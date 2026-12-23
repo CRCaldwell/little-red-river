@@ -34,8 +34,8 @@ h2.section{font-size:18px;margin:26px 0 10px;color:var(--mut);font-weight:600}
 /* status pills */
 .pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;font-weight:600;font-size:14px;width:max-content;max-width:100%}
 .pill i{width:9px;height:9px;border-radius:50%;background:currentColor}
-.s-on{color:var(--on);background:rgba(242,92,92,.14)}.s-minimum{color:var(--min);background:rgba(102,184,242,.14)}
-.s-soon{color:var(--soon);background:rgba(250,189,64,.14)}.s-off{color:var(--calm);background:rgba(89,191,128,.14)}
+.s-on{color:var(--on);background:rgba(242,92,92,.14)}.s-low{color:var(--gen);background:rgba(245,140,51,.14)}
+.s-soon{color:var(--soon);background:rgba(250,189,64,.14)}.s-off{color:#b9cbe0;background:rgba(150,180,215,.14)}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--card2);color:var(--lakeEdge);vertical-align:middle}
 .tag.hot{background:rgba(245,140,51,.18);color:var(--gen)}
 
@@ -153,8 +153,8 @@ header.band{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-
 .card{position:relative;display:flex;flex-direction:column;gap:10px;min-height:300px;padding:20px;border-radius:22px;color:var(--ink);text-decoration:none!important;overflow:hidden;
  background:radial-gradient(360px circle at 0 0,var(--tint,rgba(77,158,219,.22)),transparent 70%),linear-gradient(225deg,#122633,#171a24);border:1px solid var(--edge,rgba(77,158,219,.3));box-shadow:0 6px 14px rgba(0,0,0,.35)}
 .card.small{min-height:170px}
-.card.st-on{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-minimum{--tint:rgba(102,184,242,.22);--edge:rgba(102,184,242,.35)}
-.card.st-soon{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}.card.st-off{--tint:rgba(89,191,128,.22);--edge:rgba(89,191,128,.35)}
+.card.st-on{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-low{--tint:rgba(245,140,51,.22);--edge:rgba(245,140,51,.35)}
+.card.st-soon{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}.card.st-off{--tint:rgba(77,158,219,.22);--edge:rgba(77,158,219,.3)}
 .card>*{position:relative}
 .ch{display:flex;align-items:flex-start;gap:16px}.ch>div{flex:1;min-width:0}
 .card h2{font-size:28px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card.small h2{font-size:22px}
@@ -191,10 +191,10 @@ header.band{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-
 .s-season{color:var(--lakeEdge);background:rgba(77,158,219,.18)}
 .homefoot{margin-top:24px;font-size:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px}.homefoot p{margin:0}
 .homefoot .legend span{display:inline-flex;align-items:center;font-size:12px}
-.s-offx{color:var(--calm)}.s-minimumx{color:var(--min)}.s-soonx{color:var(--soon)}.s-onx{color:var(--on)}.homefoot .legend i{background:currentColor}
+.s-offx{color:#b9cbe0}.s-lowx{color:var(--gen)}.s-soonx{color:var(--soon)}.s-onx{color:var(--on)}.homefoot .legend i{background:currentColor}
 /* pills with icons */
 .pill .ic{width:14px;height:14px}.pill{border:.8px solid currentColor;border-color:color-mix(in srgb,currentColor 45%,transparent);font-size:13px;font-weight:700}
-.s-on{background:rgba(242,92,92,.2)}.s-minimum{background:rgba(102,184,242,.2)}.s-soon{background:rgba(250,189,64,.2)}.s-off{background:rgba(89,191,128,.2)}
+.s-on{background:rgba(242,92,92,.2)}.s-low{background:rgba(245,140,51,.2)}.s-soon{background:rgba(250,189,64,.2)}.s-off{background:rgba(150,180,215,.16)}
 /* river hero */
 header.hero{align-items:flex-start;padding:14px 0 10px}
 header.hero h1{font-size:clamp(26px,6.5vw,34px)}
@@ -338,10 +338,14 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 #mapbox svg{height:min(440px,70vh);max-height:none}
 .kb p{font-size:14px;margin:6px 0}
 
-/* Unknown is grey and hatched, never the calm green */
-.s-unknown{color:#dfe5ee;background:rgba(223,229,238,.14);border-style:dashed}.s-unknownx{color:#aeb7c4}
-.card.st-unknown{--tint:rgba(174,183,196,.16);--edge:rgba(174,183,196,.45)}
+/* Unknown and delayed are grey and dashed. No status is green: a measured zero is not an all-clear. */
+.s-unknown,.s-delayed{color:#dfe5ee;background:rgba(223,229,238,.14);border-style:dashed}.s-unknownx{color:#aeb7c4}
+.s-release{color:var(--on);background:rgba(242,92,92,.2)}.s-due{color:var(--soon);background:rgba(250,189,64,.2)}
+.card.st-release{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-due{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}
+.st-delayed .bs b{opacity:.55}
+.card.st-unknown,.card.st-delayed{--tint:rgba(174,183,196,.16);--edge:rgba(174,183,196,.45)}
+.seen{margin:6px 0 0;font-size:12.5px;line-height:1.35;color:var(--mut)}.card>.seen,.card>.unk{margin-top:0}
 .unk{margin:6px 0 0;font-size:12.5px;line-height:1.35;color:#ffe2a0}
-@container (min-width:480px){.card:not(.small)>.unk{max-width:calc(62% - 36px)}}
+@container (min-width:480px){.card:not(.small)>.unk,.card:not(.small)>.seen{max-width:calc(62% - 36px)}}
 .tds i.na{background:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 2px,transparent 2px 5px)}
 .tds+.unk{max-width:none!important}svg.bars .na{fill:rgba(174,183,196,.18)}

@@ -22,6 +22,7 @@ import reports  # noqa: E402
 import swpa  # noqa: E402
 import weather  # noqa: E402
 import gauges  # noqa: E402
+from release import total_release  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data"
@@ -270,16 +271,9 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
-def _release(h, out: dict, plant: dict, spill: dict):
-    """Total release for hour h. The Corps often posts generation before Res Out for the same hour
-    (Beaver showed "–" on 2026-12-12), so fall back to turbine + spill, as the apps' live fallback does."""
-    if h is None:
-        return None
-    if out.get(h) is not None:
-        return out[h]
-    if plant.get(h) is not None:
-        return round(plant[h] + (spill.get(h) or 0))
-    return None
+def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str | None]:
+    """(Total release for hour h, where it came from). See release.py."""
+    return total_release(out.get(h), plant.get(h), spill.get(h)) if h is not None else (None, None)
 
 
 def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
@@ -313,13 +307,15 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
 
     tg, g = last(gen)
     te, e = last(elev)
+    release, release_source = _release(tg, out, plant, spill)
     current = {
         "hour_start": tg.isoformat() if tg is not None else None,
         "gen_mwh": g,
         "units_equiv": round(g / dam["unit_mw"], 2) if g is not None else None,
         "turbine_cfs": plant.get(tg) if tg is not None else None,
         "spill_cfs": spill.get(tg) if tg is not None else None,
-        "release_cfs": _release(tg, out, plant, spill),
+        "release_cfs": release,
+        "release_source": release_source,  # "reported" by the Corps, "calculated" (turbine + spillway), or null
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
         "tailwater_ft": last(tw)[1],

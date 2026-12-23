@@ -17,7 +17,7 @@ for (const bad of ['', false, true, '0', [], {}, -1]) {
     for (const k of ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs', 'lake_ft', 'tailwater_ft']) f.current[k] = bad;
     f.current.lake_vs_top_conservation_ft = '';
     const now = river.nowTab(f, 'greers_ferry').split('Today and tomorrow')[0];
-    assert.match(now, /Release unavailable · Turbine – · spill –/);
+    assert.match(now, /Total release unavailable\. Turbine unknown · spillway unknown/);
     assert.doesNotMatch(now.replace(/<[^>]*>/g, ' '), CALM);
     const t = await show(f);
     for (const id of ['gen', 'units', 'rel', 'lake', 'pool', 'tw']) assert.match(t.text(id), /^–/, id);
@@ -37,7 +37,7 @@ test('B1-02: scheduled generation still counts when the size of a unit is missin
     const f = makeFeed({ schedule: week(() => ({ scheduled_mw: flat(48) })) });
     f.dam.unit_mw = mw;
     assert.equal(next(f), 'Scheduled until 12am', String(mw));
-    assert.equal(gen.genStatus(f), 'soon');
+    assert.equal(gen.genStatus(f), 'due');
     assert.doesNotMatch(river.nowTab(f, 'greers_ferry'), /NaN|Infinity|undefined|: off"/);
     assert.match((await show(f)).text('tomorrow'), /^Scheduled: 12a/);
   }

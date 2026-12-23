@@ -1,9 +1,19 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago } from './util.js';
-import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, UNKNOWN_NOTE } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
+
+/** Which flies suit the water: true = low water, false = generation, null = we can't tell. Needs a known total release. */
+export function lowWater(f, st) {
+  if (st === 'on' || st === 'release') return false;
+  if (st !== 'off' && st !== 'soon' && st !== 'low') return null;
+  const now = central(), cell = dayHours(checkFeed(f), now.date)[now.hour];
+  if (st === 'low' && cell.on && cell.sched) return false; // a scheduled run is starting up: the water is about to rise
+  const q = checkFeed(f).current.release_cfs;
+  return q === null ? null : q < (f.dam.unit_cfs || 3000) / 2;
+}
 
 /** Today and tomorrow, hour by hour (the Apple apps' TwoDayStrip): SWPA's schedule where posted (solid),
  *  otherwise our likely units (faded). Bar height = units; past hours dimmed; white line = now. */
@@ -88,13 +98,14 @@ export function nowTab(raw, id) {
   const outlook = f.forecast.slice(0, 4).map((d) => `<div class="row"><b>${esc(dayLabel(d.date))}</b><i class="dot" style="background:${risk(d.p_generate)}"></i><span>${esc(outlookLine(d, f))}</span><em>${pct(d.p_generate)}</em></div>`).join('');
   const end = c.hour_start ? new Date(new Date(c.hour_start).getTime() + 3600e3).toISOString() : null;
   const fr = f.fly_report;
-  const fl = (st === 'on' ? fr?.generation : st === 'unknown' ? [] : fr?.low_water) || [];
+  const low = lowWater(f, st), rel = releaseInfo(f), warn = caution(f);
+  const fl = (low === null ? [] : low ? fr?.low_water : fr?.generation) || [];
   return `
   <div id="alerts"></div>
-  ${st === 'unknown' ? `<p class="banner">${esc(statusText.unknown)}. ${UNKNOWN_NOTE}</p>` : ''}
+  ${warn ? `<p class="banner">${esc(statusText[st])}. ${esc(warn)}</p>` : ''}
   <div class="stats">
-    ${stat('Release', fmt(c.release_cfs), 'cfs', `${c.release_cfs == null ? 'Release unavailable · ' : ''}Turbine ${fmt(c.turbine_cfs)} · spill ${fmt(c.spill_cfs)}`, 'waves')}
-    ${stat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh this hour` : '', 'bolt')}
+    ${stat('Release', fmt(rel.cfs), 'cfs', rel.parts, 'waves')}
+    ${stat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh in the hour observed` : '', 'bolt')}
     ${stat('Lake', fmt(c.lake_ft, 2), 'ft', c.lake_vs_top_conservation_ft != null ? `${c.lake_vs_top_conservation_ft >= 0 ? '+' : ''}${fmt(c.lake_vs_top_conservation_ft, 1)} ft vs. full pool` : '', 'ruler')}
     ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', 'Stage below the dam', 'gauge')}
   </div>
@@ -104,7 +115,7 @@ export function nowTab(raw, id) {
     <div>
       ${outlook ? panel('Next few days', outlook + note('Chance of generation, from our generation outlook.'), '', 'sun') : ''}
       ${fr ? panel('On the water', `${fr.hot_fly ? `<p><span class="tag hot">${icon('star')} ${esc((fr.hot_fly.label || 'Hot fly').toUpperCase())}</span> <b>${esc(fr.hot_fly.name || fr.hot_fly.title || '')}</b> ${esc(fr.hot_fly.size ? '#' + fr.hot_fly.size : '')}</p>` : ''}
-        ${fl.length ? `<p class="kicker">${st === 'on' ? 'Flies to try · generation' : 'Flies to try · low water'}</p><p>${esc(fl.slice(0, 3).map((x) => `${x.name}${x.size ? ' #' + x.size : ''}`).join(' · '))}</p>` : ''}
+        ${fl.length ? `<p class="kicker">${low ? 'Flies to try · low water' : 'Flies to try · generation'}</p><p>${esc(fl.slice(0, 3).map((x) => `${x.name}${x.size ? ' #' + x.size : ''}`).join(' · '))}</p>` : ''}
         <p><a href="#/r/${esc(id)}/report">Flies, hatches and reports ›</a></p>`, '', 'fish') : ''}
     </div>
   </div>

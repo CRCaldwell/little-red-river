@@ -117,8 +117,70 @@ srv.listen(0, async () => {
   assert.match(rr[0], /Only the odds are known for tomorrow: up to 40%/); assert.match(rr[0], /90% chance of generation/);
   assert.match(rr[2], /Scheduled 1 unit, 6am–8am, 4pm–8pm/);
   assert.match(rr[3], /SWPA has generation scheduled this day[\s\S]*about 120 MWh expected/);
+  // R1 Batch 2: a delayed river, water without generation, a missing total and low output, on every page.
+  const iso = (h) => new Date(Math.floor(now.getTime() / 3600e3 - h) * 3600e3).toISOString();
+  const cur = (d, c) => ({ ...d, current: { ...d.current, ...c } });
+  const measured = {
+    greers_ferry: (d) => cur(d, { hour_start: iso(6), gen_mwh: 0, units_equiv: 0 }),
+    bull_shoals: (d) => cur(d, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 0, spill_cfs: 10000, release_cfs: 10000, release_source: 'reported' }),
+  };
+  const partial = {
+    greers_ferry: (d) => cur(d, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: null, release_cfs: null }),
+    bull_shoals: (d) => cur(d, { hour_start: iso(2), gen_mwh: 8.6, units_equiv: 0.2, turbine_cfs: 654, spill_cfs: 0, release_cfs: 654, release_source: 'reported' }),
+  };
+  const m = await Promise.all([
+    open('b2-home', '/app/', 375, 1100, measured), open('b2-landing', '/', 1200, 1500, measured),
+    open('b2-now-delayed', '/app/#/r/greers_ferry/now', 375, 900, measured), open('b2-tv-delayed', '/display/?dam=greers_ferry', 1280, 720, measured),
+    open('b2-now-release', '/app/#/r/bull_shoals/now', 375, 900, measured), open('b2-tv-release', '/display/?dam=bull_shoals', 1280, 720, measured),
+    open('b2-now-partial', '/app/#/r/greers_ferry/now', 375, 900, partial), open('b2-tv-partial', '/display/?dam=greers_ferry', 1280, 720, partial),
+    open('b2-home-wide', '/app/', 1200, 1000, partial), open('b2-landing-partial', '/', 1200, 1500, partial), open('b2-tv-low', '/display/?dam=bull_shoals', 1280, 720, partial),
+  ]);
+  for (const i of [0, 1, 2, 3]) assert.match(m[i], /Data delayed · observed at .*5 hours ago/, 'b2 ' + i);
+  for (const i of [0, 1, 4, 5]) { assert.match(m[i], /No generation observed/, 'b2 ' + i); assert.match(m[i], /10,000/, 'b2 ' + i); assert.match(m[i], /released without generation/, 'b2 ' + i); }
+  for (const i of [6, 7]) assert.match(m[i], /Total release unavailable\. Turbine 20 cfs · spillway unknown/, 'b2 ' + i);
+  for (const i of [8, 9, 10]) { assert.match(m[i], /Generating at low output/, 'b2 ' + i); assert.doesNotMatch(m[i], /Minimum flow only/, 'b2 ' + i); }
   for (const i of [1, 2, 3, 5, 6, 7]) assert.match(out[i], /Generation status unknown/, 'page ' + i);
   assert.match(out[6], /Bull Shoals Dam/); assert.doesNotMatch(out[6], /Norfork|\d cfs/);
-  console.log('all', out.length + bad.length + rr.length, 'pages, 4 tabs and 2 river switches passed');
+  // B2-R01: pages left open for four hours. The network is down, then (on Maps) back with a new reading.
+  const fresh = { greers_ferry: (d) => cur(d, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: 0, release_cfs: 20 }), bull_shoals: (d) => d };
+  const leftOpen = (name, url, w, h, act) => open(name, url, w, h, fresh, async (p) => {
+    assert.match(await p.evaluate(() => document.body.innerText), /No generation observed/, name);
+    await p.route(/\/data\//, (r) => r.abort());
+    await act(p);
+  });
+  const age = (p) => p.evaluate(() => document.querySelector('#status, .card, .river').innerText);
+  const aged = await Promise.all([
+    leftOpen('open-landing', '/', 1200, 1500, async (p) => { await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300); }),
+    leftOpen('open-tv', '/display/?dam=greers_ferry', 1280, 720, async (p) => { await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300); }),
+    // Under the web app's 10-minute reload, so only the minute timer can have changed these.
+    ...['/app/', '/app/#/r/greers_ferry/now', '/app/#/r/greers_ferry/lake'].map((u, i) => leftOpen('open-web-' + i, u, 375, 900, async (p) => {
+      const before = await age(p);
+      await p.clock.fastForward('02:00');
+      assert.notEqual(await age(p), before, u);
+    })),
+    leftOpen('open-map', '/app/#/r/greers_ferry/map', 375, 900, async (p) => {
+      await p.waitForSelector('#mapbox svg');
+      await p.click('#zin'); await p.click('#zin');
+      const view = () => p.evaluate(() => { const s = document.querySelector('#mapbox svg'); s.dataset.same ??= Math.random(); return s.dataset.same + s.outerHTML.length + s.getAttribute('viewBox'); });
+      const before = await view();
+      await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300);
+      assert.match(await age(p), /Data delayed/);
+      await p.unroute(/\/data\//);
+      await p.route(/\/data\/greers_ferry\.json/, (r) => r.fulfill({ json: cur({ ...greers, generated_at: new Date(now.getTime() + 4 * 3600e3).toISOString() }, { hour_start: new Date(Math.floor(now / 3600e3 + 2) * 3600e3).toISOString(), gen_mwh: 48, units_equiv: 1, turbine_cfs: 3400, spill_cfs: 0, release_cfs: 3400 }) }));
+      await p.clock.fastForward('10:01'); await p.waitForTimeout(300);
+      assert.match(await age(p), /Generating/);
+      assert.equal(await view(), before, 'the map was redrawn');
+      // B2-R06: a spot saved now remembers the refreshed reading, the one in the header.
+      await p.click('#pinmode');
+      const box = await p.locator('#mapbox').boundingBox();
+      await p.mouse.click(box.x + box.width / 3, box.y + box.height * 0.8);
+      const [spot] = await p.evaluate(() => JSON.parse(localStorage.getItem('at.pins.greers_ferry')));
+      assert.deepEqual([spot.release, spot.units], [3400, 1]);
+      assert.match(await p.locator('#detail').innerText(), /When saved: .*3,400 cfs · 1\.0 units/);
+    }),
+  ]);
+  for (const i of [0, 1]) assert.match(aged[i], /Data delayed · observed at/, 'left open ' + i);
+  for (const i of [8, 9]) assert.match(m[i], /Total release unavailable\. Turbine 20 cfs · spillway unknown/, 'b2 ' + i); // B2-R02
+  console.log('all', out.length + bad.length + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

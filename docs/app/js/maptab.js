@@ -1,4 +1,5 @@
 // Map tab: the river map with pan/zoom, tappable points, your location and private saved spots (this device only).
+import { genStatus } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
 import { riverMap, unproject, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_LABEL } from './map.js';
@@ -28,7 +29,8 @@ function locate(m, lon, lat) {
 }
 const nearestPlace = (m, mile) => { let b = null; for (const p of m.points || []) if (p.mile != null && (!b || Math.abs(p.mile - mile) < Math.abs(b.mile - mile))) b = p; return b && Math.abs(b.mile - mile) <= 0.5 ? b : null; };
 
-export function mapTab(root, m, id, { feed = null, regs = null, kbyg = '' } = {}) {
+/** `getFeed` returns the newest feed: the map stays up while the reading behind it is refreshed, so never keep a copy. */
+export function mapTab(root, m, id, { getFeed = () => null, kbyg = '' } = {}) {
   const pinsKey = `pins.${id}`;
   const damTitle = m.damLabel || `${m.name} Dam`;
   let you = null, placing = false, selected = null;
@@ -107,7 +109,7 @@ export function mapTab(root, m, id, { feed = null, regs = null, kbyg = '' } = {}
   function showPoint(p) {
     selected = p;
     const sec = p.reg_section || p.regSection;
-    const rs = sec && regs?.sections?.find((x) => x.name === sec);
+    const rs = sec && getFeed()?.regulations?.sections?.find((x) => x.name === sec);
     const c = p.coord;
     const d = root.querySelector('#detail');
     d.innerHTML = `<section class="panel ptdetail" style="border-color:${POINT_COLOR[p.type] || '#fff'}80"><div class="gtop"><i class="dot big" style="background:${POINT_COLOR[p.type] || '#fff'}"></i><div><b>${esc(p.name)}</b><small>${esc(POINT_LABEL[p.type] || p.type)}${p.mile != null ? ` · about mile ${mi(p.mile)} below ${esc(damTitle)}` : ''}</small></div></div>
@@ -124,7 +126,9 @@ export function mapTab(root, m, id, { feed = null, regs = null, kbyg = '' } = {}
   }
   function addPin(lat, lon) {
     const loc = locate(m, lon, lat);
-    const c = feed?.current || {};
+    // A spot remembers the water at that moment, so only a reading that is still current is saved with it.
+    const feed = getFeed();
+    const c = feed && !['unknown', 'delayed'].includes(genStatus(feed)) ? feed.current : {};
     const pins = store.get(pinsKey, []);
     pins.push({ name: 'My spot', note: '', lat: +lat.toFixed(5), lon: +lon.toFixed(5), at: new Date().toISOString(),
       mile: loc && loc.meters < 1609 ? +loc.mile.toFixed(2) : null, release: c.release_cfs ?? null, units: c.units_equiv ?? null, lake: c.lake_ft ?? null });
