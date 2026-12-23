@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, ready, closedNow, estimated, gps, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, ready, closedNow, nextTo, untilMidnight, estimated, gps, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
 
 const RIVERS = ['greers_ferry', 'bull_shoals', 'norfork', 'beaver', 'ouachita', 'spring_river'];
 const json = (p) => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url)));
@@ -178,7 +178,7 @@ test('App versions that do not know closed water never receive it as an ordinary
 
 test('A season that cannot be read shows its rule all year', () => {
   const line = [[0, 0], [1, 1]], area = (season) => ({ name: 'x', kind: 'closed', fromMile: 0, toMile: 1, line, season });
-  for (const bad of [null, '11-01', [], ['11-01'], ['11-01', '13-01'], ['Nov 1', 'Jan 31'], [1101, 131], {}]) {
+  for (const bad of [null, '11-01', [], ['11-01'], ['11-01', '13-01'], ['11-01', '02-30'], ['11-01', '02-31'], ['04-31', '01-31'], ['11-00', '01-31'], ['Nov 1', 'Jan 31'], [1101, 131], {}]) {
     const m = ready({ closures: [area(bad)], areas: [] });
     assert.ok(!('season' in m.areas[0]) && inSeason(m.areas[0], '07-04'), JSON.stringify(bad));
   }
@@ -196,4 +196,59 @@ test('Every place has a mile and a coordinate, and says whether the coordinate i
     if (!estimated(p)) assert.match(p.source, /AGFC boating access|GNIS|Hydrography|Overture|OpenStreetMap|USGS|Dams|USACE/, `${r}: ${p.name} claims a published position`);
   }
   assert.equal(gps([-91.9959, 35.5111]), '35.51110, -91.99590');
+});
+
+test('The 100-yard closures are measured from the dam and powerhouse themselves, on the feed line and on the drawn river', () => {
+  const outlines = json('tests/web/dam-outlines.json');
+  for (const r of ['greers_ferry', 'norfork', 'bull_shoals', 'beaver']) {
+    const s = scenes[r], a = s.areas.find((x) => x.a.kind === 'closed' && !x.a.season), rings = outlines[r].map((o) => o.map(s.w));
+    const off = ([x, y]) => Math.min(...rings.map((o) => { let best = Infinity, inside = false;
+      for (let i = 0; i < o.length - 1; i++) { const [ax, ay] = o[i], [bx, by] = o[i + 1], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+        best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y)); if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside; }
+      return inside ? 0 : best; }));
+    for (const [how, pts] of [['feed', a.a.line.map(s.w)], ['drawn', a.pts]]) {
+      assert.ok(off(pts[0]) < 12, `${r} ${how}: starts ${off(pts[0]).toFixed()} m from the dam`);
+      assert.ok(Math.abs(off(pts.at(-1)) - 91.4) < 6, `${r} ${how}: ends ${off(pts.at(-1)).toFixed()} m from the dam`);
+    }
+    assert.ok(off(s.dam) < 12, `${r}: the dam symbol is ${off(s.dam).toFixed()} m from the dam`);
+    const next = s.areas.filter((x) => x.a.fromMile === a.a.toMile);
+    for (const n of next) assert.deepEqual(n.a.line[0], a.a.line.at(-1), `${r}: a gap before ${n.a.name}`);
+  }
+});
+
+test('A tap on the year-round closure opens it at any zoom, and each closure leads to the one beside it', () => {
+  const YEAR = 'No fishing within 100 yards of the dam';
+  for (const r of ['greers_ferry', 'norfork', 'bull_shoals', 'beaver']) for (const day of ['12-23', '07-04']) for (const scale of [0.002, 0.02, 0.1, 0.4]) {
+    const s = scenes[r], { pts } = s.areas.find((x) => x.a.name === YEAR);
+    for (const p of [pts[0], pts.at(-1), [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2]]) {
+      const v = { x: p[0], y: p[1], s: scale }, l = layout(s, v, 361, 580, measure, { day });
+      assert.equal(hit(s, v, 361, 580, { ...l, markers: [], labels: [] }, 180.5, 290)?.area, YEAR, `${r} ${day} ${scale}`);
+    }
+  }
+  const { m } = scenes.bull_shoals, year = m.areas.find((a) => a.name === YEAR), winter = m.areas.find((a) => a.kind === 'closed' && a.season);
+  assert.deepEqual(nextTo(m, year, '12-23').map((a) => a.name), [winter.name]);
+  assert.deepEqual(nextTo(m, year, '07-04').map((a) => a.name), ['Bull Shoals Dam catch-and-release (Feb 1-Oct 31)']);
+  assert.ok(nextTo(m, winter, '12-23').includes(year));
+});
+
+test('A closure whose dates cannot be read stays on the map, on top and announced, beside the other season', () => {
+  const src = json('data/rivermaps/bull_shoals.json'); src.closures.find((a) => a.season).season = ['11-01', '02-31'];
+  const m = ready(src), s = buildScene(m, null), shut = m.areas.find((a) => a.undated);
+  for (const day of ['12-23', '02-15', '07-04']) {
+    assert.ok(areasOn(s, day).some((q) => q.a === shut), day); assert.ok(closedNow(m, day).includes(shut), day);
+    const p = s.areas.find((q) => q.a === shut).pts[2], v = { x: p[0], y: p[1], s: 0.05 }, l = layout(s, v, 361, 580, measure, { day });
+    assert.equal(hit(s, v, 361, 580, { ...l, markers: [], labels: [] }, 180.5, 290)?.area, shut.name, day);
+  }
+});
+
+test('The wait for the next day ends at midnight Central, also when the clocks change', () => {
+  const at = (t) => untilMidnight(new Date(t));
+  assert.equal(at('2027-02-01T05:59:30Z'), 30_000); assert.equal(at('2027-02-01T05:59:59.250Z'), 750); assert.equal(at('2026-11-01T04:59:59Z'), 1000);
+  assert.equal(at('2026-12-23T18:00:00Z'), 3_600_000);
+  // Clocks change on November 1, 2026 and March 14, 2027. Waiting step by step lands on midnight exactly.
+  for (const [from, mid] of [['2026-11-01T05:30:00Z', '2026-11-02T06:00:00Z'], ['2027-03-14T06:30:00Z', '2027-03-15T05:00:00Z'], ['2027-01-31T06:00:00Z', '2027-02-01T06:00:00Z']]) {
+    let t = +new Date(from); const day = riverDay(new Date(t)); let n = 0;
+    while (riverDay(new Date(t)) === day && n++ < 30) t += at(t);
+    assert.equal(new Date(t).toISOString(), new Date(mid).toISOString());
+  }
 });

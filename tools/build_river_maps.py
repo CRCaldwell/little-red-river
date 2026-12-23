@@ -12,11 +12,12 @@ RAW = ROOT / "data" / "maps" / "raw"
 POINTS = ROOT / "data" / "maps"
 OUT = ROOT / "ios" / "Tailwater" / "Resources" / "Rivers"
 
-# Dam locations (USACE National Inventory of Dams, rounded) and the downstream end of the mapped stretch.
+# Dam locations (USACE National Inventory of Dams, rounded; Greers Ferry and Norfork where the USGS river
+# line leaves the dam outline, because the rounded point was up to 240 m off) and the downstream end of the mapped stretch.
 DAMS = {
-    "greers_ferry": {"name": "Greers Ferry", "river": "Little Red River", "dam": (-91.9967, 35.5197)},
+    "greers_ferry": {"name": "Greers Ferry", "river": "Little Red River", "dam": (-91.99386, 35.52066)},
     "bull_shoals": {"name": "Bull Shoals", "river": "White River", "dam": (-92.5753, 36.3653)},
-    "norfork": {"name": "Norfork", "river": "North Fork River", "dam": (-92.2394, 36.2489)},
+    "norfork": {"name": "Norfork", "river": "North Fork River", "dam": (-92.23792, 36.24803)},
     "beaver": {"name": "Beaver", "river": "White River", "dam": (-93.8472, 36.4214)},
     "ouachita": {"name": "Blakely Mountain", "river": "Ouachita River", "dam": (-93.19501, 34.57301),
                  "damLabel": "Blakely Mountain Dam", "tail": 3.0, "allLakes": True},

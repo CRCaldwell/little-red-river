@@ -354,7 +354,8 @@
    "to_mile": 0.5,
    "reg_section": "JFK Catch-and-Release Area",
    "approx": true,
-   "source": "AGFC regulations (area description); position estimated by Claude"
+   "source": "AGFC regulations (area description); position estimated by Claude",
+   "starts_at": "No fishing within 100 yards of the dam"
   },
   {
    "name": "Cow Shoals catch-and-release",
@@ -384,8 +385,18 @@
    "to_mile": 0.06,
    "reg_section": "Greers Ferry Tailwater (whole river)",
    "approx": true,
-   "source": "AGFC Code N1.03 (100 yards below the dam); drawn from the dam on our river line",
-   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it."
+   "source": "AGFC Code N1.03 (100 yards below the dam); measured from the dam and powerhouse outlines (OpenStreetMap) along the USGS river line",
+   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it.",
+   "line": [
+    [
+     -91.99386,
+     35.52066
+    ],
+    [
+     -91.99479,
+     35.51949
+    ]
+   ]
   }
  ]
 }

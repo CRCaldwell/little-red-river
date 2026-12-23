@@ -17,7 +17,8 @@ function paths(scene) {
     lakes: all(scene.lakes.flatMap((l) => l.rings), true), wide: all(scene.wide, true), banks: all(scene.banks.flat(), true),
     river: all([scene.river]), creeks: scene.creeks.map((c) => ({ c, path: all([c.pts]) })), lanes: all(scene.lanes),
     us: all(scene.roads.filter((r) => r.kind === 'us').flatMap((r) => r.pts)), ar: all(scene.roads.filter((r) => r.kind !== 'us').flatMap((r) => r.pts)),
-    areas: scene.areas.map(({ a, pts }) => ({ a, path: all([pts]) })),
+    // Closed water is drawn last, so nothing can cover it.
+    areas: [...scene.areas].sort((x, y) => (x.a.kind === 'closed') - (y.a.kind === 'closed')).map(({ a, pts }) => ({ a, path: all([pts]) })),
   };
   cache.set(scene, p);
   return p;
@@ -60,5 +61,9 @@ export function drawGround(canvas, scene, view, W, H, { selected = {}, areaColor
   }
   if (scene.banks.length) { stroke(p.banks, ink.shore, 1.4); fill(p.banks, ink.water); }
   if (wide < 9 || !scene.banks.length) stroke(p.river, ink.water, line);
+  // Right below a dam the water is wider than the river, and would cover the band: there the closure lies on the water.
+  for (const { a, path } of p.areas) if (a.kind === 'closed' && !a.season && shown.has(a)) {
+    ctx.lineCap = 'butt'; stroke(path, areaColor.closed, 9); dash(3, 6); stroke(path, ink.bar, 9); dash(); ctx.lineCap = 'round';
+  }
   for (const [path, color, w] of [[p.ar, ink.ar, 1.8], [p.us, ink.us, 2.8]]) { stroke(path, ink.halo, w + 2); stroke(path, color, w); }
 }

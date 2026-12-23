@@ -776,7 +776,8 @@
     "02-01",
     "10-31"
    ],
-   "note": "AGFC ends this area at the state park's upstream boundary, marked by signs. We draw it to the trout dock because the sign's exact spot is not published."
+   "note": "AGFC ends this area at the state park's upstream boundary, marked by signs. We draw it to the trout dock because the sign's exact spot is not published.",
+   "starts_at": "No fishing within 100 yards of the dam"
   },
   {
    "name": "Seasonal brown trout catch-and-release (Nov 1-Jan 31)",
@@ -816,7 +817,8 @@
    "reg_section": "CLOSED November 1 to January 31: dam to the state park trout dock",
    "approx": true,
    "source": "AGFC Code N1.03, section B.2.g (area description); position of the trout dock approximate",
-   "note": "From 100 yards below the dam to the wing dike at the state park trout dock. The first 100 yards are closed all year."
+   "note": "From 100 yards below the dam to the wing dike at the state park trout dock. The first 100 yards are closed all year.",
+   "starts_at": "No fishing within 100 yards of the dam"
   },
   {
    "name": "No fishing within 100 yards of the dam",
@@ -825,8 +827,26 @@
    "to_mile": 0.06,
    "reg_section": "Whole tailwater (both reaches)",
    "approx": true,
-   "source": "AGFC Code N1.03 (100 yards below the dam); drawn from the dam on our river line",
-   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it."
+   "source": "AGFC Code N1.03 (100 yards below the dam); measured from the dam and powerhouse outlines (OpenStreetMap) along the USGS river line",
+   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it.",
+   "line": [
+    [
+     -92.57561,
+     36.36605
+    ],
+    [
+     -92.57607,
+     36.36605
+    ],
+    [
+     -92.5766,
+     36.36562
+    ],
+    [
+     -92.57674,
+     36.36555
+    ]
+   ]
   }
  ]
 }

@@ -94,13 +94,21 @@ def sync(rid):
     pts.sort(key=lambda q: q["mile"])
     old_areas = {a["name"]: a for a in built.get("areas", []) + built.get("closures", [])}
 
+    drawn = {a["name"]: a["line"] for a in spec.get("closures", []) if a.get("line")}
+
     def place(a):
+        """`line`: measured by hand, drawn as it is. `starts_at`: begins where that closure's line ends."""
         res = lambda v: by_name[v]["mile"] if isinstance(v, str) else v
         m0 = res(a["from_mile"])
         m1 = res(a["to_mile"]) if a.get("to_mile") is not None else m0 + 1.0
-        q = {k: v for k, v in a.items() if k not in ("from_mile", "to_mile")}
+        q = {k: v for k, v in a.items() if k not in ("from_mile", "to_mile", "starts_at")}
         old = old_areas.get(a["name"])
-        if old and old.get("fromMile") == round(m0, 2) and old.get("toMile") == round(m1, 2):
+        if a.get("line"):
+            seg = a["line"]
+        elif a.get("starts_at"):
+            top = drawn[a["starts_at"]][-1]
+            seg = [top] + [r(x) for x in segment(line, cum, mile_of(line, cum, top), m1)[1:]]
+        elif old and old.get("fromMile") == round(m0, 2) and old.get("toMile") == round(m1, 2):
             seg = old["line"]
         else:
             seg = [r(x) for x in segment(line, cum, m0, m1)]

@@ -139,8 +139,18 @@
    "to_mile": 0.06,
    "reg_section": "Norfork Tailwater (whole river)",
    "approx": true,
-   "source": "AGFC Code N1.03 (100 yards below the dam); drawn from the dam on our river line",
-   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it."
+   "source": "AGFC Code N1.03 (100 yards below the dam); measured from the dam and powerhouse outlines (OpenStreetMap) along the USGS river line",
+   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it.",
+   "line": [
+    [
+     -92.23792,
+     36.24803
+    ],
+    [
+     -92.239,
+     36.24752
+    ]
+   ]
   }
  ]
 }

@@ -81,18 +81,19 @@ export function stretch(scene, from, to) {
 }
 
 // ---------- seasons ----------
-const isDay = (d) => typeof d === 'string' && /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d);
+const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const isDay = (d) => typeof d === 'string' && /^\d\d-\d\d$/.test(d) && +d.slice(3) >= 1 && +d.slice(3) <= (DAYS[+d.slice(0, 2) - 1] || 0);
 /** The feed's map, ready to draw. Closed water comes under its own key, because app versions that don't know it would
- *  paint it as catch-and-release. Dates that can't be read are dropped, so the rule shows all year instead of vanishing. */
+ *  paint it as catch-and-release. Dates that can't be read are dropped (`undated`), so the rule shows all year instead of vanishing. */
 export function ready(m) {
   const areas = [...(m.closures || []), ...(m.areas || [])].map((a) => {
     if (a.season === undefined || (Array.isArray(a.season) && a.season.length === 2 && a.season.every(isDay))) return a;
-    const { season, ...rest } = a; return rest;
+    const { season, ...rest } = a; return { ...rest, undated: true };
   });
   return { ...m, areas, closures: undefined };
 }
 /** Water closed for a season, today: it is announced above the map, since from far out its band is only a speck. */
-export const closedNow = (m, day = riverDay()) => (m.areas || []).filter((a) => a.kind === 'closed' && a.season && inSeason(a, day));
+export const closedNow = (m, day = riverDay()) => (m.areas || []).filter((a) => a.kind === 'closed' && (a.undated || (a.season && inSeason(a, day))));
 /** Is this place's coordinate our own reading off the river line, rather than a published one? */
 export const estimated = (p) => !!(p.approx || p.fromMile);
 /** "35.51110, -91.99590", the way phones, GPS units and map searches take it. */
@@ -102,6 +103,11 @@ export const riverDay = (now = new Date()) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: '2-digit', day: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
   return `${p.month}-${p.day}`;
 };
+/** Milliseconds until the date changes on the river. Never more than an hour, so a clock change in between can't make it late. */
+export function untilMidnight(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now).map((x) => [x.type, +x.value]));
+  return Math.min(3_600_000, 86_400_000 - (p.hour * 3600 + p.minute * 60 + p.second) * 1000 - (now.getTime() % 1000));
+}
 /** Is this area's rule in force on that day? Both dates count, and a season may run past New Year. No season = all year. */
 export function inSeason(a, day) {
   if (!a.season || !day) return true;
@@ -110,6 +116,9 @@ export function inSeason(a, day) {
 }
 /** Areas that share water with this one in another season. */
 export const otherSeasons = (m, a) => (m.areas || []).filter((o) => o !== a && o.season && a.season && o.fromMile < a.toMile - 0.05 && o.toMile > a.fromMile + 0.05);
+/** Areas in force that day that begin where this one ends, or overlap it: a tap near the line between them must lead to both. */
+export const nextTo = (m, a, day = riverDay()) => (m.areas || []).filter((o) => o !== a && o.toMile != null && a.toMile != null && inSeason(o, day) && !otherSeasons(m, a).includes(o)
+  && o.fromMile <= a.toMile + 0.05 && o.toMile >= a.fromMile - 0.05);
 /** The bands to draw that day: where two seasons share the water, only the one in force. */
 export const areasOn = (scene, day) => scene.areas.filter(({ a }) => inSeason(a, day) || !otherSeasons(scene.m, a).some((o) => inSeason(o, day)));
 
@@ -354,7 +363,13 @@ export function hit(scene, view, W, H, lay, x, y) {
   }
   if (best) return { point: best.point };
   const p = [(x - W / 2) / view.s + view.x, (y - H / 2) / view.s + view.y];
-  for (const { a, pts } of lay.areas) if (pts.length > 1 && nearestOn(pts, p).d * view.s < Math.max(13, lay.half + 5)) return { area: a.name };
+  // The nearest band; where two are about as near, the stricter one: closed all year, closed for a season, then the rest.
+  const strict = (a) => (a.kind === 'closed' ? (a.season ? 1 : 0) : 2);
+  const bands = lay.areas.filter((q) => q.pts.length > 1).map(({ a, pts }) => ({ a, d: nearestOn(pts, p).d * view.s })).filter((q) => q.d < Math.max(13, lay.half + 5));
+  if (bands.length) {
+    const closest = Math.min(...bands.map((q) => q.d));
+    return { area: bands.filter((q) => q.d <= closest + 6).sort((x, y) => strict(x.a) - strict(y.a) || x.d - y.d)[0].a.name };
+  }
   let near = null;
   for (const c of scene.creeks) { const d = nearestOn(c.pts, p).d * view.s; if (d < 13 && (!near || d < near.d)) near = { d, creek: c.name }; }
   return near ? { creek: near.creek } : null;

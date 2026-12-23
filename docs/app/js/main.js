@@ -120,7 +120,7 @@ async function home(seq) {
   const tw = idx.trout_waters || [];
   const [feeds, maps] = await Promise.all([
     Promise.all(idx.dams.map((d) => tryFeed(`${d.id}.json`))),
-    Promise.all([...idx.dams, ...tw].map((d) => tryFeed(`maps/${d.id}.json`, 3600))),
+    Promise.all([...idx.dams, ...tw].map((d) => tryMap(d.id))),
   ]);
   const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
   if (seq !== renderSeq) return;
@@ -136,6 +136,9 @@ async function home(seq) {
   draw();
   keepCurrent = { age: draw };
 }
+
+/** A river's map, or none: a file that says it is for another river would show that river's rules. */
+const tryMap = async (id) => { const m = await tryFeed(`maps/${id}.json`, 3600); return m?.id === id ? m : null; };
 
 /** River screen title band: serif name, dam, live status and the river's outline (tap for Maps). */
 function hero(title, sub, pill, m, mapHref) {
@@ -154,7 +157,7 @@ async function river(seq, id, tab) {
   wireRefresh(); centerTab();
   const el = app.querySelector('#tab');
   let f, m;
-  try { [f, m] = await Promise.all([feed(`${id}.json`), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
+  try { [f, m] = await Promise.all([feed(`${id}.json`), tryMap(id)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
   const want = { id }; // its names are checked too, see check.js
   f = checkFeed(f, want);
@@ -204,7 +207,7 @@ async function water(seq, id, tab) {
   const el = app.querySelector('#tab');
   let fi;
   let wm;
-  try { [fi, wm] = await Promise.all([feed(`fishing/${id}.json`, 3600), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
+  try { [fi, wm] = await Promise.all([feed(`fishing/${id}.json`, 3600), tryMap(id)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
   const w = fi.water || {};
   app.querySelector('header.hero').outerHTML = hero(w.name, w.subtitle, w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : '', wm, `#/w/${id}/map`);
@@ -224,7 +227,7 @@ async function water(seq, id, tab) {
     case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon, id === 'spring_river' ? 'at Mammoth Spring' : 'on the river'); alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } }); startRadar(el.querySelector('#radar'), wm); break;
     case 'report': el.innerHTML = await fishingTab(null, id); break;
     case 'regulations': el.innerHTML = regulationsTab(fi.regulations); break;
-    case 'map': { const m = await feed(`maps/${id}.json`, 3600); if (seq === renderSeq) await mapWithSafety(el, m, id, seq, null, fi.regulations); break; }
+    case 'map': if (wm) await mapWithSafety(el, wm, id, seq, null, fi.regulations); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
     default: location.replace(`#/w/${id}/now`);
   }
 }

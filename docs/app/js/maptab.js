@@ -3,7 +3,7 @@ import { genStatus } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
 import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_NIGHT, AREA_LABEL } from './map.js';
-import { buildScene, fit, stretch, layout, hit, toScreen, nearestAccess, areasAt, inSeason, otherSeasons, riverDay, isMouth, typeOf, ready, closedNow, estimated, gps, FONTS, MILE } from './rivermap.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, nearestAccess, areasAt, inSeason, otherSeasons, riverDay, isMouth, typeOf, ready, closedNow, nextTo, untilMidnight, estimated, gps, FONTS, MILE } from './rivermap.js';
 import { drawGround, fontCss, INK, NIGHT } from './mapdraw.js';
 
 let watchId = null;
@@ -37,7 +37,7 @@ export const loadGround = (id) => fetch(new URL(`../rivers/${id}.json`, import.m
 const areaBar = (kind) => `<i class="bar${kind === 'closed' ? ' closed' : ''}" style="background-color:${AREA_COLOR[kind] || '#f25c66'}"></i>`;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const longDay = (d) => `${MONTHS[+d.slice(0, 2) - 1]} ${+d.slice(3)}`;
-const seasonLine = (a) => (inSeason(a, riverDay()) ? `In force today, through ${longDay(a.season[1])}.` : `Not in force today. Starts ${longDay(a.season[0])}.`);
+const seasonLine = (a) => (a.undated ? 'We could not read the dates for this rule. Treat it as in force and check AGFC.' : inSeason(a, riverDay()) ? `In force today, through ${longDay(a.season[1])}.` : `Not in force today. Starts ${longDay(a.season[0])}.`);
 
 /** `getFeed` returns the newest feed: the map stays up while the reading behind it is refreshed, so never keep a copy.
  *  `regs` are the regulations of a river without a generation feed. */
@@ -53,9 +53,10 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   const reach = (a) => (a.toMile == null ? `Below ${esc(damTitle)}` : a.toMile < 0.1 ? `The first 100 yards below ${esc(damTitle)}` : `About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`);
   const legendTypes = ['ramp', 'walkin', 'youth', 'dock', 'lodge', 'shoal', 'landmark'].filter((t) => places.some(({ p }) => p.type === t && !isMouth(p)));
   const legendAreas = [...new Set((m.areas || []).map((a) => a.kind))];
-  const row = (kind, key, name, sub, mile) => `<div class="row ptrow" data-${kind}="${esc(key)}" tabindex="0" role="button">${badge(sub)}<span><b class="pn">${esc(name)}</b><small>${esc(sub === 'creek' ? 'Creek mouth' : POINT_LABEL[sub] || sub)}</small></span><em>${mile != null ? 'mi ' + mi(mile) : ''}</em></div>`;
+  const row = (kind, key, name, sub, mile, about = false) => `<div class="row ptrow" data-${kind}="${esc(key)}" tabindex="0" role="button">${badge(sub)}<span><b class="pn">${esc(name)}</b><small>${esc(sub === 'creek' ? 'Creek mouth' : POINT_LABEL[sub] || sub)}${about ? ' · approximate' : ''}</small></span><em>${mile != null ? 'mi ' + mi(mile) : ''}</em></div>`;
+  const official = (m.officialMap || []).filter((o) => /^https:\/\//.test(o.url || ''));
   const group = (title, rows) => (rows.length ? `<section class="panel"><h3 class="plain">${title}</h3>${rows.join('')}</section>` : '');
-  const listed = (types) => places.filter(({ p }) => types.includes(p.type) && !isMouth(p)).map(({ p, i }) => row('i', i, p.name, typeOf(p), p.mile));
+  const listed = (types) => places.filter(({ p }) => types.includes(p.type) && !isMouth(p)).map(({ p, i }) => row('i', i, p.name, typeOf(p), p.mile, estimated(p)));
   const sections = scene.sections.length ? [{ name: 'Whole river' }, ...scene.sections] : [];
   root.innerHTML = `
     <h2 class="tabtitle">Map</h2>
@@ -71,14 +72,14 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     <div class="legend mapkey">${legendTypes.map((t) => `<span>${badge(t, 18)}${esc(POINT_LABEL[t] || t)}</span>`).join('')}${scene.creeks.length ? `<span>${badge('creek', 18)}Creek</span>` : ''}${legendAreas.map((k) => `<span>${areaBar(k)}${esc(AREA_LABEL[k] || k)}</span>`).join('')}${m.dam ? `<span>${badge('dam', 18)}Dam</span>` : ''}</div>
     ${kbyg}
     <div id="pins"></div>
-    ${(m.officialMap || []).length ? `<section class="panel">${(m.officialMap || []).map((o) => `<p><a href="${esc(o.url)}" target="_blank" rel="noopener">${icon('doc')} ${esc(o.title)}</a></p>`).join('')}${note("Official maps open AGFC's own PDF.")}</section>` : ''}
-    ${(m.areas || []).length ? `<div><h3 class="plain">Regulation areas</h3>${m.areas.map((a, i) => `<section class="panel area" data-a="${i}" tabindex="0" role="button">${areaBar(a.kind)}<div><b>${esc(a.name)}</b>${a.season ? '<small class="when"></small>' : ''}<small>${reach(a)}${a.note ? '. ' + esc(a.note) : ''}</small></div></section>`).join('')}</div>` : ''}
+    ${official.length ? `<section class="panel">${official.map((o) => `<p><a href="${esc(o.url)}" target="_blank" rel="noopener">${icon('doc')} ${esc(o.title)}</a></p>`).join('')}${note("Official maps open AGFC's own PDF.")}</section>` : ''}
+    ${(m.areas || []).length ? `<div><h3 class="plain">Regulation areas</h3>${m.areas.map((a, i) => `<section class="panel area" data-a="${i}" tabindex="0" role="button">${areaBar(a.kind)}<div><b>${esc(a.name)}</b>${a.season || a.undated ? '<small class="when"></small>' : ''}<small>${reach(a)}${a.note ? '. ' + esc(a.note) : ''}</small></div></section>`).join('')}</div>` : ''}
     ${group('Access', listed(['ramp', 'walkin', 'youth']))}${group('Docks and lodging', listed(['dock', 'lodge']))}${group('Shoals and landmarks', listed(['shoal', 'landmark']))}
-    ${group('Creeks', [...scene.creeks.filter((c) => c.mile != null).map((c) => ({ c, mile: c.mile })), ...places.filter(({ i }) => scene.orphanMouths.has(i)).map(({ p, i }) => ({ p, i, mile: p.mile }))].sort((x, y) => x.mile - y.mile).map((x) => (x.c ? row('c', x.c.name, x.c.name, 'creek', x.mile) : row('i', x.i, x.p.name.replace(/ mouth$/, ''), 'creek', x.mile))))}
+    ${group('Creeks', [...scene.creeks.filter((c) => c.mile != null).map((c) => ({ c, mile: c.mile, about: !c.point || estimated(c.point) })), ...places.filter(({ i }) => scene.orphanMouths.has(i)).map(({ p, i }) => ({ p, i, mile: p.mile, about: estimated(p) }))].sort((x, y) => x.mile - y.mile).map((x) => (x.c ? row('c', x.c.name, x.c.name, 'creek', x.mile, x.about) : row('i', x.i, x.p.name.replace(/ mouth$/, ''), 'creek', x.mile, x.about))))}
     ${note(m.note)}<p class="note tiny">River, lakes, creeks, roads and towns: ${esc(ground?.source || m.geometrySource || 'USGS National Hydrography Dataset')}. Boat ramps: AGFC access list. Some places: © OpenStreetMap contributors (ODbL) and Overture Maps Foundation.</p>`;
   const box = root.querySelector('#mapbox'), wrap = root.querySelector('#mapwrap');
   root.querySelectorAll('.ptrow, .area').forEach((r) => {
-    const go = () => { const d = r.dataset; d.a != null ? showArea(m.areas[+d.a].name) : d.c != null ? showCreek(d.c, true) : showPoint(m.points[+d.i], true); wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    const go = () => { const d = r.dataset; d.a != null ? showArea(m.areas[+d.a].name, true) : d.c != null ? showCreek(d.c, true) : showPoint(m.points[+d.i], true); wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
     r.addEventListener('click', go); r.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
   });
 
@@ -153,11 +154,11 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     root.querySelectorAll('.stretches button').forEach((b, k) => b.classList.toggle('on', k === i));
     draw();
   }
-  /** Bring a place into the open part of the map, closer in when it is only a speck. */
-  function reveal(at, closer) {
+  /** Bring a place into the open part of the map, closer in when it is only a speck. `long`: metres of water to make visible. */
+  function reveal(at, closer, long = 0) {
     const card = root.querySelector('#detail'), [W, H] = size;
     fitted = false;
-    if (closer) view.s = Math.max(view.s, 110 / MILE);
+    if (closer) view.s = Math.min(maxScale, Math.max(view.s, 110 / MILE, long ? 60 / long : 0));
     const side = card.offsetWidth && card.offsetWidth < W * 0.6;
     const room = side ? [card.offsetLeft + card.offsetWidth, 0, W - 58, H] : [0, 0, W - 58, H - (card.offsetHeight || 0)];
     const [x, y] = toScreen(view, W, H)(at);
@@ -246,14 +247,16 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   function close(paint = true) { selected = {}; reopen = null; root.querySelector('#detail').innerHTML = ''; if (paint) draw(); }
   const milesBelow = (v, about) => (v != null ? ` · ${about ? 'about ' : ''}${fmt(v, 1)} river miles below ${esc(damTitle)}` : '');
   const gpsLine = (c, about) => (c ? `<p class="gps"><small>GPS${about ? ' (approximate)' : ''}</small> <span>${gps(c)}</span> <button class="copygps" data-gps="${gps(c)}">Copy</button></p>` : '');
-  const mapLinks = (c) => (c ? `<p class="links">${link(`https://www.google.com/maps/dir/?api=1&destination=${c[1]},${c[0]}`, 'Directions')} ${link(`https://www.google.com/maps/search/?api=1&query=${c[1]},${c[0]}`, 'Open in Maps')}</p>` : '');
+  // Directions only to a place you can drive to, at a published position: a wrong or mid-river spot could send someone into the water.
+  const DRIVE = new Set(['ramp', 'walkin', 'youth', 'dock', 'lodge']);
+  const mapLinks = (c, about, type) => (c ? `<p class="links">${!about && DRIVE.has(type) ? `${link(`https://www.google.com/maps/dir/?api=1&destination=${c[1]},${c[0]}`, 'Directions')} ` : ''}${link(`https://www.google.com/maps/search/?api=1&query=${c[1]},${c[0]}`, 'Open in Maps')}</p>${about && DRIVE.has(type) ? '<p class="note tiny">No driving directions: this position is our estimate, not a published one.</p>' : ''}` : '');
   function showPoint(p, closer = false) {
     const c = p.coord, sec = p.reg_section || p.regSection, about = estimated(p);
     reopen = () => showPoint(p);
     open({ point: p.name }, p.name, `${esc(POINT_LABEL[typeOf(p)] || p.type)}${milesBelow(p.mile, about)}`, isMouth(p) ? 'creek' : typeOf(p), `
       ${p.note ? `<p>${esc(p.note)}</p>` : ''}
       ${ruleBox(sec)}
-      ${gpsLine(c, about)}${mapLinks(c)}
+      ${gpsLine(c, about)}${mapLinks(c, about, p.type)}
       ${areaLine(p.mile)}${accessLines(p.mile, p.name)}
       <p class="note tiny">${p.approx ? 'Position estimated' : p.fromMile ? `Placed on the river by its mile, from ${esc(p.source || 'public data')}` : `Position from ${esc(p.source || 'public data')}`}. Check posted signs and the official AGFC map. <a href="${CORRECT(p.name)}">Suggest a correction</a></p>`);
     if (c) reveal(scene.w(c), closer);
@@ -267,21 +270,22 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     open({ creek: name }, name, `${/River$/.test(name) ? 'River' : 'Creek'}${mile != null ? ` · meets the ${esc(m.river)} ${about ? 'about ' : ''}${fmt(mile, 1)} river miles below ${esc(damTitle)}` : ''}`, 'creek', `
       ${pt?.note ? `<p>${esc(pt.note)}</p>` : ''}
       <p>${c.side ? `Comes in on the ${c.side} side as you face downstream.` : ''}${c.miles != null ? ` About ${c.miles < 10 ? fmt(c.miles, 1) : Math.round(c.miles)} miles long.` : ''}</p>
-      ${gpsLine(mouth, about)}${mapLinks(mouth)}
+      ${gpsLine(mouth, about)}${mapLinks(mouth, about, 'creek')}
       ${areaLine(mile)}${accessLines(mile)}
       <p class="note tiny">Creek line from the USGS National Hydrography Dataset. Rules on the creek can differ from the river; check AGFC before you fish it. <a href="${CORRECT(name)}">Suggest a correction</a></p>`);
     reveal(c.pts[0], closer);
   }
-  function showArea(name) {
+  function showArea(name, closer = false) {
     const a = (m.areas || []).find((x) => x.name === name), q = scene.areas.find((x) => x.a === a);
     if (!a) return;
     reopen = () => showArea(name);
-    open({ area: name }, a.name, `${a.kind === 'closed' ? (a.season ? 'Seasonal closure' : 'Closed all year') : esc(AREA_LABEL[a.kind] || 'Regulation area')} · ${reach(a).replace(/^About/, 'about').replace(/^The/, 'the')}`, null, `
-      ${a.season ? `<p class="when"><b>${esc(seasonLine(a))}</b></p>` : ''}${a.note ? `<p>${esc(a.note)}</p>` : ''}${ruleBox(a.reg_section || a.regSection)}
+    open({ area: name }, a.name, `${a.kind === 'closed' ? (a.season ? 'Seasonal closure' : a.undated ? 'Closed' : 'Closed all year') : esc(AREA_LABEL[a.kind] || 'Regulation area')} · ${reach(a).replace(/^About/, 'about').replace(/^The/, 'the')}`, null, `
+      ${a.season || a.undated ? `<p class="when"><b>${esc(seasonLine(a))}</b></p>` : ''}${a.note ? `<p>${esc(a.note)}</p>` : ''}${ruleBox(a.reg_section || a.regSection)}
       ${otherSeasons(m, a).map((o) => `<button class="near" data-area="${esc(o.name)}">${areaBar(o.kind)}<span><small>The same water at another time of year</small>${esc(o.name)}</span></button>`).join('')}
+      ${nextTo(m, a).map((o) => `<button class="near" data-area="${esc(o.name)}">${areaBar(o.kind)}<span><small>Right next to it, in force today</small>${esc(o.name)}</span></button>`).join('')}
       ${accessLines((a.fromMile + a.toMile) / 2)}
       <p class="note tiny">Ends are approximate. The posted signs and AGFC's own map decide where the area starts and stops.</p>`, AREA_COLOR[a.kind], a.kind);
-    if (q) reveal(q.pts[Math.floor(q.pts.length / 2)], false);
+    if (q) reveal(q.pts[Math.floor(q.pts.length / 2)], closer, q.pts.reduce((t, p, i) => t + (i ? Math.hypot(p[0] - q.pts[i - 1][0], p[1] - q.pts[i - 1][1]) : 0), 0));
   }
   function savePinAt([x, y]) {
     const { lon, lat } = scene.inv((x - size[0] / 2) / view.s + view.x, (y - size[1] / 2) / view.s + view.y);
@@ -348,18 +352,20 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   root.querySelector('#pinhere').onclick = () => { if (you) addPin(you.lat, you.lon); };
   /** Everything on the page that depends on today's date. */
   function dated() {
-    root.querySelectorAll('.area').forEach((el) => { const a = m.areas[+el.dataset.a], w = el.querySelector?.('.when'); if (a?.season && w) w.textContent = seasonLine(a); });
+    root.querySelectorAll('.area').forEach((el) => { const a = m.areas[+el.dataset.a], w = el.querySelector?.('.when'); if ((a?.season || a?.undated) && w) w.textContent = seasonLine(a); });
     const shut = root.querySelector('#shut');
-    shut.innerHTML = closedNow(m).map((a) => `<button class="near shut" data-area="${esc(a.name)}">${areaBar(a.kind)}<span>Closed today: ${esc(reach(a).replace(/^About/, 'about'))}<small>No fishing or wading through ${longDay(a.season[1])}. Tap to see the rule.</small></span></button>`).join('');
+    shut.innerHTML = closedNow(m).map((a) => `<button class="near shut" data-area="${esc(a.name)}">${areaBar(a.kind)}<span>Closed today: ${esc(reach(a).replace(/^About/, 'about'))}<small>${a.season ? `No fishing or wading through ${longDay(a.season[1])}.` : 'We could not read its dates, so treat it as closed.'} Tap to see the rule.</small></span></button>`).join('');
     shut.querySelectorAll('.near').forEach((b) => { b.onclick = () => showArea(b.dataset.area); });
   }
-  // The river's rules change at midnight, and a map can stay open for days: look again every half minute and on waking.
+  // The river's rules change at midnight, and a map can stay open for days: look again at that moment and on waking.
+  let clock = null;
   const newDay = () => {
-    if (!box.isConnected) { clearInterval(clock); globalThis.document?.removeEventListener?.('visibilitychange', newDay); return; }
-    if (riverDay() === day) return;
-    day = riverDay(); dated(); reopen ? reopen() : draw();
+    clearTimeout(clock);
+    if (!box.isConnected) { globalThis.document?.removeEventListener?.('visibilitychange', newDay); return; }
+    if (riverDay() !== day) { day = riverDay(); dated(); reopen ? reopen() : draw(); }
+    clock = setTimeout(newDay, Math.max(1, untilMidnight())); clock.unref?.();
   };
-  const clock = setInterval(newDay, 30000); clock.unref?.();
+  clock = setTimeout(newDay, untilMidnight()); clock.unref?.();
   globalThis.document?.addEventListener?.('visibilitychange', newDay);
   dated(); refresh();
   if (globalThis.ResizeObserver) { const ro = new ResizeObserver(() => { if (!box.isConnected) return ro.disconnect(); if (box.clientWidth && (box.clientWidth !== size[0] || box.clientHeight !== size[1])) draw(); }); ro.observe(box); }
