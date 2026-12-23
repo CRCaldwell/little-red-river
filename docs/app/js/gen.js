@@ -45,7 +45,7 @@ const scheduleGap = (cells) => (cells.every((c) => !c.sched) ? 'schedule unavail
  *  come from separate models and are never mixed: the hourly one is always named as such. Today's daily figure includes
  *  hours already gone, so today only the hours left count. */
 function dayOdds(f, date, first = 0) {
-  const fc = f.forecast.find((d) => d.date === date);
+  const fc = globalThis.feedCheck.outlook(f, Date.now()).find((d) => d.date === date);
   const ps = (fc?.hourly_p ?? []).slice(first).filter(num);
   const day = date === central().date ? null : fc?.p_generate ?? null;
   if (day === null && !ps.length) return null;
@@ -147,11 +147,14 @@ export function gaugeSeen(sec) {
   return { late, text: `${late ? 'Data delayed · measured' : 'Measured'} ${clock(sec * 1000)}` };
 }
 
-/** How old a weather forecast is, by when its report was made. After 3 hours it says so; after a day it is `gone`: not shown any more. */
+/** How old a forecast is, in words: '' while it is fresh, and when it is `gone` and not shown any more (check.js `forecastAge`). */
 export function forecastAge(made) {
-  const t = Date.parse(made), late = globalThis.feedCheck.gaugeLate(t, Date.now());
-  return { gone: !(Date.now() - t <= 864e5), text: late && t ? `Data delayed · forecast from ${clock(t)}` : '' };
+  const a = globalThis.feedCheck.forecastAge(made, Date.now());
+  return { gone: a.gone, late: a.late, text: a.late && !a.gone ? `Data delayed · forecast from ${clock(a.made)}` : '' };
 }
+export const forecastNote = (made) => { const t = forecastAge(made).text; return t ? `<p class="unk">${t}</p>` : ''; };
+/** The days of our generation forecast, the Corps' or the rain forecast that are not over, as long as the file they came in may still be used. */
+export const daysAhead = (f, list) => (forecastAge(f.generated_at).gone ? [] : (list || []).filter((d) => d.date >= central().date));
 
 /** The lake and tailwater level as far as they may be shown now (check.js `levels`), with `lakeNote` = when a late lake level was measured. */
 export function levels(raw) {

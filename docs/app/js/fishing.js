@@ -49,7 +49,7 @@ async function hatchCalendar(id) {
     ${h.flies?.subsurface ? `<p><b>Nymph / subsurface:</b> ${esc(h.flies.subsurface)}</p>` : ''}${h.flies?.emerger ? `<p><b>Emerger:</b> ${esc(h.flies.emerger)}</p>` : ''}${h.flies?.surface ? `<p><b>Dry / surface:</b> ${esc(h.flies.surface)}</p>` : ''}
     ${h.note ? note(h.note) : ''}<p class="note">${(h.sources || []).map((k) => file.sources?.[k]).filter(Boolean).map((s) => (s.url ? link(s.url, s.title) : esc(s.title))).join(' &nbsp; ')}</p></div></details>`).join('');
   return panel('Hatch calendar', `<div class="hnow"><div><small>HATCHING NOW</small><p>${esc(now.length ? now.map((h) => h.name).join(' · ') : 'Nothing listed for this month')}</p></div>
-    ${water != null ? `<div class="r"><small>WATER NOW</small><p><b>${Math.round(water)}°F water</b></p></div>` : file.water_temp_note ? `<p class="note r">${esc(file.water_temp_note)}</p>` : ''}</div>
+    <div class="hwater r">${water != null ? `<small>WATER NOW</small><p><b>${Math.round(water)}°F water</b></p>` : file.water_temp_note ? `<p class="note">${esc(file.water_temp_note)}</p>` : ''}</div></div>
     <div class="hrow head"><span class="hn"></span>${MONTHS.map((l, i) => `<i class="${i + 1 === month ? 'cur' : ''}">${l}</i>`).join('')}</div>${rows}
     ${note('Shaded: active · darker: peak · outlined: this month. Tap an insect for sizes and flies.')}`,
     file.status?.startsWith('DRAFT') ? 'Draft · planning guide, not a forecast' : '', 'hatch');

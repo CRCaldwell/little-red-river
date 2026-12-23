@@ -28,6 +28,7 @@ export async function feed(path, maxAge = 240) {
     const r = await fetch(FEED + path, { cache: 'no-cache' });
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     const data = await r.json();
+    if (!globalThis.feedCheck.ours(path, data)) throw new Error(`${path}: not the file asked for`);
     const whole = globalThis.feedCheck.whole(path, data);
     // Another request may have finished while this one waited, so the copy to compare with is looked up now. From here to
     // `set` nothing else can run.

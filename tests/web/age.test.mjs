@@ -78,7 +78,35 @@ test('a saved weather report never passes for the present', async () => {
   } finally { globalThis.fetch = real; }
 });
 
+test('our generation and rain forecast has an age of its own: when the feed was made', async () => {
+  const day = { p_generate: 0.8, likely_units: Array(24).fill(0).map((_, h) => (h === 19 ? 1 : 0)), p_on: Array(24).fill(0.1) };
+  const dates = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26'];
+  const feed = (hours) => { const f = makeFeed({ schedule: [], forecast: dates.map((date) => ({ ...makeFeed().forecast[0], ...day, date })) }); f.rain_forecast = dates.map((date) => ({ date, pop: 70, rain_in: 0.5 }));
+    f.usace_release_forecast = dates.map((date) => ({ date, release_cfs: 4321, approx_unit_hours: 5 })); if (hours === null) delete f.generated_at; else f.generated_at = new Date(NOW - hours * 36e5).toISOString(); return f; };
+  const { forecastTab } = await import(new URL('../../docs/app/js/schedule.js', import.meta.url)), text = (h) => h.replace(/<[^>]*>/g, ' ');
+  for (const tab of [(f) => river.nowTab(f, 'greers_ferry'), forecastTab]) {
+    const fresh = text(tab(feed(1))), late = text(tab(feed(5))), gone = [25, null].map((h) => text(tab(feed(h))));
+    assert.match(fresh, /Likely 1 unit/); assert.doesNotMatch(fresh, /Data delayed · forecast|Dec 21/, 'a day that is over is gone');
+    assert.match(late, /Data delayed · forecast from noon/); assert.match(late, /Likely 1 unit/);
+    for (const g of gone) assert.doesNotMatch(g, /Likely 1 unit|70%|4,321|forecast from/);
+  }
+  assert.match(text(forecastTab(feed(5))), /70%[\s\S]*4,321/);
+  const tvAt = async (h) => { const f = feed(h); return tv('?dam=greers_ferry', { greers_ferry: f }); };
+  assert.match((await tvAt(1)).text('updated'), /Feed updated 4:00 PM/);
+  assert.match((await tvAt(25)).text('updated'), /Feed updated Dec 21, 4:00 PM.*feed is late/);
+  assert.match((await tvAt(null)).text('updated'), /Feed time unknown/);
+});
+
+test("another river's file is no answer, whatever kind it is", () => {
+  const { ours } = globalThis.feedCheck, good = { 'greers_ferry.json': { dam: { id: 'greers_ferry' } }, 'greers_ferry_history.json': { dam: 'greers_ferry' }, 'maps/ouachita.json': { id: 'ouachita' }, 'gauges/07076000.json': { site: '07076000' },
+    'fishing/greers_ferry.json': { dam: { id: 'greers_ferry' } }, 'fishing/ouachita.json': { water: { id: 'ouachita' } }, 'guides/norfork.json': { dam_id: 'norfork' }, 'local/norfork.json': { river: 'norfork' }, 'hatches/norfork.json': { river: 'norfork' }, 'water_temp/norfork.json': { river: 'norfork' } };
+  const other = JSON.stringify(good).replace(/:"(greers_ferry|ouachita|norfork|07076000)"/g, ':"beaver"');
+  for (const [path, f] of Object.entries(good)) { assert.ok(ours(path, f), path); for (const bad of [JSON.parse(other)[path], {}, null, []]) assert.ok(!ours(path, bad), `${path} ${JSON.stringify(bad)}`); }
+  assert.ok(ours('index.json', { dams: [] })); assert.ok(!ours('index.json', null));
+});
+
 test('a time without a time zone is no time', () => {
+  assert.ok(gen.forecastAge('2026-12-22T22:50:00').gone);
   const f = makeFeed({ hourStart: '2026-12-22T15:00:00-06:00' });
   f.current.hour_start = '2026-12-22T15:00:00';
   assert.equal(gen.genStatus(f), 'unknown');

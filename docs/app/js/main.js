@@ -1,6 +1,6 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugeSeen, caution, releaseInfo, oldScheduleNote, levels, SAFETY } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugeSeen, caution, releaseInfo, oldScheduleNote, levels, SAFETY, forecastAge } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
 import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
@@ -169,7 +169,7 @@ async function river(seq, id, tab) {
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
   app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
   wireRefresh();
-  const state = () => { const l = levels(f); return [genStatus(f), oldScheduleNote(f), l.lake, l.lakeNote, l.tailwater].join('|'); };
+  const state = () => { const l = levels(f), fc = forecastAge(f.generated_at); return [genStatus(f), oldScheduleNote(f), l.lake, l.lakeNote, l.tailwater, fc.text, fc.gone].join('|'); };
   const warn = () => { app.querySelector('#unsure').innerHTML = unsureLine(f, tab); };
   warn();
   let shown = state();
@@ -177,11 +177,15 @@ async function river(seq, id, tab) {
     age() {
       const st = genStatus(f), box = app.querySelector('#status');
       if (box) { box.innerHTML = statusPill(st) + observedLine(f); warn(); }
-      if (state() !== shown) { shown = state(); if (['now', 'schedule', 'generation'].includes(tab)) route(true); } // their warnings, flies and levels change with it
+      if (state() !== shown) { shown = state(); if (['now', 'schedule', 'generation'].includes(tab)) route(true); } // their warnings, flies, levels and forecasts change with it
+      renew();
     },
     // The Maps tab is never redrawn, so it keeps its zoom; only the status above it is brought up to date.
     async reload() { const n = checkFeed(await tryFeed(`${id}.json`), want); if (n && seq === renderSeq) { f = n; keepCurrent.age(); } },
   };
+  const place = [f.dam.lat, f.dam.lon], rivers = async () => (index || await loadIndex()).dams.map((d) => d.id);
+  const renew = renewer(el, seq, { now: [['#watertemp'], async () => `<div id="watertemp">${await waterTempPanel(id)}</div>`], weather: [WX, () => weatherTab(id, ...place)],
+    report: [['.hwater'], async () => fishingTab(f, id, await rivers(), TITLE)] }[tab]);
   const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
   switch (tab) {
     case 'now': el.innerHTML = nowTab(f, id); later('#watertemp', waterTempPanel(id)); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); break;
@@ -197,6 +201,17 @@ async function river(seq, id, tab) {
     default: location.replace(`#/r/${id}/now`);
   }
 }
+
+/** Weather, gauge values and water temperatures go on ageing while a page is open. Only the parts whose words changed are put in
+ *  again, so the radar, open rows and the scroll position stay. */
+const WX = ['.wa', '.wd2', '.wh'];
+const renewer = (el, seq, [parts, html] = [[], null]) => async () => {
+  if (!html || el.querySelector('.loading')) return;
+  const box = document.createElement('div');
+  box.innerHTML = await html();
+  if (seq !== renderSeq) return;
+  for (const sel of parts) { const a = el.querySelector(sel), b = box.querySelector(sel); if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; }
+};
 
 /** Maps tab, in the Apple apps' order: map, your location, Know before you go, then the rest. */
 async function mapWithSafety(el, m, id, seq, getFeed, regs) {
@@ -219,19 +234,22 @@ async function water(seq, id, tab) {
   const w = fi.water || {};
   app.querySelector('header.hero').outerHTML = hero(w.name, w.subtitle, w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : '', wm, `#/w/${id}/map`);
   wireRefresh();
+  const wx = () => weatherTab(id, w.lat, w.lon, id === 'spring_river' ? 'at Mammoth Spring' : 'on the river');
+  keepCurrent = { age: renewer(el, seq, { now: [['#gauges', '#watertemp'], async () => `<div id="gauges">${await gaugesPanel(fi.map?.gauges)}</div><div id="watertemp">${await waterTempPanel(id)}</div>`],
+    weather: [WX, wx], report: [['.hwater'], () => fishingTab(null, id)] }[tab]) };
   switch (tab) {
     case 'now': {
       const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
       const regSum = globalThis.feedCheck.rules(fi.regulations) ? fi.regulations.summary : null; // rules with a part missing aren't shown
       el.innerHTML = `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river with no generation schedule. Heavy rain can still raise the river fast: watch the water, not just your phone.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
         ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
-        ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
+        <div id="gauges">${await gaugesPanel(fi.map?.gauges)}</div><div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
         ${fi.map?.links?.length ? panel('Links', fi.map.links.map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join(''), '', 'link') : ''}`;
       alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } });
       waterTempPanel(id).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#watertemp'); if (x) x.innerHTML = h; } });
       break;
     }
-    case 'weather': el.innerHTML = await weatherTab(id, w.lat, w.lon, id === 'spring_river' ? 'at Mammoth Spring' : 'on the river'); alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } }); startRadar(el.querySelector('#radar'), wm); break;
+    case 'weather': el.innerHTML = await wx(); alertsBanner(w.lat, w.lon).then((h) => { if (seq === renderSeq) { const x = el.querySelector('#alerts'); if (x) x.innerHTML = h; } }); startRadar(el.querySelector('#radar'), wm); break;
     case 'report': el.innerHTML = await fishingTab(null, id); break;
     case 'regulations': el.innerHTML = regulationsTab(fi.regulations); break;
     case 'map': if (wm) await mapWithSafety(el, wm, id, seq, null, fi.regulations); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;

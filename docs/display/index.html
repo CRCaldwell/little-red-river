@@ -215,7 +215,7 @@ function render(f){
     return `<div class="hour"><div class="bar${x.mw>0?' s':''}${na?' na':''}${h===now.hour?' now':''}" style="height:${ht}%${odds?`;background:${risk(x.p)}`:''}"></div>${ah}</div>`;
   }).join('');
 
-  const date = addDay(now.date,1), tmr = dayHours(f, date), fc = f.forecast.find(x=>x.date===date);
+  const date = addDay(now.date,1), tmr = dayHours(f, date), fcAge = window.feedCheck.forecastAge(f.generated_at, Date.now()), fc = window.feedCheck.outlook(f, Date.now()).find(x=>x.date===date);
   const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.mw>0?h:-1).filter(h=>h>=0);
   // The day's own figure and the highest hour are different things, so the hourly one is always named (see gen.js).
   const ps = fc ? fc.hourly_p.filter(p=>p!=null) : [], pr = fc ? fc.p_generate : null, top = ps.length ? Math.max(...ps) : null, pc = p => p>0 && p<.005 ? 'under 1%' : `${Math.round(p*100)}%`;
@@ -230,15 +230,16 @@ function render(f){
   if (fc && known(fc.hourly_p)){
     $('strip').className = 'strip';
     $('strip').innerHTML = fc.hourly_p.map(p=>p==null ? '<div class="na" title="No forecast"></div>' : `<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
-    const calm = calmHours(f, date), rain = f.rain_forecast.find(x=>x.date===date);
+    const calm = calmHours(f, date), rain = fcAge.late ? null : f.rain_forecast.find(x=>x.date===date);
     $('calm').innerHTML += esc((calm ? `No generation scheduled ${hl(calm[0])}–${hl(calm[1]+1)}. ` : known(fc.hourly_p) < 24 ? 'Hourly forecast incomplete. ' : '')
       + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : ''));
   }
   if (Array.isArray(f.flies) && f.flies.length){
     $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');
   }
-  const age = (Date.now() - Date.parse(f.generated_at))/60000;
-  $('updated').innerHTML = isNaN(age) ? '' : `Feed updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(feed is late)</span>':'');
+  // A feed from another day says which day.
+  const made = fcAge.made, cen = (t, o) => new Date(t).toLocaleString('en-US', {timeZone:TZ, ...o}), dayOf = t => cen(t, {month:'short', day:'numeric'});
+  $('updated').innerHTML = made === null ? '<span class="warn">Feed time unknown</span>' : `Feed updated ${esc((dayOf(made)===dayOf(Date.now()) ? '' : dayOf(made)+', ') + cen(made, {hour:'numeric',minute:'2-digit'}))}` + (Date.now()-made>90*60000?' <span class="warn">(feed is late)</span>':'');
 }
 
 const known = id => DAMS.some(d=>d.id===id);

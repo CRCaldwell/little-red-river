@@ -1,7 +1,7 @@
 // Schedule and Generation tabs, laid out like the Apple apps (ScheduleView.swift, ForecastView.swift).
 import { esc, fmt, pct, risk, hourLabel, central, todayStr, addDays, panel, note } from './util.js';
 import { icon } from './icons.js';
-import { checkFeed, stretches, dayHours, calmHours, known, sum, dayGap, scheduleCheck } from './gen.js';
+import { checkFeed, stretches, dayHours, calmHours, known, sum, dayGap, scheduleCheck, forecastNote, daysAhead } from './gen.js';
 
 const WEEK_RANGE = [-2, 1];
 const dt = (d) => { const [y, m, n] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, n, 12)); };
@@ -169,11 +169,11 @@ export function forecastTab(raw) {
   const f = checkFeed(raw);
   const meta = f.forecast_meta || {};
   const bt = meta.backtest;
-  const rain = Object.fromEntries(f.rain_forecast.map((r) => [r.date, r]));
-  const cards = f.forecast.map((d) => dayCard(d, rain[d.date], f)).join('');
-  const corps = f.usace_release_forecast || [];
+  const rain = Object.fromEntries(daysAhead(f, f.rain_forecast).map((r) => [r.date, r]));
+  const cards = daysAhead(f, f.forecast).map((d) => dayCard(d, rain[d.date], f)).join('');
+  const corps = daysAhead(f, f.usace_release_forecast);
   return `<div><h2 class="tabtitle">Generation outlook · next 7 days</h2>
-    <p class="note">Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.</p></div>
+    <p class="note">Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.</p>${forecastNote(f.generated_at)}</div>
     ${cards ? `<div class="fgrid">${cards}</div>` : '<p class="muted">Forecast unavailable right now.</p>'}
     <div class="fgrid wide">${corps.length ? corpsCard(corps) : ''}${bt ? accuracyCard(bt, meta.trained_through || bt.trained_through || '') : ''}</div>`;
 }

@@ -163,6 +163,15 @@
     return !!kind && path.split('/').length === 2 && kind(f, id); // a kind of file this doesn't know is never saved unchecked
   }
 
+  /** Whether a file is for the river or gauge in its name. One that isn't, or that isn't an object, is no answer at all. */
+  function ours(path, f) {
+    if (!obj(f)) return false;
+    var p = path.replace(/\.json$/, '').split('/'), id = p.pop(), of = obj(f.dam) ? f.dam : obj(f.water) ? f.water : {};
+    if (!p.length) return RIVERS[id] ? of.id === id : /_history$/.test(id) ? f.dam === id.replace(/_history$/, '') : true;
+    var named = { maps: f.id, gauges: f.site, fishing: of.id, guides: f.dam_id, local: f.river, hatches: f.river, water_temp: f.river };
+    return !(p[0] in named) || named[p[0]] === id;
+  }
+
   /** The files without river readings: for the river in their name, and with the parts their screen needs. */
   var OTHER = {
     maps: function (f, id) {
@@ -209,6 +218,12 @@
     var a = obj(f) ? time(f.generated_at) : null, b = obj(shown) ? time(shown.generated_at) : null;
     return b === null || (a !== null && (a >= b || b > now + 5 * 60e3));
   }
+
+  /** How old a forecast is, by when its file was made. After 3 hours it is `late` and says so; after a day, or when nothing says
+   *  how old it is, it is `gone`: not shown any more. */
+  function forecastAge(made, now) { var t = time(made); return { made: t, late: gaugeLate(t, now), gone: t === null || now - t > 24 * HOUR }; }
+  /** Our generation forecast, as long as it may still be used. */
+  function outlook(f, now) { return forecastAge(f.generated_at, now).gone ? [] : f.forecast; }
 
   /** Whether a gauge reading (ms) is too old, or too far ahead, to stand for the water now. */
   function gaugeLate(t, now) { return !num(t) || now - t > LATE_MIN * 60e3 || now - t < -5 * 60e3; }
@@ -298,7 +313,7 @@
    * but a forecast of "off" does not fill the hole: that hour stays unknown.
    */
   function dayHours(f, date, threshold) {
-    var s = f.schedule.filter(function (d) { return d.date === date; })[0], fc = f.forecast.filter(function (d) { return d.date === date; })[0];
+    var s = f.schedule.filter(function (d) { return d.date === date; })[0], fc = outlook(f, Date.now()).filter(function (d) { return d.date === date; })[0];
     var posted = !!s && known(s.scheduled_mw) > 0, unit = f.dam.unit_mw, out = [], old = posted && !verified(s, Date.now());
     for (var h = 0; h < 24; h++) {
       var mw = s ? s.scheduled_mw[h] : null, lu = fc ? fc.likely_units[h] : null, p = fc ? fc.hourly_p[h] : null;
@@ -317,7 +332,7 @@
   /** Longest daylight run (5am to 8pm) with nothing on a verified SWPA schedule, where our forecast agrees:
    *  [first hour, last hour], or null. A forecast alone never makes such a run. */
   function calmHours(f, date) {
-    var fc = f.forecast.filter(function (d) { return d.date === date; })[0];
+    var fc = outlook(f, Date.now()).filter(function (d) { return d.date === date; })[0];
     if (!fc || known(fc.hourly_p) < 24) return null; // a missing hour is not a calm hour
     var best = null, start = null;
     dayHours(f, date).forEach(function (c, h) {
@@ -330,5 +345,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, replaces: replaces, notOlder: notOlder, rules: rules, levels: levels, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, ours: ours, forecastAge: forecastAge, outlook: outlook, replaces: replaces, notOlder: notOlder, rules: rules, levels: levels, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);

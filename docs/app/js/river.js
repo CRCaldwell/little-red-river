@@ -1,6 +1,6 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago, store } from './util.js';
-import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, levels, clock, gaugeSeen, forecastAge } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, levels, clock, gaugeSeen, forecastAge, forecastNote, daysAhead } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
@@ -94,7 +94,7 @@ export function nowTab(raw, id) {
   const w = nextGeneration(f);
   const st = genStatus(f);
   const last48 = lastHours(f, 48);
-  const outlook = f.forecast.slice(0, 4).map((d) => `<div class="row"><b>${esc(dayLabel(d.date))}</b><i class="dot" style="background:${risk(d.p_generate)}"></i><span>${esc(outlookLine(d, f))}</span><em>${pct(d.p_generate)}</em></div>`).join('');
+  const outlook = daysAhead(f, f.forecast).slice(0, 4).map((d) => `<div class="row"><b>${esc(dayLabel(d.date))}</b><i class="dot" style="background:${risk(d.p_generate)}"></i><span>${esc(outlookLine(d, f))}</span><em>${pct(d.p_generate)}</em></div>`).join('');
   const end = c.hour_start ? new Date(new Date(c.hour_start).getTime() + 3600e3).toISOString() : null;
   const fr = f.fly_report;
   const low = lowWater(f, st), rel = releaseInfo(f), warn = caution(f), lv = levels(f);
@@ -112,7 +112,7 @@ export function nowTab(raw, id) {
   <div class="cols">
     ${panel('Last 48 hours', genChart(last48, f), 'Generation, MWh per hour', 'timeline')}
     <div>
-      ${outlook ? panel('Next few days', outlook + note('Chance of generation, from our generation outlook.'), '', 'sun') : ''}
+      ${outlook ? panel('Next few days', forecastNote(f.generated_at) + outlook + note('Chance of generation, from our generation outlook.'), '', 'sun') : ''}
       ${fr ? panel('On the water', `${fr.hot_fly ? `<p><span class="tag hot">${icon('star')} ${esc((fr.hot_fly.label || 'Hot fly').toUpperCase())}</span> <b>${esc(fr.hot_fly.name || fr.hot_fly.title || '')}</b> ${esc(fr.hot_fly.size ? '#' + fr.hot_fly.size : '')}</p>` : ''}
         ${fl.length ? `<p class="kicker">${low ? 'Flies to try · low water' : 'Flies to try · generation'}</p><p>${esc(fl.slice(0, 3).map((x) => `${x.name}${x.size ? ' #' + x.size : ''}`).join(' · '))}</p>` : ''}
         <p><a href="#/r/${esc(id)}/report">Flies, hatches and reports ›</a></p>`, '', 'fish') : ''}
@@ -293,7 +293,7 @@ export async function weatherTab(id, lat, lon, place = 'at the dam') {
   // A saved forecast can be hours or days old, so everything here is judged by the clock: an observation more than 3 hours old says
   // so, one from yesterday isn't shown, and hours and days that are over are left out. The forecast says how old it is in the same way.
   const now = Date.now(), seenAt = Date.parse(w.observation?.timestamp), o = now - seenAt < 864e5 ? w.observation : {}, seen = o.timestamp ? gaugeSeen(seenAt / 1000) : null;
-  const fc = forecastAge(w.generated_at), old = fc.text && !fc.gone ? `<p class="unk">${esc(fc.text)}</p>` : '';
+  const fc = forecastAge(w.generated_at), old = forecastNote(w.generated_at);
   const ahead = (l, length) => (l || []).filter((p, i) => !fc.gone && (Date.parse(l[i + 1]?.startTime) || Date.parse(p.startTime) + length) > now), hourList = ahead(w.hourly, 36e5);
   const t = C2F(o.temperature?.value);
   const ws = o.windSpeed?.value != null ? o.windSpeed.value / 1.609 : null;
@@ -319,7 +319,7 @@ export async function weatherTab(id, lat, lon, place = 'at the dam') {
   const radar = panel('Radar', `<div id="radar" class="radar"><p class="muted">Loading radar…</p></div>
     <div class="row"><b>${w.radar_station ? link(`https://radar.weather.gov/station/${w.radar_station.toLowerCase()}/standard`, `NWS radar (${w.radar_station})`) : ''}</b><span></span><em>Orange line: ${id === 'spring_river' || id === 'ouachita' ? 'the river' : 'the tailwater'}</em></div>
     <p class="note">Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a> (National Weather Service radar mosaic)</p>`, 'Latest, or play the last 2 hours', 'cloud');
-  return `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><div class="wxgrid"><div class="wa">${current}</div><div class="wr">${radar}</div><div class="wd2">${daily}</div></div>${hourly}
+  return `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><div class="wxgrid"><div class="wa">${current}</div><div class="wr">${radar}</div><div class="wd2">${daily}</div></div><div class="wh">${hourly}</div>
     <p class="note"><a href="https://www.weather.gov" target="_blank" rel="noopener">Forecasts, observations and alerts: National Weather Service (weather.gov)</a><br>Conditions are from the nearest reporting station, which may be some miles from the river. Mountains and valleys can differ.</p>`;
 }
 

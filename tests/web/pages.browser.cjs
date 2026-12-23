@@ -279,8 +279,19 @@ srv.listen(0, async () => {
     open('levels-gone-now', '/app/#/r/bull_shoals/now', 375, 900, levels),
     open('levels-weather', '/app/#/r/greers_ferry/weather', 375, 900),
   ]);
+  // A page left open: 4 hours later the forecasts, the weather and the water temperatures say how old they are, without any tap.
+  const leaveOpen = (h) => async (p) => {
+    await p.route(/\/data\//, (r) => r.abort());
+    await p.evaluate(() => scrollTo(0, 300));
+    await p.clock.setSystemTime(new Date(+now + h * 3600e3)); // only the clock; the next minute's check does the rest
+    await p.clock.runFor(61e3); await p.waitForTimeout(500);
+    if (/weather/.test(p.url())) assert.ok(await p.evaluate(() => scrollY) > 200, 'only the old parts are put in again, so the page does not go back to its top');
+  };
+  const open4 = await Promise.all([['now', /Data delayed · forecast from/], ['generation', /Data delayed · forecast from/], ['weather', /Last observation[\s\S]*Data delayed · forecast from/]].map(async ([t, want]) => {
+    const x = await open('open-4h-' + t, `/app/#/r/greers_ferry/${t}`, 375, 900, null, leaveOpen(4)); assert.match(x, want, t); return x; }));
+  assert.equal(open4.length, 3);
   for (const t of lv.slice(0, 4)) assert.match(t, /data delayed · measured/i);
   assert.match(lv[1], /Tailwater[\s\S]{0,20}No recent reading/i); assert.equal(lv[4].match(/No recent reading/g).length, 2);
-  console.log('all', lv.length + b5 + 1 + gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  console.log('all', lv.length + open4.length + b5 + 1 + gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });
