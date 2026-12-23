@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.RiverMap
+import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.releaseInfo
 import com.crcaldwell.tailwater.data.nextGeneration
@@ -92,12 +93,17 @@ fun RiverScreen(
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             when {
                 state.value != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    if (state.offline) { Spacer(Modifier.height(12.dp)); OfflineBanner(); Spacer(Modifier.height(12.dp)) }
+                    if (state.offline) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
+                    Spacer(Modifier.height(12.dp))
+                    SafetyLine()
+                    Spacer(Modifier.height(14.dp))
+                    if (DAM_TABS[sel].first != "now") UnsureBanner(state.value.feed)
                     tabContent(DAM_TABS[sel].first, state.value)
                     Spacer(Modifier.height(24.dp))
                 }
-                state.error != null -> ErrorBox(state.error, onRefresh)
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                // Scrolls, so that pulling down to refresh works here too.
+                state.error != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) { SafetyLine(); ErrorBox("$UNKNOWN_NOTE\n${state.error}", onRefresh) }
+                else -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) { SafetyLine(); Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             }
         }
     }

@@ -160,6 +160,9 @@ fun windowSummary(w: NextGen): String {
     return base + (w.units?.let { " · likely ${units(it)}" } ?: w.p?.let { " (${pct(it)})" } ?: "") + " · no confirmed schedule" + gap
 }
 
+/** Stands beside flow and generation in every state (R1 W-02). */
+const val SAFETY = "Generation and river levels can change without notice. This app does not establish that it is safe to enter the river."
+
 const val UNKNOWN_NOTE = "Current water conditions cannot be verified."
 
 /** "4:00 PM", "noon", or "Dec 21, 4:00 PM" when it wasn't today. */

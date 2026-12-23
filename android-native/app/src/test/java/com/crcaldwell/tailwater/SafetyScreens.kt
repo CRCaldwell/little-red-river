@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -23,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import com.crcaldwell.tailwater.data.Alerts
 import com.crcaldwell.tailwater.data.observed
+import com.crcaldwell.tailwater.data.SAFETY
+import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
 import com.crcaldwell.tailwater.ui.SAVED
 import com.crcaldwell.tailwater.data.Clock
 import com.crcaldwell.tailwater.data.FeedCheck
@@ -228,7 +231,7 @@ class SafetyScreens {
         served["greers_ferry.json"] = case("fresh, generating")
         compose.mainClock.advanceTimeBy(11 * 60_000L)
         sees("Generating")
-        compose.onRoot().performTouchInput { longClick(androidx.compose.ui.geometry.Offset(width / 2f, 330 * density)) }
+        compose.onRoot().performTouchInput { longClick(androidx.compose.ui.geometry.Offset(width / 2f, 410 * density)) }
         val saved = { ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("pins", Context.MODE_PRIVATE).getString("greers_ferry", null) }
         compose.waitUntil(5_000) { saved() != null }
         val pin = Json.parseToJsonElement(saved()!!).jsonArray.last().jsonObject
@@ -617,6 +620,51 @@ class SafetyScreens {
         compose.mainClock.advanceTimeBy(11 * 60_000L)
         sees("680")
         never(SAVED)
+    }
+
+    private fun warned(big: String? = null) {
+        sees(SAFETY)
+        compose.onAllNodes(hasText(SAFETY)).onFirst().assertIsDisplayed()
+        big?.let { sees(it) }
+    }
+
+    /** W-02: the warning is on Home and on the flow and generation tabs for a valid zero, an old and a missing reading; the last two get a second one. */
+    private fun warnsEverywhere(feed: String, name: String, big: String?) {
+        served["greers_ferry.json"] = case(feed)
+        open()
+        warned(big)
+        if (big == null) never(UNKNOWN_NOTE)
+        shot("w02_${name}_home")
+        openRiver()
+        warned(big)
+        for ((t, i) in listOf("Schedule" to 2, "Generation" to 3, "Lake" to 4)) {
+            tab(t, i)
+            warned(big)
+            if (big == null) never(UNKNOWN_NOTE)
+            shot("w02_${name}_${t.lowercase()}")
+        }
+    }
+    @Test fun validZeroHasTheSafetyWarning() = warnsEverywhere("fresh zero", "zero", null)
+    @Test fun oldReadingHasTheSafetyWarning() = warnsEverywhere("stale zero", "stale", "These are the last readings received. $UNKNOWN_NOTE")
+    @Test fun missingReadingHasTheSafetyWarning() = warnsEverywhere("every reading null", "missing", UNKNOWN_NOTE)
+
+    /** W-02 when nothing at all could be loaded. */
+    @Test fun nothingLoadedHasTheSafetyWarning() {
+        online = false
+        open()
+        sees("Couldn't load river data")
+        warned(UNKNOWN_NOTE)
+        shot("w02_nothing_home")
+    }
+
+    /** W-02 when the river's own file never arrives: its card and its page both say so. */
+    @Test fun riverThatFailsHasTheSafetyWarning() {
+        open()
+        warned(UNKNOWN_NOTE)
+        compose.onAllNodesWithText("Little Red River").onFirst().performClick()
+        sees("Couldn't load river data")
+        warned(UNKNOWN_NOTE)
+        shot("w02_failed_river")
     }
 
     /** One river's answer is damaged and the other's is good: only the damaged one is marked. */

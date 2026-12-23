@@ -101,6 +101,7 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item { HomeBand(updated, onRefresh, onAbout) }
+            item { SafetyLine() }
             val v = state.value
             when {
                 v != null -> {
@@ -112,7 +113,7 @@ fun HomeScreen(
                     items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater, it.saved) }
                     item { HomeFooter(onAbout) }
                 }
-                state.error != null -> item { ErrorBox(state.error, onRefresh) }
+                state.error != null -> item { ErrorBox("$UNKNOWN_NOTE\n${state.error}", onRefresh) }
                 else -> item { Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { Text("Loading…", color = Tw.mut) } }
             }
         }
@@ -171,7 +172,7 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         }
         val text = Modifier.widthIn(max = if (wide) textMax else fullW)
         Box(text) { StatusChip(st) }
-        if (f == null) { UnknownText("$UNKNOWN_NOTE Release and schedule unavailable.", text); return@Column }
+        if (f == null) { UnsureText("$UNKNOWN_NOTE Release and schedule unavailable.", text); return@Column }
         val c = f.current
         val rel = f.releaseInfo()
         ObservedLine(f, text)

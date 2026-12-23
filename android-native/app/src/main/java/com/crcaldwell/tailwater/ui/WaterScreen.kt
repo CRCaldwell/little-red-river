@@ -122,8 +122,10 @@ fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> 
     Column(Modifier.fillMaxSize()) {
         RiverHero(w.s("name") ?: "…", w.s("subtitle"), m, onBack, { reload++ }, onMap = { onTab("map") }, pill = w.s("season")?.let { season -> { Pill(season, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } })
         PillTabs(WATER_TABS, sel, onTab)
-        if (fi == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
+        if (fi == null) { SafetyLine(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)); Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(12.dp))
+            SafetyLine()
             if (read?.offline == true) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
             when (WATER_TABS[sel].first) {
                 "now" -> WaterNow(id, fi, onTab)
