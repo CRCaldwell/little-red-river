@@ -104,7 +104,8 @@
     out.schedule = list(f.schedule).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
       var mw = hours24(d.scheduled_mw, atLeast0);
       // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first seen.
-      var seen = [time(d.checked_at), time(d.fetched_at)].filter(function (t) { return t !== null && t <= latest; });
+      // A check that is later than the feed itself never happened, so an earlier one counts instead.
+      var seen = [time(d.checked_at), time(d.fetched_at)].filter(function (t) { return t !== null && t <= (made === null ? Date.now() : made); });
       return Object.assign({}, d, { checked: seen.length ? Math.max.apply(null, seen) : null, scheduled_mw: mw, scheduled_mwh: known(mw) === 24 ? sum(mw) : null, actual_mwh: hours24(d.actual_mwh, atLeast0) });
     });
     out.forecast = list(f.forecast).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
@@ -167,8 +168,9 @@
   }
   var statusText = { on: 'Generating', low: 'Generating at low output', release: 'No generation observed', due: 'Scheduled to be running now', soon: 'Generation later today', off: 'No generation observed', delayed: 'Data delayed', unknown: 'Generation status unknown' };
 
-  /** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. */
-  function verified(d, now) { return d.checked !== null && now - d.checked <= LATE_MIN * 60e3; }
+  /** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that
+   *  lies in this device's future proves nothing (5 minutes are allowed for a slow clock, as for readings). */
+  function verified(d, now) { return d.checked !== null && now - d.checked >= -5 * 60e3 && now - d.checked <= LATE_MIN * 60e3; }
 
   /**
    * One day as 24 hours, from a checked feed. Each hour: `on` (at least half a unit), `units` (null if unknown),

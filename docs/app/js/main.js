@@ -1,6 +1,6 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, caution, releaseInfo } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, caution, releaseInfo, oldScheduleNote } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
 import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
@@ -161,12 +161,13 @@ async function river(seq, id, tab) {
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
   app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
   wireRefresh();
-  let shown = genStatus(f);
+  const state = () => genStatus(f) + oldScheduleNote(f);
+  let shown = state();
   keepCurrent = {
     age() {
       const st = genStatus(f), box = app.querySelector('#status');
       if (box) box.innerHTML = statusPill(st) + observedLine(f);
-      if (st !== shown) { shown = st; if (tab === 'now') route(true); } // its warning, flies and readings change with the status
+      if (state() !== shown) { shown = state(); if (['now', 'schedule', 'generation'].includes(tab)) route(true); } // their warnings, flies and readings change with it
     },
     // The Maps tab is never redrawn, so it keeps its zoom; only the status above it is brought up to date.
     async reload() { const n = checkFeed(await tryFeed(`${id}.json`), want); if (n && seq === renderSeq) { f = n; keepCurrent.age(); } },

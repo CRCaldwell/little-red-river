@@ -37,7 +37,7 @@ test('S-07: a schedule last verified yesterday at 5 PM says so on every page, wi
 });
 test('S-07: an unverified day of zeros is not "no generation scheduled"', async () => {
   const f = makeFeed({ schedule: [0, 1].map((n) => ({ date: day(n), scheduled_mw: flat(0), checked_at: OLD })) });
-  assert.equal(next(f), 'Today: schedule not verified; forecast generation probability 5%. Highest: 20% Fri, Dec 25');
+  assert.equal(next(f), 'Today: schedule not verified; highest hourly forecast probability 5%. Highest day: 20% Fri, Dec 25');
   for (const [k, text] of Object.entries(await allPages(f))) assert.doesNotMatch(text, /No generation scheduled/, k);
   assert.match((await tv('?dam=greers_ferry', { greers_ferry: f })).text('tomorrow'), /Schedule not verified; forecast generation probability 10%/);
 });
@@ -53,6 +53,32 @@ test('S-07: a feed from before this change is only trusted as far as it can prov
   assert.match(gen.scheduleCheck(sixPm({ checked_at: undefined, fetched_at: OLD }), day(0)).text, /Last verified: Dec 21, 5:00 PM/);
   assert.match(gen.scheduleCheck(sixPm({ checked_at: undefined }), day(0)).text, /Last verified: unknown/);
   assert.equal(gen.scheduleCheck(sixPm({ checked_at: '2027-01-01T00:00:00Z' }), day(0)).old, true); // a time in the future proves nothing
+});
+test('B3-WEB-01: a check later than the feed itself, or in the future, never confirms a schedule', async () => {
+  const f = sixPm({ fetched_at: OLD, checked_at: '2026-12-22T17:30:00-06:00' }); // the review's case: feed 4:50 PM, now 5 PM, "checked" 5:30 PM
+  const p = await allPages(f);
+  for (const [k, text] of Object.entries(p)) { assert.ok(k === 'generation' || text.includes(NOTE), k); assert.doesNotMatch(text, /Checked with SWPA|5:30/, k); }
+  assert.match(p.schedule, /Last verified: Dec 21, 5:00 PM/); // the last real check is kept
+  assert.match(next(f), /schedule not verified/);
+  // One minute after the feed is already too late, even though that time has passed.
+  assert.equal(gen.scheduleCheck(sixPm({ fetched_at: OLD, checked_at: '2026-12-22T16:51:00-06:00' }), day(0)).old, true);
+  // A feed that doesn't say when it was made can't vouch for a future check either.
+  assert.equal(gen.scheduleCheck({ ...sixPm({ fetched_at: OLD, checked_at: '2026-12-22T17:30:00-06:00' }), generated_at: null }, day(0)).old, true);
+  // Feed and check both ahead of this device's clock.
+  assert.equal(gen.scheduleCheck({ ...sixPm({ fetched_at: OLD, checked_at: '2026-12-22T17:30:00-06:00' }), generated_at: '2026-12-22T17:30:00-06:00' }, day(0)).old, true);
+});
+test('S-07: shared text about an unverified schedule says so first', () => {
+  const shared = (f) => {
+    const button = {}, root = { innerHTML: '', querySelector: (q) => (q === '#share' ? button : {}), querySelectorAll: () => [], addEventListener() {} };
+    let text;
+    Object.defineProperty(globalThis, 'navigator', { value: { share: async (x) => { text = x.text; } }, configurable: true });
+    schedule.wireSchedule({ querySelector: () => root }, f, 'greers_ferry');
+    button.onclick();
+    return text;
+  };
+  const zeros = (checked_at) => makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0), fetched_at: OLD, checked_at }] });
+  assert.match(shared(zeros(OLD)), /December 22: Previously published schedule — verification unavailable\. Last verified: Dec 21, 5:00 PM\. It showed no generation scheduled\. SWPA/);
+  assert.match(shared(zeros('2026-12-22T16:50:00-06:00')), /December 22: no generation scheduled\. Checked with SWPA: 4:50 PM\. SWPA/);
 });
 test('S-07: the limit is 3 hours', () => {
   const ago = (min) => new Date(NOW - min * 60e3).toISOString();
@@ -76,6 +102,14 @@ for (const [name, fc] of Object.entries({ 'hourly units all zero': {}, 'hourly o
     for (const [k, text] of Object.entries(p)) assert.doesNotMatch(text, QUIET, k);
   });
 }
+test('B3-WEB-02: the day is 20.4% and its hours 40%: every page says 20%, and names the 40% as an hour', async () => {
+  const f = noTomorrow({ hourly_p: flat(0.4) }), p = await allPages(f), day20 = /[Ss]chedule unavailable; forecast generation probability 20% \(highest hour 40%\)/;
+  for (const [k, text] of Object.entries(p)) { if (k !== 'schedule') assert.match(text, day20, k); assert.doesNotMatch(text, /generation probability 40%/, k); assert.doesNotMatch(text, QUIET, k); }
+  assert.match(p.now, /Tomorrow<\/b>.{0,80}<span>Possible generation · no confirmed schedule · highest hour 40%/);
+  // No daily figure at all: the hourly one is used, and still named as hourly, on every page.
+  const h = await allPages(noTomorrow({ p_generate: null, hourly_p: flat(0.4) }));
+  for (const [k, text] of Object.entries(h)) { if (k !== 'schedule') assert.match(text, /[Ss]chedule unavailable; highest hourly forecast probability 40%/, k); assert.doesNotMatch(text, /generation probability/, k); }
+});
 test('S-08: low odds are never green, and never read as a quiet day', async () => {
   const f = noTomorrow({ p_generate: 0.02 }), p = await allPages(f);
   assert.match(p.now, /<span>No confirmed schedule/);

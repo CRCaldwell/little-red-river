@@ -74,7 +74,7 @@ test('B1-04 B: two units forecast without the summary fields still reads as two 
 });
 test('B1-04: some forecast hours missing is said, not called "no generation"', () => {
   const f = makeFeed({ schedule: [], forecast: week(() => ({ ...off(), likely_units: at(flat(0), 9, null), hourly_p: at(flat(0.05), 9, null) })) });
-  assert.match(next(f), /^Today: schedule unavailable; forecast generation probability 5%/);
+  assert.match(next(f), /^Today: schedule unavailable; highest hourly forecast probability 5%/);
   assert.doesNotMatch(river.nowTab(f, 'greers_ferry').split('Next few days')[1] + schedule.forecastTab(f), /Likely no generation|Likely calm/);
 });
 
@@ -183,7 +183,7 @@ test('B1-R02: hours with only a chance are never "off", and the chance is shown'
   assert.doesNotMatch(now, /(Today|Tomorrow) [^":]*: off"/);
   assert.match(now, /Tomorrow: schedule unavailable; forecast generation probability 90%/);
   assert.match(now, /Generation likely/);
-  assert.equal(next(f), 'Today: schedule unavailable; forecast generation probability 40%. Highest: 90% tomorrow');
+  assert.equal(next(f), 'Today: schedule unavailable; highest hourly forecast probability 40%. Highest day: 90% tomorrow');
 });
 test('B1-R02 controls: a scheduled zero still says so, and a likely hour is still "likely"', () => {
   assert.match(river.nowTab(makeFeed(), 'greers_ferry'), /Tomorrow noon: none scheduled"/);
@@ -192,14 +192,14 @@ test('B1-R02 controls: a scheduled zero still says so, and a likely hour is stil
   assert.equal(next(f), 'Tomorrow noon–1pm (80%) · no confirmed schedule');
   assert.match(river.nowTab(f, 'greers_ferry'), /Tomorrow: schedule unavailable; forecast generation probability 90%/); // B1-R04
 });
-test('B1-R04: the figure is never below the day\'s highest hourly chance; today it covers only the hours left', () => {
+test('B1-R04: an hour likelier than its day is always shown, named as an hour; today only the hours left count', () => {
   const mixed = (h, p) => makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: at(flat(0.1), h, p) })) });
   const now = (f) => river.nowTab(f, 'greers_ferry');
-  assert.match(now(mixed(20, 0.5)), /Today: schedule unavailable; forecast generation probability 50%[\s\S]*Tomorrow: schedule unavailable; forecast generation probability 90%/);
-  assert.match(now(mixed(9, 0.83)), /Today: schedule unavailable; forecast generation probability 10%[\s\S]*Tomorrow: schedule unavailable; forecast generation probability 90%/); // 9 AM has passed today
+  assert.match(now(mixed(20, 0.5)), /Today: schedule unavailable; highest hourly forecast probability 50%[\s\S]*Tomorrow: schedule unavailable; forecast generation probability 90%/);
+  assert.match(now(mixed(9, 0.83)), /Today: schedule unavailable; highest hourly forecast probability 10%[\s\S]*Tomorrow: schedule unavailable; forecast generation probability 90%/); // 9 AM has passed today
   // Units known for one hour only: that hour's chance still counts.
   const part = makeFeed({ schedule: [], forecast: [{ date: day(1), p_generate: 0.3, hourly_p: at(flat(0.1), 12, 0.7), likely_units: at(flat(null), 12, 1) }] });
-  assert.match(now(part), /Some hours of the schedule or forecast are missing for tomorrow|Tomorrow: schedule unavailable; forecast generation probability 70%/);
+  assert.match(now(part), /Some hours of the schedule or forecast are missing for tomorrow|Tomorrow: schedule unavailable; forecast generation probability 30% \(highest hour 70%\)/);
 });
 
 test('B1-R03: the estimate is added to the "SWPA has generation scheduled" warning, not put in its place', () => {

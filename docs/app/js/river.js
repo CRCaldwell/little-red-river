@@ -1,6 +1,6 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago, store } from './util.js';
-import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, oldScheduleNote, clock } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, clock } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
@@ -133,9 +133,9 @@ function outlookLine(d, f) {
   const on = d.likely_units.map((u, h) => (u > 0 ? h : -1)).filter((h) => h >= 0);
   if (on.length) return `Likely${units(on.map((h) => d.likely_units[h]))}, ${stretches(on)}`;
   if (d.p_generate == null) return 'Forecast unavailable';
-  const p = Math.max(d.p_generate, ...d.hourly_p);
+  const p = d.p_generate, hourly = d.hourly_p.filter(num), high = topHour(p, hourly.length ? Math.max(...hourly) : null);
   // Low odds, or no hour picked out by the forecast, never read as a quiet day.
-  return `${p >= 0.5 ? 'Generation likely · no' : p >= 0.2 ? 'Possible generation · no' : 'No'} confirmed schedule${known(d.hourly_p) < 24 ? ' · hourly forecast incomplete' : ''}`;
+  return `${p >= 0.5 ? 'Generation likely · no' : p >= 0.2 ? 'Possible generation · no' : 'No'} confirmed schedule${high && ` · ${high}`}${known(d.hourly_p) < 24 ? ' · hourly forecast incomplete' : ''}`;
 }
 
 // ---------- Lake: 30 days / 1 year / 5 years / All, as on the Apple apps ----------

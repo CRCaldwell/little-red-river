@@ -41,14 +41,24 @@ export function nextGeneration(raw, threshold = 0.5) {
 }
 const scheduleGap = (cells) => (cells.every((c) => !c.sched) ? 'schedule unavailable' : cells.some((c) => c.old) ? 'schedule not verified' : 'schedule incomplete');
 
-/** Our forecast's chance of generation for a day. Today's daily figure includes hours already gone, so today only the hours left count. */
+/** Our forecast's chance of generation for a day: `p` = its daily figure, `top` = the highest of its hourly figures. They
+ *  come from separate models and are never mixed: the hourly one is always named as such. Today's daily figure includes
+ *  hours already gone, so today only the hours left count. */
 function dayOdds(f, date, first = 0) {
   const fc = f.forecast.find((d) => d.date === date);
   const ps = (fc?.hourly_p ?? []).slice(first).filter(num);
   const day = date === central().date ? null : fc?.p_generate ?? null;
-  return ps.length || day !== null ? { p: Math.max(day ?? 0, ...ps), part: ps.length > 0 && ps.length < 24 - first } : null;
+  if (day === null && !ps.length) return null;
+  return { p: day, top: ps.length ? Math.max(...ps) : null, part: ps.length > 0 && ps.length < 24 - first };
 }
-const oddsText = (o) => (o === null ? 'forecast unavailable' : `forecast generation probability ${o.p > 0 && o.p < 0.005 ? 'under 1%' : `${Math.round(o.p * 100)}%`}${o.part ? ' (hourly forecast incomplete)' : ''}`);
+const odds100 = (p) => (p > 0 && p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`);
+/** " (highest hour 83%)" when one hour is likelier than the figure for the whole day, which would otherwise hide it. */
+export const topHour = (p, top) => (top !== null && Math.round(top * 100) > Math.round(p * 100) ? `highest hour ${odds100(top)}` : '');
+function oddsText(o) {
+  if (o === null) return 'forecast unavailable';
+  const high = o.p === null ? '' : topHour(o.p, o.top);
+  return (o.p === null ? `highest hourly forecast probability ${odds100(o.top)}` : `forecast generation probability ${odds100(o.p)}${high && ` (${high})`}`) + (o.part ? ' (hourly forecast incomplete)' : '');
+}
 
 /** "Tomorrow: schedule unavailable; forecast generation probability 20%", or '' when that day has a complete, verified schedule. */
 export function dayGap(raw, date) {
@@ -91,7 +101,7 @@ export function windowSummary(w) {
     const mid = (d) => dayLabel(d).replace(/^To/, 'to'); // "today", "tomorrow" inside a sentence
     return (gap.date === today ? '' : `${none(last)} ${last === today ? 'today' : `through ${mid(last)}`}. `)
       + `${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}`
-      + (top !== gap && chance(top) >= 0.2 ? `. Highest: ${Math.round(chance(top) * 100)}% ${mid(top.date)}` : '')
+      + (top !== gap && chance(top) >= 0.2 ? `. Highest day: ${Math.round(chance(top) * 100)}% ${mid(top.date)}` : '')
       + (w.low && w.low >= gap.date ? `. Low output scheduled ${mid(w.low)}` : '');
   }
   const now = central();

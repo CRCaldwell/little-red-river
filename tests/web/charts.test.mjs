@@ -22,6 +22,11 @@ test('Schedule chart: a missing metered hour is grey, a measured zero and an hou
   assert.equal(count(h, /<title>7am: 96 MWh metered/g), 1);
 });
 
+test('Schedule chart: the missing mark is drawn over a full-height scheduled run', () => {
+  const h = scheduleHtml(makeFeed({ schedule: [{ date: day(0), scheduled_mw: mixed.map((v, i) => (i === 6 ? 100 : 0)), actual_mwh: mixed }] }));
+  assert.ok(h.indexOf('6am: 100 MW scheduled') > 0 && h.indexOf('6am: no metered reading') > h.indexOf('6am: 100 MW scheduled'));
+});
+
 test('Schedule chart: a missing schedule hour is grey, a scheduled zero is not', () => {
   const mw = flat(0).map((v, h) => (h === 18 ? null : h === 19 ? 48 : 0));
   const h = scheduleHtml(makeFeed({ schedule: [{ date: day(0), scheduled_mw: mw, actual_mwh: flat(0) }] }));

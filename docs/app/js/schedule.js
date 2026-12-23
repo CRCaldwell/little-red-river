@@ -112,9 +112,10 @@ function chartPanel(m, day) {
   const unread = flatHours(over).filter((h) => act[h] == null);
   const gap = (h, at, w, what) => `<rect class="na" x="${L + cw * (h + at)}" width="${cw * w}" y="${y(nice)}" height="${y(0) - y(nice)}"><title>${hourLabel(h)}: ${what}</title></rect>`;
   m.forEach((v, h) => { if (v == null) s += gap(h, 0.08, 0.84, 'schedule missing'); });
-  unread.forEach((h) => { s += gap(h, 0.34, 0.32, 'no metered reading'); });
   m.forEach((v, h) => { if (v > 0) s += `<rect class="sw" x="${L + cw * (h + 0.08)}" width="${cw * 0.84}" y="${y(v)}" height="${y(0) - y(v)}"><title>${hourLabel(h)}: ${v} MW scheduled</title></rect>`; });
   act.forEach((v, h) => { if (v != null && v > 0) s += `<rect class="ac" x="${L + cw * (h + 0.34)}" width="${cw * 0.32}" y="${y(v)}" height="${y(0) - y(v)}"><title>${hourLabel(h)}: ${fmt(v)} MWh metered</title></rect>`; });
+  // Over the scheduled bar, so a run on the schedule never hides that its reading is missing.
+  unread.forEach((h) => { s += gap(h, 0.34, 0.32, 'no metered reading'); });
   if (isToday) { const h = central().hour; s += `<line class="nowl" x1="${L + cw * (h + 0.5)}" x2="${L + cw * (h + 0.5)}" y1="4" y2="${H - B}"/>`; }
   const metered = act.filter((v) => v != null);
   const missing = 24 - known(m);
@@ -155,7 +156,9 @@ function share(f, sel, m) {
     if (on && s == null) s = h;
     if ((!on || h === 23) && s != null) { const e = on ? 24 : h; runs.push(`${hourLabel(s)}–${hourLabel(e % 24)}${f.dam.unit_mw ? ` (${Math.max(1, Math.round(Math.max(...m.slice(s, e)) / f.dam.unit_mw))} units)` : ''}`); s = null; }
   });
-  const text = `${f.dam.name} Dam (${f.dam.river}), ${longDate(sel)}: ${runs.length ? 'generation ' + runs.join(', ') : known(m) < 24 ? 'schedule incomplete' : sum(m) > 0 ? 'low output only (under half a unit)' : 'no generation scheduled'}.${runs.length && known(m) < 24 ? ' Some hours are missing from this schedule.' : ''}${sel >= todayStr() ? ` ${scheduleCheck(f, sel).text.replace(/\.$/, '')}.` : ''} SWPA schedule, via Arkansas Tailwaters.`;
+  const plan = `${runs.length ? 'generation ' + runs.join(', ') : known(m) < 24 ? 'schedule incomplete' : sum(m) > 0 ? 'low output only (under half a unit)' : 'no generation scheduled'}.${runs.length && known(m) < 24 ? ' Some hours are missing from this schedule.' : ''}`;
+  const check = sel >= todayStr() ? scheduleCheck(f, sel) : null; // an unverified schedule says so before it says anything else
+  const text = `${f.dam.name} Dam (${f.dam.river}), ${longDate(sel)}: ${check?.old ? `${check.text} It showed ${plan}` : `${plan}${check ? ` ${check.text}.` : ''}`} SWPA schedule, via Arkansas Tailwaters.`;
   if (navigator.share) navigator.share({ text }).catch(() => {});
   else navigator.clipboard?.writeText(text).then(() => alertCopied());
 }

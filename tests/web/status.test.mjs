@@ -56,7 +56,7 @@ test('control: a real observed zero says "No generation observed"', async () => 
   const t = await tv('?dam=greers_ferry', { greers_ferry: f });
   assert.equal(t.text('status'), 'No generation observed');
   assert.match(t.text('rel'), /^20 cfs/);
-  assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'No generation scheduled through tomorrow. Thu, Dec 24: schedule unavailable; forecast generation probability 10%. Highest: 20% Fri, Dec 25');
+  assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'No generation scheduled through tomorrow. Thu, Dec 24: schedule unavailable; forecast generation probability 10%. Highest day: 20% Fri, Dec 25');
 });
 
 test('any positive generation is never "No generation observed" (TV used to ignore anything under 10 MWh)', async () => {

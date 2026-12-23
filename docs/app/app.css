@@ -246,8 +246,8 @@ header.hero{position:relative;background:none}
 .wd.on{background:linear-gradient(var(--lakeEdge),var(--water));border-color:transparent;color:#000}.wd.on small,.wd.on em{color:rgba(0,0,0,.7)}.wd.dim{opacity:.6}
 @media (max-width:440px){.wd em span{display:none}.weekdays{gap:5px}}
 svg.schart{width:100%;height:auto;display:block}svg.schart text{fill:var(--mut);font-size:11px}svg.schart .grid{stroke:rgba(255,255,255,.08)}
-svg.schart .sw{fill:var(--gen)}svg.schart .ac{fill:var(--lakeEdge)}svg.schart .na{fill:rgba(174,183,196,.35)}svg.schart .nowl{stroke:rgba(255,255,255,.6);stroke-width:1.5}
-.legend i.sq.ac{background:var(--lakeEdge)}.legend i.sq.na{background:rgba(174,183,196,.35)}
+svg.schart .sw{fill:var(--gen)}svg.schart .ac{fill:var(--lakeEdge)}svg.schart .na{fill:#545b68}svg.schart .nowl{stroke:rgba(255,255,255,.6);stroke-width:1.5}
+.legend i.sq.ac{background:var(--lakeEdge)}.legend i.sq.na{background:#545b68}
 table.hbh{width:100%;border-collapse:separate;border-spacing:0;font-size:15px;font-variant-numeric:tabular-nums}
 table.hbh th,table.hbh td{padding:3px 6px;text-align:right}table.hbh th:first-child{text-align:left;font-weight:400}
 table.hbh thead th{font-size:11px;font-weight:600;color:var(--mut)}table.hbh tbody tr:nth-child(odd){background:rgba(255,255,255,.025)}

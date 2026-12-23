@@ -191,7 +191,8 @@ srv.listen(0, async () => {
   const later = Array(24).fill(0).map((v, h) => (h === Math.min(23, hourNow + 1) ? 48 : 0)), zeros = Array(24).fill(0), stamp = new Date(now.getTime() - 24 * 3600e3).toISOString();
   const quiet = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: plus(n), p_generate: 0.204, hourly_p: Array(24).fill(0.03), likely_units: zeros }));
   const good = (mw, checked_at) => (d) => cur({ ...d, forecast: quiet, schedule: [{ date: today, scheduled_mw: mw, actual_mwh: [], fetched_at: stamp, checked_at }] }, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: 0, release_cfs: 20 });
-  const b3 = { greers_ferry: good(later, stamp), bull_shoals: good(zeros, now.toISOString()) };
+  const made = greers.generated_at; // a check can't be later than the feed that reports it
+  const b3 = { greers_ferry: good(later, stamp), bull_shoals: good(zeros, made) };
   const warning = { features: [{ properties: { event: 'Flood Warning', headline: 'TEST: simulated flood warning', description: 'Simulated.', ends: new Date(now.getTime() + 864e5).toISOString() } }] };
   const nws = (f) => (p) => p.route('https://api.weather.gov/**', f).then(() => p.click('#refresh')).then(() => p.waitForTimeout(500));
   const s3 = await Promise.all([
@@ -209,11 +210,19 @@ srv.listen(0, async () => {
   assert.match(s3[2], /Weather alerts unavailable\./); assert.doesNotMatch(s3[2], /No active warnings/);
   assert.match(s3[5], /No active warnings reported\./); assert.match(s3[9], /Flood Warning/); assert.doesNotMatch(s3[9], /unavailable\. There|not currently verified/);
   assert.match(s3[10], /Weather alerts unavailable\.[\s\S]*Flood Warning[\s\S]*not currently verified/);
+  // An open page whose schedule passes 3 hours since its last check says so within a minute, without a reload.
+  const ageing = { bull_shoals: (d) => d, greers_ferry: good(zeros, new Date(now.getTime() - 179.5 * 60e3).toISOString()) };
+  for (const t of ['now', 'schedule']) await open('b3-ageing-' + t, '/app/#/r/greers_ferry/' + t, 375, 900, ageing, async (p) => {
+    const text = () => p.evaluate(() => document.body.innerText);
+    assert.doesNotMatch(await text(), /verification unavailable/, t);
+    await p.clock.fastForward('02:00'); await p.waitForTimeout(400);
+    assert.match(await text(), /Previously published schedule — verification unavailable/, t);
+  });
   // S-01 in the charts: today's 4 AM to 6 AM, and six hours of yesterday, have no reading; the hours around them are zeros and a run.
   const spotty = { bull_shoals: (d) => d, greers_ferry: (d) => {
-    const f = good(later, now.toISOString())(d), t0 = Math.floor(now / 3600e3) * 3600e3;
+    const f = good(later, made)(d), t0 = Math.floor(now / 3600e3) * 3600e3;
     const run = (h) => (h === 7 ? 96 : 0);
-    f.schedule[0].scheduled_mw = Array(24).fill(0).map((v, h) => (h === 7 ? 96 : h === 20 ? null : 0));
+    f.schedule[0].scheduled_mw = Array(24).fill(0).map((v, h) => (h === 7 || h === 6 ? 96 : h === 20 ? null : 0));
     f.schedule[0].actual_mwh = Array(24).fill(0).map((v, h) => (h >= hourNow || [4, 5, 6].includes(h) ? null : run(h)));
     f.hourly = { rows: Array.from({ length: 96 }, (_, i) => [new Date(t0 - (97 - i) * 3600e3).toISOString(), i >= 50 && i < 56 ? null : i % 24 === 9 ? 96 : 0, null, null, null, 455, 266]) };
     return f;
@@ -224,6 +233,6 @@ srv.listen(0, async () => {
   ]);
   for (const i of [0, 2]) { assert.match(gaps[i], /3 hours have no metered reading \(narrow grey bars\)\. That does not mean zero\./); assert.match(gaps[i], /1 hour is missing from this schedule/); }
   assert.match(gaps[1], /6 hours are missing a generation reading \(shown grey\): .*That does not mean zero\./);
-  console.log('all', gaps.length + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  console.log('all', gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });
