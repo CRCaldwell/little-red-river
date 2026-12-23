@@ -27,6 +27,8 @@ OUT = ROOT / "docs" / "app" / "rivers"
 M_LAT = 110_540.0
 RIVER = {"greers_ferry": "Little Red River", "bull_shoals": "White River", "norfork": "North Fork River",
          "beaver": "White River", "ouachita": "Ouachita River", "spring_river": "Spring River"}
+# USGS's "Dry Creek" below Norfork Dam is the hatchery outflow that AGFC's rules call Dry Run Creek: the map says what the rules say.
+CALLED = {("norfork", "Dry Creek"): "Dry Run Creek"}
 STREAM_AREA, LAKE = 460, 390
 # The long rivers are read a stretch at a time: name, first mile, last mile.
 SECTIONS = {
@@ -183,7 +185,7 @@ def build(rid, src):
     flow = [(r["gnis_name"] or "", [[fr.m(p) for p in ring] for ring in parts(s)])
             for r, s in read(src["flow"], ext, lambda r: r["gnis_name"])]
     named = {}
-    for name, ps in flow: named.setdefault(name, []).extend(ps)
+    for name, ps in flow: named.setdefault(CALLED.get((rid, name), name), []).extend(ps)
 
     # The river's own line, dam to the end of the mapped stretch.
     g = graph(named[RIVER[rid]])

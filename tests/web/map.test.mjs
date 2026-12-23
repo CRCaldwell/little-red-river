@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, ready, closedNow, nextTo, untilMidnight, estimated, gps, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, ready, closedNow, nextTo, untilMidnight, estimated, gps, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, BUTTONS, FONTS, MILE } from '../../docs/app/js/rivermap.js';
 
 const RIVERS = ['greers_ferry', 'bull_shoals', 'norfork', 'beaver', 'ouachita', 'spring_river'];
 const json = (p) => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url)));
@@ -260,4 +260,30 @@ test('One damaged closure neither breaks the map nor loses its closed status', (
     assert.doesNotThrow(() => layout(s, v, 393, 520, measure, { day: WINTER }), JSON.stringify(closures));
     if (Array.isArray(closures)) assert.ok(r.areas.some((a) => a.kind === 'closed' && a.name), JSON.stringify(closures));
   }
+});
+
+test("The map's buttons never cover the dam or the river when a river or stretch is first shown", () => {
+  for (const r of RIVERS) for (const [W, H] of SCREENS) {
+    const s = scenes[r];
+    for (const line of [s.river, ...s.sections.map((x) => stretch(s, x.from, x.to))]) {
+      const S = toScreen(fit(line, W, H), W, H);
+      for (const [x, y] of line.map(S)) assert.ok(x < W - BUTTONS[0] || y > BUTTONS[1], `${r} at ${W}: ${x.toFixed()},${y.toFixed()}`);
+    }
+  }
+});
+
+test("The creek below Norfork Dam carries the name AGFC's rules use, and leads to its rule", () => {
+  const s = scenes.norfork, c = s.creeks.find((x) => x.name === 'Dry Run Creek');
+  assert.ok(c && !s.creeks.some((x) => x.name === 'Dry Creek'));
+  assert.equal(c.point.type, 'youth'); assert.equal(c.point.reg_section, 'Dry Run Creek (youth stream)');
+  assert.ok(json('data/regulations/norfork.json').sections.some((x) => x.name === c.point.reg_section && x.youth));
+  assert.ok(Math.hypot(...['0', '1'].map((k) => c.pts[0][k] - s.w(c.point.coord)[k])) < 100);
+});
+
+test('A shoal beside the access named after it is not written twice until close in', () => {
+  const s = scenes.bull_shoals, x = s.sections[0], names = (v) => layout(s, v, 412, 620, measure).labels.map((l) => l.lines.join(' '));
+  const v = fit(stretch(s, x.from, x.to), 412, 620);
+  assert.ok(names(v).includes('Wildcat Shoals Access') && !names(v).includes('Wildcat Shoals'));
+  const at = s.w(s.m.points.find((p) => p.name === 'Wildcat Shoals').coord);
+  assert.ok(names({ x: at[0], y: at[1], s: 700 / MILE }).includes('Wildcat Shoals'));
 });

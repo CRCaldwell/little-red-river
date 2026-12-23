@@ -36,7 +36,8 @@ export function buildScene(m, g = null) {
   const main = m.damLabel || `${m.name} Dam`;   // already drawn as the dam itself
   const points = (m.points || []).map((p, i) => ({ p, i, at: p.coord ? w(p.coord) : null })).filter((q) => q.at && !(typeOf(q.p) === 'dam' && q.p.name === main));
   // A creek whose mouth is in the feed's list carries that entry's note.
-  for (const c of creeks) c.point = (m.points || []).find((p) => p.name === `${c.name} mouth`) || null;
+  // A creek with rules of its own (Dry Run Creek) is listed as the place to fish, and a tap on its line opens that entry.
+  for (const c of creeks) c.point = (m.points || []).find((p) => p.name === `${c.name} mouth`) || (m.points || []).find((p) => p.type === 'youth' && typeof p.name === 'string' && p.name.startsWith(c.name)) || null;
   return {
     m, g, w, inv: (x, y) => ({ lon: lon0 + x / kx, lat: lat0 - y / ky }),
     river, banks: g ? g.banks.map((r) => r.map(line)) : [], wide: g ? g.wide.map(line) : [], width: g?.width || 60,
@@ -131,8 +132,13 @@ export function fit(pts, W, H, pad = 46) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const px = Math.min(pad, W * .14), py = Math.min(pad, H * .14);
-  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.min((W - 2 * px) / Math.max(x1 - x0, 400), (H - 2 * py) / Math.max(y1 - y0, 400)) };
+  const view = (r) => { const s = Math.min((W - r - 2 * px) / Math.max(x1 - x0, 400), (H - 2 * py) / Math.max(y1 - y0, 400)); return { x: (x0 + x1) / 2 + r / 2 / s, y: (y0 + y1) / 2, s }; };
+  // The map's buttons stand down the right side. When they would cover part of it (Norfork Dam), it is drawn beside them instead.
+  const v = view(0), S = toScreen(v, W, H);
+  return pts.some((p) => { const [x, y] = S(p); return x > W - BUTTONS[0] - 12 && y < BUTTONS[1]; }) ? view(BUTTONS[0] - px / 2) : v;
 }
+/** The room the map's buttons take in its upper right corner. */
+export const BUTTONS = [58, 292];
 export const toScreen = (v, W, H) => (p) => [(p[0] - v.x) * v.s + W / 2, (p[1] - v.y) * v.s + H / 2];
 
 // ---------- placing symbols and names ----------
@@ -218,7 +224,8 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   const line = half > 14 ? [] : sample(scene.river, S, W, H, 7).map(([x, y]) => around(x, y, half + 1));
   for (const { pts } of areas) sample(pts, S, W, H, 7).forEach(([x, y]) => line.push(around(x, y, half + 5)));
   const free = (b) => b[0] >= 4 && b[1] >= 4 && b[2] <= W - 4 && b[3] <= H - 4
-    && !taken.some((o) => hits(b, o)) && !line.some((o) => hits([b[0] + 1, b[1] + 2, b[2] - 1, b[3] - 2], o));
+    && !taken.some((o) => hits(b, o)) && !line.some((o) => hits([b[0] + 1, b[1] + 2, b[2] - 1, b[3] - 2], o))
+    && (far || !labels.some((l) => l.box && hits([b[0] - 5, b[1] - 6, b[2] + 5, b[3] + 6], l.box)));   // from far out, names also keep a little air between them
 
   const clear = (boxes) => !boxes.some((b) => taken.some((o) => hits(b, o)));
   /** A name beside its symbol: right, left, corners, above, below; then further out with a thin leader. */
@@ -292,7 +299,7 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   const dam = markers.find((k) => k.kind === 'dam' && !k.p);
   const sel = markers.find((k) => k.sel);
   if (sel) label(sel, { force: true });
-  if (dam) name(scene.m.damLabel || `${scene.m.name} Dam`, dam.x, dam.y, dam.r, 'dam', {}, { force: true });
+  if (dam) name(scene.m.damLabel || `${scene.m.name} Dam`, dam.x, dam.y, dam.r, 'dam', {}, { force: !sel });   // a chosen place beside it takes the room
   // Regulation areas are named before any access point, so a colored band is not left unexplained.
   const nameArea = ({ a, pts }, search) => {
     if (ppm < 30 || !pts.length || (a.toMile - a.fromMile) * ppm < 12) return true;   // the 100 yards below a dam are named close in; until then a tap names them
@@ -309,7 +316,9 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   const shut = areas.filter((q) => q.a.kind === 'closed'), rest = areas.filter((q) => q.a.kind !== 'closed');
   shut.forEach((q) => nameArea(q, 150));
   rest.filter((q) => !nameArea(q, 0)).forEach((q) => nameArea(q, 150));
-  const picked = markers.filter((k) => k.p && !k.sel);
+  // "Wildcat Shoals" right beside "Wildcat Shoals Access" says the same thing twice: the shoal keeps its symbol, and its name waits until closer in.
+  const twice = (k) => ppm < CLOSE && ['shoal', 'landmark'].includes(k.kind) && markers.some((o) => o !== k && o.p && o.p.name.startsWith(k.p.name.replace(/s$/, '')) && Math.hypot(o.x - k.x, o.y - k.y) < 60);
+  const picked = markers.filter((k) => k.p && !k.sel && !twice(k));
   // Youth water before ramps: its name is a rule, not only a place.
   picked.filter((k) => k.kind === 'youth').forEach((k) => label(k));
   picked.filter((k) => k.kind === 'dam' || k.kind === 'ramp').forEach((k) => label(k));
