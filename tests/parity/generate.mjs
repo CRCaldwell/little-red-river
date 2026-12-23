@@ -24,10 +24,16 @@ function add(name, feed, { now = NOW, want = { id: 'greers_ferry', name: 'Greers
       status: st, text: gen.statusText[st], observed: gen.observedText(f), caution: gen.caution(f),
       release: rel.cfs, releaseSub: rel.sub, releaseParts: rel.parts, gen: c.gen_mwh, units: c.units_equiv, lake: c.lake_ft, tailwater: c.tailwater_ft,
       next: gen.windowSummary(gen.nextGeneration(f)), lowWater: river.lowWater(f, st), today: cells(day(0)), tomorrow: cells(day(1)),
-      calm: [0, 1].map((n) => feedCheck.calmHours(f, day(n))), outlook, historyHours: f.hourly.rows.length, historyKnown: f.hourly.rows.filter((r) => r[1] !== null).length,
+      calm: [0, 1].map((n) => feedCheck.calmHours(f, day(n))), outlook, gaps: [0, 1].map((n) => gen.dayGap(f, day(n))), oldSchedule: gen.oldScheduleNote(f), check: [0, 1].map((n) => gen.scheduleCheck(f, day(n))?.text ?? null),
+      strip: [...river.twoDayStrip(f).matchAll(/<p class="unk">([^<]*)<\/p>/g)].map((m) => m[1]),
+      missing: missing(f), historyHours: f.hourly.rows.length, historyKnown: f.hourly.rows.filter((r) => r[1] !== null).length,
     };
   }
   cases.push({ name, now: iso(now), id: want.id, damName: want.name, feed: raw, expect });
+}
+function missing(f) {
+  const g = river.genGaps(f.hourly.rows.map((r) => ({ t: Date.parse(r[0]), gen: r[1] })), true);
+  return g.length ? river.gapText(g, true) : '';
 }
 const river_ = { norfork: { id: 'norfork', name: 'Norfork', river: 'North Fork River' }, beaver: { id: 'beaver', name: 'Beaver', river: 'White River (Beaver tailwater)' }, bull_shoals: { id: 'bull_shoals', name: 'Bull Shoals', river: 'White River' } };
 const at = (o, extra) => add(o.name, makeFeed({ dam: o.dam, ...o.feed }), { want: river_[o.dam], ...extra });
@@ -78,6 +84,36 @@ add('likely units, two stretches', makeFeed({ schedule: [], forecast: [0, 1, 2, 
 add('odds outside 0 to 1, bad date', makeFeed({ schedule: [{ date: 'soon', scheduled_mw: flat(0) }], forecast: [{ date: day(0), p_generate: 7, hourly_p: flat(-1), likely_units: flat(null) }] }));
 { const f = makeFeed({ gens: [0, 0, 0, 0, 0, 0] }); f.hourly.rows.splice(20, 3); f.hourly.rows.push('junk', null, ['not a time', 1]); add('missing and broken history rows', f); }
 { const f = makeFeed(); f.flies = 'none'; f.fly_report = [1]; f.forecast[0].gen_window = 'late'; add('damaged optional parts keep the readings', f); }
+// S-07 and B3-WEB-01: when SWPA's schedule was last checked
+const YESTERDAY = '2026-12-21T17:00:00-06:00';
+const sixPm = (times) => makeFeed({ schedule: [0, 1].map((n) => ({ date: day(n), scheduled_mw: flat(0).map((v, h) => (n === 0 && h === 18 ? 48 : 0)), ...times })) });
+add('schedule last checked yesterday', sixPm({ fetched_at: YESTERDAY, checked_at: YESTERDAY }));
+add('old schedule, rechecked now', sixPm({ fetched_at: YESTERDAY, checked_at: '2026-12-22T16:50:00-06:00' }));
+add('older feed, schedule first seen two hours ago', sixPm({ checked_at: undefined, fetched_at: '2026-12-22T15:00:00-06:00' }));
+add('older feed, schedule first seen yesterday', sixPm({ checked_at: undefined, fetched_at: YESTERDAY }));
+add('schedule never checked', sixPm({ checked_at: undefined }));
+add('schedule check later than the feed', sixPm({ fetched_at: YESTERDAY, checked_at: '2026-12-22T17:30:00-06:00' }));
+{ const f = sixPm({ checked_at: '2026-12-22T17:30:00-06:00' }); f.generated_at = '2026-12-22T17:30:00-06:00'; add('schedule check in the future of this device', f); }
+{ const f = sixPm({ checked_at: '2026-12-22T17:30:00-06:00', fetched_at: YESTERDAY }); delete f.generated_at; add('schedule check in the future, feed has no time', f); }
+add('unverified day of zeros', makeFeed({ schedule: [0, 1].map((n) => ({ date: day(n), scheduled_mw: flat(0), checked_at: YESTERDAY })) }));
+add('only tomorrow unverified', makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0) }, { date: day(1), scheduled_mw: flat(0).map((v, h) => (h === 6 ? 96 : 0)), checked_at: YESTERDAY }] }));
+add('schedule verified at noon, page open', sixPm({ checked_at: '2026-12-22T14:00:00-06:00' }), { now: NOW + 60e3 });
+// S-08 and B3-WEB-02: the forecast is never "off", and the daily and hourly odds are never mixed
+const ahead = (o) => [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), p_generate: 0.2, hourly_p: flat(0.1), ...o }));
+const todayOnly = [{ date: day(0), scheduled_mw: flat(0) }];
+add('20% for the day, 40% in one hour', makeFeed({ schedule: todayOnly, forecast: ahead({ hourly_p: flat(0.1).map((v, h) => (h === 9 ? 0.4 : v)) }) }));
+add('20% for the day, no hour likelier', makeFeed({ schedule: todayOnly, forecast: ahead({}) }));
+add('hourly odds only', makeFeed({ schedule: [], forecast: ahead({ p_generate: null, hourly_p: flat(0.4) }) }));
+add('odds under one percent', makeFeed({ schedule: todayOnly, forecast: ahead({ p_generate: 0.003, hourly_p: flat(0.001) }) }));
+add('some hourly odds missing', makeFeed({ schedule: todayOnly, forecast: ahead({ hourly_p: flat(0.1).map((v, h) => (h === 9 ? null : v)) }) }));
+add('no hour predicted, day likely', makeFeed({ schedule: todayOnly, forecast: ahead({ p_generate: 0.83, hourly_p: flat(0.45), likely_units: flat(0) }) }));
+add('schedule for today, no forecast', makeFeed({ schedule: todayOnly, forecast: [] }));
+add('whole week scheduled at zero', makeFeed({ schedule: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), scheduled_mw: flat(0) })) }));
+add('our forecast names a run later today', makeFeed({ schedule: [], forecast: ahead({ p_generate: 0.8, likely_units: flat(0).map((v, h) => (h === 19 ? 1 : 0)) }) }));
+// S-05: a total in the history that only repeats the turbine flow
+const last = (...rows) => { const f = makeFeed({ dam: 'norfork', gens: [36, 36, 36], turbine: 2900, spill: null, release: null }), t = f.hourly.rows.at(-2)[0]; f.hourly.rows.splice(-2, 1, ...rows.map((r) => [t, ...r])); return f; };
+add('history total that is only the turbines', last([36, 2903, null, 2903, 552, 370]), { want: river_.norfork });
+add('the same total split over two rows of one hour', last([36, 2903, null, null, 552, 370], [36, null, null, 2903, 552, 370]), { want: river_.norfork });
 // S-02: another river's file
 add('wrong river', makeFeed({ dam: 'bull_shoals' }));
 { const f = makeFeed(); f.dam.name = 'Bull Shoals'; add('right id, wrong name', f); }

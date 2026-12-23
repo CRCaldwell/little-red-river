@@ -4,9 +4,12 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 
 /**
  * Reads the shared feed. Each file is cached on disk, so the app opens instantly and still works with
@@ -66,13 +69,26 @@ class FeedRepository(
     suspend fun waterTemp(id: String): WaterTemp? = runCatching { json.decodeFromString<WaterTemp>(text("water_temp/$id.json", true, 3600_000L).value) }.getOrNull()
     suspend fun gauge(site: String): GaugeFile? = runCatching { json.decodeFromString<GaugeFile>(text("gauges/$site.json", true).value) }.getOrNull()
 
-    /** Live NWS alerts for a point; empty when offline. */
-    suspend fun alerts(lat: Double?, lon: Double?): List<AlertProps> = withContext(Dispatchers.IO) {
-        if (lat == null || lon == null) return@withContext emptyList()
-        runCatching {
-            val t = alertFetcher(String.format(java.util.Locale.US, "https://api.weather.gov/alerts/active?point=%.4f,%.4f", lat, lon))
-            json.decodeFromString<AlertList>(t).features.map { it.properties }
-        }.getOrDefault(emptyList())
+    /** NWS warnings for a point. Only a complete, readable answer counts as an answer ([Alerts.current]); otherwise these
+     *  are the last warnings seen that have not ended, with the time they were seen. */
+    suspend fun alerts(lat: Double?, lon: Double?): Alerts = withContext(Dispatchers.IO) {
+        val now = Clock.now()
+        if (lat == null || lon == null) return@withContext Alerts(false, now)
+        val at = String.format(java.util.Locale.US, "%.4f,%.4f", lat, lon)
+        val saved = File(cacheDir, "alerts_$at.json")
+        try {
+            val features = (json.parseToJsonElement(alertFetcher("https://api.weather.gov/alerts/active?point=$at")) as JsonObject)["features"] as JsonArray
+            val list = features.map { json.decodeFromJsonElement(AlertFeature.serializer(), it).properties }
+            check(list.all { it.event.isNotBlank() }) { "unreadable answer" }
+            runCatching { cacheDir.mkdirs(); saved.writeText(json.encodeToString(SavedAlerts.serializer(), SavedAlerts(now.toEpochMilli(), list))) }
+            Alerts(true, now, list)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val seen = runCatching { json.decodeFromString<SavedAlerts>(saved.readText()) }.getOrNull()?.takeIf { it.at <= now.toEpochMilli() + 5 * 60_000L }
+                ?: return@withContext Alerts(false, now)
+            // A saved warning is kept until its own end time; one without an end time, for a day.
+            Alerts(false, Instant.ofEpochMilli(seen.at), seen.list.filter { (FeedCheck.time(it.ends)?.toEpochMilli() ?: (seen.at + 86_400_000L)) > now.toEpochMilli() })
+        }
     }
 
     suspend fun jsonFile(path: String, maxAgeMs: Long = 3600_000L): kotlinx.serialization.json.JsonObject? =

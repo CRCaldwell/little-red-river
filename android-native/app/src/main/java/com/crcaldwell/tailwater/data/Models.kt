@@ -83,7 +83,8 @@ data class ScheduleDay(
     @SerialName("scheduled_mwh") val scheduledMwh: Double? = null,
     @SerialName("actual_mwh") val actualMwh: List<Double?> = emptyList(),
     val versions: Int? = null,
-    @SerialName("fetched_at") val fetchedAt: String? = null,
+    /** When SWPA's page was last read successfully, worked out by FeedCheck. Null = nobody can say. */
+    val checked: String? = null,
 )
 
 @Serializable
@@ -211,15 +212,18 @@ data class Period(
     val windDirection: String? = null,
 )
 
-/** NWS active alerts (GeoJSON). */
-@Serializable
-data class AlertList(val features: List<AlertFeature> = emptyList())
+/** NWS warnings: [current] = the National Weather Service answered at [at]; otherwise [list] was saved then. */
+data class Alerts(val current: Boolean, val at: java.time.Instant, val list: List<AlertProps> = emptyList())
 
+@Serializable
+data class SavedAlerts(val at: Long, val list: List<AlertProps>)
+
+/** One NWS active alert (GeoJSON). */
 @Serializable
 data class AlertFeature(val properties: AlertProps = AlertProps())
 
 @Serializable
-data class AlertProps(val event: String = "", val headline: String? = null, val description: String? = null, val instruction: String? = null)
+data class AlertProps(val event: String = "", val headline: String? = null, val description: String? = null, val instruction: String? = null, val ends: String? = null)
 
 /** Water temperature normals (water_temp/<id>.json). */
 @Serializable

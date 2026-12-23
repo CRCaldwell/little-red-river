@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Phishing
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -81,7 +80,11 @@ import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.hourLabel
 import com.crcaldwell.tailwater.data.calmHours
+import com.crcaldwell.tailwater.data.dayGap
 import com.crcaldwell.tailwater.data.dayHours
+import com.crcaldwell.tailwater.data.gapText
+import com.crcaldwell.tailwater.data.genGaps
+import com.crcaldwell.tailwater.data.scheduleCheck
 import com.crcaldwell.tailwater.data.stretches
 import com.crcaldwell.tailwater.ui.UnknownText
 import com.crcaldwell.tailwater.data.hours
@@ -170,7 +173,7 @@ fun ScheduleTab(f: DamFeed) {
                     val sub = if (on) Color.Black.copy(alpha = 0.7f) else Tw.mut
                     Text(if (d == today) "TODAY" else fd(d, "EEE").uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = sub, maxLines = 1)
                     Text("${d.dayOfMonth}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c)
-                    Text(when { tot == null -> "–"; tot > 0 -> (if (holes) "≥" else "") + fmt(tot); holes -> "?"; else -> "off" }, fontSize = 10.sp, maxLines = 1,
+                    Text(when { tot == null -> "–"; tot > 0 -> (if (holes) "≥" else "") + fmt(tot); holes || (d >= today && f.scheduleCheck(d)?.old == true) -> "?"; else -> "off" }, fontSize = 10.sp, maxLines = 1,
                         color = if (on) sub else if ((tot ?: 0.0) > 0) Tw.gen else Tw.mut)
                 }
             }
@@ -178,6 +181,11 @@ fun ScheduleTab(f: DamFeed) {
         val m = mwOf(sel)
         val day = days[sel.toString()]
         if (m != null) {
+            // A day that is over can no longer change.
+            if (sel >= today) f.scheduleCheck(sel)?.let { c ->
+                if (c.old) Text(c.text, fontSize = 14.sp, color = Tw.warnInk, modifier = Modifier.fillMaxWidth().panel(12.dp, Tw.soon.copy(alpha = 0.35f)).padding(horizontal = 14.dp, vertical = 12.dp))
+                else NoteText(c.text)
+            }
             DayChart(f, sel, m, day?.actualMwh, day?.versions)
             HourByHour(f, sel, m, day?.actualMwh)
             Reliability(f)
@@ -206,27 +214,32 @@ private fun WeekArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, ena
 @Composable
 private fun NoSchedule(sel: LocalDate, f: DamFeed) {
     val t = Clock.today()
+    @Composable fun gap() = UnknownText(f.dayGap(sel) + ".", Modifier.padding(top = 6.dp))
     when {
         f.schedule.isEmpty() && sel >= t -> {
             Text("Schedule unavailable", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("This does not mean the dam will be off. The app checks again every time it refreshes.", color = Tw.mut, modifier = Modifier.padding(top = 6.dp))
+            gap()
         }
         sel > t -> {
             Text("No schedule posted yet", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("SWPA usually posts each day's schedule the day before, and posts the weekend and Monday on Friday. The app checks SWPA every time it refreshes.", color = Tw.mut, modifier = Modifier.padding(top = 6.dp))
-            f.forecast.firstOrNull { it.date == sel.toString() && it.pGenerate != null }?.let { Text("Our forecast: ${pct(it.pGenerate)} chance of generation. See the Generation tab for the hour-by-hour odds.", color = Tw.mut, modifier = Modifier.padding(top = 6.dp)) }
+            gap()
+            Text("See the Generation tab for the hour-by-hour odds.", color = Tw.mut, modifier = Modifier.padding(top = 6.dp))
         }
         sel == t -> {
             Text("SWPA hasn't posted today's schedule yet.", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("Check back later, or see the Generation tab for our forecast.", color = Tw.mut, modifier = Modifier.padding(top = 6.dp))
+            gap()
         }
         else -> Text("No SWPA schedule saved for this day. SWPA overwrites each day's page a week later, and this app only has the days it saved.", color = Tw.mut)
     }
 }
 
-/** Scheduled MW (wide, orange) with the Corps' metered value (narrow, blue) over it. */
+/** Scheduled MW (wide, orange) with the Corps' metered value (narrow, blue) over it. An hour nobody has reported is a
+ *  full-height grey block, wide for the schedule and narrow for the meter, so it can't be read as zero. */
 @Composable
-private fun DayChart(f: DamFeed, sel: LocalDate, m: List<Double?>, act: List<Double?>?, versions: Int?) {
+internal fun DayChart(f: DamFeed, sel: LocalDate, m: List<Double?>, act: List<Double?>?, versions: Int?) {
     val acts = act.orEmpty()
     val max = maxOf(1.0, m.maxOf { it ?: 0.0 }, acts.filterNotNull().maxOrNull() ?: 0.0)
     val nice = ceil(max / 20) * 20
@@ -234,23 +247,29 @@ private fun DayChart(f: DamFeed, sel: LocalDate, m: List<Double?>, act: List<Dou
     val tm = rememberTextMeasurer()
     val metered = acts.filterNotNull()
     val missing = m.count { it == null }
+    // Only an hour that has ended can lack a metered reading.
+    val unread = (0 until if (isToday) Clock.hour() else if (sel < Clock.today()) 24 else 0).filter { acts.getOrNull(it) == null }
     SectionCard(longDate(sel), if (sel > Clock.today()) "SWPA schedule, MW per hour" else "Scheduled vs. metered, MW per hour", icon = Icons.Outlined.CalendarMonth) {
         Canvas(Modifier.fillMaxWidth().height(220.dp)) {
             val L = 30.dp.toPx(); val B = 20.dp.toPx(); val cw = (size.width - L) / 24
             fun y(v: Double) = ((size.height - B) - (v / nice) * (size.height - B - 8.dp.toPx())).toFloat()
             for (g in 0..4) { val v = nice / 4 * g; drawLine(Color.White.copy(alpha = 0.08f), Offset(L, y(v)), Offset(size.width, y(v)), 1f); label(tm, fmt(v), L - 4.dp.toPx(), y(v), TextAlign.End) }
             for (h in 0 until 24 step 3) label(tm, hourLabel(h), L + cw * (h + 0.5f), size.height - 7.dp.toPx())
-            m.forEachIndexed { h, v -> if (v != null && v > 0) drawRect(Tw.gen, Offset(L + cw * (h + 0.08f), y(v)), Size(cw * 0.84f, y(0.0) - y(v))) }
+            fun gap(h: Int, at: Float, w: Float) = drawRect(Tw.missing, Offset(L + cw * (h + at), y(nice)), Size(cw * w, y(0.0) - y(nice)))
+            m.forEachIndexed { h, v -> if (v == null) gap(h, 0.08f, 0.84f) else if (v > 0) drawRect(Tw.gen, Offset(L + cw * (h + 0.08f), y(v)), Size(cw * 0.84f, y(0.0) - y(v))) }
             acts.forEachIndexed { h, v -> if (v != null && v > 0) drawRect(Tw.lakeEdge, Offset(L + cw * (h + 0.34f), y(v)), Size(cw * 0.32f, y(0.0) - y(v))) }
+            // Over the scheduled bar, so a run on the schedule never hides that its reading is missing.
+            unread.forEach { gap(it, 0.34f, 0.32f) }
             if (isToday) { val x = L + cw * (Clock.hour() + 0.5f); drawLine(Color.White.copy(alpha = 0.6f), Offset(x, 4.dp.toPx()), Offset(x, size.height - B), 1.5.dp.toPx()) }
         }
-        LegendRow(listOf(Tw.gen to "SWPA schedule", Tw.lakeEdge to "Actual (Corps)"))
+        LegendRow(listOf(Tw.gen to "SWPA schedule", Tw.lakeEdge to "Actual (Corps)", Tw.missing to "Missing"))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Total", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(Modifier.weight(1f))
-            Text("${if (missing > 0) "at least " else ""}${fmt(m.sumOf { it ?: 0.0 })} MWh scheduled" + if (metered.isNotEmpty()) " · ${fmt(metered.sum())} actual" else "", fontSize = 14.sp, color = Tw.mut)
+            Text("${if (missing > 0) "at least " else ""}${fmt(m.sumOf { it ?: 0.0 })} MWh scheduled" + if (metered.isNotEmpty()) " · ${fmt(metered.sum())} actual" + (if (unread.isNotEmpty()) " (${unread.size} h missing)" else "") else "", fontSize = 14.sp, color = Tw.mut)
         }
         if (missing > 0) UnknownText("$missing hour${if (missing == 1) " is" else "s are"} missing from this schedule. That does not mean the dam will be off.", Modifier.padding(top = 6.dp))
+        if (unread.isNotEmpty()) UnknownText("${unread.size} hour${if (unread.size == 1) " has" else "s have"} no metered reading (narrow grey bars). That does not mean zero.", Modifier.padding(top = 6.dp))
         if ((versions ?: 0) > 1) NoteText("SWPA revised this schedule ${versions!! - 1} time(s); showing the latest.")
     }
 }
@@ -294,7 +313,7 @@ private fun Reliability(f: DamFeed) {
     }
 }
 
-private fun shareText(f: DamFeed, sel: LocalDate, m: List<Double?>): String {
+internal fun shareText(f: DamFeed, sel: LocalDate, m: List<Double?>): String {
     val unit = f.dam.unitMw
     val holes = m.any { it == null }
     val runs = mutableListOf<String>()
@@ -308,7 +327,9 @@ private fun shareText(f: DamFeed, sel: LocalDate, m: List<Double?>): String {
             runs += "${hourLabel(s!!)}–${hourLabel(e % 24)}$u"; s = null
         }
     }
-    return "${f.dam.name} Dam (${f.dam.river}), ${longDate(sel)}: ${when { runs.isNotEmpty() -> "generation " + runs.joinToString(", "); holes -> "schedule incomplete"; m.sumOf { it ?: 0.0 } > 0 -> "low output only (under half a unit)"; else -> "no generation scheduled" }}.${if (runs.isNotEmpty() && holes) " Some hours are missing from this schedule." else ""} SWPA schedule, via Arkansas Tailwaters."
+    val plan = "${when { runs.isNotEmpty() -> "generation " + runs.joinToString(", "); holes -> "schedule incomplete"; m.sumOf { it ?: 0.0 } > 0 -> "low output only (under half a unit)"; else -> "no generation scheduled" }}.${if (runs.isNotEmpty() && holes) " Some hours are missing from this schedule." else ""}"
+    val check = if (sel >= Clock.today()) f.scheduleCheck(sel) else null // an unverified schedule says so before it says anything else
+    return "${f.dam.name} Dam (${f.dam.river}), ${longDate(sel)}: ${if (check?.old == true) "${check.text} It showed $plan" else plan + (check?.let { " ${it.text}." } ?: "")} SWPA schedule, via Arkansas Tailwaters."
 }
 
 // ---------- Generation outlook (the Apple apps' ForecastView) ----------
@@ -363,7 +384,7 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
         } else UnknownText("Hourly forecast unavailable.")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { listOf("12a", "6a", "12p", "6p", "12a").forEach { Text(it, fontSize = 9.sp, color = Tw.mut) } }
         Row(Modifier.fillMaxWidth()) {
-            f.calmHours(date)?.let { "Likely calm ${hourLabel(it.first)}–${hourLabel(it.second + 1)}" }?.let { Icon(Icons.Outlined.Phishing, null, tint = Tw.mut, modifier = Modifier.size(13.dp)); Text(" $it", fontSize = 12.sp, color = Tw.mut) }
+            f.calmHours(date)?.let { "No generation scheduled ${hourLabel(it.first)}–${hourLabel(it.second + 1)}" }?.let { Icon(Icons.Outlined.CalendarMonth, null, tint = Tw.mut, modifier = Modifier.size(13.dp)); Text(" $it", fontSize = 12.sp, color = Tw.mut) }
             Spacer(Modifier.weight(1f))
             rain?.let { r -> Icon(Icons.Outlined.Cloud, null, tint = Tw.mut, modifier = Modifier.size(13.dp)); Text(" ${String.format(Locale.US, "%.2f", r.rainIn ?: 0.0)} in (${r.pop ?: 0}%)", fontSize = 12.sp, color = Tw.mut) }
         }
@@ -377,7 +398,8 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
             Text("Likely ${if (most > 1) "up to " else ""}${units(most)}, ${stretches(on)} (${on.size} h)", fontWeight = FontWeight.SemiBold)
             val levels = on.map { lu[it]!! }.distinct().sortedDescending()
             if (levels.size > 1) NoteText(levels.joinToString(" · ") { n -> "${units(n)}: ${on.count { lu[it] == n }} h" })
-        } else if (known == 24 && !scheduled) Text("Likely no generation", fontWeight = FontWeight.SemiBold)
+        } else if (known == 24 && !scheduled) Text("No hours of generation predicted", fontWeight = FontWeight.SemiBold)
+        f.dayGap(date).takeIf { it.isNotEmpty() }?.let { UnknownText("$it.") }
         if (known in 1..23) UnknownText("Some hours are missing from this forecast.")
         if (known > 0) Text("Based on the recent pattern. It is often off by a few unit-hours.", fontSize = 11.sp, color = Tw.mut)
         else if ((d.pGenerate ?: 0.0) >= 0.3 && d.expectedMwh != null) NoteText("If they run: about ${fmt(d.expectedMwh)} MWh expected")
@@ -449,7 +471,7 @@ fun ListRow(a: String, b: String, c: String) {
 // ---------- Lake: 30 days / 1 year / 5 years / All, as on the Apple apps ----------
 
 private val RANGES = listOf(Triple("month", "30 days", 30), Triple("year", "1 year", 365), Triple("five", "5 years", 1826), Triple("all", "All", null))
-private data class Pt(val t: Long, val lake: Double?, val gen: Double?)
+internal data class Pt(val t: Long, val lake: Double?, val gen: Double?)
 
 @Composable
 fun LakeTab(f: DamFeed) {
@@ -479,7 +501,7 @@ fun LakeTab(f: DamFeed) {
         }
         if (range != "month" && history == null) Text("Loading history…", color = Tw.mut)
         SectionCard("${f.dam.name} Lake level", icon = Icons.Filled.Straighten) { LakeLine(pts.filter { it.lake != null }, f.dam.topConservationFt) }
-        SectionCard("Generation (${if (range == "month") "hourly" else "daily"} MWh)", icon = Icons.Filled.Bolt) { GenBars(pts) }
+        SectionCard("Generation (${if (range == "month") "hourly" else "daily"} MWh)", icon = Icons.Filled.Bolt) { GenBars(pts, range == "month") }
         NoteText("Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.")
     }
 }
@@ -514,23 +536,26 @@ private fun LakeLine(pts: List<Pt>, top: Double?) {
     }
 }
 
+/** Generation over time. Hours or days without a reading are full-height grey blocks, so a gap never looks like zero. */
 @Composable
-private fun GenBars(pts: List<Pt>) {
+internal fun GenBars(pts: List<Pt>, hourly: Boolean) {
     if (pts.isEmpty()) return
     val tm = rememberTextMeasurer()
+    val gaps = remember(pts, hourly) { genGaps(pts.map { it.t to it.gen }, hourly) }
     Canvas(Modifier.fillMaxWidth().height(160.dp)) {
         val L = 40.dp.toPx(); val B = 18.dp.toPx(); val cw = size.width - L
         val max = maxOf(1.0, pts.maxOf { it.gen ?: 0.0 })
         val t0 = pts.first().t; val t1 = pts.last().t
-        val bw = maxOf(0.6f, cw / pts.size)
+        val step = if (hourly) 3_600_000L else 86_400_000L
+        val bw = maxOf(0.6f, cw / ((t1 - t0) / step + 1))
+        fun x(t: Long) = L + ((t - t0).toFloat() / (t1 - t0).coerceAtLeast(1)) * (cw - bw)
         fun y(v: Double) = (6.dp.toPx() + (1 - v / max) * (size.height - B - 6.dp.toPx())).toFloat()
         for (i in 0..2) { val v = max * i / 2; drawLine(Color.White.copy(alpha = 0.08f), Offset(L, y(v)), Offset(size.width, y(v)), 1f); label(tm, fmt(v), L - 4.dp.toPx(), y(v), TextAlign.End) }
-        pts.filter { (it.gen ?: 0.0) > 0 }.forEach { p ->
-            val x = L + ((p.t - t0).toFloat() / (t1 - t0).coerceAtLeast(1)) * (cw - bw)
-            drawRect(Tw.gen, Offset(x, y(p.gen!!)), Size(bw, y(0.0) - y(p.gen)))
-        }
+        gaps.forEach { drawRect(Tw.missing, Offset(x(it.start), y(max)), Size(x(it.end - step) - x(it.start) + bw, y(0.0) - y(max))) }
+        pts.filter { (it.gen ?: 0.0) > 0 }.forEach { p -> drawRect(Tw.gen, Offset(x(p.t), y(p.gen!!)), Size(bw, y(0.0) - y(p.gen))) }
         for (i in 0..4) { val t = t0 + (t1 - t0) * i / 4; label(tm, xTickLabel(t, t1 - t0), L + cw * i / 4, size.height - 6.dp.toPx(), if (i == 0) TextAlign.Start else if (i == 4) TextAlign.End else TextAlign.Center) }
     }
+    if (gaps.isNotEmpty()) UnknownText(gapText(gaps, hourly), Modifier.padding(top = 6.dp))
 }
 
 // ---------- Data: the raw hourly table, with CSV export ----------

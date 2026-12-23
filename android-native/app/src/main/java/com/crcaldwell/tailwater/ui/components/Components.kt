@@ -123,7 +123,7 @@ fun GenStrip(f: DamFeed, height: Dp, modifier: Modifier = Modifier) {
         var x = 0f
         var nowX = -1f
         cells.forEachIndexed { i, c ->
-            // Unknown hours are a full-height grey block and hours with only odds a grey bar as high as the odds: neither looks like "off".
+            // Unknown hours are a full-height grey block and hours only our forecast covers a grey bar as high as the odds: neither looks like "off".
             val h = when {
                 c.unknown -> bh
                 c.chance -> 3.dp.toPx() + (bh - 3.dp.toPx()) * (c.p ?: 0.0).toFloat()
@@ -148,7 +148,7 @@ fun GenStrip(f: DamFeed, height: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** What the strip's bars can't say: missing hours, and hours we only have the odds for. */
+/** What the strip's bars can't say: missing hours, days without a confirmed schedule, and an old schedule. */
 @Composable
 fun StripNotes(f: DamFeed) {
     LocalTick.current

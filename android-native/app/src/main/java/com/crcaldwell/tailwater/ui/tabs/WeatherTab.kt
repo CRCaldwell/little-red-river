@@ -81,6 +81,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.crcaldwell.tailwater.ui.RefreshLoop
+import androidx.compose.foundation.border
+import com.crcaldwell.tailwater.data.clock
+import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.Alerts
 import com.crcaldwell.tailwater.data.AlertProps
 import com.crcaldwell.tailwater.data.CENTRAL
 import com.crcaldwell.tailwater.data.DamFeed
@@ -137,25 +142,39 @@ fun WeatherTab(id: String, lat: Double?, lon: Double?) {
     }
 }
 
-/** Live NWS alerts for a point, shown at the top of Now and Weather (the Apple apps' AlertsBanner). */
+/** Live NWS alerts for a point, shown at the top of Now and Weather (the Apple apps' AlertsBanner). "No active warnings
+ *  reported" needs a good answer from the National Weather Service; without one the page says so. */
 @Composable
 fun AlertsBanner(lat: Double?, lon: Double?) {
     val repo = LocalRepo.current
-    val alerts by produceState(emptyList<AlertProps>(), lat, lon) { value = repo?.alerts(lat, lon) ?: emptyList() }
-    if (alerts.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { alerts.forEach { AlertCard(it) } }
+    val ctx = LocalContext.current
+    var alerts by remember(lat, lon) { mutableStateOf<Alerts?>(null) } // never another river's warnings
+    RefreshLoop(lat to lon) { alerts = repo?.alerts(lat, lon) ?: Alerts(false, Clock.now()) }
+    val a = alerts
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            a == null -> Text("Checking for weather alerts…", fontSize = 13.sp, color = Tw.mut)
+            a.current && a.list.isEmpty() -> Text("No active warnings reported. National Weather Service, ${clock(a.at)}", fontSize = 13.sp, color = Tw.mut)
+            !a.current -> Column(Modifier.fillMaxWidth().panel(12.dp, Tw.soon.copy(alpha = 0.35f)).clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.weather.gov/lzk/"))) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text("Weather alerts unavailable. ${if (a.list.isNotEmpty()) "The saved warnings below may be out of date." else "There may be warnings this page can't show."} Check weather.gov.", fontSize = 14.sp, color = Tw.warnInk)
+            }
+        }
+        a?.list?.forEach { AlertCard(it, if (a.current) null else "Saved ${clock(a.at)} · not currently verified") }
+    }
 }
 
-/** Red banner; tap to expand (web: .alertban). */
+/** Red banner; tap to expand (web: .alertban). A saved warning ([old] says when) is duller and has a pink edge. */
 @Composable
-fun AlertCard(a: AlertProps) {
+fun AlertCard(a: AlertProps, old: String? = null) {
     var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFFA3262E), Color(0xFF6E1A24))))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (old == null) Modifier.background(Brush.linearGradient(listOf(Color(0xFFA3262E), Color(0xFF6E1A24))))
+            else Modifier.background(Color(0xFF3A2A2E)).border(1.dp, Color(0xFFD98A90), RoundedCornerShape(14.dp)))
         .clickable { open = !open }.padding(14.dp)) {
         Icon(Icons.Outlined.Warning, null, tint = Color.White, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Column {
             Text(a.event, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
+            old?.let { Text(it, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Tw.warnInk) }
             a.headline?.let { Text(it, fontSize = 14.sp, color = Color.White.copy(alpha = 0.9f)) }
             if (open) {
                 a.description?.let { Text(it, fontSize = 14.sp, color = Color.White, modifier = Modifier.padding(top = 8.dp)) }

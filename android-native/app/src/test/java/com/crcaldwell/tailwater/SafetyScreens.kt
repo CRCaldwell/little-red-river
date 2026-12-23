@@ -15,7 +15,22 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import com.crcaldwell.tailwater.data.Alerts
 import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.FeedCheck
+import com.crcaldwell.tailwater.data.scheduleFor
+import com.crcaldwell.tailwater.ui.tabs.DayChart
+import com.crcaldwell.tailwater.ui.tabs.GenBars
+import com.crcaldwell.tailwater.ui.tabs.Pt
+import com.crcaldwell.tailwater.ui.tabs.shareText
+import com.crcaldwell.tailwater.ui.theme.Tw
+import com.crcaldwell.tailwater.ui.theme.riskColor
 import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.ui.App
 import com.crcaldwell.tailwater.ui.theme.TailwatersTheme
@@ -52,6 +67,7 @@ class SafetyScreens {
     private var now = Instant.parse("2026-12-22T23:00:00Z")
     private val served = mutableMapOf<String, String>()
     private var online = true
+    private var alerts: () -> String = { "{\"features\":[]}" }
     private val cache = Files.createTempDirectory("feed").toFile()
 
     private fun resource(p: String) = javaClass.classLoader!!.getResource(p)?.readText()
@@ -69,7 +85,7 @@ class SafetyScreens {
             val path = url.removePrefix(FeedRepository.BASE)
             if (!online) error("timeout")
             served[path] ?: (if (path.startsWith("maps/")) resource("feed/$path") else null) ?: error("HTTP 404 for $path")
-        }, { "{\"features\":[]}" })
+        }, { alerts() })
         compose.setContent {
             TailwatersTheme {
                 androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides repo) {
@@ -213,5 +229,154 @@ class SafetyScreens {
         sees("Data delayed · observed at 4:00 PM (6 hours ago)")
         never("No generation observed", "Not generating")
         shot("offline_home")
+    }
+
+    private fun tab(name: String, index: Int) {
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(index)
+        compose.onAllNodesWithText(name).onFirst().performClick()
+    }
+    private val quiet = arrayOf("Likely calm", "Likely no generation", "None planned", "Nothing planned")
+
+    /** S-07 and B3-WEB-01: a schedule last checked yesterday says so everywhere; a check later than the feed is no check. */
+    @Test fun anOldScheduleSaysSo() {
+        val old = "Previously published schedule — verification unavailable. Last verified: Dec 21, 5:00 PM."
+        served["greers_ferry.json"] = case("schedule check later than the feed")
+        open()
+        sees(old)
+        sees("Today 6pm–7pm · 1 unit · schedule not verified")
+        shot("old_schedule_home")
+        openRiver()
+        sees(old)
+        sees("The schedule has not been verified.")
+        sees("Scheduled 1 unit, 6pm–7pm (not verified)")
+        never("Checked with SWPA", "No generation scheduled", *quiet)
+        shot("old_schedule_now")
+        tab("Schedule", 2)
+        sees("Hour by hour")
+        sees(old)
+        never("Checked with SWPA", "5:30")
+        shot("old_schedule_schedule")
+    }
+
+    /** S-07: the app stays open with no signal; the schedule stops counting as checked by itself. */
+    @Test fun scheduleAgesWhileTheAppStaysOpen() {
+        served["greers_ferry.json"] = case("old schedule, rechecked now")
+        open()
+        openRiver()
+        never("verification unavailable")
+        tab("Schedule", 2)
+        sees("Checked with SWPA: 4:50 PM")
+        online = false
+        now = now.plusSeconds(171 * 60) // 7:51 PM, one minute past three hours
+        compose.mainClock.advanceTimeBy(61_000)
+        sees("verification unavailable. Last verified: 4:50 PM.")
+        never("Checked with SWPA")
+    }
+
+    /** S-08 and B3-WEB-02: the day's odds are the daily figure, a likelier hour is named as an hour, and neither is "calm". */
+    @Test fun forecastIsNeverAQuietDay() {
+        served["greers_ferry.json"] = case("20% for the day, 40% in one hour")
+        open()
+        val gap = "Tomorrow: schedule unavailable; forecast generation probability 20% (highest hour 40%)"
+        sees(gap)
+        openRiver()
+        sees(gap)
+        sees("Possible generation · no confirmed schedule · highest hour 40%")
+        never("forecast generation probability 40%", *quiet)
+        shot("odds_now")
+        tab("Generation", 3)
+        sees(gap)
+        never(*quiet)
+        shot("odds_generation")
+    }
+
+    @Test fun sharedTextLeadsWithAnUnverifiedSchedule() {
+        val today = java.time.LocalDate.parse("2026-12-22")
+        fun text(name: String) = FeedCheck.parse(case(name), "greers_ferry").let { f -> shareText(f, today, f.scheduleFor(today)!!.scheduledMw) }
+        assertEquals("Greers Ferry Dam (Little Red River), Tuesday, December 22: Previously published schedule — verification unavailable. Last verified: Dec 21, 5:00 PM. It showed generation 6pm–7pm (1 units). SWPA schedule, via Arkansas Tailwaters.", text("schedule last checked yesterday"))
+        assertEquals("Greers Ferry Dam (Little Red River), Tuesday, December 22: generation 6pm–7pm (1 units). Checked with SWPA: 4:50 PM. SWPA schedule, via Arkansas Tailwaters.", text("old schedule, rechecked now"))
+    }
+
+    /** Low odds don't make a river safe, so no odds are green. */
+    @Test fun noOddsAreGreen() = (0..100).forEach { p -> riskColor(p / 100.0).let { c -> assertTrue("$p%: $c", c.green <= c.red || c.green <= c.blue) } }
+
+    /** The simulated feeds leave the dam's location out; warnings need one. */
+    private fun located(name: String) = case(name).replaceFirst("\"dam\":{", "\"dam\":{\"lat\":35.52,\"lon\":-91.99,")
+    private val warning = """{"features":[{"properties":{"event":"Flash Flood Warning","headline":"Flash Flood Warning until 9 PM","description":"Heavy rain.","ends":"2026-12-22T21:00:00-06:00"}}]}"""
+
+    /** S-09: "no warnings" needs an answer. Anything else says that alerts are unavailable. */
+    @Test fun failedAlertCheckIsNotNoWarnings() {
+        served["greers_ferry.json"] = located("fresh zero")
+        val repo = FeedRepository(cache, { error("unused") }, { alerts() })
+        val ask = { kotlinx.coroutines.runBlocking { repo.alerts(35.52, -91.99) } }
+        assertEquals(Alerts(true, now), ask())
+        for (bad in listOf<() -> String>({ error("HTTP 503") }, { "" }, { "<html>" }, { "[]" }, { "{}" }, { """{"title":"Not found"}""" }, { """{"features":null}""" }, { """{"features":[{"properties":{}}]}""" }, { """{"features":[{}]}""" })) {
+            alerts = bad
+            assertTrue(runCatching { bad() }.toString(), !ask().current)
+        }
+        assertTrue("no location", !kotlinx.coroutines.runBlocking { repo.alerts(null, -91.99) }.current)
+        alerts = { error("timeout") }
+        open()
+        openRiver()
+        sees("Weather alerts unavailable. There may be warnings this page can't show.")
+        never("No active warnings")
+        shot("alerts_failed_now")
+    }
+
+    /** S-09: a warning seen earlier stays, marked as not verified, until it ends; the next good answer clears it. */
+    @Test fun savedWarningIsKeptAndMarked() {
+        served["greers_ferry.json"] = located("fresh zero")
+        alerts = { warning }
+        open()
+        openRiver()
+        shot("alerts_now")
+        sees("Flash Flood Warning until 9 PM")
+        never("not currently verified", "Weather alerts unavailable", "No active warnings")
+        alerts = { error("timeout") }
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees("Weather alerts unavailable. The saved warnings below may be out of date.")
+        sees("Saved 5:00 PM · not currently verified")
+        sees("Flash Flood Warning until 9 PM")
+        shot("alerts_saved_now")
+        now = now.plusSeconds(4 * 3600 + 60)
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees("There may be warnings this page can't show.")
+        never("Flash Flood Warning until 9 PM")
+        alerts = { "{\"features\":[]}" }
+        compose.mainClock.advanceTimeBy(11 * 60_000L)
+        sees("No active warnings reported. National Weather Service, 9:01 PM")
+        never("Weather alerts unavailable")
+    }
+
+    /** B2-APL-04 on Android: a missing hour is a grey block, a measured zero is not, and a scheduled run doesn't hide it. */
+    @Test fun missingHoursAreGreyInTheCharts() {
+        val f = FeedCheck.parse(case("fresh zero"), "greers_ferry")
+        val day = java.time.LocalDate.parse("2026-12-21")
+        val run = List(24) { if (it in 6..8) 96.0 else 0.0 }
+        var chart by mutableStateOf<@Composable () -> Unit>({})
+        compose.setContent { TailwatersTheme { Surface(color = MaterialTheme.colorScheme.surface) { chart() } } }
+        /** Which parts of the width hold solid grey, from 0 to 1. */
+        fun grey(name: String, c: @Composable () -> Unit): List<Float> {
+            chart = c
+            compose.waitForIdle()
+            shot("chart_$name")
+            val view = (compose.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view
+            val px = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) }
+            return (0 until px.width).filter { x -> (0 until px.height).count { y -> px.getPixel(x, y) == Tw.missing.toArgb() } > 80 * 3 }.map { it.toFloat() / px.width }
+        }
+        val all = run
+        assertEquals(emptyList<Float>(), grey("schedule_full") { DayChart(f, day, run, all, null) })
+        val some = grey("schedule_missing") { DayChart(f, day, run, all.mapIndexed { h, v -> if (h == 5 || h == 7) null else v }, null) } // a zero hour and one under a full-height run
+        assertTrue(some.toString(), some.any { it in 0.27f..0.36f } && some.any { it in 0.36f..0.44f } && some.all { it in 0.27f..0.44f })
+        sees("2 hours have no metered reading (narrow grey bars). That does not mean zero.")
+        assertTrue(grey("schedule_hole") { DayChart(f, day, run.mapIndexed { h, v -> if (h == 12) null else v }, all, null) }.isNotEmpty())
+        val t0 = Instant.parse("2026-12-20T06:00:00Z").toEpochMilli()
+        val pts = List(48) { Pt(t0 + it * 3_600_000L, 455.0, if (it == 30) 96.0 else 0.0) }
+        assertEquals(emptyList<Float>(), grey("lake_full") { GenBars(pts, true) })
+        for (absent in listOf(false, true)) {
+            val gap = pts.mapIndexedNotNull { i, p -> if (i !in 12..23) p else if (absent) null else p.copy(gen = null) }
+            assertTrue("absent $absent", grey("lake_missing_$absent") { Column { GenBars(gap, true) } }.let { it.first() in 0.25f..0.4f && it.last() in 0.45f..0.6f })
+            sees("12 hours are missing a generation reading (shown grey): Dec 20 noon to Dec 21 12am. That does not mean zero.")
+        }
     }
 }
