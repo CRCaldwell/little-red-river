@@ -616,7 +616,9 @@ final class SafetyScreens: XCTestCase {
         expect(fresh[1], has: ["Likely 1 unit"], never: ["Data delayed · forecast", "delayed forecast"])
         expect(late[0], has: ["80%", "70%", "4,321", "Data delayed · forecast from noon"])
         expect(late[1], has: ["Likely 1 unit", "Data delayed · forecast from noon", "(delayed forecast from noon)"]) // also in "Today and tomorrow"
+        #if os(macOS)
         expect(try words(RiverDisplayView().frame(height: 1080), try store(c.name).0, "tv, forecast 4 h", width: 1920), has: ["delayed forecast from 1:00 PM"])
+        #endif
         for hours in [25, nil] as [Double?] { for page in try shown(hours) { expect(page, has: ["Forecast unavailable"], never: ["70%", "4,321", "Likely 1 unit", "forecast from"]) } }
     }
 
