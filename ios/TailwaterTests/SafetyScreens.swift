@@ -30,6 +30,17 @@ final class SafetyScreens: XCTestCase {
         return r
     }
 
+    /// An open screen redraws a moment after its data changes: reads it again until the new words are there, for up to
+    /// 50 tries, and returns the last reading either way.
+    private func redrawn<V: View>(_ r: ImageRenderer<V>, _ picture: String, until word: String) async throws -> String {
+        var text = try read(r, picture)
+        for _ in 0..<50 where !text.localizedCaseInsensitiveContains(word) {
+            try await Task.sleep(for: .milliseconds(20))
+            text = try read(r, picture)
+        }
+        return text
+    }
+
     private func read<V: View>(_ r: ImageRenderer<V>, _ picture: String) throws -> String {
         let image = try XCTUnwrap(r.cgImage)
         let shot = XCTAttachment(image: image, name: picture)
@@ -129,7 +140,7 @@ final class SafetyScreens: XCTestCase {
         minute.continuation.yield()
         for _ in 0..<200 where s.now != after { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(s.now, after, "the clock did not move on by itself")
-        expect(try read(card, "open card, 121 min later"), has: ["Data delayed", "3 hours ago"], never: ["No generation observed"])
+        expect(try await redrawn(card, "open card, 121 min later", until: "Data delayed"), has: ["Data delayed", "3 hours ago"], never: ["No generation observed"])
         XCTAssertEqual(s.refreshCount, 0)
         XCTAssertTrue(s.attempted.isEmpty, "a refresh ran")
         XCTAssertEqual(FeedStore.clockInterval, .seconds(60))
@@ -214,12 +225,11 @@ final class SafetyScreens: XCTestCase {
         let (s, _) = try await refreshed("fresh zero")
         try await refresh(s, "bull_shoals", serving: nil)
         let tv = screen(RiverDisplayView().frame(height: 1080), s, width: 1920)
-        expect(try read(tv, "tv switch 1, Greers Ferry"), has: ["Greers Ferry", "No generation observed", "20 cfs"], never: ["Bull Shoals"])
+        expect(try read(tv, "tv switch 1, Greers Ferry"), has: ["Greers Ferry", "No generation observed", "Release 20"], never: ["Bull Shoals"])
 
         UserDefaults.standard.set("bull_shoals", forKey: "tv.damId")
-        for _ in 0..<5 { try await Task.sleep(for: .milliseconds(20)) }
-        expect(try read(tv, "tv switch 2, Bull Shoals failed"), has: ["Bull Shoals", "White River", "Generation status unknown", "Total release, schedule and forecast unavailable"],
-               never: ["Greers Ferry", "Little Red", "20 cfs", "No generation observed", "Observed:"])
+        expect(try await redrawn(tv, "tv switch 2, Bull Shoals failed", until: "Bull Shoals"), has: ["Bull Shoals", "White River", "Generation status unknown", "Total release, schedule and forecast unavailable"],
+               never: ["Greers Ferry", "Little Red", "Release 20", "No generation observed", "Observed:"])
 
         let c = try XCTUnwrap(try ParityTests.cases().first { $0.id == "bull_shoals" })
         var f = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(c.feed.utf8)) as? [String: Any])
@@ -228,7 +238,7 @@ final class SafetyScreens: XCTestCase {
         now["release_source"] = "reported"
         f["current"] = now
         try await refresh(s, "bull_shoals", serving: try JSONSerialization.data(withJSONObject: f))
-        expect(try read(tv, "tv switch 3, Bull Shoals loaded"), has: ["Bull Shoals", "670 cfs"], never: ["Greers Ferry", "Little Red", "Generation status unknown"])
+        expect(try await redrawn(tv, "tv switch 3, Bull Shoals loaded", until: "Release 670"), has: ["Bull Shoals", "Release 670"], never: ["Greers Ferry", "Little Red", "Generation status unknown"])
     }
     #endif
 
