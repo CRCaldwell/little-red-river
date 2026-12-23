@@ -10,6 +10,14 @@
   {
    "title": "AGFC Code N1.03: Specific Trout Water Regulations (legal text)",
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9"
+  },
+  {
+   "title": "AGFC Code N1.01: Game Fish Daily Creel and Length Limits (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/595e3777-ff15-46df-af09-7d47bbefa5ad"
+  },
+  {
+   "title": "AGFC Code 26.17: Snagging Game Fish (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
   }
  ],
  "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
@@ -18,7 +26,7 @@
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "Stay out of the 100 yards below Greers Ferry Dam: no fishing, boating or wading. Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: daily limit of 2 trout, and all trout 14 inches and longer must be released. A trout permit is required to fish. Full AGFC wording below.",
+ "summary": "Stay out of the 100 yards below Greers Ferry Dam: no fishing, boating or wading. Little Red River from 100 yards below Greers Ferry Dam to the Hwy 305 bridge: daily limit of 2 trout, and all trout 14 inches and longer must be released. Release every trout in the JFK, Cow Shoals and Mossy Shoals catch-and-release areas and in Collins Creek. Don't fish Cow Shoals at night. At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "Greers Ferry Tailwater (whole river)",
@@ -44,6 +52,7 @@
     "In the following areas, all trout must be released immediately.",
     "Only artificial lures or flies may be used (natural or scented baits are not allowed).",
     "In JFK and Mossy Catch-and-Release Areas, multiple point barbless hooks may be used.",
+    "All hooking points must be barbless. (AGFC Code N1.03)",
     "In Cow Shoals Catch-and-Release Area, only artificial lures with a single, barbless hooking point per pole shall be used.",
     "Chumming is not allowed.",
     "Catching bait with bait tackle is not allowed."
@@ -73,6 +82,7 @@
     "In the following areas, all trout must be released immediately.",
     "Only artificial lures or flies may be used (natural or scented baits are not allowed).",
     "In JFK and Mossy Catch-and-Release Areas, multiple point barbless hooks may be used.",
+    "All hooking points must be barbless. (AGFC Code N1.03)",
     "In Cow Shoals Catch-and-Release Area, only artificial lures with a single, barbless hooking point per pole shall be used.",
     "Chumming is not allowed.",
     "Catching bait with bait tackle is not allowed."
@@ -108,7 +118,7 @@
     "All other flowing waters, the smallmouth daily creel limit is 2 fish, 12-inch minimum.",
     "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass."
    ],
-   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, New This Year and statewide lengths and daily limits. The guidebook lists no special smallmouth rule for this water."
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, New This Year and statewide lengths and daily limits. Neither the guidebook nor AGFC Code N1.01 lists a special smallmouth rule for this water."
   },
   {
    "name": "Handling trout: rules on all these waters",
@@ -120,6 +130,18 @@
     "Dislodging material from the streambed to attract trout by working or shuffling one’s feet, known as the “San Juan Shuffle,” is considered chumming. Dragging chains or anchors is not considered chumming."
    ],
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations."
+  },
+  {
+   "name": "Bait and snagging: statewide rules",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
+    "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
+    "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)"
+   ],
+   "notes": "Trout are game fish. The Code's exceptions name other waters, or the bank within 100 yards below a dam, and that stretch is closed to fishing here. Artificial-lure and catch-and-release areas allow no bait at all. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Snagging, and AGFC Code 26.17."
   }
  ],
  "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",

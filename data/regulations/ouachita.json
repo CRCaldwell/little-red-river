@@ -14,6 +14,14 @@
   {
    "title": "AGFC Code N1.03: Specific Trout Water Regulations (legal text)",
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9"
+  },
+  {
+   "title": "AGFC Code N1.01: Game Fish Daily Creel and Length Limits (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/595e3777-ff15-46df-af09-7d47bbefa5ad"
+  },
+  {
+   "title": "AGFC Code 26.17: Snagging Game Fish (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
   }
  ],
  "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to keep trout. See the guidebook for permit exemptions.",
@@ -30,7 +38,8 @@
    "youth": false,
    "rules": [
     "A trout permit is required to keep trout.",
-    "Daily limit of 5 trout."
+    "Daily limit of 5 trout.",
+    "Largemouth bass, flathead catfish, pickerel, gar or bowfin should not be eaten because of mercury contamination. Other fish may be eaten without restriction."
    ],
    "notes": "AGFC stocks rainbow trout here in winter, roughly November through April (our note, not a regulation). Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Ouachita River."
   },
@@ -76,6 +85,16 @@
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Ouachita River."
   },
   {
+   "name": "Smallmouth bass below Blakely and Carpenter dams",
+   "area": "Below Blakely Dam (into Lake Hamilton) and below Carpenter Dam (into Lake Catherine)",
+   "youth": false,
+   "rules": [
+    "Reservoir Smallmouth Bass, daily limit of 6, 12-inch minimum; Flowing Waters Smallmouth Bass, daily limit of 2, 12-inch minimum. (AGFC Code N1.01)",
+    "Lake Catherine – Smallmouth Bass must be immediately returned to the water. (AGFC Code N1.01)"
+   ],
+   "notes": "AGFC doesn't say where the river ends and each lake begins. Until AGFC clarifies, below Blakely keep no more than 2 smallmouth, each 12 inches or longer, and below Carpenter release every smallmouth (our advice, not AGFC's wording). Quoted from AGFC Code N1.01, section E."
+  },
+  {
    "name": "Downstream from Remmel Dam",
    "area": "Downstream from Remmel Dam",
    "youth": false,
@@ -108,6 +127,20 @@
     "With the exception of shad, baitfish may not be taken within 100 yards below a dam."
    ],
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations and Using Live Bait."
+  },
+  {
+   "name": "Bait and snagging: statewide rules",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
+    "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
+    "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)",
+    "Snagging game fish may be done only from a bank within 100 yards below a dam.",
+    "Where it is legal to snag game fish, any game fish snagged must be kept and applied to the daily limit. Half the game fish daily limit may be taken by snagging, or the lesser whole number nearest one-half the limit, although a full limit of catfish and paddlefish may be taken. Snagging must cease whenever a limit of any species is attained."
+   ],
+   "notes": "Trout are game fish. The bank within 100 yards below a dam is the Code's exception to the snagging ban; obey any posted signs there. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Snagging, and AGFC Code 26.17."
   }
  ],
  "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",

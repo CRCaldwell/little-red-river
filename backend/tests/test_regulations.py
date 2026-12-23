@@ -68,6 +68,12 @@ def test_ouachita_has_minimum_lengths():
     ("beaver", "Bass and crappie", "Smallmouth or largemouth bass must be 15 inches"),
     ("ouachita", "Within 100 yards below Blakely", "No vessel may enter within 100 yards"),
     ("ouachita", "Downstream from Remmel", "Hogging and noodling are not allowed"),
+    ("greers_ferry", "JFK", "All hooking points must be barbless"),
+    ("greers_ferry", "Mossy", "All hooking points must be barbless"),
+    ("beaver", "Snagging", "34-inch (Eye to Fork Length) minimum"),
+    ("beaver", "Bass and crappie", "Flowing Waters Smallmouth Bass, daily limit of 2"),
+    ("ouachita", "Smallmouth bass below Blakely", "Lake Catherine – Smallmouth Bass must be immediately returned"),
+    ("ouachita", "Trout limit", "should not be eaten because of mercury"),
     ("spring_river", "Handling trout", "baitfish may not be taken within 100 yards below a dam"),
 ])
 def test_rule_is_not_left_out(river, name, words):
@@ -94,3 +100,20 @@ def test_only_rainbows_may_be_kept_where_the_code_says_so(river, name):
     d = load(river)
     assert any(r.startswith("All other trout species must be immediately released") for r in section(d, name)["rules"])
     assert "all other trout species" in d["summary"]
+
+
+@pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
+def test_every_water_has_the_bait_and_snagging_rules(f):
+    text = " ".join(section(json.loads(f.read_text()), "Bait and snagging")["rules"])
+    assert "Use game fish and their parts" in text and "Use any live baitfish" in text and "unlawful to snag game fish" in text
+
+
+@pytest.mark.parametrize("river", ["greers_ferry", "bull_shoals", "norfork"])
+def test_summary_names_the_catch_and_release_areas(river):
+    """Many anglers read only the summary, and its daily limit is wrong inside these areas."""
+    assert "Release every trout in" in load(river)["summary"]
+
+
+@pytest.mark.parametrize("river", ["greers_ferry", "bull_shoals", "beaver", "spring_river"])
+def test_summary_gives_the_night_rule(river):
+    assert "At night (30 minutes after sunset to 30 minutes before sunrise)" in load(river)["summary"]

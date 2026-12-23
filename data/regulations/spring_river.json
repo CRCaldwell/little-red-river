@@ -18,6 +18,14 @@
   {
    "title": "AGFC Code N1.03: Specific Trout Water Regulations (legal text)",
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9"
+  },
+  {
+   "title": "AGFC Code N1.01: Game Fish Daily Creel and Length Limits (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/595e3777-ff15-46df-af09-7d47bbefa5ad"
+  },
+  {
+   "title": "AGFC Code 26.17: Snagging Game Fish (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
   }
  ],
  "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
@@ -26,7 +34,7 @@
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/where-to-fish/trout-waters/spring-river/"
  ],
- "summary": "Spring-fed, not a tailwater: no generating dam and no release schedule. AGFC's trout water runs from 100 yards below Dam No. 1 at Mammoth Spring State Park (the old mill dam at Spring Lake) to the mouth of Myatt Creek. Daily limit 5 trout, only 1 over 14 inches; a brown must be 16 inches or longer. Release cutthroats under 16 inches and brooks under 14 until AGFC confirms its minimums (our advice). A trout permit is required to fish. Full AGFC wording below.",
+ "summary": "Spring-fed, not a tailwater: no generating dam and no release schedule. AGFC's trout water runs from 100 yards below Dam No. 1 at Mammoth Spring State Park (the old mill dam at Spring Lake) to the mouth of Myatt Creek. Daily limit 5 trout, only 1 over 14 inches; a brown must be 16 inches or longer. Release cutthroats under 16 inches and brooks under 14 until AGFC confirms its minimums (our advice). At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "Spring River trout water",
@@ -52,7 +60,7 @@
    "rules": [
     "Smallmouth bass daily limit is 1 and must be at least 15 inches or longer to keep."
    ],
-   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County)."
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County). AGFC Code N1.01 sets the same limit."
   },
   {
    "name": "Handling trout: rules on all these waters",
@@ -66,6 +74,20 @@
     "With the exception of shad, baitfish may not be taken within 100 yards below a dam."
    ],
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations and Using Live Bait."
+  },
+  {
+   "name": "Bait and snagging: statewide rules",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
+    "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
+    "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)",
+    "Snagging game fish may be done only from a bank within 100 yards below a dam.",
+    "Where it is legal to snag game fish, any game fish snagged must be kept and applied to the daily limit. Half the game fish daily limit may be taken by snagging, or the lesser whole number nearest one-half the limit, although a full limit of catfish and paddlefish may be taken. Snagging must cease whenever a limit of any species is attained."
+   ],
+   "notes": "Trout are game fish. The bank within 100 yards below a dam is the Code's exception to the snagging ban; obey any posted signs there. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Snagging, and AGFC Code 26.17."
   }
  ],
  "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",

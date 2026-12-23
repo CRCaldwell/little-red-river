@@ -37,6 +37,7 @@ BY_HAND_DAYS = 30
 BROWSE = "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6"
 BY_HAND = {
     f"{BROWSE}/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9": "Code N1.03, Specific Trout Water Regulations",
+    f"{BROWSE}/policies/595e3777-ff15-46df-af09-7d47bbefa5ad": "Code N1.01, Game Fish Daily Creel and Length Limits",
     f"{BROWSE}/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6": "Code 26.17, Snagging Game Fish Prohibited",
     f"{BROWSE}/sections/18615b36-c5a7-4ad9-8b2a-6f08cb47ce29": "Code chapter 38, Temporary and Emergency Orders",
 }
