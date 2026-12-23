@@ -124,9 +124,10 @@
   {
    "name": "Winkley Shoal",
    "type": "shoal",
-   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
-   "mile": 10.45,
-   "approx": true
+   "source": "Local angler who fishes it (Dec 2026): starts just below the highway bridge; bridge position from OpenStreetMap",
+   "mile": 10.02,
+   "approx": true,
+   "note": "Starts just below the Highway 110 bridge and runs downriver from there. The marker is at its upper end."
   },
   {
    "name": "Red Banks",
@@ -197,9 +198,12 @@
   {
    "name": "Rainbow Island",
    "type": "landmark",
-   "source": "Local knowledge and a published Little Red River access map (names only; positions placed by Claude on our river line)",
-   "mile": 20.35,
-   "approx": true
+   "source": "Local angler (Dec 2026): the island itself, not the community near it; center of the island in the USGS National Hydrography Dataset (public domain)",
+   "coord": [
+    -91.86668,
+    35.44814
+   ],
+   "note": "The large island in the middle of the river, just above Mossy Shoal. The community of the same name is near it."
   },
   {
    "name": "Horseshoe Bend",
@@ -240,10 +244,13 @@
   {
    "name": "Winkley Shoals Access",
    "type": "walkin",
-   "mile": 9.85,
+   "coord": [
+    -91.974,
+    35.4906
+   ],
    "approx": true,
-   "source": "AGFC tailwater map; position estimated by Claude",
-   "note": "Walk-in access to Winkley Shoals, just above Barnett Access."
+   "source": "AGFC tailwater map; local angler (Dec 2026): parking just upriver of the bridge on its west side; position estimated by Claude",
+   "note": "Parking just upriver of the Highway 110 bridge, on the west side. The shoal itself starts below the bridge."
   },
   {
    "name": "Libby Shoal Access",

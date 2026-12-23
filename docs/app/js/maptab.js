@@ -355,7 +355,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     root.querySelectorAll('.area').forEach((el) => { const a = m.areas[+el.dataset.a], w = el.querySelector?.('.when'); if ((a?.season || a?.undated) && w) w.textContent = seasonLine(a); });
     const shut = root.querySelector('#shut');
     shut.innerHTML = closedNow(m).map((a) => `<button class="near shut" data-area="${esc(a.name)}">${areaBar(a.kind)}<span>Closed today: ${esc(reach(a).replace(/^About/, 'about'))}<small>${a.season ? `No fishing or wading through ${longDay(a.season[1])}.` : 'We could not read its dates, so treat it as closed.'} Tap to see the rule.</small></span></button>`).join('');
-    shut.querySelectorAll('.near').forEach((b) => { b.onclick = () => showArea(b.dataset.area); });
+    shut.querySelectorAll('.near').forEach((b) => { b.onclick = () => showArea(b.dataset.area, true); });
   }
   // The river's rules change at midnight, and a map can stay open for days: look again at that moment and on waking.
   // Also every half minute, because a computer that slept through midnight wakes with its timers behind.
