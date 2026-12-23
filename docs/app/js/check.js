@@ -130,7 +130,7 @@
     if (RIVERS[id] && path === id + '.json') return wholeRiver(f, id);
     // USGS readings: every list is [[time, value]], and a list that the gauge has nothing for is left out.
     if (path.indexOf('gauges/') === 0) return f.site === id && isTime(f.generated_at) && obj(f.series) && Object.keys(f.series).length > 0 && Object.keys(f.series).every(function (k) { return rowsOk(f.series[k], function (r) { return r.length >= 2 && r.every(num); }); });
-    // Daily lake levels, [[date, lake, tailwater]].
+    // Daily lake level and generation, [[date, lake, MWh]].
     if (path === id + '.json' && /_history$/.test(id)) return f.dam === id.replace(/_history$/, '') && rowsOk(f.rows, function (r) { return r.length === 3 && dateOk(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); });
     // The other files hold no readings: not empty, and for the river or gauge in their name if they name one.
     var own = f.id || f.river || f.dam_id || f.site || (obj(f.dam) ? f.dam.id : null) || (obj(f.water) ? f.water.id : null);
