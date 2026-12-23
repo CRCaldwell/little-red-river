@@ -28,8 +28,12 @@ test('whole: every damaged file is refused, a reading that is explicitly null is
   const dams = Object.entries(globalThis.feedCheck.RIVERS).map(([id, d]) => ({ id, name: d.name, river: d.river })), index = { generated_at: '2026-12-22T22:50:00+00:00', dams };
   assert.ok(whole('index.json', index));
   for (const bad of [{ ...index, dams: [{ id: 'greers_ferry' }] }, { ...index, dams: dams.slice(1) }, { dams }, {}, null]) assert.ok(!whole('index.json', bad));
-  assert.ok(whole('gauges/07359002.json', { site: '07359002', series: {} }));
-  for (const bad of [{ site: '07076000' }, {}, [], null]) assert.ok(!whole('gauges/07359002.json', bad));
+  const gauge = { site: '07359002', generated_at: '2026-12-22T22:50:00+00:00', series: { '00060': [[1766440800, 310]] } };
+  assert.ok(whole('gauges/07359002.json', gauge));
+  for (const bad of [{ ...gauge, site: '07076000' }, { ...gauge, series: undefined }, { ...gauge, series: {} }, { ...gauge, series: { '00060': [] } }, { ...gauge, series: { '00060': [[1766440800, null]] } }, {}, [], null]) assert.ok(!whole('gauges/07359002.json', bad));
+  const lake = { dam: 'norfork', rows: [['2026-12-21', 552.1, null]] };
+  assert.ok(whole('norfork_history.json', lake));
+  for (const bad of [{ ...lake, dam: 'beaver' }, { dam: 'norfork' }, { ...lake, rows: [] }, { ...lake, rows: [['2026-12-21', 'x', null]] }]) assert.ok(!whole('norfork_history.json', bad));
 });
 
 for (const [name, bad] of Object.entries(DAMAGED)) test(`website and TV page: ${name} doesn't replace the last good reading`, async () => {

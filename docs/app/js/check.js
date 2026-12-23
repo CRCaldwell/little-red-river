@@ -128,11 +128,16 @@
     var id = path.replace(/\.json$/, '').split('/').pop();
     if (path === 'index.json') return time(f.generated_at) !== null && every(f.dams, function (d) { return text(d.id) && text(d.name) && text(d.river); }) && Object.keys(RIVERS).every(function (k) { return f.dams.some(function (d) { return d.id === k; }); });
     if (RIVERS[id] && path === id + '.json') return wholeRiver(f, id);
-    // The other files hold no generation readings: not empty, and for the river or gauge in their name if they name one.
+    // USGS readings: every list is [[time, value]], and a list that the gauge has nothing for is left out.
+    if (path.indexOf('gauges/') === 0) return f.site === id && isTime(f.generated_at) && obj(f.series) && Object.keys(f.series).length > 0 && Object.keys(f.series).every(function (k) { return rowsOk(f.series[k], function (r) { return r.length >= 2 && r.every(num); }); });
+    // Daily lake levels, [[date, lake, tailwater]].
+    if (path === id + '.json' && /_history$/.test(id)) return f.dam === id.replace(/_history$/, '') && rowsOk(f.rows, function (r) { return r.length === 3 && dateOk(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); });
+    // The other files hold no readings: not empty, and for the river or gauge in their name if they name one.
     var own = f.id || f.river || f.dam_id || f.site || (obj(f.dam) ? f.dam.id : null) || (obj(f.water) ? f.water.id : null);
     return Object.keys(f).length > 0 && !(path.indexOf('/') > 0 && typeof own === 'string' && own !== id && f.id !== id);
   }
   function obj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function rowsOk(l, ok) { return Array.isArray(l) && l.length > 0 && l.every(function (r) { return Array.isArray(r) && ok(r); }); }
   function text(v) { return typeof v === 'string' && v.trim() !== ''; }
   function every(l, ok) { return Array.isArray(l) && l.every(function (x) { return obj(x) && ok(x); }); }
   function written(o, keys, ok) { return keys.every(function (k) { return o[k] === null || (o[k] !== undefined && ok(o[k])); }); }
