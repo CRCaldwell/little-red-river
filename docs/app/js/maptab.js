@@ -50,7 +50,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   let you = null, placing = false, selected = {}, reopen = null, fitted = true, full = false, day = riverDay();
   let view = null, size = [0, 0], lay = null, section = 0, frame = 0;
   const places = (m.points || []).map((p, i) => ({ p, i }));
-  const reach = (a) => (a.toMile < 0.1 ? `The first 100 yards below ${esc(damTitle)}` : `About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`);
+  const reach = (a) => (a.toMile == null ? `Below ${esc(damTitle)}` : a.toMile < 0.1 ? `The first 100 yards below ${esc(damTitle)}` : `About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`);
   const legendTypes = ['ramp', 'walkin', 'youth', 'dock', 'lodge', 'shoal', 'landmark'].filter((t) => places.some(({ p }) => p.type === t && !isMouth(p)));
   const legendAreas = [...new Set((m.areas || []).map((a) => a.kind))];
   const row = (kind, key, name, sub, mile) => `<div class="row ptrow" data-${kind}="${esc(key)}" tabindex="0" role="button">${badge(sub)}<span><b class="pn">${esc(name)}</b><small>${esc(sub === 'creek' ? 'Creek mouth' : POINT_LABEL[sub] || sub)}</small></span><em>${mile != null ? 'mi ' + mi(mile) : ''}</em></div>`;
@@ -230,6 +230,8 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     return one(u, 'upstream') + one(d, 'downstream');
   };
   function open(sel, title, sub, type, body, color = POINT_COLOR[type], kind = null) {
+    // The card sits along the bottom of the map, which may be below the screen's edge when the first tap lands.
+    if (!full && !Object.keys(selected).length) wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     selected = sel;
     const d = root.querySelector('#detail');
     d.innerHTML = `<section class="panel ptdetail" tabindex="-1" aria-label="${esc(title)}" style="border-top-color:${color || '#fff'}"><div class="gtop">${type ? badge(type, 30) : areaBar(kind)}<div><b>${esc(title)}</b><small>${sub}</small></div><button class="x" aria-label="Close">×</button></div>${body}</section>`;
