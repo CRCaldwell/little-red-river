@@ -55,9 +55,9 @@ struct GenProvider: AppIntentTimelineProvider {
     }
 
     private func load(_ damId: String) async -> DamFeed? {
-        var req = URLRequest(url: Config.feedBase.appendingPathComponent("\(damId).json"))
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, _) = try? await URLSession.shared.data(for: req), let f = try? FeedCheck.parse(data, id: damId) else { return nil }
+        let req = URLRequest(url: Config.feedBase.appendingPathComponent("\(damId).json"), cachePolicy: .reloadIgnoringLocalCacheData)
+        let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        guard let f = await WatchFace.feed(damId, folder: saved, download: { try await URLSession.shared.data(for: req).0 }) else { return nil }
         return await CorpsLive.freshen(f)
     }
 }
@@ -75,7 +75,7 @@ struct ComplicationView: View {
             }
             .foregroundStyle(face.status.color)
             .widgetAccentable()
-            .accessibilityLabel(face.status.label)
+            .accessibilityLabel(face.line)
         case .accessoryCorner:
             Image(systemName: "water.waves").foregroundStyle(face.status.color)
                 .widgetLabel(face.line + (face.nextStart.map { " · next \($0)" } ?? ""))

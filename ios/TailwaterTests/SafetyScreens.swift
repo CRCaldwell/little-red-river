@@ -292,17 +292,43 @@ final class SafetyScreens: XCTestCase {
         expect(try words(ScheduleView(feed: try XCTUnwrap(h.feeds[hid]), damId: hid), h, "schedule, hour missing"), has: ["missing from this schedule"])
     }
 
-    /// The watch face is given its whole future at once, so an old reading must turn "OLD" without any new download.
+    /// The watch face is given its whole future at once, so an old reading must say its age without any new download.
     func testWatchFace() throws {
         let (s, id) = try store("fresh zero")
         let faces = WatchFace.timeline(s.feeds[id], damId: id, now: s.now)
         XCTAssertEqual(faces.first?.word, "NONE")
         XCTAssertEqual(faces.first { $0.status == .delayed }?.date, s.now.addingTimeInterval(2 * 3600 + 1))
-        XCTAssertEqual(faces.last?.word, "OLD")
+        XCTAssertEqual(faces.first { $0.status == .delayed }?.line, "Delayed · 3h old")
+        XCTAssertEqual(faces.last?.word, "13h old")
         XCTAssertNil(faces.last?.releaseCfs)
         XCTAssertEqual(WatchFace.timeline(nil, damId: id, now: s.now).map(\.word), ["?"])
         let (m, _) = try store("every reading null")
-        XCTAssertTrue(WatchFace.timeline(m.feeds[id], damId: id, now: m.now).allSatisfy { $0.status == .unknown && $0.releaseCfs == nil })
+        XCTAssertTrue(WatchFace.timeline(m.feeds[id], damId: id, now: m.now).allSatisfy { $0.status == .unknown && $0.releaseCfs == nil && $0.line == "Unavailable" })
+    }
+
+    /// S-10: a reading saved at noon and no signal at 5 PM; nothing saved; and a damaged answer. Never an example reading.
+    func testWatchFaceWithoutSignal() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "stale zero" }), now = try XCTUnwrap(Dates.time(c.now))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func face(_ answer: String?) async -> WatchFace {
+            let f = await WatchFace.feed(c.id, folder: folder) {
+                guard let answer else { throw URLError(.notConnectedToInternet) }
+                return Data(answer.utf8)
+            }
+            return WatchFace.timeline(f, damId: c.id, now: now)[0]
+        }
+        let nothing = await face(nil)
+        XCTAssertEqual([nothing.line, nothing.word], ["Unavailable", "?"])
+        XCTAssertNil(nothing.releaseCfs)
+        XCTAssertNil(nothing.next)
+        _ = await face(c.feed)
+        for answer in [nil, "", "{\"dam\":", "{}", "<html>"] {
+            let f = await face(answer)
+            XCTAssertEqual([f.line, f.word], ["Delayed · 5h old", "5h old"], answer ?? "no signal")
+            XCTAssertNil(f.releaseCfs)
+        }
     }
 
     #if os(macOS)

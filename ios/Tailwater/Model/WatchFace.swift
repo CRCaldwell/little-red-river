@@ -6,6 +6,8 @@ struct WatchFace: Equatable {
     let damId: String
     var status = GenStatus.unknown
     var releaseCfs: Double?
+    /// "5h" or "3d", only for a reading that is too old to trust.
+    var age: String?
     /// The next generation in words, and just its start ("Tomorrow 6am"). Nil when we have no feed, or no window.
     var next: String?
     var nextStart: String?
@@ -18,9 +20,24 @@ struct WatchFace: Equatable {
         status = f.genStatus(now: date)
         // An old or missing reading's flow is not shown: the face has no room to say how old it is.
         releaseCfs = f.readingForPin(now: date)?.releaseCfs
+        if status == .delayed, let o = f.observed(now: date) {
+            let h = Int(date.timeIntervalSince(o.end) / 3600)
+            age = h < 48 ? "\(h)h" : "\(h / 24)d"
+        }
         let n = f.nextGeneration(now: date)
         next = n.summary(now: date)
         nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" }
+    }
+
+    /// The newest answer or, when it fails or is damaged, the last good one saved here, which keeps its own time. Nil when
+    /// there is neither.
+    static func feed(_ damId: String, folder: URL, download: () async throws -> Data) async -> DamFeed? {
+        let file = folder.appendingPathComponent("face-\(damId).json")
+        if let data = try? await download(), let f = try? FeedCheck.parse(data, id: damId) {
+            try? data.write(to: file, options: .atomic)
+            return f
+        }
+        return (try? Data(contentsOf: file)).flatMap { try? FeedCheck.parse($0, id: damId) }
     }
 
     /// The system may not ask again for hours, so the face gets every change in advance: the moment this reading becomes
@@ -42,9 +59,16 @@ struct WatchFace: Equatable {
         case .due: return "DUE"
         case .soon: return "LATER"
         case .off: return "NONE"
-        case .delayed: return "OLD"
+        case .delayed: return age.map { "\($0) old" } ?? "OLD"
         case .unknown: return "?"
         }
     }
-    var line: String { status == .release ? "Water released" : status.short }
+    var line: String {
+        switch status {
+        case .release: return "Water released"
+        case .delayed: return "Delayed" + (age.map { " · \($0) old" } ?? "")
+        case .unknown: return "Unavailable"
+        default: return status.short
+        }
+    }
 }
