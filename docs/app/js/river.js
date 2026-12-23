@@ -1,6 +1,6 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago, store } from './util.js';
-import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, clock } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, clock, gaugeSeen } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
@@ -106,7 +106,7 @@ export function nowTab(raw, id) {
     ${stat('Release', fmt(rel.cfs), 'cfs', rel.parts, 'waves')}
     ${stat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh in the hour observed` : '', 'bolt')}
     ${stat('Lake', fmt(c.lake_ft, 2), 'ft', c.lake_vs_top_conservation_ft != null ? `${c.lake_vs_top_conservation_ft >= 0 ? '+' : ''}${fmt(c.lake_vs_top_conservation_ft, 1)} ft vs. full pool` : '', 'ruler')}
-    ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', 'Stage below the dam', 'gauge')}
+    ${stat('Tailwater', fmt(c.tailwater_ft, 2), 'ft', c.tailwater_ft != null ? 'Stage below the dam' : 'No recent reading', 'gauge')}
   </div>
   ${panel('Today and tomorrow', `<p class="nextline">${icon('clock')}Next: ${esc(windowSummary(w))}</p>${twoDayStrip(f, { big: true })}`, end ? `Readings for the hour ending ${timeLabel(end)}` : 'No reading available', 'calendar')}
   <div class="cols">
@@ -330,8 +330,8 @@ export async function gaugesPanel(gauges) {
       const val = k === '00010' ? C2F(raw) : raw;
       return `<span class="gv"><small>${PARAM[k][0]}</small><b>${fmt(val, PARAM[k][2])}<small> ${PARAM[k][1]}</small></b></span>`;
     }).join('');
-    const last = Object.values(s).flat().reduce((m, p) => Math.max(m, p[0]), 0);
-    return `<div class="gauge"><b>${esc(g.name)}</b>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}<div>${vals || '<span class="muted">No recent readings</span>'}</div>${last ? `<p class="note">${esc(timeLabel(new Date(last * 1000).toISOString()))} · ${link(`https://waterdata.usgs.gov/monitoring-location/USGS-${g.usgs}/`, `USGS ${g.usgs}`)}</p>` : ''}</div>`;
+    const last = Math.min(...Object.entries(s).filter(([k, v]) => PARAM[k] && v.length).map(([, v]) => v[v.length - 1][0])); // the oldest of the values shown
+    return `<div class="gauge"><b>${esc(g.name)}</b>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}<div>${vals || '<span class="muted">No recent readings</span>'}</div>${vals ? `<p class="note"><span class="${gaugeSeen(last).late ? 'unk' : ''}">${esc(gaugeSeen(last).text)}</span> · ${link(`https://waterdata.usgs.gov/monitoring-location/USGS-${g.usgs}/`, `USGS ${g.usgs}`)}</p>` : ''}</div>`;
   }).join('');
   return panel('River gauges', rows, 'U.S. Geological Survey');
 }
@@ -345,9 +345,9 @@ export async function waterTempPanel(id) {
   const doy = Math.min(364, Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5) - 1);
   const rows = wt.sites.map((s, i) => {
     const pts = files[i]?.series?.['00010'] || [];
-    const cur = pts.length ? C2F(pts[pts.length - 1][1]) : null;
+    const cur = pts.length ? C2F(pts[pts.length - 1][1]) : null, seen = pts.length ? gaugeSeen(pts[pts.length - 1][0]) : null;
     const n = s.normal_by_doy?.[doy];
-    return `<div class="gauge"><b>${esc(s.name)}</b><div><span class="gv"><small>Now</small><b>${cur != null ? fmt(cur, 1) + '<small> °F</small>' : '–'}</b></span>${n ? `<span class="gv"><small>Normal today</small><b>${fmt(n[0], 0)}–${fmt(n[2], 0)}<small> °F</small></b></span>` : ''}</div></div>`;
+    return `<div class="gauge"><b>${esc(s.name)}</b><div><span class="gv"><small>${seen?.late ? 'Last reading' : 'Now'}</small><b>${cur != null ? fmt(cur, 1) + '<small> °F</small>' : '–'}</b></span>${n ? `<span class="gv"><small>Normal today</small><b>${fmt(n[0], 0)}–${fmt(n[2], 0)}<small> °F</small></b></span>` : ''}</div>${seen ? `<p class="note"><span class="${seen.late ? 'unk' : ''}">${esc(seen.text)}</span></p>` : ''}</div>`;
   }).join('');
   return panel('Water temperature', rows + note(wt.note || `Normal range = 10th to 90th percentile for this date${wt.sites[0].years ? ', ' + wt.sites[0].years : ''}. ${wt.source || ''}`));
 }

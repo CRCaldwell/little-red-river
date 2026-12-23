@@ -277,7 +277,7 @@ async function liveStrip() {
     loaded = Date.now();
     let bad = false;
     try { const idx = await get('index'); if (!whole('index', idx)) throw new Error('no rivers'); dams = idx.dams; made = idx.generated_at; } catch { bad = true; }
-    await Promise.all(dams.map(async (d) => { try { const raw = await get(d.id), f = gen.checkFeed(raw, d), ok = whole(d.id, raw); if (!ok) bad = true; if (!f || (good[d.id] && !ok) || Date.parse(f.generated_at) < Date.parse(feeds[d.id]?.generated_at)) throw new Error('not usable'); feeds[d.id] = f; good[d.id] = ok; } catch { bad = true; } }));
+    await Promise.all(dams.map(async (d) => { try { const raw = await get(d.id), f = gen.checkFeed(raw, d), ok = whole(d.id, raw); if (!ok) bad = true; if (!f || (good[d.id] && !ok) || !globalThis.feedCheck.replaces(f, feeds[d.id], Date.now())) throw new Error('not usable'); feeds[d.id] = f; good[d.id] = ok; } catch { bad = true; } }));
     failed = bad;
     draw();
   };

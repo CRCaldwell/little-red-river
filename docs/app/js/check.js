@@ -20,7 +20,8 @@
   function chance(v) { return num(v) && v >= 0 && v <= 1 ? v : null; }
   function anyNum(v) { return num(v) ? v : null; }
   function list(v) { return Array.isArray(v) ? v : []; }
-  function time(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) && !isNaN(Date.parse(v)) ? Date.parse(v) : null; }
+  // A time without a zone means something else on every device, so it is no time at all.
+  function time(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\dT.*(Z|[+-]\d\d:?\d\d)$/.test(v) && !isNaN(Date.parse(v)) ? Date.parse(v) : null; }
   function dateOk(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)); }
   /** Always 24 entries, one per clock hour. A list of any other length can't be matched to hours, so all are unknown. */
   function hours24(a, ok) {
@@ -61,6 +62,17 @@
     if (c.gen_mwh === 0 && c.units_equiv !== null && !idle) c.gen_mwh = c.units_equiv = null; // the two disagree
     if (c.gen_mwh !== null && c.units_equiv === null && unitMw) c.units_equiv = Math.round((c.gen_mwh / unitMw) * 100) / 100;
     return c;
+  }
+
+  /** The feed gives the last known lake and tailwater level without its time, so the history has to show how old each one is.
+   *  A tailwater level more than 3 hours older than the reading it stands beside, or one that nothing dates, is unknown. The
+   *  lake moves slowly and gets a day. */
+  function dropOldLevels(c, rows, made) {
+    var start = time(c.hour_start), seen = [null, null];
+    rows.forEach(function (r) { for (var i = 0; i < 2; i++) if (r[5 + i] !== null) seen[i] = Date.parse(r[0]); });
+    var ref = start !== null ? start : made;
+    if (ref === null || seen[0] === null || ref - seen[0] > 24 * HOUR) c.lake_ft = c.lake_vs_top_conservation_ft = null;
+    if (start === null || seen[1] === null || start - seen[1] > LATE_MIN * 60e3) c.tailwater_ft = null;
   }
 
   /** Hour-by-hour history with every missing hour put back as a row of nulls. */
@@ -113,6 +125,7 @@
     });
     out.rain_forecast = list(f.rain_forecast).filter(function (r) { return r && num(r.rain_in) && num(r.pop); });
     out.hourly = Object.assign({}, f.hourly, { rows: cleanRows(f.hourly && f.hourly.rows, latest) });
+    dropOldLevels(out.current, out.hourly.rows, made);
     done.add(out);
     return out;
   }
@@ -132,10 +145,41 @@
     if (path.indexOf('gauges/') === 0) return f.site === id && isTime(f.generated_at) && obj(f.series) && Object.keys(f.series).length > 0 && Object.keys(f.series).every(function (k) { return rowsOk(f.series[k], function (r) { return r.length >= 2 && r.every(num); }); });
     // Daily lake level and generation, [[date, lake, MWh]].
     if (path === id + '.json' && /_history$/.test(id)) return f.dam === id.replace(/_history$/, '') && rowsOk(f.rows, function (r) { return r.length === 3 && dateOk(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); });
-    // The other files hold no readings: not empty, and for the river or gauge in their name if they name one.
-    var own = f.id || f.river || f.dam_id || f.site || (obj(f.dam) ? f.dam.id : null) || (obj(f.water) ? f.water.id : null);
-    return Object.keys(f).length > 0 && !(path.indexOf('/') > 0 && typeof own === 'string' && own !== id && f.id !== id);
+    var kind = OTHER[path.split('/')[0]];
+    return !!kind && path.split('/').length === 2 && kind(f, id); // a kind of file this doesn't know is never saved unchecked
   }
+
+  /** The files without river readings: for the river in their name, and with the parts their screen needs. */
+  var OTHER = {
+    maps: function (f, id) {
+      return f.id === id && text(f.river) && pair(f.dam) && ['bbox', 'mapBbox'].every(function (k) { return Array.isArray(f[k]) && f[k].length === 4 && f[k].every(num); }) &&
+        Array.isArray(f.riverLine) && f.riverLine.length > 10 && f.riverLine.every(pair) && ['lake', 'lakeOutline'].every(function (k) { return Array.isArray(f[k]) && f[k].every(function (l) { return Array.isArray(l) && l.every(pair); }); }) &&
+        some(f.points, function (p) { return text(p.name) && pair(p.coord); }) && (f.gauges == null || every(f.gauges, function (g) { return text(g.usgs); }));
+    },
+    weather: function (f) {
+      function period(p) { return isTime(p.startTime) && written(p, ['temperature'], num) && typeof p.shortForecast === 'string'; }
+      return isTime(f.generated_at) && written(f, ['station'], obj) && some(f.hourly, period) && some(f.daily, period) &&
+        written(f, ['observation'], function (o) { return obj(o) && (o.temperature == null || (obj(o.temperature) && written(o.temperature, ['value'], num))); });
+    },
+    // Normal water temperature: one entry for each day of the year, or null for a gauge without enough years.
+    water_temp: function (f, id) { return f.river === id && some(f.sites, function (s) { return text(s.usgs) && text(s.name) && written(s, ['normal_by_doy'], function (l) { return Array.isArray(l) && l.length >= 365 && l.every(function (d) { return d === null || (Array.isArray(d) && d.length >= 3 && d.every(num)); }); }); }); },
+    fishing: function (f, id) { var d = f.dam || f.water; return obj(d) && d.id === id && obj(f.regulations) && text(f.regulations.summary) && some(f.regulations.sections, obj); },
+    local: function (f, id) { return f.river === id && obj(f.emergency) && obj(f.safety); },
+    hatches: function (f, id) { return f.river === id && some(f.hatches, function (h) { return text(h.name) && Array.isArray(h.months) && h.months.every(num); }); },
+    guides: function (f, id) { return f.dam_id === id && some(f.entries, function (e) { return text(e.name); }); }
+  };
+  function pair(v) { return Array.isArray(v) && v.length >= 2 && v.every(num); }
+  function some(l, ok) { return every(l, ok) && l.length > 0; }
+
+  /** Whether a whole file should take the place of the good copy `saved`: not when it was made earlier, as when a server in
+   *  between hands out an old copy. A saved time in the future comes from a wrong clock and holds nothing back. */
+  function replaces(f, saved, now) {
+    var a = obj(f) ? time(f.generated_at) : null, b = obj(saved) ? time(saved.generated_at) : null;
+    return a === null || b === null || a >= b || b > now + 5 * 60e3;
+  }
+
+  /** Whether a gauge reading (ms) is too old, or too far ahead, to stand for the water now. */
+  function gaugeLate(t, now) { return !num(t) || now - t > LATE_MIN * 60e3 || now - t < -5 * 60e3; }
   function obj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function rowsOk(l, ok) { return Array.isArray(l) && l.length > 0 && l.every(function (r) { return Array.isArray(r) && ok(r); }); }
   function text(v) { return typeof v === 'string' && v.trim() !== ''; }
@@ -155,7 +199,7 @@
       // does not stop every update until it is gone.
       obj(h) && String(h.columns) === 'hour_start,gen_mwh,turbine_cfs,spill_cfs,release_cfs,lake_ft,tailwater_ft' && Array.isArray(h.rows) &&
       h.rows.every(function (r) { return Array.isArray(r) && r.length === 7 && isTime(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); }) &&
-      written(f, ['regulations', 'research', 'fly_report', 'river_report'], obj) && Array.isArray(f.flies) && written(f, ['rain_forecast'], Array.isArray);
+      written(f, ['research', 'fly_report', 'river_report'], obj) && written(f, ['regulations'], function (r) { return obj(r) && text(r.summary) && some(r.sections, obj); }) && Array.isArray(f.flies) && written(f, ['rain_forecast'], Array.isArray);
   }
 
   /** What the newest reading proves: 'running', 'zero' (a measured zero) or 'unknown'. Takes a checked feed. */
@@ -254,5 +298,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, replaces: replaces, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);

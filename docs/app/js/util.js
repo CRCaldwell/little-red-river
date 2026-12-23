@@ -29,7 +29,7 @@ export async function feed(path, maxAge = 240) {
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     const data = await r.json();
     const whole = globalThis.feedCheck.whole(path, data);
-    if (!whole && hit?.whole) return hit.data; // a damaged file never replaces a good one
+    if (hit?.whole && (!whole || !globalThis.feedCheck.replaces(data, hit.data, Date.now()))) return hit.data; // a damaged or older file never replaces a good one
     mem.set(path, { at: Date.now(), data, whole });
     return data;
   } catch (e) {
@@ -38,7 +38,8 @@ export async function feed(path, maxAge = 240) {
   }
 }
 export const tryFeed = (path, maxAge) => feed(path, maxAge).catch(() => null);
-export const clearFeedMemo = () => mem.clear();
+/** Makes the next request ask the network again. The last good answer stays for when that fails. */
+export const clearFeedMemo = () => mem.forEach((hit) => { hit.at = 0; });
 
 // ---------- dates (always Central, where the rivers are) ----------
 const partsFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' });

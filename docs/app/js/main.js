@@ -1,6 +1,6 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, caution, releaseInfo, oldScheduleNote, SAFETY } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugeSeen, caution, releaseInfo, oldScheduleNote, SAFETY } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
 import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
@@ -103,14 +103,14 @@ function riverCard(d, f, m) {
     ${twoDayStrip(f)}</a>`;
 }
 
-async function troutCard(w, m) {
-  const sites = (m?.gauges || []).map((g) => g.usgs);
-  const files = await Promise.all(sites.map((s) => tryFeed(`gauges/${s}.json`, 600)));
-  const latest = (p) => { for (const g of files) { const v = g?.series?.[p]; if (v?.length) return v[v.length - 1][1]; } return null; };
+const gaugeFiles = (m) => Promise.all((m?.gauges || []).map((g) => tryFeed(`gauges/${g.usgs}.json`, 600)));
+function troutCard(w, m, files) {
+  const latest = (p) => { for (const g of files) { const v = g?.series?.[p]; if (v?.length) return v[v.length - 1]; } return null; };
   const flow = latest('00060'), temp = latest('00010');
+  const seen = flow || temp ? gaugeSeen(Math.min(...[flow, temp].filter(Boolean).map((v) => v[0]))) : null; // the older of the two
   return `<a class="card small" href="#/w/${esc(w.id)}/now"><div class="ch"><div><h2>${esc(w.name)}</h2><p class="sub">${esc(w.subtitle || '')}</p></div></div>${outline(m)}
     ${w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : ''}<div class="grow"></div>
-    <div class="bstats">${flow != null ? bigStat('Flow', fmt(flow), 'cfs') : ''}${temp != null ? bigStat('Water', fmt(temp * 9 / 5 + 32), '°F') : ''}${flow == null && temp == null ? '<span class="muted">Live USGS gauge</span>' : ''}</div></a>`;
+    <div class="bstats">${flow ? bigStat('Flow', fmt(flow[1]), 'cfs') : ''}${temp ? bigStat('Water', fmt(temp[1] * 9 / 5 + 32), '°F') : ''}${!seen ? '<span class="muted">Live USGS gauge</span>' : ''}</div>${seen ? `<p class="${seen.late ? 'unk' : 'seen'}">${esc(seen.text)}</p>` : ''}</a>`;
 }
 
 const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'low', 'soon', 'on', 'unknown'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
@@ -127,13 +127,13 @@ async function home(seq) {
     Promise.all(idx.dams.map((d) => tryFeed(`${d.id}.json`))),
     Promise.all([...idx.dams, ...tw].map((d) => tryFeed(`maps/${d.id}.json`, 3600))),
   ]);
-  const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
+  const gauges = await Promise.all(tw.map((w, i) => gaugeFiles(maps[idx.dams.length + i])));
   if (seq !== renderSeq) return;
   const draw = () => {
     const at = document.activeElement?.closest?.('#app a')?.getAttribute('href'); // redrawing keeps the keyboard's place
     app.innerHTML = homeHeader(`Feed updated ${ago(idx.generated_at)}`)
     + safetyLine + `<div class="cards">${idx.dams.map((d, i) => riverCard(d, feeds[i], maps[i])).join('')}</div>`
-    + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${waters.join('')}</div>`
+    + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${tw.map((w, i) => troutCard(w, maps[idx.dams.length + i], gauges[i])).join('')}</div>`
     + homeFooter();
     wireRefresh();
     if (at) app.querySelector(`a[href="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
@@ -220,7 +220,7 @@ async function water(seq, id, tab) {
     case 'now': {
       const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
       const regSum = fi.regulations?.summary;
-      el.innerHTML = `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
+      el.innerHTML = `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river with no generation schedule. Heavy rain can still raise the river fast: watch the water, not just your phone.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
         ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
         ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
         ${fi.map?.links?.length ? panel('Links', fi.map.links.map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join(''), '', 'link') : ''}`;

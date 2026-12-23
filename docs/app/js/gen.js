@@ -141,6 +141,12 @@ export function observedText(raw) {
   return o.late ? `Data delayed · observed at ${clock(o.end)} (${spell(o.min)})` : `Observed: ${clock(o.end)} · ${o.min} min ago`;
 }
 
+/** When a USGS gauge reading (seconds) was measured, and whether it is too old to stand for the water now. */
+export function gaugeSeen(sec) {
+  const late = globalThis.feedCheck.gaugeLate(sec * 1000, Date.now());
+  return { late, text: `${late ? 'Data delayed · measured' : 'Measured'} ${clock(sec * 1000)}` };
+}
+
 /** What a reader must know beside the status, or ''. */
 export function caution(raw) {
   const f = checkFeed(raw), st = genStatus(f);

@@ -42,7 +42,7 @@ async function hatchCalendar(id) {
   const now = file.hatches.filter((h) => h.months.includes(month));
   let water = null;
   const wt = await tryFeed(`water_temp/${id}.json`, 3600);
-  if (wt?.sites?.[0]) { const g = await tryFeed(`gauges/${wt.sites[0].usgs}.json`, 600); const v = g?.series?.['00010']; if (v?.length) water = v[v.length - 1][1] * 9 / 5 + 32; }
+  if (wt?.sites?.[0]) { const g = await tryFeed(`gauges/${wt.sites[0].usgs}.json`, 600); const v = g?.series?.['00010']; if (v?.length && !globalThis.feedCheck.gaugeLate(v[v.length - 1][0] * 1000, Date.now())) water = v[v.length - 1][1] * 9 / 5 + 32; }
   const tagOf = (c) => (['single report', 'single source', 'general'].includes(c) ? c : '');
   const rows = file.hatches.map((h) => `<details class="hrow"><summary><span class="hn">${icon('back')}${esc(h.name)}${tagOf(h.confidence) ? `<em>${esc(tagOf(h.confidence))}</em>` : ''}</span>${MONTHS.map((_, i) => `<i class="${h.peak?.includes(i + 1) ? 'pk' : h.months.includes(i + 1) ? 'on' : ''}${i + 1 === month ? ' cur' : ''}"></i>`).join('')}</summary>
     <div class="hdet"><p>${h.size ? `${icon('ruler')} Size ${esc(h.size)}` : ''}${h.time_of_day ? ` &nbsp; ${icon('clock')} ${esc(h.time_of_day)}` : ''}</p>
