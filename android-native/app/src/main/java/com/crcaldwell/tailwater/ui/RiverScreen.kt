@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.fmt
-import com.crcaldwell.tailwater.data.genStatus
+import com.crcaldwell.tailwater.data.releaseInfo
 import com.crcaldwell.tailwater.data.nextGeneration
 import com.crcaldwell.tailwater.data.windowSummary
 import com.crcaldwell.tailwater.ui.components.RiverOutline
@@ -85,7 +86,7 @@ fun RiverScreen(
     val sel = DAM_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
     Column(Modifier.fillMaxSize()) {
         RiverHero(TITLE[id] ?: id, SUB[id], state.value?.map, onBack, onRefresh, onMap = { onTab("map") }) {
-            state.value?.feed?.let { StatusChip(it.genStatus()) }
+            state.value?.feed?.let { Column { StatusChip(it.liveStatus()); ObservedLine(it, Modifier.padding(top = 6.dp)) } }
         }
         PillTabs(DAM_TABS, sel, onTab)
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
@@ -114,7 +115,7 @@ fun DefaultTab(tab: String, d: RiverData, onTab: (String) -> Unit = {}) {
         "report" -> com.crcaldwell.tailwater.ui.tabs.ReportTab(d.feed, d.feed.dam.id)
         "regulations" -> com.crcaldwell.tailwater.ui.tabs.RegulationsTab(d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
         "research" -> com.crcaldwell.tailwater.ui.tabs.ResearchTab(d.feed.research as? kotlinx.serialization.json.JsonObject, d.feed.dam.id)
-        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id, d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed.current)
+        "map" -> com.crcaldwell.tailwater.ui.tabs.MapTab(d.feed.dam.id, d.feed.regulations as? kotlinx.serialization.json.JsonObject, d.feed)
         else -> PlaceholderTab(DAM_TABS.first { it.first == tab }.second)
     }
 }
@@ -131,19 +132,21 @@ fun StatTile(icon: ImageVector, label: String, value: String, unit: String, note
             append(value)
             withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Tw.mut)) { append(" $unit") }
         }, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Tw.ink, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-        if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = Tw.mut, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (note.isNotEmpty()) Text(note, fontSize = 13.sp, lineHeight = 17.sp, color = Tw.mut)
     }
 }
 
 /** Release, Units, Lake, Tailwater: same four tiles, labels and notes as the Apple apps. */
 @Composable
 fun StatGrid(f: DamFeed) {
+    LocalTick.current
     val c = f.current
-    val lv = c?.lakeVsTopConservationFt
+    val rel = f.releaseInfo()
+    val lv = c?.lakeVsTopConservationFt?.takeIf { c.lakeFt != null }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile(Icons.Filled.Waves, "Release", fmt(c?.releaseCfs), "cfs", "Turbine ${fmt(c?.turbineCfs)} · spill ${fmt(c?.spillCfs)}", Modifier.weight(1f))
-            StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${f.dam.units}", c?.genMwh?.let { "${fmt(it)} MWh this hour" } ?: "", Modifier.weight(1f))
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(Icons.Filled.Waves, "Release", fmt(rel.cfs), "cfs", rel.parts, Modifier.weight(1f).fillMaxHeight())
+            StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${fmt(f.dam.units)}", c?.genMwh?.let { "${fmt(it)} MWh in the hour observed" } ?: "", Modifier.weight(1f).fillMaxHeight())
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile(Icons.Filled.Straighten, "Lake", fmt(c?.lakeFt, 2), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" } ?: "", Modifier.weight(1f))

@@ -111,7 +111,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
-import com.crcaldwell.tailwater.data.Current
+import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.currentForPin
+import androidx.compose.runtime.rememberUpdatedState
 import com.crcaldwell.tailwater.ui.components.NoteText
 import com.crcaldwell.tailwater.ui.components.panel
 import com.crcaldwell.tailwater.ui.theme.Serif
@@ -200,7 +202,7 @@ private fun PlainHead(t: String, icon: androidx.compose.ui.graphics.vector.Image
 
 /** Map tab, in the Apple apps' order: map, your location, Know before you go, details, legend, My spots, official map, areas, access list. */
 @Composable
-fun MapTab(id: String, regs: JsonObject? = null, current: Current? = null) {
+fun MapTab(id: String, regs: JsonObject? = null, feed: DamFeed? = null) {
     val repo = LocalRepo.current
     val m by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("maps/$id.json", 24 * 3600_000L) }
     val local by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("local/$id.json") }
@@ -208,15 +210,16 @@ fun MapTab(id: String, regs: JsonObject? = null, current: Current? = null) {
         Text("Map", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Tw.ink)
         val map = m
         if (map == null) { if (repo != null) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally)) else Text("Map unavailable right now.", color = Tw.mut); return@Column }
-        RiverMapView(map, id, local, regs, current)
+        RiverMapView(map, id, local, regs, feed)
     }
 }
 
 @SuppressLint("MissingPermission")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RiverMapView(m: JsonObject, id: String, local: JsonObject?, regs: JsonObject?, current: Current?) {
+private fun RiverMapView(m: JsonObject, id: String, local: JsonObject?, regs: JsonObject?, feed: DamFeed?) {
     val ctx = LocalContext.current
+    val newest by rememberUpdatedState(feed) // the map stays up while the reading behind it is refreshed
     val bbox = m.a("mapBbox").ifEmpty { m.a("bbox") }.mapNotNull { (it as? JsonPrimitive)?.content?.toDoubleOrNull() }
     if (bbox.size < 4) return
     val lake = m.a("lake").map { line(it) }
@@ -254,6 +257,7 @@ private fun RiverMapView(m: JsonObject, id: String, local: JsonObject?, regs: Js
 
     fun addPin(lon: Double, lat: Double) {
         val l = locate(river, lon, lat)
+        val current = newest?.currentForPin()
         pins = pins + Pin("My spot", "", Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Instant.now().toString(),
             l?.takeIf { it.second < 1609 }?.let { Math.round(it.first * 100) / 100.0 }, current?.releaseCfs, current?.unitsEquiv, current?.lakeFt)
         savePins(ctx, id, pins); placing = false; selected = null; openPin = pins.size - 1; newPin = true

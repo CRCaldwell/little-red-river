@@ -60,7 +60,7 @@ class FeedRepository(
     }
 
     suspend fun index(preferCache: Boolean = false) = text("index.json", preferCache).let { Read(json.decodeFromString<FeedIndex>(it.value), it.offline) }
-    suspend fun dam(id: String, preferCache: Boolean = false) = text("$id.json", preferCache).let { Read(json.decodeFromString<DamFeed>(it.value), it.offline) }
+    suspend fun dam(id: String, preferCache: Boolean = false) = text("$id.json", preferCache).let { Read(FeedCheck.parse(it.value, id), it.offline) }
     suspend fun map(id: String): RiverMap? = runCatching { json.decodeFromString<RiverMap>(text("maps/$id.json", true, 24 * 3600_000L).value) }.getOrNull()
     suspend fun weather(id: String): Weather? = runCatching { json.decodeFromString<Weather>(text("weather/$id.json", true).value) }.getOrNull()
     suspend fun waterTemp(id: String): WaterTemp? = runCatching { json.decodeFromString<WaterTemp>(text("water_temp/$id.json", true, 3600_000L).value) }.getOrNull()

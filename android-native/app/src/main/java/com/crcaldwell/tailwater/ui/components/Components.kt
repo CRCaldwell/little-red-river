@@ -21,9 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,7 +50,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.GenStatus
-import com.crcaldwell.tailwater.data.HourCell
+import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.stripNotes
+import com.crcaldwell.tailwater.data.twoDayCells
+import com.crcaldwell.tailwater.ui.LocalTick
+import com.crcaldwell.tailwater.ui.UnknownText
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.ui.theme.Serif
 import com.crcaldwell.tailwater.ui.theme.Tw
@@ -59,9 +65,11 @@ import kotlin.math.min
 
 fun statusIcon(st: GenStatus): ImageVector = when (st) {
     GenStatus.ON -> Icons.Filled.Bolt
-    GenStatus.MINIMUM -> Icons.Filled.WaterDrop
-    GenStatus.SOON -> Icons.Filled.Schedule
-    GenStatus.OFF -> Icons.Filled.CheckCircle
+    GenStatus.LOW -> Icons.Filled.Bolt
+    GenStatus.RELEASE -> Icons.Filled.Waves
+    GenStatus.DUE, GenStatus.SOON -> Icons.Filled.Schedule
+    GenStatus.OFF -> Icons.Filled.Speed
+    GenStatus.DELAYED, GenStatus.UNKNOWN -> Icons.Filled.Warning
 }
 
 /** Capsule with icon, as on the Apple apps (web: .pill). */
@@ -100,23 +108,32 @@ fun Overline(text: String, color: Color = Tw.mut, modifier: Modifier = Modifier)
  * units, bar height = units, past hours dimmed, white line = now, thin divider between the days.
  */
 @Composable
-fun GenStrip(cells: List<HourCell>, maxUnits: Int, height: Dp, modifier: Modifier = Modifier, nowLine: Boolean = true, numbers: Boolean = false) {
+fun GenStrip(f: DamFeed, height: Dp, modifier: Modifier = Modifier) {
+    LocalTick.current
     val big = height > 40.dp
+    val cells = f.twoDayCells()
+    val nowHour = Clock.hour()
+    val top = maxOf(1.0, f.dam.units ?: 0.0, cells.maxOf { it.units ?: 0 }.toDouble())
     Canvas(modifier.fillMaxWidth().height(height)) {
         val gap = 1.5.dp.toPx()
         val sepW = 1.dp.toPx() + 2 * gap
         val n = cells.size
         val bw = (size.width - sepW - gap * (n - 1)) / n
-        val top = maxOf(1, maxUnits)
         val bh = size.height - 8.dp.toPx()
         var x = 0f
         var nowX = -1f
         cells.forEachIndexed { i, c ->
-            val h = if (c.units > 0) 6.dp.toPx() + (bh - 6.dp.toPx()) * min(1f, c.units.toFloat() / top) else 3.dp.toPx()
-            var col = when { c.units <= 0 -> Color.White.copy(alpha = 0.10f); c.scheduled -> Tw.gen; else -> Tw.gen.copy(alpha = 0.5f) }
-            if (c.past) col = col.copy(alpha = col.alpha * 0.45f)
+            // Unknown hours are a full-height grey block and hours with only odds a grey bar as high as the odds: neither looks like "off".
+            val h = when {
+                c.unknown -> bh
+                c.chance -> 3.dp.toPx() + (bh - 3.dp.toPx()) * (c.p ?: 0.0).toFloat()
+                c.on -> 6.dp.toPx() + (bh - 6.dp.toPx()) * min(1f, (c.units ?: 1) / top.toFloat())
+                else -> 3.dp.toPx()
+            }
+            var col = when { c.unknown || c.chance -> Tw.unknown.copy(alpha = 0.22f); !c.on -> Color.White.copy(alpha = 0.10f); c.scheduled -> Tw.gen; else -> Tw.gen.copy(alpha = 0.5f) }
+            if (i < nowHour) col = col.copy(alpha = col.alpha * 0.45f)
             drawRoundRect(col, Offset(x, size.height - h), Size(bw, h), CornerRadius(1.5.dp.toPx()))
-            if (c.now) nowX = x + bw / 2
+            if (i == nowHour) nowX = x + bw / 2
             x += bw + gap
             if (i == 23) {
                 val dh = if (big) 58.dp.toPx() else 26.dp.toPx()
@@ -124,11 +141,18 @@ fun GenStrip(cells: List<HourCell>, maxUnits: Int, height: Dp, modifier: Modifie
                 x += sepW - gap
             }
         }
-        if (nowX >= 0 && nowLine) {
+        if (nowX >= 0) {
             val lh = if (big) 62.dp.toPx() else 30.dp.toPx()
             drawLine(Color.White, Offset(nowX, size.height + 2.dp.toPx() - min(lh, size.height + 2.dp.toPx())), Offset(nowX, size.height + 2.dp.toPx()), 2.dp.toPx())
         }
     }
+}
+
+/** What the strip's bars can't say: missing hours, and hours we only have the odds for. */
+@Composable
+fun StripNotes(f: DamFeed) {
+    LocalTick.current
+    f.stripNotes().forEach { UnknownText(it, Modifier.padding(top = 6.dp)) }
 }
 
 /** Under the small strip on home cards: "Today … Tomorrow  solid = SWPA schedule · faded = likely". */
@@ -149,7 +173,7 @@ fun BigStripLabels() {
         listOf(0 to "Today", 6 to "6am", 12 to "noon", 18 to "6pm", 24 to "Tomorrow", 30 to "6am", 36 to "noon", 42 to "6pm").forEach { (i, l) ->
             val day = i % 24 == 0
             if (!day && w < 360.dp && i % 12 != 0) return@forEach
-            Text(l, fontSize = 10.sp, color = if (day) Color.White else Tw.mut, fontWeight = if (day) FontWeight.SemiBold else FontWeight.Normal,
+            Text(l, fontSize = 10.sp, lineHeight = 14.sp, color = if (day) Color.White else Tw.mut, fontWeight = if (day) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.offset(x = w * (i / 48f)))
         }
     }

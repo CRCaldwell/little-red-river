@@ -41,8 +41,8 @@ import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.GenStatus
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.genStatus
-import com.crcaldwell.tailwater.data.nextGeneration
-import com.crcaldwell.tailwater.data.windowSummary
+import com.crcaldwell.tailwater.data.clock
+import com.crcaldwell.tailwater.data.observed
 import com.crcaldwell.tailwater.ui.TITLE
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -66,7 +66,16 @@ private val BG = Color(0xFF1C2024)
 private val FG = Color(0xFFE0E2E8)
 private val MUTED = Color(0xFFC2C7CF)
 private val GEN = Color(0xFFFFB4A9)
-private val OK = Color(0xFF9DD59B)
+
+/** The status as of when the widget was last drawn, with the reading's clock time, because a widget can't count minutes. */
+fun widgetLine(f: DamFeed, st: GenStatus): String {
+    val o = f.observed() ?: return st.text
+    return when (st) {
+        GenStatus.DELAYED -> "${st.text} · last reading ${clock(o.end)}"
+        GenStatus.RELEASE -> "Water being released · observed ${clock(o.end)}" // the app adds this as a warning; the widget has one line
+        else -> "${st.text} · observed ${clock(o.end)}"
+    }
+}
 
 @Composable
 private fun Content(rivers: List<DamFeed>, at: String) {
@@ -82,11 +91,11 @@ private fun Content(rivers: List<DamFeed>, at: String) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight()) {
                     Text(TITLE[f.dam.id] ?: f.dam.river, style = TextStyle(color = ColorProvider(FG), fontSize = 15.sp, fontWeight = FontWeight.Medium))
-                    Text((if (st == GenStatus.ON) "⚡ " else "● ") + windowSummary(f.nextGeneration()).replace("None planned or likely in the next 7 days", "Nothing planned this week"),
-                        style = TextStyle(color = ColorProvider(if (st == GenStatus.ON) GEN else MUTED), fontSize = 12.sp), maxLines = 1)
+                    Text((if (st == GenStatus.ON || st == GenStatus.LOW) "⚡ " else "") + widgetLine(f, st),
+                        style = TextStyle(color = ColorProvider(if (st == GenStatus.ON || st == GenStatus.LOW || st == GenStatus.RELEASE) GEN else MUTED), fontSize = 12.sp), maxLines = 1)
                 }
                 Spacer(GlanceModifier.width(8.dp))
-                Text("${fmt(f.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp))
+                Text(if (st == GenStatus.UNKNOWN || st == GenStatus.DELAYED) "–" else "${fmt(f.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp))
             }
         }
     }

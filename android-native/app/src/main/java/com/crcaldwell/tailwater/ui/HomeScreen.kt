@@ -63,9 +63,10 @@ import com.crcaldwell.tailwater.data.DamRef
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.flyPicks
-import com.crcaldwell.tailwater.data.genStatus
+import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
+import com.crcaldwell.tailwater.data.releaseInfo
+import com.crcaldwell.tailwater.ui.components.StripNotes
 import com.crcaldwell.tailwater.data.nextGeneration
-import com.crcaldwell.tailwater.data.twoDayCells
 import com.crcaldwell.tailwater.data.windowSummary
 import com.crcaldwell.tailwater.ui.components.GenStrip
 import com.crcaldwell.tailwater.ui.components.Overline
@@ -146,10 +147,10 @@ fun NextLine(text: String, big: Boolean = false) {
 fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
     val title = TITLE[r.ref.id] ?: r.ref.river
     val f = r.feed
-    val st = f?.genStatus()
-    val sc = st?.let { statusColor(it) } ?: Tw.water
+    val st = f?.liveStatus() ?: GenStatus.UNKNOWN
+    val sc = statusColor(st)
     // Outline art never shares space with text (same rule as the web and iPhone cards), decided by the card's own width.
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 300.dp).homeCard(sc.copy(alpha = 0.22f), sc.copy(alpha = if (st == null) 0.3f else 0.35f))
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 300.dp).homeCard(sc.copy(alpha = 0.22f), sc.copy(alpha = 0.35f))
         .clickable { onOpen(r.ref.id) }) {
     val wide = maxWidth >= 480.dp
     val textMax = maxWidth * 0.62f - 36.dp
@@ -166,22 +167,28 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
             }
             if (!wide) RiverOutline(r.map, Modifier.padding(start = 16.dp).size(80.dp, 56.dp))
         }
-        if (f == null || st == null) { Text("Data unavailable right now", color = Tw.mut); return@Column }
+        val text = Modifier.widthIn(max = if (wide) textMax else fullW)
+        Box(text) { StatusChip(st) }
+        if (f == null) { UnknownText("$UNKNOWN_NOTE Release and schedule unavailable.", text); return@Column }
         val c = f.current
-        Box(Modifier.widthIn(max = if (wide) textMax else fullW)) { StatusChip(st) }
+        val rel = f.releaseInfo()
+        ObservedLine(f, text)
+        CautionLine(f, text)
         f.flyPicks(st)?.let { (k, v) ->
             Column(Modifier.widthIn(max = if (wide) textMax else fullW)) { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp)) }
         }
         Spacer(Modifier.weight(1f, fill = false))
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Bottom) {
-            BigStat("Release", fmt(c?.releaseCfs), "cfs")
-            BigStat("Units", fmt(c?.unitsEquiv, 1), "of ${f.dam.units}")
-            val lv = c?.lakeVsTopConservationFt
+            BigStat("Release", fmt(rel.cfs), "cfs", rel.sub.ifEmpty { null })
+            BigStat("Units", fmt(c?.unitsEquiv, 1), "of ${fmt(f.dam.units)}")
+            val lv = c?.lakeVsTopConservationFt?.takeIf { c.lakeFt != null }
             BigStat("Lake", fmt(c?.lakeFt, 1), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} vs full" })
         }
+        if (rel.cfs == null && rel.anyKnown) Text(rel.parts, fontSize = 12.5.sp, lineHeight = 17.sp, color = Tw.mut)
         NextLine(windowSummary(f.nextGeneration()))
         Column {
-            GenStrip(f.twoDayCells(), f.dam.units, 30.dp)
+            GenStrip(f, 30.dp)
+            StripNotes(f)
             SmallStripLabels()
         }
     }
@@ -191,8 +198,9 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
 @Composable
 fun HomeFooter(onAbout: () -> Unit = {}) {
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(GenStatus.OFF, GenStatus.MINIMUM, GenStatus.SOON, GenStatus.ON).forEach { st ->
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(GenStatus.OFF, GenStatus.LOW, GenStatus.SOON, GenStatus.ON, GenStatus.UNKNOWN).forEach { st ->
                 val c = statusColor(st)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).background(c, CircleShape))
