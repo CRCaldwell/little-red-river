@@ -27,48 +27,24 @@ struct RiverConfigIntent: WidgetConfigurationIntent {
     init(river: RiverChoice) { self.river = river }
 }
 
-/// What the watch face shows from `date` on. `next` is nil when we have no feed at all.
 struct GenEntry: TimelineEntry {
-    let date: Date
-    var damId = WatchRiver.defaultId
-    var status = GenStatus.unknown
-    var releaseCfs: Double?
-    var next: String?
-    var nextHours: String?
-
-    /// A river we know nothing about: also the placeholder, so example readings are never shown as real ones.
-    init(date: Date, damId: String = WatchRiver.defaultId) { self.date = date; self.damId = damId }
-
-    init(date: Date, feed f: DamFeed) {
-        self.init(date: date, damId: f.dam.id)
-        status = f.genStatus(now: date)
-        // An old or missing reading's flow is not shown: the face has no room to say how old it is.
-        releaseCfs = f.readingForPin(now: date)?.releaseCfs
-        let n = f.nextGeneration(now: date)
-        next = n.summary(now: date)
-        nextHours = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" }
-    }
+    let face: WatchFace
+    var date: Date { face.date }
 }
 
 struct GenProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> GenEntry { GenEntry(date: .now) }
+    /// Also what the face gallery shows: a river we know nothing about, never example readings.
+    func placeholder(in context: Context) -> GenEntry { GenEntry(face: WatchFace(date: .now, damId: WatchRiver.defaultId)) }
 
     func snapshot(for configuration: RiverConfigIntent, in context: Context) async -> GenEntry {
         let id = configuration.river.rawValue
-        return await load(id).map { GenEntry(date: .now, feed: $0) } ?? GenEntry(date: .now, damId: id)
+        return GenEntry(face: WatchFace.timeline(await load(id), damId: id, now: .now)[0])
     }
 
     func timeline(for configuration: RiverConfigIntent, in context: Context) async -> Timeline<GenEntry> {
         let id = configuration.river.rawValue, now = Date()
-        guard let f = await load(id) else {
-            return Timeline(entries: [GenEntry(date: now, damId: id)], policy: .after(now.addingTimeInterval(30 * 60)))
-        }
-        // The system may not ask again for hours, so the face is given every change in advance: the moment this reading
-        // becomes too old to trust, and each new hour of the schedule.
-        let nextHour = (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600 + 3600
-        var dates = [now] + (0..<12).map { Date(timeIntervalSince1970: nextHour + Double($0) * 3600) }
-        if let o = f.observed(now: now), !o.late { dates.append(o.end.addingTimeInterval(Double(FeedCheck.lateMinutes) * 60 + 1)) }
-        return Timeline(entries: dates.sorted().map { GenEntry(date: $0, feed: f) }, policy: .after(now.addingTimeInterval(30 * 60)))
+        let entries = WatchFace.timeline(await load(id), damId: id, now: now).map { GenEntry(face: $0) }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60)))
     }
 
     /// watchOS lists one complication per river in the face editor.
@@ -88,49 +64,34 @@ struct GenProvider: AppIntentTimelineProvider {
 
 struct ComplicationView: View {
     @Environment(\.widgetFamily) private var family
-    let entry: GenEntry
-
-    /// The one word that fits a round complication. None of them says the river is off or safe.
-    private var word: String {
-        switch entry.status {
-        case .on: "ON"
-        case .low: "LOW"
-        case .release: "FLOW"
-        case .due: "DUE"
-        case .soon: "LATER"
-        case .off: "NONE"
-        case .delayed: "OLD"
-        case .unknown: "?"
-        }
-    }
-    private var line: String { entry.status == .release ? "Water released" : entry.status.short }
+    let face: WatchFace
 
     var body: some View {
         switch family {
         case .accessoryCircular:
             VStack(spacing: 0) {
                 Image(systemName: "water.waves").font(.caption)
-                Text(word).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
+                Text(face.word).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
             }
-            .foregroundStyle(entry.status.color)
+            .foregroundStyle(face.status.color)
             .widgetAccentable()
-            .accessibilityLabel(entry.status.label)
+            .accessibilityLabel(face.status.label)
         case .accessoryCorner:
-            Image(systemName: "water.waves").foregroundStyle(entry.status.color)
-                .widgetLabel(line + (entry.nextHours.map { " · next \($0)" } ?? ""))
+            Image(systemName: "water.waves").foregroundStyle(face.status.color)
+                .widgetLabel(face.line + (face.nextStart.map { " · next \($0)" } ?? ""))
         case .accessoryInline:
-            Text("\(WatchRiver.title(entry.damId)): \(line)" + (entry.nextHours.map { " · next \($0)" } ?? ""))
+            Text("\(WatchRiver.title(face.damId)): \(face.line)" + (face.nextStart.map { " · next \($0)" } ?? ""))
         default:
             VStack(alignment: .leading, spacing: 1) {
                 HStack {
-                    if let map = RiverMap.load(entry.damId) {
+                    if let map = RiverMap.load(face.damId) {
                         RiverOutline(map: map, lineWidth: 1, showDam: false).frame(width: 34, height: 16).widgetAccentable()
                     }
-                    Text(WatchRiver.title(entry.damId)).font(.headline)
+                    Text(WatchRiver.title(face.damId)).font(.headline)
                     Spacer()
                 }
-                Text(line + (entry.releaseCfs.map { " · \(Dates.whole($0)) cfs" } ?? "")).font(.caption).foregroundStyle(entry.status.color)
-                Text(entry.next.map { "Next: \($0)" } ?? "Schedule unavailable").font(.caption)
+                Text(face.line + (face.releaseCfs.map { " · \(Dates.whole($0)) cfs" } ?? "")).font(.caption).foregroundStyle(face.status.color)
+                Text(face.next.map { "Next: \($0)" } ?? "Schedule unavailable").font(.caption)
             }
         }
     }
@@ -140,9 +101,9 @@ struct ComplicationView: View {
 struct TailwaterComplication: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "TailwaterGeneration", intent: RiverConfigIntent.self, provider: GenProvider()) { entry in
-            ComplicationView(entry: entry)
+            ComplicationView(face: entry.face)
                 .containerBackground(.clear, for: .widget)
-                .widgetURL(URL(string: "tailwater://river/\(entry.damId)"))
+                .widgetURL(URL(string: "tailwater://river/\(entry.face.damId)"))
         }
         .configurationDisplayName("River generation")
         .description("Whether a dam is generating and its next generation window.")

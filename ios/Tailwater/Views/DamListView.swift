@@ -465,12 +465,10 @@ struct TwoDayStrip: View {
                     }
                 }
                 .frame(height: 12)
-                HStack(spacing: 14) {
-                    Label("SWPA schedule", systemImage: "square.fill").foregroundStyle(Theme.gen)
-                    Label("Likely (our forecast)", systemImage: "square.fill").foregroundStyle(Theme.gen.opacity(0.5))
-                    Label("Now", systemImage: "line.diagonal").foregroundStyle(.white)
-                    Spacer()
-                    Text("Bar height = units running").foregroundStyle(Theme.muted)
+                // One line when it fits, two on a phone, so no word is cut off.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) { key; Spacer(); barNote }
+                    VStack(alignment: .leading, spacing: 4) { HStack(spacing: 14) { key }; barNote }
                 }
                 .font(.system(size: 11, design: .rounded))
             } else {
@@ -495,6 +493,13 @@ struct TwoDayStrip: View {
             ForEach(feed.stripNotes(now: store.now), id: \.self) { WarnText($0) }
         }
     }
+
+    @ViewBuilder private var key: some View {
+        Label("SWPA schedule", systemImage: "square.fill").foregroundStyle(Theme.gen).fixedSize()
+        Label("Likely (our forecast)", systemImage: "square.fill").foregroundStyle(Theme.gen.opacity(0.5)).fixedSize()
+        Label("Now", systemImage: "line.diagonal").foregroundStyle(.white).fixedSize()
+    }
+    private var barNote: some View { Text("Bar height = units running").foregroundStyle(Theme.muted).fixedSize() }
 
     private func fill(_ c: HourCell) -> Color {
         if c.unknown || c.chance { return RiverPalette.unknown.opacity(0.22) }

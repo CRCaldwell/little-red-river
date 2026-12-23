@@ -96,6 +96,36 @@ final class SafetyScreens: XCTestCase {
         expect(try words(ScheduleView(feed: try XCTUnwrap(h.feeds[hid]), damId: hid), h, "schedule, hour missing"), has: ["missing from this schedule"])
     }
 
+    /// The watch face is given its whole future at once, so an old reading must turn "OLD" without any new download.
+    func testWatchFace() throws {
+        let (s, id) = try store("fresh zero")
+        let faces = WatchFace.timeline(s.feeds[id], damId: id, now: s.now)
+        XCTAssertEqual(faces.first?.word, "NONE")
+        XCTAssertEqual(faces.first { $0.status == .delayed }?.date, s.now.addingTimeInterval(2 * 3600 + 1))
+        XCTAssertEqual(faces.last?.word, "OLD")
+        XCTAssertNil(faces.last?.releaseCfs)
+        XCTAssertEqual(WatchFace.timeline(nil, damId: id, now: s.now).map(\.word), ["?"])
+        let (m, _) = try store("every reading null")
+        XCTAssertTrue(WatchFace.timeline(m.feeds[id], damId: id, now: m.now).allSatisfy { $0.status == .unknown && $0.releaseCfs == nil })
+    }
+
+    #if os(macOS)
+    /// The Apple TV screen, drawn at TV size by the Mac test.
+    private func tv(_ name: String) throws -> String {
+        let (s, id) = try store(name)
+        UserDefaults.standard.set(id, forKey: "tv.damId")
+        return try words(RiverDisplayView().frame(height: 1080), s, "tv, \(name)", width: 1920)
+    }
+
+    func testAppleTV() throws {
+        expect(try tv("fresh zero"), has: ["No generation observed", "Observed: 4:00 PM"])
+        expect(try tv("every reading null"), has: ["Generation status unknown", "cannot be verified"], never: ["No generation observed"])
+        expect(try tv("stale zero"), has: ["Data delayed", "last readings received"], never: ["No generation observed"])
+        expect(try tv("no generation: turbine null, spillway 10000, total null"), has: ["Water is being released without generation", "Total release unavailable"])
+        expect(try tv("no schedule or forecast"), has: ["schedule and forecast unavailable"], never: ["No generation scheduled"])
+    }
+    #endif
+
     func testWrongRiverIsRefused() throws {
         let (s, id) = try store("wrong river")
         XCTAssertNil(s.feeds[id])
