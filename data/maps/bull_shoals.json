@@ -366,14 +366,6 @@
    "approx": true
   },
   {
-   "name": "Mirror Lake",
-   "type": "landmark",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 78.46,
-   "approx": true,
-   "note": "Backwater near Sylamore and North Sylamore Creek."
-  },
-  {
    "name": "Round Bottom Access",
    "type": "ramp",
    "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",

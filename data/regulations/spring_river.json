@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12",
+ "updated": "2026-12-23",
  "next_review": "2027-06-15",
  "source_url": "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
  "other_sources": [
@@ -14,15 +14,31 @@
   {
    "title": "Spring River Trout Fishery Management Plan 2021-2026",
    "url": "https://drive.google.com/file/d/15aO5ZC-U6mLDNEpPaxZViTzOUfTWuBaL/view"
+  },
+  {
+   "title": "AGFC Code N1.03: Specific Trout Water Regulations (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/386747bd-03f4-40fb-a55e-fe8e7725b1e9"
+  },
+  {
+   "title": "AGFC Code N1.01: Game Fish Daily Creel and Length Limits (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/595e3777-ff15-46df-af09-7d47bbefa5ad"
+  },
+  {
+   "title": "AGFC Code 26.17: Snagging Game Fish (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
+  },
+  {
+   "title": "AGFC Code 26.27: Wild-Caught Bait Restricted (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/cc1db2b0-ab65-405c-812b-e46383d92f63"
   }
  ],
- "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
+ "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
  "watch": [
   "https://drive.google.com/file/d/1seGfOLpmJeyzHpXwrLikRZZTQ-jkleJb/view",
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/where-to-fish/trout-waters/spring-river/"
  ],
- "summary": "Spring-fed, not a tailwater: no generating dam and no release schedule. AGFC's trout water runs from 100 yards below Dam No. 1 at Mammoth Spring State Park (the old mill dam at Spring Lake) to the mouth of Myatt Creek. Daily limit 5 trout, only 1 over 14 inches; a brown must be 16 inches or longer. A trout permit is required to fish. Full AGFC wording below.",
+ "summary": "Spring-fed, not a tailwater: no generating dam and no release schedule. AGFC's trout water runs from 100 yards below Dam No. 1 at Mammoth Spring State Park (the old mill dam at Spring Lake) to the mouth of Myatt Creek. Daily limit 5 trout, only 1 over 14 inches; a brown must be 16 inches or longer. Release cutthroats under 16 inches and brooks under 14 until AGFC confirms its minimums (our advice). At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "Spring River trout water",
@@ -39,18 +55,48 @@
     "A mobility-impaired fishing pier is available at the Cold Springs Access.",
     "From 30 minutes after sunset to 30 minutes before sunrise, harvest of any trout other than rainbow trout is prohibited."
    ],
-   "notes": "About this water (our note, not AGFC's): Dam No. 1 is the small 1888 mill dam that holds Spring Lake; it and Dam No. 3 last made power in 1972 and no longer generate. The river is spring-fed and steady (about 9 million gallons an hour of 58°F water). Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County)."
+   "notes": "AGFC doesn't say whether its statewide minimum lengths apply here. AGFC Code N1.03 sets 16 inches for cutthroat trout and 14 inches for brook trout statewide “unless specified otherwise,” and its Spring River rules name a minimum only for brown trout. Until AGFC clarifies, release cutthroats under 16 inches and brooks under 14 (our advice, not AGFC's wording). About this water (our note, not AGFC's): Dam No. 1 is the small 1888 mill dam that holds Spring Lake; it and Dam No. 3 last made power in 1972 and no longer generate. The river is spring-fed and steady (about 9 million gallons an hour of 58°F water). Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County)."
   },
   {
    "name": "Smallmouth bass (Blue Ribbon Stream)",
    "area": "Spring River, Fulton County",
    "youth": false,
    "rules": [
-    "Smallmouth bass daily limit is 1 and must be at least 15 inches or longer to keep."
+    "Smallmouth bass daily limit is 1 and must be at least 15 inches or longer to keep.",
+    "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass."
    ],
-   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County)."
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County). AGFC Code N1.01 sets the same limit (1 fish, 15 inches) for the Spring River in every county, not only Fulton. The meanmouth line is from the 2026-27 Arkansas Fishing Guidebook's statewide limits."
+  },
+  {
+   "name": "Handling trout: rules on all these waters",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "IT IS ILLEGAL TO: Cull any species of trout. Once a trout has been retained on a stringer, within a fish basket, a live well or ice chest, it must be kept and counted in the angler's limit.",
+    "IT IS ILLEGAL TO: Possess fish that are filleted or have head or tail removed while fishing from the shore, boat or transporting fish by boat on catch-and-release areas and length/slot limit waters.",
+    "Dislodging material from the streambed to attract trout by working or shuffling one’s feet, known as the “San Juan Shuffle,” is considered chumming. Dragging chains or anchors is not considered chumming.",
+    "IT IS ILLEGAL TO: Fish within 100 yards below any dam and within the outlet channels of the Arkansas Valley Electric Cooperative Hydroelectric Plant at Barling and the Murray Hydroelectric Plant at North Little Rock. The exceptions to this include individuals fishing with one handheld rod or pole in waters not otherwise posted, taking rough fish with bow and arrow in waters not otherwise restricted, or taking shad with throw nets or cast nets for personal use. Additional Corps of Engineers restrictions may apply.",
+    "With the exception of shad, baitfish may not be taken within 100 yards below a dam."
+   ],
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations and Using Live Bait."
+  },
+  {
+   "name": "Bait and snagging: statewide rules",
+   "area": "Statewide",
+   "youth": false,
+   "rules": [
+    "The Eleven Point, South Fork Spring, Spring and Strawberry rivers and their tributaries are closed to crayfish fishing.",
+    "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
+    "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
+    "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "Live crayfish cannot be transferred to another waterbody.",
+    "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)",
+    "Snagging game fish may be done only from a bank within 100 yards below a dam.",
+    "Where it is legal to snag game fish, any game fish snagged must be kept and applied to the daily limit. Half the game fish daily limit may be taken by snagging, or the lesser whole number nearest one-half the limit, although a full limit of catfish and paddlefish may be taken. Snagging must cease whenever a limit of any species is attained."
+   ],
+   "notes": "Don't catch crayfish in this river or any tributary, even for bait. AGFC doesn't say what to do with a snagged fish you aren't allowed to keep, such as one that is too short or over the limit. Until AGFC clarifies, don't snag game fish here (our advice, not AGFC's wording). AGFC Code 26.27 allows live bait from a tributary entering upstream, but another page of the guidebook leaves that out. The safe choice is bait (never crayfish) caught in this same water or bought from a licensed dealer (our advice, not AGFC's wording). Trout are game fish. The bank within 100 yards below a dam is the Code's exception to the snagging ban; obey any posted signs there. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait, Crayfish and Snagging, and AGFC Code 26.17."
   }
  ],
- "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026)",
+ "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",
  "quoted": true
 }

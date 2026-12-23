@@ -64,8 +64,8 @@ def test_code_check_by_hand_comes_due_and_stays_due():
         approved = {u: {"reviewed": last} for u in watch.BY_HAND}
         return len(watch.due_by_hand(approved, date.fromisoformat(today)))
     assert due("2026-12-22", "2027-01-20") == 0
-    assert due("2026-12-22", "2027-01-21") == due("2026-12-22", "2027-06-01") == len(watch.BY_HAND) == 3
-    assert len(watch.due_by_hand({}, date(2026, 12, 22))) == 3  # never reviewed
+    assert due("2026-12-22", "2027-01-21") == due("2026-12-22", "2027-06-01") == len(watch.BY_HAND) > 0
+    assert len(watch.due_by_hand({}, date(2026, 12, 22))) == len(watch.BY_HAND)  # never reviewed
 
 
 # F06-B: invalid, cut-off and unrelated downloads
@@ -106,7 +106,7 @@ def test_no_valid_review_date_means_not_reviewed(bad):
     record = approve(PAGE, html())
     record[PAGE]["reviewed"] = bad
     assert run(PAGE, html(), record)[0] == ["unreviewed"]
-    assert len(watch.due_by_hand({u: {"reviewed": bad} for u in watch.BY_HAND}, TODAY)) == 3
+    assert len(watch.due_by_hand({u: {"reviewed": bad} for u in watch.BY_HAND}, TODAY)) == len(watch.BY_HAND)
 
 
 def test_the_file_the_watch_proposes_does_not_approve_itself():
