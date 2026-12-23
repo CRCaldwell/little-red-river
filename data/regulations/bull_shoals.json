@@ -18,6 +18,10 @@
   {
    "title": "AGFC Code 26.17: Snagging Game Fish (legal text)",
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
+  },
+  {
+   "title": "AGFC Code 26.27: Wild-Caught Bait Restricted (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/cc1db2b0-ab65-405c-812b-e46383d92f63"
   }
  ],
  "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
@@ -26,7 +30,7 @@
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "Stay out of the 100 yards below Bull Shoals Dam: no fishing, boating or wading. From November 1 to January 31, the water from the dam to the wing dike at the state park trout dock is also closed to fishing and wading. White River from 100 yards below Bull Shoals Dam to the Hwy 58 bridge at Guion. Dam to Norfork Access: daily limit of 2 rainbow trout; all other trout species, and all trout 14 inches and longer, must be released. Norfork Access to Guion: 2 trout, only 1 over 14 inches; a brown, cutthroat or tiger must be 24 inches or longer to keep, a brook 14. Release every trout in the Bull Shoals Dam, state park (seasonal) and Rim Shoals catch-and-release areas, and every fish in Big Spring at Cotter. Don't fish the seasonal area at night. At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
+ "summary": "Stay out of the 100 yards below Bull Shoals Dam: no fishing, boating or wading. From November 1 to January 31, the water from the dam to the wing dike at the state park trout dock is also closed to fishing and wading. White River from 100 yards below Bull Shoals Dam to the Hwy 58 bridge at Guion. Dam to Norfork Access: daily limit of 2 rainbow trout; all other trout species, and all trout 14 inches and longer, must be released. Norfork Access to Guion: 2 trout, only 1 over 14 inches; a brown, cutthroat or tiger must be 24 inches or longer to keep, a brook 14. Release every trout in the Bull Shoals Dam, state park (seasonal) and Rim Shoals catch-and-release areas, and every fish in Big Spring at Cotter. Those areas allow only artificial lures or flies with barbless hooks, and no bait; Big Spring allows only one barbless hooking point. Big Spring is open only from sunrise to sunset and only to youths under 16 with an adult, and to adults who are 100 percent permanently and totally disabled. Don't fish the seasonal area at night. Its no-bait, barbless, brown-trout-release and night rules are law November 1 to January 31; following them, and releasing every trout, the rest of the year is our advice because AGFC's documents differ. At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "CLOSED November 1 to January 31: dam to the state park trout dock",
@@ -143,9 +147,10 @@
    "area": "White River, from 100 yards below Bull Shoals Dam to Guion",
    "youth": false,
    "rules": [
-    "Smallmouth bass limit is 1 and must be at least 15 inches or longer to keep."
+    "Smallmouth bass limit is 1 and must be at least 15 inches or longer to keep.",
+    "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass."
    ],
-   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River (Blue Ribbon Stream, from 100 yards below Bull Shoals Dam to Guion). AGFC Code N1.01 sets the same limit."
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River (Blue Ribbon Stream, from 100 yards below Bull Shoals Dam to Guion). AGFC Code N1.01 sets the same limit. The meanmouth line is from the 2026-27 Arkansas Fishing Guidebook's statewide limits."
   },
   {
    "name": "Handling trout: rules on all these waters",
@@ -166,9 +171,10 @@
     "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
     "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
     "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "Live crayfish cannot be transferred to another waterbody.",
     "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)"
    ],
-   "notes": "Trout are game fish. The Code's exceptions name other waters, or the bank within 100 yards below a dam, and that stretch is closed to fishing here. Artificial-lure and catch-and-release areas allow no bait at all. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Snagging, and AGFC Code 26.17."
+   "notes": "AGFC Code 26.27 allows live bait from a tributary entering upstream, but another page of the guidebook leaves that out. The safe choice is bait caught in this same water or bought from a licensed dealer (our advice, not AGFC's wording). Trout are game fish. The Code's snagging exceptions name other waters, or the bank within 100 yards below a dam, and that stretch is closed to fishing here. The catch-and-release areas allow no bait (in the seasonal area this is law November 1 to January 31; the rest of the year is our advice). Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Crayfish, and AGFC Code 26.17."
   }
  ],
  "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",

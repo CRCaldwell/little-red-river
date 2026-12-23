@@ -71,9 +71,10 @@ def test_ouachita_has_minimum_lengths():
     ("greers_ferry", "JFK", "All hooking points must be barbless"),
     ("greers_ferry", "Mossy", "All hooking points must be barbless"),
     ("beaver", "Snagging", "34-inch (Eye to Fork Length) minimum"),
-    ("beaver", "Bass and crappie", "Flowing Waters Smallmouth Bass, daily limit of 2"),
+    ("beaver", "Bass and crappie", "keep no more than 2 smallmouth, each 15 inches"),
     ("ouachita", "Smallmouth bass below Blakely", "Lake Catherine – Smallmouth Bass must be immediately returned"),
-    ("ouachita", "Trout limit", "should not be eaten because of mercury"),
+    ("spring_river", "Bait and snagging", "tributaries are closed to crayfish fishing"),
+    ("ouachita", "Eating your catch", "should not be eaten because of mercury"),
     ("spring_river", "Handling trout", "baitfish may not be taken within 100 yards below a dam"),
 ])
 def test_rule_is_not_left_out(river, name, words):
@@ -109,9 +110,10 @@ def test_every_water_has_the_bait_and_snagging_rules(f):
 
 
 @pytest.mark.parametrize("river", ["greers_ferry", "bull_shoals", "norfork"])
-def test_summary_names_the_catch_and_release_areas(river):
+def test_summary_names_the_catch_and_release_areas_and_their_hooks(river):
     """Many anglers read only the summary, and its daily limit is wrong inside these areas."""
-    assert "Release every trout in" in load(river)["summary"]
+    s = load(river)["summary"]
+    assert "Release every trout in" in s and "barbless hooks, and no bait" in s and "only from sunrise to sunset" in s
 
 
 @pytest.mark.parametrize("river", ["greers_ferry", "bull_shoals", "beaver", "spring_river"])

@@ -26,6 +26,10 @@
   {
    "title": "AGFC Code 26.17: Snagging Game Fish (legal text)",
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/6d998a09-094d-45e7-a390-c88b3a05b6e6"
+  },
+  {
+   "title": "AGFC Code 26.27: Wild-Caught Bait Restricted (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/cc1db2b0-ab65-405c-812b-e46383d92f63"
   }
  ],
  "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
@@ -58,9 +62,10 @@
    "area": "Spring River, Fulton County",
    "youth": false,
    "rules": [
-    "Smallmouth bass daily limit is 1 and must be at least 15 inches or longer to keep."
+    "Smallmouth bass daily limit is 1 and must be at least 15 inches or longer to keep.",
+    "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass."
    ],
-   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County). AGFC Code N1.01 sets the same limit."
+   "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Spring River (Blue Ribbon Stream, Fulton County). AGFC Code N1.01 sets the same limit (1 fish, 15 inches) for the Spring River in every county, not only Fulton. The meanmouth line is from the 2026-27 Arkansas Fishing Guidebook's statewide limits."
   },
   {
    "name": "Handling trout: rules on all these waters",
@@ -80,14 +85,16 @@
    "area": "Statewide",
    "youth": false,
    "rules": [
+    "The Eleven Point, South Fork Spring, Spring and Strawberry rivers and their tributaries are closed to crayfish fishing.",
     "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
     "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
     "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "Live crayfish cannot be transferred to another waterbody.",
     "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)",
     "Snagging game fish may be done only from a bank within 100 yards below a dam.",
     "Where it is legal to snag game fish, any game fish snagged must be kept and applied to the daily limit. Half the game fish daily limit may be taken by snagging, or the lesser whole number nearest one-half the limit, although a full limit of catfish and paddlefish may be taken. Snagging must cease whenever a limit of any species is attained."
    ],
-   "notes": "Trout are game fish. The bank within 100 yards below a dam is the Code's exception to the snagging ban; obey any posted signs there. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Snagging, and AGFC Code 26.17."
+   "notes": "Don't catch crayfish in this river or any tributary, even for bait. AGFC doesn't say what to do with a snagged fish you aren't allowed to keep, such as one that is too short or over the limit. Until AGFC clarifies, don't snag game fish here (our advice, not AGFC's wording). AGFC Code 26.27 allows live bait from a tributary entering upstream, but another page of the guidebook leaves that out. The safe choice is bait (never crayfish) caught in this same water or bought from a licensed dealer (our advice, not AGFC's wording). Trout are game fish. The bank within 100 yards below a dam is the Code's exception to the snagging ban; obey any posted signs there. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait, Crayfish and Snagging, and AGFC Code 26.17."
   }
  ],
  "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",

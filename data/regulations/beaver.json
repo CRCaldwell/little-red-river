@@ -18,6 +18,10 @@
   {
    "title": "AGFC Code N1.01: Game Fish Daily Creel and Length Limits (legal text)",
    "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/595e3777-ff15-46df-af09-7d47bbefa5ad"
+  },
+  {
+   "title": "AGFC Code 26.27: Wild-Caught Bait Restricted (legal text)",
+   "url": "https://www.agfc.com/resources/code-of-regulations/browse/collections/e097609a-4ef1-459f-98e2-5532730099f6/policies/cc1db2b0-ab65-405c-812b-e46383d92f63"
   }
  ],
  "disclaimer": "The rules are quoted word for word from AGFC's official 2026-27 Arkansas Fishing Guidebook or, where marked, from AGFC's Code of Regulations (read December 23, 2026), which is the law the guidebook summarizes. AGFC's official regulations take precedence over this app: if anything here differs, follow AGFC. Tap “Read the official AGFC regulations” to check the source. Anglers 16 and older need a fishing license; a trout permit is required to fish this water. See the guidebook for permit exemptions.",
@@ -26,7 +30,7 @@
   "https://www.agfc.com/news/arkansas-2026-27-fishing-regulations-changes-in-effect-new-guidebook-released/",
   "https://www.agfc.com/fishing/trout/"
  ],
- "summary": "Stay out of the 100 yards below Beaver Dam: no fishing, boating or wading. White River from 100 yards below Beaver Dam to Houseman Access: daily limit of 2 trout, and all trout 14 inches and longer must be released. No bait in the special regulation area. At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
+ "summary": "Stay out of the 100 yards below Beaver Dam: no fishing, boating or wading. White River from 100 yards below Beaver Dam to Houseman Access: daily limit of 2 trout, and all trout 14 inches and longer must be released. The special regulation area allows only artificial lures or flies with barbless hooks, and no bait. At night (30 minutes after sunset to 30 minutes before sunrise) the only trout you may keep is a rainbow. A trout permit is required to fish. Full AGFC wording below.",
  "sections": [
   {
    "name": "Beaver Tailwater (whole river)",
@@ -97,14 +101,15 @@
    "area": "From Beaver Lake Dam to Table Rock Dam",
    "youth": false,
    "rules": [
+    "In the river below the dam, keep no more than 2 smallmouth, each 15 inches or longer. AGFC's documents differ; see the note. (Our advice, not AGFC's wording.)",
     "Smallmouth or largemouth bass must be 15 inches or longer to keep.",
-    "Flowing Waters Smallmouth Bass, daily limit of 2, 12-inch minimum. (AGFC Code N1.01)",
     "Spotted bass must be at least 12 inches or longer to keep.",
+    "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass.",
     "Largemouth, smallmouth and spotted bass combined limit is 6.",
     "Crappie (black and white) combined daily limit is 15.",
     "Crappie shorter than 10 inches must be released immediately."
    ],
-   "notes": "AGFC doesn't say which smallmouth limit covers the river below the dam. The guidebook applies its Table Rock Lake rules (6 bass combined, smallmouth 15 inches) up to Beaver Dam, but AGFC's statewide limit for flowing water is 2 smallmouth. Until AGFC clarifies, keep no more than 2 smallmouth, each 15 inches or longer (our advice, not AGFC's wording). Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Table Rock, which says “These regulations apply to the waters from Beaver Lake Dam to Table Rock Dam.”"
+   "notes": "AGFC's documents differ on smallmouth in the river below the dam. The guidebook applies its Table Rock rules (6 bass combined, smallmouth 15 inches) up to Beaver Dam. AGFC Code N1.01 gives those limits only for Table Rock Lake, and elsewhere says “Flowing Waters Smallmouth Bass, daily limit of 2, 12-inch minimum.” The advice above takes the stricter part of each until AGFC clarifies. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Table Rock, which says “These regulations apply to the waters from Beaver Lake Dam to Table Rock Dam.”"
   },
   {
    "name": "Handling trout: rules on all these waters",
@@ -125,9 +130,10 @@
     "Only baitfish, crayfish, worms, insects and freshwater shrimp may be used as live bait.",
     "IT IS ILLEGAL TO: Use game fish and their parts, dead or alive, for bait or lure, except: 4-inch and smaller bream or bream over 4 inches that are caught by hook and line. Bream over 4 inches must be counted toward your daily limit, Commercially prepared (i.e., cured) trout or salmon eggs may be used as bait if retained in the original commercial package or container.",
     "IT IS ILLEGAL TO: Use any live baitfish, including crayfish, unless it was: Caught within the same body of water where it is being used, Caught in a tributary entering upstream of the waterbody where it is being used (no baitfish may be moved upstream past a dam or barrier that prohibits the normal passage of fish), or Purchased from a licensed dealer selling only certified farm-raised baitfish.",
+    "Live crayfish cannot be transferred to another waterbody.",
     "It is unlawful to snag game fish or to possess game fish when snagging. (AGFC Code 26.17)"
    ],
-   "notes": "Trout are game fish. The only snagging exceptions on this water are the April 15 - June 15 seasons in the snagging cards above. The artificial-lures-only area allows no bait at all. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Snagging, and AGFC Code 26.17."
+   "notes": "AGFC Code 26.27 allows live bait from a tributary entering upstream, but another page of the guidebook leaves that out. The safe choice is bait caught in this same water or bought from a licensed dealer (our advice, not AGFC's wording). Trout are game fish. The only snagging exceptions on this water are the April 15 - June 15 seasons in the snagging cards above; below the dam, ask AGFC before you snag (our advice). The artificial-lures-only area allows no bait at all. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, General Regulations, Using Live Bait and Crayfish, and AGFC Code 26.17."
   }
  ],
  "verified_against": "2026-27 Arkansas Fishing Guidebook (effective July 1, 2026); rules marked “AGFC Code” checked December 23, 2026 against AGFC's Code of Regulations",
