@@ -2,7 +2,9 @@
 import { genStatus } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
-import { riverMap, unproject, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_LABEL } from './map.js';
+import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_NIGHT, AREA_LABEL } from './map.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, nearestAccess, areasAt, inSeason, otherSeasons, riverDay, isMouth, typeOf, ready, closedNow, nextTo, untilMidnight, estimated, gps, FONTS, MILE } from './rivermap.js';
+import { drawGround, fontCss, INK, NIGHT } from './mapdraw.js';
 
 let watchId = null;
 export function stopLocation() { if (watchId != null) navigator.geolocation?.clearWatch(watchId); watchId = null; }
@@ -29,99 +31,264 @@ function locate(m, lon, lat) {
 }
 const nearestPlace = (m, mile) => { let b = null; for (const p of m.points || []) if (p.mile != null && (!b || Math.abs(p.mile - mile) < Math.abs(b.mile - mile))) b = p; return b && Math.abs(b.mile - mile) <= 0.5 ? b : null; };
 
-/** `getFeed` returns the newest feed: the map stays up while the reading behind it is refreshed, so never keep a copy. */
-export function mapTab(root, m, id, { getFeed = () => null, kbyg = '' } = {}) {
+/** The setting around a river (true river width, creeks, roads, towns). Ships with the app, so it works offline. */
+export const loadGround = (id) => fetch(new URL(`../rivers/${id}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((g) => (g?.id === id && g.river?.length ? g : null)).catch(() => null);
+
+const areaBar = (kind) => `<i class="bar${kind === 'closed' ? ' closed' : ''}" style="background-color:${AREA_COLOR[kind] || '#f25c66'}"></i>`;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const longDay = (d) => `${MONTHS[+d.slice(0, 2) - 1]} ${+d.slice(3)}`;
+const seasonLine = (a) => (a.undated ? 'We could not read the dates for this rule. Treat it as in force and check AGFC.' : inSeason(a, riverDay()) ? `In force today, through ${longDay(a.season[1])}.` : `Not in force today. Starts ${longDay(a.season[0])}.`);
+
+/** `getFeed` returns the newest feed: the map stays up while the reading behind it is refreshed, so never keep a copy.
+ *  `regs` are the regulations of a river without a generation feed. */
+export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg = '' } = {}) {
+  getFeed ||= () => null;
+  m = ready(m);
+  const scene = buildScene(m, ground);
   const pinsKey = `pins.${id}`;
   const damTitle = m.damLabel || `${m.name} Dam`;
-  let you = null, placing = false, selected = null;
-  const state = { vb: null };
-  const legendTypes = [...new Set((m.points || []).map((p) => p.type))];
+  let you = null, placing = false, selected = {}, reopen = null, fitted = true, full = false, day = riverDay();
+  let view = null, size = [0, 0], lay = null, section = 0, frame = 0;
+  const places = (m.points || []).map((p, i) => ({ p, i }));
+  const reach = (a) => (a.toMile == null ? `Below ${esc(damTitle)}` : a.toMile < 0.1 ? `The first 100 yards below ${esc(damTitle)}` : `About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`);
+  const legendTypes = ['ramp', 'walkin', 'youth', 'dock', 'lodge', 'shoal', 'landmark'].filter((t) => places.some(({ p }) => p.type === t && !isMouth(p)));
   const legendAreas = [...new Set((m.areas || []).map((a) => a.kind))];
+  const row = (kind, key, name, sub, mile, about = false) => `<div class="row ptrow" data-${kind}="${esc(key)}" tabindex="0" role="button">${badge(sub)}<span><b class="pn">${esc(name)}</b><small>${esc(sub === 'creek' ? 'Creek mouth' : POINT_LABEL[sub] || sub)}${about ? ' · approximate' : ''}</small></span><em>${mile != null ? 'mi ' + mi(mile) : ''}</em></div>`;
+  const official = (m.officialMap || []).filter((o) => /^https:\/\//.test(o.url || ''));
+  const group = (title, rows) => (rows.length ? `<section class="panel"><h3 class="plain">${title}</h3>${rows.join('')}</section>` : '');
+  const listed = (types) => places.filter(({ p }) => types.includes(p.type) && !isMouth(p)).map(({ p, i }) => row('i', i, p.name, typeOf(p), p.mile, estimated(p)));
+  const sections = scene.sections.length ? [{ name: 'Whole river' }, ...scene.sections] : [];
   root.innerHTML = `
     <h2 class="tabtitle">Map</h2>
-    <div class="map-wrap"><div id="mapbox"></div>
-      <div class="map-ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Reset zoom">↺</button>
+    ${sections.length ? `<div class="stretches" role="group" aria-label="Part of the river">${sections.map((x, i) => `<button data-s="${i}" class="${i ? '' : 'on'}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    <div id="shut"></div>
+    <div class="map-wrap" id="mapwrap"><div id="mapbox"></div>
+      <div class="map-ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show the whole river">↺</button>
+      <button id="full" aria-label="Fill the screen">⤢</button>
       <button id="loc" aria-label="Show my location">${icon('pin')}</button><button id="pinmode" aria-label="Save a spot: tap the map">${icon('pin')}<b>+</b></button><button id="pinhere" aria-label="Save a spot where I am" hidden>⊕</button></div>
-      <p class="map-hint" id="hint">Pinch to zoom · tap a dot for details</p></div>
+      <p class="map-hint" id="hint"></p>
+      <div id="detail" class="mapcard" aria-live="polite"></div></div>
     <div id="locline"></div>
+    <div class="legend mapkey">${legendTypes.map((t) => `<span>${badge(t, 18)}${esc(POINT_LABEL[t] || t)}</span>`).join('')}${scene.creeks.length ? `<span>${badge('creek', 18)}Creek</span>` : ''}${legendAreas.map((k) => `<span>${areaBar(k)}${esc(AREA_LABEL[k] || k)}</span>`).join('')}${m.dam ? `<span>${badge('dam', 18)}Dam</span>` : ''}</div>
     ${kbyg}
-    <div id="detail"></div>
-    <div class="legend">${legendTypes.map((t) => `<span><i style="background:${POINT_COLOR[t]}"></i>${esc(POINT_LABEL[t] || t)}</span>`).join('')}${legendAreas.map((k) => `<span><i class="bar" style="background:${AREA_COLOR[k]}"></i>${esc(AREA_LABEL[k] || k)}</span>`).join('')}<span><i class="sq"></i>Dam</span></div>
     <div id="pins"></div>
-    ${(m.officialMap || []).length ? `<section class="panel">${(m.officialMap || []).map((o) => `<p><a href="${esc(o.url)}" target="_blank" rel="noopener">${icon('doc')} ${esc(o.title)}</a></p>`).join('')}${note("Official maps open AGFC's own PDF.")}</section>` : ''}
-    ${(m.areas || []).length ? `<div><h3 class="plain">Regulation areas</h3>${m.areas.map((a) => `<section class="panel area"><i class="bar" style="background:${AREA_COLOR[a.kind] || '#f25c66'}"></i><div><b>${esc(a.name)}</b><small>About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}${a.note ? '. ' + esc(a.note) : ''}</small></div></section>`).join('')}</div>` : ''}
-    <section class="panel"><h3 class="plain">Access and landmarks</h3>${(m.points || []).map((p, i) => `<div class="row ptrow" data-i="${i}"><i class="dot" style="background:${POINT_COLOR[p.type] || '#fff'}"></i><span><b class="pn">${esc(p.name)}</b><small>${esc(POINT_LABEL[p.type] || p.type)}</small></span><em>${p.mile != null ? 'mi ' + mi(p.mile) : ''}</em></div>`).join('')}</section>
-    ${note(m.note)}<p class="note tiny">River and lake outlines: ${esc(m.geometrySource || 'USGS National Hydrography Dataset')}.</p>`;
-  const box = root.querySelector('#mapbox');
-  root.querySelectorAll('.ptrow').forEach((r) => r.addEventListener('click', () => showPoint(m.points[+r.dataset.i])));
+    ${official.length ? `<section class="panel">${official.map((o) => `<p><a href="${esc(o.url)}" target="_blank" rel="noopener">${icon('doc')} ${esc(o.title)}</a></p>`).join('')}${note("Official maps open AGFC's own PDF.")}</section>` : ''}
+    ${(m.areas || []).length ? `<div><h3 class="plain">Regulation areas</h3>${m.areas.map((a, i) => `<section class="panel area" data-a="${i}" tabindex="0" role="button">${areaBar(a.kind)}<div><b>${esc(a.name)}</b>${a.season || a.undated ? '<small class="when"></small>' : ''}<small>${reach(a)}${a.note ? '. ' + esc(a.note) : ''}</small></div></section>`).join('')}</div>` : ''}
+    ${group('Access', listed(['ramp', 'walkin', 'youth']))}${group('Docks and lodging', listed(['dock', 'lodge']))}${group('Shoals and landmarks', listed(['shoal', 'landmark']))}
+    ${group('Creeks', [...scene.creeks.filter((c) => c.mile != null).map((c) => ({ c, mile: c.mile, about: !c.point || estimated(c.point) })), ...places.filter(({ i }) => scene.orphanMouths.has(i)).map(({ p, i }) => ({ p, i, mile: p.mile, about: estimated(p) }))].sort((x, y) => x.mile - y.mile).map((x) => (x.c ? row('c', x.c.name, x.c.name, 'creek', x.mile, x.about) : row('i', x.i, x.p.name.replace(/ mouth$/, ''), 'creek', x.mile, x.about))))}
+    ${note(m.note)}<p class="note tiny">River, lakes, creeks, roads and towns: ${esc(ground?.source || m.geometrySource || 'USGS National Hydrography Dataset')}. Boat ramps: AGFC access list. Some places: © OpenStreetMap contributors (ODbL) and Overture Maps Foundation.</p>`;
+  const box = root.querySelector('#mapbox'), wrap = root.querySelector('#mapwrap');
+  root.querySelectorAll('.ptrow, .area').forEach((r) => {
+    const go = () => { const d = r.dataset; d.a != null ? showArea(m.areas[+d.a].name, true) : d.c != null ? showCreek(d.c, true) : showPoint(m.points[+d.i], true); wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    r.addEventListener('click', go); r.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
 
+  // ---------- the picture: a canvas for the ground, page elements on top for symbols and names ----------
+  box.innerHTML = `<canvas></canvas><svg class="rivermap" role="group" aria-label="${esc(m.river)} map"></svg><div class="scale"><i></i><span></span></div><div class="north" aria-hidden="true">▲<b>N</b></div>`;
+  const canvas = box.querySelector('canvas'), svg = box.querySelector('svg'), bar = box.querySelector('.scale');
+  const pen = globalThis.document?.createElement?.('canvas')?.getContext?.('2d');
+  const widths = new Map();
+  const measure = (text, font) => {
+    const k = font + text;
+    if (!widths.has(k)) { if (pen) pen.font = fontCss(FONTS[font]); widths.set(k, pen ? pen.measureText(text).width : text.length * FONTS[font].size * 0.55); }
+    return widths.get(k);
+  };
+  const home = () => fit(section ? stretch(scene, scene.sections[section - 1].from, scene.sections[section - 1].to) : scene.river, ...size);
+  const maxScale = 700 / MILE;
+  function clampView() {
+    const whole = fit(scene.river, ...size);
+    view.s = Math.min(maxScale, Math.max(whole.s * 0.8, view.s));
+    const xs = scene.river.map((p) => p[0]), ys = scene.river.map((p) => p[1]);
+    view.x = Math.max(Math.min(...xs) - 1500, Math.min(Math.max(...xs) + 1500, view.x));
+    view.y = Math.max(Math.min(...ys) - 1500, Math.min(Math.max(...ys) + 1500, view.y));
+  }
+  // Paper by day; the same map on slate when the device is in dark mode.
+  const dark = globalThis.matchMedia?.('(prefers-color-scheme: dark)') || {};
+  const tone = () => (dark.matches ? { ink: NIGHT, areaColor: AREA_NIGHT } : { ink: INK, areaColor: AREA_COLOR });
+  dark.onchange = () => { if (canvas.isConnected) draw(); };
+  const n1 = (v) => v.toFixed(1);
+  function words(l) {
+    const f = FONTS[l.font], cls = `t-${l.font}${l.sel ? ' sel' : ''}${l.town ? ' town' : ''}`, col = l.area ? ` style="fill:${tone().areaColor[l.of]}"` : '';
+    if (l.angle != null) return `<text class="${cls}" transform="translate(${n1(l.x)},${n1(l.y)}) rotate(${n1((l.angle * 180) / Math.PI)})" text-anchor="middle" dy=".33em">${esc(l.lines[0])}</text>`;
+    const lead = l.leader ? `<path class="lead" d="M${l.leader.map(n1).join(' ')}"/>` : '';
+    return `${lead}<text class="${cls}"${col} text-anchor="${l.anchor}">${l.lines.map((t, i) => `<tspan x="${n1(l.x)}" y="${n1(l.y + l.lh * i + f.size * 0.88)}">${esc(t)}</tspan>`).join('')}</text>`;
+  }
+  /** Draw now. `place: false` keeps the names where they are and slides them, while a finger is moving the map. */
   function draw() {
-    const pins = store.get(pinsKey, []);
-    const r = riverMap(m, { you, pins });
-    box.innerHTML = r.svg;
-    const svg = box.querySelector('svg');
-    state.full ||= [0, 0, r.w, r.h];
-    state.vb ||= [...state.full];
-    state.proj = r.proj;
-    svg.setAttribute('viewBox', state.vb.join(' '));
-    svg.querySelectorAll('.m-pt').forEach((g) => g.addEventListener('click', () => showPoint(m.points[+g.dataset.i])));
-    svg.querySelectorAll('.m-pin').forEach((g) => g.addEventListener('click', () => showPin(+g.dataset.pin)));
-    panZoom(svg);
-    renderPins();
+    slid = [0, 0];   // the names are about to be placed afresh, so nothing is left to slide
+    size = [box.clientWidth || 360, box.clientHeight || 420];
+    const [W, H] = size;
+    if (!view || fitted) view = home();
+    clampView();
+    drawGround(canvas, scene, view, W, H, { selected, ...tone() });
+    const card = root.querySelector('#detail');
+    const covered = card.innerHTML && card.offsetHeight ? [[card.offsetLeft, card.offsetTop, card.offsetLeft + card.offsetWidth, card.offsetTop + card.offsetHeight]] : [];
+    lay = layout(scene, view, W, H, measure, { selected, keepClear: [[W - 58, 0, W, Math.min(H, (root.querySelector('.map-ctl').offsetHeight || 280) + 14)], [0, H - 34, W < 500 ? W : 150, H], [W - 290, H - 32, W, H], [0, 0, 34, 44], ...(full && closedNow(m).length ? [[0, 0, W - 58, 62]] : []), ...covered] });
+    const S = toScreen(view, W, H), pins = store.get(pinsKey, []);
+    const out = lay.labels.filter((l) => l.leader).map((l) => `<path class="lead" d="M${n1(l.leader[0])} ${n1(l.leader[1])}L${n1(l.leader[2])} ${n1(l.leader[3])}"/>`);
+    for (const t of lay.towns) out.push(`<circle class="towndot" cx="${n1(t.x)}" cy="${n1(t.y)}" r="4"/>`);
+    for (const r of lay.shields) out.push(`<g class="shield${r.us ? ' us' : ''}" transform="translate(${n1(r.x)},${n1(r.y)})"><rect x="${n1(-r.w / 2)}" y="-8.5" width="${n1(r.w)}" height="17" rx="8.5"/><text text-anchor="middle" dy=".35em">${esc(r.no)}</text></g>`);
+    for (const l of lay.labels) out.push(words({ ...l, leader: null }));
+    for (const k of [...lay.markers].reverse()) {
+      const big = k.sel ? 1.25 : k.r / (k.kind === 'shoal' ? 6 : k.kind === 'landmark' ? 4 : k.kind === 'dock' || k.kind === 'lodge' || k.kind === 'dam' ? 10 : 11);
+      out.push(`<g class="m-pt" ${k.p ? `data-i="${k.i}" tabindex="0" role="button" aria-label="${esc(k.p.name)}"` : ''} transform="translate(${n1(k.x)},${n1(k.y)}) scale(${big.toFixed(2)})">${k.sel ? '<circle r="16" class="ring"/>' : ''}${symbol(k.kind)}</g>`);
+    }
+    pins.forEach((pin, i) => { const [x, y] = S(scene.w([pin.lon, pin.lat])); out.push(`<g class="m-pin" data-pin="${i}" tabindex="0" role="button" aria-label="${esc(pin.name)}" transform="translate(${n1(x)},${n1(y)})"><path d="M0 0l-8-15a9 9 0 1 1 16 0z" class="pin"/></g>`); });
+    if (you) { const [x, y] = S(scene.w([you.lon, you.lat])); out.push(`<circle cx="${n1(x)}" cy="${n1(y)}" r="18" class="m-you-halo"/><circle cx="${n1(x)}" cy="${n1(y)}" r="7.5" class="m-you"/>`); }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = `<g>${out.join('')}</g>`;
+    // Scale bar: the longest round distance that fits in 90 points.
+    const step = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20].filter((d) => d * lay.ppm <= (W < 500 ? 60 : 90)).pop() || 0.1;
+    if (bar) bar.innerHTML = `<i style="width:${n1(step * lay.ppm)}px"></i><span>${step} mi</span>`;
+    setHint();
   }
-  function setVB(vb) { state.vb = vb; box.querySelector('svg')?.setAttribute('viewBox', vb.join(' ')); }
-  function zoom(f, cx, cy) {
-    const [x, y, w, h] = state.vb;
-    cx ??= x + w / 2; cy ??= y + h / 2;
-    const nw = Math.min(state.full[2], Math.max(state.full[2] / 24, w / f)), nh = nw * (h / w);
-    setVB([cx - (cx - x) * (nw / w), cy - (cy - y) * (nh / h), nw, nh]);
+  const redraw = () => { frame ||= requestAnimationFrame(() => { frame = 0; draw(); }); };
+  function refresh() { draw(); renderPins(); }
+  function zoom(f, cx = size[0] / 2, cy = size[1] / 2) {
+    const px = (cx - size[0] / 2) / view.s + view.x, py = (cy - size[1] / 2) / view.s + view.y;
+    fitted = false; view = { ...view, s: view.s * f }; clampView();
+    view.x = px - (cx - size[0] / 2) / view.s; view.y = py - (cy - size[1] / 2) / view.s;
+    redraw();
   }
-  function panZoom(svg) {
-    const pts = new Map();
-    let last = null, moved = false, pressT = null;
-    const toSvg = (e) => { const r = svg.getBoundingClientRect(); const [x, y, w, h] = state.vb; return [x + ((e.clientX - r.left) / r.width) * w, y + ((e.clientY - r.top) / r.height) * h]; };
-    svg.addEventListener('wheel', (e) => { e.preventDefault(); const [cx, cy] = toSvg(e); zoom(e.deltaY < 0 ? 1.25 : 0.8, cx, cy); }, { passive: false });
-    svg.addEventListener('pointerdown', (e) => {
-      pts.set(e.pointerId, e); moved = false; last = null;
-      if (pts.size === 1) { clearTimeout(pressT); pressT = setTimeout(() => { if (!moved) savePinAt(toSvg(e)); }, 650); }
-    });
-    svg.addEventListener('pointermove', (e) => {
-      if (!pts.has(e.pointerId)) return;
-      const prev = pts.get(e.pointerId); pts.set(e.pointerId, e);
-      if (Math.hypot(e.clientX - prev.clientX, e.clientY - prev.clientY) > 2) moved = true;
-      const r = svg.getBoundingClientRect(); const [x, y, w, h] = state.vb;
-      if (pts.size === 1 && moved) { clearTimeout(pressT); if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); setVB([x - ((e.clientX - prev.clientX) / r.width) * w, y - ((e.clientY - prev.clientY) / r.height) * h, w, h]); }
-      if (pts.size === 2) {
-        clearTimeout(pressT);
-        const [a, b] = [...pts.values()]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        const mid = toSvg({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 });
-        if (last) zoom(d / last, mid[0], mid[1]);
-        last = d;
-      }
-    });
-    const up = (e) => { pts.delete(e.pointerId); clearTimeout(pressT); if (pts.size < 2) last = null; };
-    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-    svg.addEventListener('click', (e) => {
-      if (moved) { e.stopPropagation(); e.preventDefault(); return; }
-      if (placing) { e.stopPropagation(); e.preventDefault(); savePinAt(toSvg(e)); }
-    }, true);
+  function setSection(i) {
+    section = i; close(false); fitted = true;
+    root.querySelectorAll('.stretches button').forEach((b, k) => b.classList.toggle('on', k === i));
+    draw();
   }
-  function showPoint(p) {
-    selected = p;
-    const sec = p.reg_section || p.regSection;
-    const rs = sec && getFeed()?.regulations?.sections?.find((x) => x.name === sec);
-    const c = p.coord;
+  /** Bring a place into the open part of the map, closer in when it is only a speck. `long`: metres of water to make visible. */
+  function reveal(at, closer, long = 0) {
+    const card = root.querySelector('#detail'), [W, H] = size;
+    fitted = false;
+    if (closer) view.s = Math.min(maxScale, Math.max(view.s, 110 / MILE, long ? 60 / long : 0));
+    const side = card.offsetWidth && card.offsetWidth < W * 0.6;
+    const room = side ? [card.offsetLeft + card.offsetWidth, 0, W - 58, H] : [0, 0, W - 58, H - (card.offsetHeight || 0)];
+    const [x, y] = toScreen(view, W, H)(at);
+    if (closer || x < room[0] + 30 || x > room[2] - 30 || y < room[1] + 30 || y > room[3] - 30) {
+      view.x = at[0] - ((room[0] + room[2]) / 2 - W / 2) / view.s; view.y = at[1] - ((room[1] + room[3]) / 2 - H / 2) / view.s;
+    }
+    draw();
+  }
+
+  // ---------- fingers, mouse and keys ----------
+  const pts = new Map();
+  let last = null, moved = false, from = null, pressT = null, slid = [0, 0];
+  const local = (e) => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  svg.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.004)), ...local(e)); }, { passive: false });
+  svg.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, local(e)); svg.setPointerCapture?.(e.pointerId);
+    clearTimeout(pressT);
+    if (pts.size === 1) { from = local(e); moved = false; last = null; pressT = setTimeout(() => { if (!moved && pts.size === 1) { moved = true; savePinAt(from); } }, 650); } else moved = true;
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId), now = local(e);
+    if (pts.size === 1) {
+      if (!moved && Math.hypot(now[0] - from[0], now[1] - from[1]) < 6) return;
+      moved = true; clearTimeout(pressT); pts.set(e.pointerId, now);
+      fitted = false; view.x -= (now[0] - prev[0]) / view.s; view.y -= (now[1] - prev[1]) / view.s;
+      slid = [slid[0] + now[0] - prev[0], slid[1] + now[1] - prev[1]];
+      // While the map slides, the names slide with it; they are placed again when it stops.
+      drawGround(canvas, scene, view, ...size, { selected, ...tone() });
+      svg.querySelector('g')?.setAttribute('transform', `translate(${n1(slid[0])},${n1(slid[1])})`);
+      return;
+    }
+    pts.set(e.pointerId, now);
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (last) zoom(d / last, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    last = d;
+  });
+  const up = (e, tap) => {
+    if (!pts.delete(e.pointerId)) return;
+    clearTimeout(pressT); last = null;
+    if (pts.size) return;
+    slid = [0, 0];
+    if (moved) { redraw(); return; }
+    if (tap) tapAt(...local(e));
+  };
+  svg.addEventListener('pointerup', (e) => up(e, true)); svg.addEventListener('pointercancel', (e) => up(e, false));
+  svg.addEventListener('keydown', (e) => {
+    const g = e.target.closest?.('.m-pt,.m-pin');
+    if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault(); g.dataset.pin != null ? showPin(+g.dataset.pin) : showPoint(m.points[+g.dataset.i]);
+  });
+  function tapAt(x, y) {
+    if (placing) return savePinAt([x, y]);
+    const S = toScreen(view, ...size), pins = store.get(pinsKey, []);
+    const pin = pins.findIndex((p) => { const q = S(scene.w([p.lon, p.lat])); return Math.hypot(q[0] - x, q[1] - 14 - y) < 18; });
+    if (pin >= 0) return showPin(pin);
+    const h = hit(scene, view, ...size, lay, x, y);
+    if (h?.point) showPoint(h.point); else if (h?.creek) showCreek(h.creek); else if (h?.area) showArea(h.area); else close();
+  }
+
+  // ---------- the card ----------
+  const ruleBox = (name) => {
+    const rs = name && (getFeed()?.regulations || regs)?.sections?.find((x) => x.name === name);
+    return rs ? `<div class="ptreg"><b>${icon('shield')} ${esc(rs.name)}</b>${rs.age ? `<p class="age">${icon('person')}${esc(rs.age)}</p>` : ''}${(rs.rules || []).map((r) => `<small>• ${esc(r)}</small>`).join('')}</div>` : '';
+  };
+  const areaLine = (mile) => areasAt(m, mile).map(({ a, edge, now }) => `<button class="near" data-area="${esc(a.name)}">${areaBar(a.kind)}<span><small>${edge ? 'At or near the edge of' : 'Inside'}${a.season ? (now ? ', in force today' : ', not in force today') : ''}</small>${esc(a.name)}</span></button>`).join('');
+  const accessLines = (mile, not) => {
+    const { up: u, down: d } = nearestAccess(m, mile, not);
+    const one = (p, way) => (p ? `<button class="near" data-i="${m.points.indexOf(p)}">${badge(p.type, 20)}<span><small>${esc(POINT_LABEL[p.type])} ${way}</small>${esc(p.name)}</span><em>${fmt(Math.abs(p.mile - mile), 1)} mi</em></button>` : '');
+    return one(u, 'upstream') + one(d, 'downstream');
+  };
+  function open(sel, title, sub, type, body, color = POINT_COLOR[type], kind = null) {
+    // The card sits along the bottom of the map, which may be below the screen's edge when the first tap lands.
+    if (!full && !Object.keys(selected).length) wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    selected = sel;
     const d = root.querySelector('#detail');
-    d.innerHTML = `<section class="panel ptdetail" style="border-color:${POINT_COLOR[p.type] || '#fff'}80"><div class="gtop"><i class="dot big" style="background:${POINT_COLOR[p.type] || '#fff'}"></i><div><b>${esc(p.name)}</b><small>${esc(POINT_LABEL[p.type] || p.type)}${p.mile != null ? ` · about mile ${mi(p.mile)} below ${esc(damTitle)}` : ''}</small></div></div>
+    d.innerHTML = `<section class="panel ptdetail" tabindex="-1" aria-label="${esc(title)}" style="border-top-color:${color || '#fff'}"><div class="gtop">${type ? badge(type, 30) : areaBar(kind)}<div><b>${esc(title)}</b><small>${sub}</small></div><button class="x" aria-label="Close">×</button></div>${body}</section>`;
+    d.scrollTop = 0;
+    d.querySelector('.x').onclick = () => close();
+    d.querySelectorAll('.near').forEach((b) => { b.onclick = () => (b.dataset.area ? showArea(b.dataset.area) : showPoint(m.points[+b.dataset.i], true)); });
+    const copy = d.querySelector('.copygps');
+    if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(copy.dataset.gps); copy.textContent = 'Copied'; } catch { copy.textContent = 'Press and hold the numbers to copy'; } };
+    d.querySelector('.ptdetail')?.focus?.({ preventScroll: true });
+    setHint();
+  }
+  function close(paint = true) { selected = {}; reopen = null; root.querySelector('#detail').innerHTML = ''; if (paint) draw(); }
+  const milesBelow = (v, about) => (v != null ? ` · ${about ? 'about ' : ''}${fmt(v, 1)} river miles below ${esc(damTitle)}` : '');
+  const gpsLine = (c, about) => (c ? `<p class="gps"><small>GPS${about ? ' (approximate)' : ''}</small> <span>${gps(c)}</span> <button class="copygps" data-gps="${gps(c)}">Copy</button></p>` : '');
+  // Directions only to a place you can drive to, at a published position: a wrong or mid-river spot could send someone into the water.
+  const DRIVE = new Set(['ramp', 'walkin', 'youth', 'dock', 'lodge']);
+  const mapLinks = (c, about, type) => (c ? `<p class="links">${!about && DRIVE.has(type) ? `${link(`https://www.google.com/maps/dir/?api=1&destination=${c[1]},${c[0]}`, 'Directions')} ` : ''}${link(`https://www.google.com/maps/search/?api=1&query=${c[1]},${c[0]}`, 'Open in Maps')}</p>${about && DRIVE.has(type) ? '<p class="note tiny">No driving directions: this position is our estimate, not a published one.</p>' : ''}` : '');
+  function showPoint(p, closer = false) {
+    const c = p.coord, sec = p.reg_section || p.regSection, about = estimated(p);
+    reopen = () => showPoint(p);
+    open({ point: p.name }, p.name, `${esc(POINT_LABEL[typeOf(p)] || p.type)}${milesBelow(p.mile, about)}`, isMouth(p) ? 'creek' : typeOf(p), `
       ${p.note ? `<p>${esc(p.note)}</p>` : ''}
-      ${rs ? `<div class="ptreg"><b>${icon('shield')} ${esc(rs.name)}</b>${rs.age ? `<p class="age">${icon('person')}${esc(rs.age)}</p>` : ''}${(rs.rules || []).map((r) => `<small>• ${esc(r)}</small>`).join('')}</div>` : ''}
-      ${c ? `<div class="row"><b>${link(`https://www.google.com/maps/search/?api=1&query=${c[1]},${c[0]}`, 'Open in Maps')}</b><span></span><em>${link(`https://www.google.com/maps/dir/?api=1&destination=${c[1]},${c[0]}`, 'Directions')}</em></div>` : ''}
-      <p class="note tiny">Position ${p.approx ? 'estimated' : `from ${esc(p.source || 'public data')}`}. Check posted signs and the official AGFC map.</p>
-      <p><a href="${CORRECT(p.name)}" class="small">${icon('doc')} Suggest a correction</a></p></section>`;
-    d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      ${ruleBox(sec)}
+      ${gpsLine(c, about)}${mapLinks(c, about, p.type)}
+      ${areaLine(p.mile)}${accessLines(p.mile, p.name)}
+      <p class="note tiny">${p.approx ? 'Position estimated' : p.fromMile ? `Placed on the river by its mile, from ${esc(p.source || 'public data')}` : `Position from ${esc(p.source || 'public data')}`}. Check posted signs and the official AGFC map. <a href="${CORRECT(p.name)}">Suggest a correction</a></p>`);
+    if (c) reveal(scene.w(c), closer);
+  }
+  function showCreek(name, closer = false) {
+    const c = scene.creeks.find((x) => x.name === name);
+    if (!c) return;
+    const pt = c.point, mile = pt?.mile ?? c.mile;
+    const mouth = pt?.coord || (mile != null ? (({ lon, lat }) => [lon, lat])(scene.inv(...c.pts[0])) : null), about = !pt || estimated(pt);
+    reopen = () => showCreek(name);
+    open({ creek: name }, name, `${/River$/.test(name) ? 'River' : 'Creek'}${mile != null ? ` · meets the ${esc(m.river)} ${about ? 'about ' : ''}${fmt(mile, 1)} river miles below ${esc(damTitle)}` : ''}`, 'creek', `
+      ${pt?.note ? `<p>${esc(pt.note)}</p>` : ''}
+      <p>${c.side ? `Comes in on the ${c.side} side as you face downstream.` : ''}${c.miles != null ? ` About ${c.miles < 10 ? fmt(c.miles, 1) : Math.round(c.miles)} miles long.` : ''}</p>
+      ${gpsLine(mouth, about)}${mapLinks(mouth, about, 'creek')}
+      ${areaLine(mile)}${accessLines(mile)}
+      <p class="note tiny">Creek line from the USGS National Hydrography Dataset. Rules on the creek can differ from the river; check AGFC before you fish it. <a href="${CORRECT(name)}">Suggest a correction</a></p>`);
+    reveal(c.pts[0], closer);
+  }
+  function showArea(name, closer = false) {
+    const a = (m.areas || []).find((x) => x.name === name), q = scene.areas.find((x) => x.a === a);
+    if (!a) return;
+    reopen = () => showArea(name);
+    open({ area: name }, a.name, `${a.kind === 'closed' ? (a.season ? 'Seasonal closure' : a.undated ? 'Closed' : 'Closed all year') : esc(AREA_LABEL[a.kind] || 'Regulation area')} · ${reach(a).replace(/^About/, 'about').replace(/^The/, 'the')}`, null, `
+      ${a.season || a.undated ? `<p class="when"><b>${esc(seasonLine(a))}</b></p>` : ''}${a.note ? `<p>${esc(a.note)}</p>` : ''}${ruleBox(a.reg_section || a.regSection)}
+      ${otherSeasons(m, a).map((o) => `<button class="near" data-area="${esc(o.name)}">${areaBar(o.kind)}<span><small>The same water at another time of year</small>${esc(o.name)}</span></button>`).join('')}
+      ${nextTo(m, a).map((o) => `<button class="near" data-area="${esc(o.name)}">${areaBar(o.kind)}<span><small>Right next to it, in force today</small>${esc(o.name)}</span></button>`).join('')}
+      ${accessLines((a.fromMile + a.toMile) / 2)}
+      <p class="note tiny">Ends are approximate. The posted signs and AGFC's own map decide where the area starts and stops.</p>`, AREA_COLOR[a.kind], a.kind);
+    if (q) reveal(q.pts[Math.floor(q.pts.length / 2)], closer, q.pts.reduce((t, p, i) => t + (i ? Math.hypot(p[0] - q.pts[i - 1][0], p[1] - q.pts[i - 1][1]) : 0), 0));
   }
   function savePinAt([x, y]) {
-    const { lon, lat } = unproject(state.proj, x, y);
+    const { lon, lat } = scene.inv((x - size[0] / 2) / view.s + view.x, (y - size[1] / 2) / view.s + view.y);
     addPin(lat, lon);
   }
   function addPin(lat, lon) {
@@ -132,30 +299,34 @@ export function mapTab(root, m, id, { getFeed = () => null, kbyg = '' } = {}) {
     const pins = store.get(pinsKey, []);
     pins.push({ name: 'My spot', note: '', lat: +lat.toFixed(5), lon: +lon.toFixed(5), at: new Date().toISOString(),
       mile: loc && loc.meters < 1609 ? +loc.mile.toFixed(2) : null, release: c.release_cfs ?? null, units: c.units_equiv ?? null, lake: c.lake_ft ?? null });
-    store.set(pinsKey, pins); placing = false; setPlacing(); draw(); showPin(pins.length - 1, true);
+    store.set(pinsKey, pins); placing = false; setPlacing(); refresh(); showPin(pins.length - 1, true);
   }
   const condLine = (p) => [new Date(p.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }), p.release != null && `${fmt(p.release)} cfs`, p.units != null && `${fmt(p.units, 1)} units`, p.lake != null && `lake ${fmt(p.lake, 1)} ft`].filter(Boolean).join(' · ');
   function showPin(i, isNew = false) {
     const pin = store.get(pinsKey, [])[i];
     if (!pin) return;
     const d = root.querySelector('#detail');
-    d.innerHTML = `<section class="panel pinedit"><h3 class="plain">${isNew ? 'New spot' : 'My spot'}</h3><input id="pinname" value="${esc(pin.name)}" maxlength="60" aria-label="Name">
+    selected = {}; reopen = null;
+    d.innerHTML = `<section class="panel pinedit"><button class="x" aria-label="Close">×</button><h3 class="plain">${isNew ? 'New spot' : 'My spot'}</h3><input id="pinname" value="${esc(pin.name)}" maxlength="60" aria-label="Name">
       <p class="note">${icon('pin')} ${pin.mile != null ? `About mile ${fmt(pin.mile, 1)} below ${esc(damTitle)}` : 'Off the mapped river'}<br>${icon('waves')} When saved: ${esc(condLine(pin))}</p>
       <textarea id="pinnote" rows="3" placeholder="Notes (flies, flows, what worked)">${esc(pin.note || '')}</textarea>
       <p class="links"><button id="pinsave">Save</button> <button id="pindel" class="danger">Delete spot</button> ${link(`https://www.google.com/maps/dir/?api=1&destination=${pin.lat},${pin.lon}`, 'Directions')}</p></section>`;
-    d.querySelector('#pinsave').onclick = () => { const pins = store.get(pinsKey, []); pins[i].note = d.querySelector('#pinnote').value.slice(0, 2000); pins[i].name = d.querySelector('#pinname').value.trim().slice(0, 60) || 'My spot'; store.set(pinsKey, pins); d.innerHTML = ''; draw(); };
-    d.querySelector('#pindel').onclick = () => { const pins = store.get(pinsKey, []); pins.splice(i, 1); store.set(pinsKey, pins); d.innerHTML = ''; draw(); };
+    d.querySelector('.x').onclick = () => close();
+    d.querySelector('#pinsave').onclick = () => { const pins = store.get(pinsKey, []); pins[i].note = d.querySelector('#pinnote').value.slice(0, 2000); pins[i].name = d.querySelector('#pinname').value.trim().slice(0, 60) || 'My spot'; store.set(pinsKey, pins); d.innerHTML = ''; refresh(); };
+    d.querySelector('#pindel').onclick = () => { const pins = store.get(pinsKey, []); pins.splice(i, 1); store.set(pinsKey, pins); d.innerHTML = ''; refresh(); };
   }
   function renderPins() {
     const pins = store.get(pinsKey, []).map((p, i) => ({ ...p, i })).sort((a, b) => (a.mile ?? 0) - (b.mile ?? 0));
     root.querySelector('#pins').innerHTML = `<section class="panel"><div class="ph"><h3>${icon('pin')}My spots</h3><p class="sub">🔒 Private to this device</p></div>
       ${pins.length ? pins.map((p) => `<div class="row pinrow" data-i="${p.i}"><span><b class="pn">${esc(p.name)}</b>${p.note ? `<small>${esc(p.note.slice(0, 120))}</small>` : ''}<small>${esc(condLine(p))}</small></span><em>${p.mile != null ? 'mi ' + fmt(p.mile, 1) : ''}</em></div>`).join('')
         : '<p class="note">Tap the pin button on the map, then tap a spot to save it with your notes. When you\'re on the river with location on, the + button saves where you\'re standing.</p>'}</section>`;
-    root.querySelectorAll('.pinrow').forEach((r) => r.addEventListener('click', () => showPin(+r.dataset.i)));
+    root.querySelectorAll('.pinrow').forEach((r) => r.addEventListener('click', () => { showPin(+r.dataset.i); wrap.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
   }
-  function setPlacing() {
-    root.querySelector('#pinmode').classList.toggle('on', placing);
-    root.querySelector('#hint').textContent = placing ? 'Tap the map where you want to save a spot' : 'Pinch to zoom · tap a dot for details';
+  function setPlacing() { root.querySelector('#pinmode').classList.toggle('on', placing); setHint(); }
+  function setHint() {
+    const el = root.querySelector('#hint');
+    el.textContent = placing ? 'Tap the map where you want to save a spot' : lay?.hidden ? `${size[0] < 500 ? 'Z' : 'Tap a place or creek · z'}oom in for ${lay.hidden} more${size[0] < 500 ? ' places' : ''}` : 'Tap a place or creek for details';
+    el.hidden = !!root.querySelector('#detail').innerHTML && !placing;
   }
   function locLine() {
     const el = root.querySelector('#locline');
@@ -167,7 +338,9 @@ export function mapTab(root, m, id, { getFeed = () => null, kbyg = '' } = {}) {
   const alertNoLoc = () => { root.querySelector('#locline').innerHTML = '<p class="locl">Location is off for Arkansas Tailwaters. Turn it on in your phone\'s settings for this app.</p>'; };
   root.querySelector('#zin').onclick = () => zoom(1.5);
   root.querySelector('#zout').onclick = () => zoom(1 / 1.5);
-  root.querySelector('#zfit').onclick = () => setVB([...state.full]);
+  root.querySelector('#zfit').onclick = () => setSection(0);
+  root.querySelector('#full').onclick = () => { const on = full = wrap.classList.toggle('full'); root.querySelector('#full').classList.toggle('on', on); document.body.classList.toggle('mapfull', on); draw(); };
+  root.querySelectorAll('.stretches button').forEach((b) => { b.onclick = () => setSection(+b.dataset.s); });
   root.querySelector('#loc').onclick = () => {
     if (!navigator.geolocation) return alertNoLoc();
     if (watchId != null) { stopLocation(); you = null; root.querySelector('#loc').classList.remove('on'); root.querySelector('#pinhere').hidden = true; locLine(); draw(); return; }
@@ -177,5 +350,25 @@ export function mapTab(root, m, id, { getFeed = () => null, kbyg = '' } = {}) {
   };
   root.querySelector('#pinmode').onclick = () => { placing = !placing; setPlacing(); };
   root.querySelector('#pinhere').onclick = () => { if (you) addPin(you.lat, you.lon); };
-  draw();
+  /** Everything on the page that depends on today's date. */
+  function dated() {
+    root.querySelectorAll('.area').forEach((el) => { const a = m.areas[+el.dataset.a], w = el.querySelector?.('.when'); if ((a?.season || a?.undated) && w) w.textContent = seasonLine(a); });
+    const shut = root.querySelector('#shut');
+    shut.innerHTML = closedNow(m).map((a) => `<button class="near shut" data-area="${esc(a.name)}">${areaBar(a.kind)}<span>Closed today: ${esc(reach(a).replace(/^About/, 'about'))}<small>${a.season ? `No fishing or wading through ${longDay(a.season[1])}.` : 'We could not read its dates, so treat it as closed.'} Tap to see the rule.</small></span></button>`).join('');
+    shut.querySelectorAll('.near').forEach((b) => { b.onclick = () => showArea(b.dataset.area); });
+  }
+  // The river's rules change at midnight, and a map can stay open for days: look again at that moment and on waking.
+  // Also every half minute, because a computer that slept through midnight wakes with its timers behind.
+  let clock = null;
+  const wakes = [[globalThis.document, 'visibilitychange'], [globalThis, 'focus'], [globalThis, 'pageshow']];
+  const newDay = () => {
+    clearTimeout(clock);
+    if (!box.isConnected) { wakes.forEach(([on, e]) => on?.removeEventListener?.(e, newDay)); return; }
+    if (riverDay() !== day) { day = riverDay(); dated(); reopen ? reopen() : draw(); }
+    clock = setTimeout(newDay, Math.max(1, Math.min(30_000, untilMidnight()))); clock.unref?.();
+  };
+  clock = setTimeout(newDay, Math.min(30_000, untilMidnight())); clock.unref?.();
+  wakes.forEach(([on, e]) => on?.addEventListener?.(e, newDay));
+  dated(); refresh();
+  if (globalThis.ResizeObserver) { const ro = new ResizeObserver(() => { if (!box.isConnected) return ro.disconnect(); if (box.clientWidth && (box.clientWidth !== size[0] || box.clientHeight !== size[1])) draw(); }); ro.observe(box); }
 }

@@ -13,18 +13,22 @@
   {
    "name": "Jim Griffin Access",
    "type": "walkin",
-   "source": "AGFC tailwater map (page 33 inset); position placed on our river line, approximate",
-   "mile": 0.4,
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
    "note": "Just below the dam, on the state park side. AGFC's map shows boat, walk-in and handicap access here. From November 1 to January 31 the river here is closed to fishing and wading.",
    "access_source": "AGFC tailwater map (access type and amenities)",
-   "approx": true
+   "coord": [
+    -92.58294,
+    36.36256
+   ]
   },
   {
    "name": "Bull Shoals-White River State Park ramp",
    "type": "ramp",
-   "source": "AGFC tailwater map (page 33 inset); position placed on our river line, approximate",
-   "mile": 1.45,
-   "approx": true
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.59461,
+    36.35466
+   ]
   },
   {
    "name": "Dews Ford",
@@ -38,8 +42,11 @@
   {
    "name": "Gaston's Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 4
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.55436,
+    36.34838
+   ]
   },
   {
    "name": "Trammels Shute",
@@ -53,41 +60,54 @@
   {
    "name": "White Hole Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 7
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.53467,
+    36.32984
+   ]
   },
   {
    "name": "Bronie Yurkonis Walk-in (The Narrows)",
    "type": "walkin",
    "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 9
+   "mile": 9,
+   "approx": true
   },
   {
    "name": "Wildcat Shoals Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 11
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.57447,
+    36.30808
+   ]
   },
   {
    "name": "Cotter Access (Big Spring Park)",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 17
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.54409,
+    36.26636
+   ]
   },
   {
    "name": "Big Spring at Cotter",
    "type": "youth",
-   "source": "AGFC regulations (area description); position estimated by Claude",
-   "mile": 17.1,
+   "source": "OpenStreetMap (ODbL), mapped location",
    "note": "Youth and disabled anglers only.",
    "reg_section": "Big Spring at Cotter (youth and disabled)",
-   "approx": true
+   "coord": [
+    -92.5431,
+    36.26603
+   ]
   },
   {
    "name": "Roundhouse Shoals Walk-in",
    "type": "walkin",
    "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 18
+   "mile": 18,
+   "approx": true
   },
   {
    "name": "Jenkins Creek mouth",
@@ -102,96 +122,139 @@
   {
    "name": "Rim Shoals Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 22
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.47456,
+    36.25802
+   ]
   },
   {
    "name": "Ranchette Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 27
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.47808,
+    36.20381
+   ]
   },
   {
    "name": "Buffalo City Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 31
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.44065,
+    36.16453
+   ]
   },
   {
    "name": "Cartney Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 35
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.38073,
+    36.19202
+   ]
   },
   {
    "name": "Shipp's Ferry Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 37
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.35696,
+    36.21325
+   ]
   },
   {
    "name": "Norfork Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 43
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.29101,
+    36.20929
+   ]
   },
   {
    "name": "Red's Landing Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 51
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.2551,
+    36.1607
+   ]
   },
   {
    "name": "Chesmond Ferry Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 57
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.18995,
+    36.10745
+   ]
   },
   {
    "name": "Calico Rock City Park Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 61
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.14335,
+    36.11613
+   ]
   },
   {
    "name": "Boswell Shoals Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 68
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.05886,
+    36.03596
+   ]
   },
   {
    "name": "Mount Olive Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 73
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.09233,
+    35.99682
+   ]
   },
   {
    "name": "Sylamore Access",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 78
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.11254,
+    35.941
+   ]
   },
   {
    "name": "Guion Access (Hwy 58)",
    "type": "ramp",
-   "source": "Eddy (eddy.guide) access list, river mile",
-   "mile": 90,
-   "note": "Downstream end of the trout regulations."
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "note": "Downstream end of the trout regulations.",
+   "coord": [
+    -91.94807,
+    35.92549
+   ]
   },
   {
    "name": "Forrest and Nina Wood State Park Access",
    "type": "ramp",
-   "source": "AGFC tailwater map (page 33 inset); position placed on our river line, approximate",
-   "mile": 0.6,
-   "approx": true,
-   "note": "From November 1 to January 31 the river here is closed to fishing and wading."
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "note": "From November 1 to January 31 the river here is closed to fishing and wading.",
+   "coord": [
+    -92.58668,
+    36.36235
+   ]
   },
   {
    "name": "Cane Island",
    "type": "landmark",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 4.5,
-   "approx": true
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.57016,
+    36.34285
+   ]
   },
   {
    "name": "Wildcat Shoals",
@@ -210,10 +273,12 @@
   {
    "name": "Bayless Island",
    "type": "landmark",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 16.0,
-   "approx": true,
-   "note": "Just above Cotter and the Hwy 62B bridge."
+   "source": "USGS GNIS (public domain) coordinate",
+   "note": "Just above Cotter and the Hwy 62B bridge.",
+   "coord": [
+    -92.53294,
+    36.27701
+   ]
   },
   {
    "name": "Roundhouse Shoal",
@@ -253,16 +318,20 @@
   {
    "name": "Buffalo River mouth",
    "type": "landmark",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 31.4,
-   "approx": true
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.42599,
+    36.17813
+   ]
   },
   {
    "name": "Matney Knob",
    "type": "landmark",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 40.5,
-   "approx": true
+   "source": "USGS GNIS (public domain) coordinate",
+   "coord": [
+    -92.31562,
+    36.20627
+   ]
   },
   {
    "name": "Steamboat Shoal",
@@ -289,8 +358,11 @@
   {
    "name": "Bone Island Picnic Area",
    "type": "landmark",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 71.0,
+   "source": "USGS GNIS (public domain) coordinate for Bone Island; the picnic area itself is approximate",
+   "coord": [
+    -92.08154,
+    36.02202
+   ],
    "approx": true
   },
   {
@@ -304,9 +376,11 @@
   {
    "name": "Round Bottom Access",
    "type": "ramp",
-   "source": "AGFC tailwater map (name and order along the river); position placed by Claude on our river line",
-   "mile": 82.62,
-   "approx": true
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.04932,
+    35.94093
+   ]
   },
   {
    "name": "State Park Trout Dock",
@@ -319,70 +393,88 @@
   {
    "name": "Gaston's White River Resort",
    "type": "dock",
-   "source": "Business's own website (sits beside the public access of the same name); position approximate",
-   "mile": 4.1,
-   "approx": true,
-   "note": "Resort, restaurant and boat dock; family-run since 1958."
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "note": "Resort, restaurant and boat dock; family-run since 1958.",
+   "coord": [
+    -92.56015,
+    36.34703
+   ]
   },
   {
    "name": "White Hole Resort",
    "type": "dock",
-   "source": "Business's own website (sits beside the public access of the same name); position approximate",
-   "mile": 7.1,
-   "approx": true,
-   "note": "Guide-owned lodge since 1972; cabins, boat rentals."
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "note": "Guide-owned lodge since 1972; cabins, boat rentals.",
+   "coord": [
+    -92.53426,
+    36.33114
+   ]
   },
   {
    "name": "Stetson's Resort",
    "type": "lodge",
-   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
-   "mile": 5.5,
-   "approx": true,
-   "note": "Riverfront cabins."
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "note": "Riverfront cabins.",
+   "coord": [
+    -92.53227,
+    36.34967
+   ]
   },
   {
    "name": "Wildcat Shoals Resort",
    "type": "dock",
-   "source": "Business's own website (sits beside the public access of the same name); position approximate",
-   "mile": 11.1,
-   "approx": true
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "coord": [
+    -92.57669,
+    36.30903
+   ]
   },
   {
    "name": "Rainbow Drive Resort",
    "type": "dock",
-   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
-   "mile": 12.41,
-   "approx": true
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "coord": [
+    -92.55141,
+    36.31475
+   ]
   },
   {
    "name": "Cotter Trout Dock",
    "type": "dock",
-   "source": "OpenStreetMap location (ODbL) snapped to our river line; approximate",
-   "mile": 17.03,
-   "approx": true,
-   "note": "Guide service since 1954, beside the Cotter public access."
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "note": "Guide service since 1954, beside the Cotter public access.",
+   "coord": [
+    -92.54328,
+    36.26609
+   ]
   },
   {
    "name": "Rim Shoals Resort",
    "type": "dock",
-   "source": "Business's own website (sits beside the public access of the same name); position approximate",
-   "mile": 22.1,
-   "approx": true
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "coord": [
+    -92.47348,
+    36.25818
+   ]
   },
   {
    "name": "Norfork Trout Dock",
    "type": "dock",
-   "source": "Business's own website (sits beside the public access of the same name); position approximate",
-   "mile": 43.1,
-   "approx": true,
-   "note": "Norfork Resort's White River dock, at the North Fork confluence."
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "note": "Norfork Resort's White River dock, at the North Fork confluence.",
+   "coord": [
+    -92.28917,
+    36.20939
+   ]
   },
   {
    "name": "Calico Rock Trout Dock",
    "type": "dock",
-   "source": "Business's own website (sits beside the public access of the same name); position approximate",
-   "mile": 61.1,
-   "approx": true
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "coord": [
+    -92.14209,
+    36.11578
+   ]
   },
   {
    "name": "Rim Shoals Walk-in Access",
@@ -395,7 +487,7 @@
   {
    "name": "Cartney Walk-in Access",
    "type": "walkin",
-   "mile": 34.8,
+   "mile": 34.6,
    "approx": true,
    "source": "AGFC tailwater map; position estimated by Claude",
    "note": "Walk-in access just above Cartney Access."
@@ -660,6 +752,15 @@
     -92.53658,
     36.309
    ]
+  },
+  {
+   "name": "Sneed Creek Access",
+   "type": "ramp",
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.23101,
+    36.15758
+   ]
   }
  ],
  "areas": [
@@ -671,7 +772,12 @@
    "reg_section": "Bull Shoals Dam Catch-and-Release Area",
    "approx": true,
    "source": "AGFC regulations (area description); position estimated by Claude",
-   "note": "AGFC ends this area at the state park's upstream boundary, marked by signs. We draw it to the trout dock because the sign's exact spot is not published."
+   "season": [
+    "02-01",
+    "10-31"
+   ],
+   "note": "AGFC ends this area at the state park's upstream boundary, marked by signs. We draw it to the trout dock because the sign's exact spot is not published.",
+   "starts_at": "No fishing within 100 yards of the dam"
   },
   {
    "name": "Seasonal brown trout catch-and-release (Nov 1-Jan 31)",
@@ -680,18 +786,67 @@
    "to_mile": 2.1,
    "reg_section": "Seasonal Brown Trout Catch-and-Release Area",
    "approx": true,
-   "source": "AGFC Code N1.03 (area description); lower end from the state park boundary published by Arkansas State Parks, approximate"
+   "source": "AGFC Code N1.03 (area description); lower end from the state park boundary published by Arkansas State Parks, approximate",
+   "season": [
+    "11-01",
+    "01-31"
+   ]
   },
   {
    "name": "Rim Shoals catch-and-release",
    "kind": "cr",
    "from_mile": "Jenkins Creek mouth",
-   "to_mile": null,
+   "to_mile": 22.8,
    "reg_section": "Rim Shoals Catch-and-Release Area",
    "approx": true,
    "source": "AGFC regulations (area description); position estimated by Claude",
-   "note": "From just above Jenkins Creek to the first power line, about 1 mile."
+   "note": "From just above Jenkins Creek to the first power line downstream."
   }
  ],
- "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs."
+ "note": "Our own map: river geometry from USGS NHD; points placed by river mile or coordinate from the listed public sources. Positions are approximate; use the official AGFC map and posted signs.",
+ "closures": [
+  {
+   "name": "Closed to fishing and wading (Nov 1-Jan 31)",
+   "kind": "closed",
+   "from_mile": 0.06,
+   "to_mile": "State Park Trout Dock",
+   "season": [
+    "11-01",
+    "01-31"
+   ],
+   "reg_section": "CLOSED November 1 to January 31: dam to the state park trout dock",
+   "approx": true,
+   "source": "AGFC Code N1.03, section B.2.g (area description); position of the trout dock approximate",
+   "note": "From 100 yards below the dam to the wing dike at the state park trout dock. The first 100 yards are closed all year.",
+   "starts_at": "No fishing within 100 yards of the dam"
+  },
+  {
+   "name": "No fishing within 100 yards of the dam",
+   "kind": "closed",
+   "from_mile": 0,
+   "to_mile": 0.06,
+   "reg_section": "Whole tailwater (both reaches)",
+   "approx": true,
+   "source": "AGFC Code N1.03 (100 yards below the dam); measured from the dam and powerhouse outlines (OpenStreetMap) along the USGS river line",
+   "note": "Closed all year to fishing, boating and wading, from the dam to 100 yards below it. The marked line follows the middle of the river, so keep 100 yards from every part of the dam.",
+   "line": [
+    [
+     -92.57561,
+     36.36605
+    ],
+    [
+     -92.57607,
+     36.36605
+    ],
+    [
+     -92.5766,
+     36.36562
+    ],
+    [
+     -92.57674,
+     36.36555
+    ]
+   ]
+  }
+ ]
 }
