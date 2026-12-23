@@ -50,7 +50,7 @@ def test_unsettled_rules_say_so():
 def test_banner_separates_the_full_review_from_the_later_code_check(f):
     """The apps show "Verified <updated> against the <verified_against>"."""
     d = json.loads(f.read_text())
-    assert ("AGFC Code" in json.dumps(d["sections"])) == ("checked December 22, 2026" in d["verified_against"])
+    assert ("AGFC Code" in json.dumps(d["sections"])) == ("checked December 23, 2026" in d["verified_against"])
 
 
 def test_ouachita_has_minimum_lengths():
@@ -58,8 +58,64 @@ def test_ouachita_has_minimum_lengths():
     assert "Brown Trout, daily limit of 2, 16 inch minimum" in text and "Brook Trout, daily limit of 2, 14 inch" in text
 
 
+# Each of these was left out of the app until the December 23, 2026 check, which started from AGFC's text.
+@pytest.mark.parametrize("river, name, words", [
+    ("bull_shoals", "Big Spring", "All fish caught must be released"),
+    ("greers_ferry", "Collins Creek", "anglers with a fishing license and a trout permit who are accompanying a youth"),
+    ("greers_ferry", "Smallmouth", "2 fish, 12-inch minimum"),
+    ("norfork", "Smallmouth", "2 fish, 12-inch minimum"),
+    ("beaver", "Paddlefish", "All other sportfish snagged must be immediately released"),
+    ("beaver", "Bass and crappie", "Smallmouth or largemouth bass must be 15 inches"),
+    ("ouachita", "Within 100 yards below Blakely", "No vessel may enter within 100 yards"),
+    ("ouachita", "Downstream from Remmel", "Hogging and noodling are not allowed"),
+    ("greers_ferry", "JFK", "All hooking points must be barbless"),
+    ("greers_ferry", "Mossy", "All hooking points must be barbless"),
+    ("beaver", "Snagging", "34-inch (Eye to Fork Length) minimum"),
+    ("beaver", "Bass and crappie", "keep no more than 2 smallmouth, each 15 inches"),
+    ("ouachita", "Smallmouth bass below Blakely", "Lake Catherine – Smallmouth Bass must be immediately returned"),
+    ("spring_river", "Bait and snagging", "tributaries are closed to crayfish fishing"),
+    ("ouachita", "Eating your catch", "should not be eaten because of mercury"),
+    ("spring_river", "Handling trout", "baitfish may not be taken within 100 yards below a dam"),
+])
+def test_rule_is_not_left_out(river, name, words):
+    assert words in " ".join(section(load(river), name)["rules"])
+
+
+@pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
+def test_every_water_has_the_statewide_trout_handling_rules(f):
+    text = " ".join(section(json.loads(f.read_text()), "Handling trout")["rules"])
+    assert "Cull any species of trout" in text and "filleted" in text and "San Juan Shuffle" in text
+
+
+def test_summary_gives_the_white_river_minimum_lengths():
+    assert "24 inches or longer to keep, a brook 14" in load("bull_shoals")["summary"]
+
+
+def test_unsettled_minimums_and_dates_say_so():
+    assert "release cutthroats under 16 inches and brooks under 14" in section(load("spring_river"), "Spring River trout")["notes"]
+    assert "names only brown trout" in section(load("bull_shoals"), "Seasonal Brown")["notes"]
+
+
 @pytest.mark.parametrize("river,name", [("bull_shoals", "Dam to Norfork Access"), ("norfork", "Norfork Tailwater")])
 def test_only_rainbows_may_be_kept_where_the_code_says_so(river, name):
     d = load(river)
     assert any(r.startswith("All other trout species must be immediately released") for r in section(d, name)["rules"])
     assert "all other trout species" in d["summary"]
+
+
+@pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
+def test_every_water_has_the_bait_and_snagging_rules(f):
+    text = " ".join(section(json.loads(f.read_text()), "Bait and snagging")["rules"])
+    assert "Use game fish and their parts" in text and "Use any live baitfish" in text and "unlawful to snag game fish" in text
+
+
+@pytest.mark.parametrize("river", ["greers_ferry", "bull_shoals", "norfork"])
+def test_summary_names_the_catch_and_release_areas_and_their_hooks(river):
+    """Many anglers read only the summary, and its daily limit is wrong inside these areas."""
+    s = load(river)["summary"]
+    assert "Release every trout in" in s and "barbless hooks, and no bait" in s and "only from sunrise to sunset" in s
+
+
+@pytest.mark.parametrize("river", ["greers_ferry", "bull_shoals", "beaver", "spring_river"])
+def test_summary_gives_the_night_rule(river):
+    assert "At night (30 minutes after sunset to 30 minutes before sunrise)" in load(river)["summary"]
