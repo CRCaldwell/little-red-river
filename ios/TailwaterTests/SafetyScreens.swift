@@ -72,7 +72,9 @@ final class SafetyScreens: XCTestCase {
     }
 
     private func expect(_ text: String, has: [String], never: [String] = [], line: UInt = #line) {
-        for h in has { XCTAssertTrue(text.localizedCaseInsensitiveContains(h), "missing \"\(h)\" in: \(text)", line: line) }
+        // The text reader sometimes loses a space ("Dec 21,5:00PM"), so spaces don't count here.
+        let solid = text.replacingOccurrences(of: " ", with: "")
+        for h in has { XCTAssertTrue(solid.localizedCaseInsensitiveContains(h.replacingOccurrences(of: " ", with: "")), "missing \"\(h)\" in: \(text)", line: line) }
         let text = text.replacingOccurrences(of: "safe to enter the river", with: "", options: .caseInsensitive) // the safety warning itself
         for n in never + ["Not generating", "Minimum flow only", "safe"] { XCTAssertFalse(text.localizedCaseInsensitiveContains(n), "\"\(n)\" in: \(text)", line: line) }
     }
@@ -375,6 +377,24 @@ final class SafetyScreens: XCTestCase {
         XCTAssertTrue(seen(-30).late)
         XCTAssertEqual(GaugeSeen([now, nil, now.addingTimeInterval(-26 * 3600)], now: now)?.late, true)
         XCTAssertNil(GaugeSeen([nil], now: now))
+    }
+
+    /// The home card of a river without a schedule: its values carry their time, and old ones are marked.
+    func testGaugeCardShowsItsAge() throws {
+        let (s, _) = try store("fresh zero")
+        func card(minutes: Double) throws -> String {
+            let at = s.now.addingTimeInterval(-minutes * 60)
+            let gauges = [("00060", 815.0), ("00010", 9.5)].map { GaugeSeries(site: "07359002", siteName: "Remmel Dam", param: $0.0, points: [(at, $0.1)]) }
+            return try words(TroutWaterCard(id: "ouachita", gauges: gauges).frame(minHeight: 170), s, "gauge card, \(Int(minutes)) min")
+        }
+        expect(try card(minutes: 45), has: ["815", "Measured 4:15 PM"], never: ["Data delayed"])
+        expect(try card(minutes: 26 * 60), has: ["815", "Data delayed", "Dec 21, 3:00 PM"])
+    }
+
+    /// A tailwater level that is hours older than the reading beside it is not shown.
+    func testOldTailwaterLevelIsNotShown() throws {
+        expect(try now("tailwater last known 3 hours before the reading"), has: ["266.34"])
+        expect(try now("tailwater last known 4 hours before the reading"), has: ["No recent reading"], never: ["266.34"])
     }
 
     /// S-07, S-08: the short "next" on a watch face says when it is a forecast or a schedule that was not rechecked.

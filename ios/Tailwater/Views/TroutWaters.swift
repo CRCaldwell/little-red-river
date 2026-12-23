@@ -118,7 +118,12 @@ extension USGSClient {
 struct TroutWaterCard: View {
     @Environment(FeedStore.self) private var store
     let id: String
-    @State private var gauges: [GaugeSeries] = []
+    @State private var gauges: [GaugeSeries]
+
+    init(id: String, gauges: [GaugeSeries] = []) {
+        self.id = id
+        _gauges = State(initialValue: gauges)
+    }
 
     var body: some View {
         let map = RiverMap.load(id)
