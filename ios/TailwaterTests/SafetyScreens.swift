@@ -45,11 +45,20 @@ final class SafetyScreens: XCTestCase {
         let image = try XCTUnwrap(r.cgImage)
         let shot = XCTAttachment(image: image, name: picture)
         add(shot)
-        let read = VNRecognizeTextRequest()
-        read.recognitionLevel = .accurate
-        read.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: image).perform([read])
-        return (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        // The text reader can skip part of a picture as large as a TV screen, so that one is also read in overlapping quarters.
+        let w = Double(image.width), h = Double(image.height)
+        var parts: [CGImage] = [image]
+        if w > 2000 {
+            let corners: [(Double, Double)] = [(0, 0), (0.4, 0), (0, 0.4), (0.4, 0.4)]
+            for (x, y) in corners { parts.append(try XCTUnwrap(image.cropping(to: CGRect(x: w * x, y: h * y, width: w * 0.6, height: h * 0.6)))) }
+        }
+        return try parts.map { (part: CGImage) -> String in
+            let read = VNRecognizeTextRequest()
+            read.recognitionLevel = .accurate
+            read.usesLanguageCorrection = false
+            try VNImageRequestHandler(cgImage: part).perform([read])
+            return (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        }.joined(separator: " ")
     }
 
     private func home(_ name: String, minutesLater: Double = 0) throws -> String {
