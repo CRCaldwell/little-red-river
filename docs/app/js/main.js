@@ -254,6 +254,7 @@ function failed(e, el = app) {
 }
 
 function route(keepScroll = false) {
+  document.body.classList.remove('mapfull');   // leaving a full-screen map gives the page its scrolling back
   const seq = ++renderSeq;
   keepCurrent = {};
   stopRadar();

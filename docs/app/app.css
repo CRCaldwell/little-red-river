@@ -385,3 +385,7 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 /* Closed water is barred, on the map and in the key. */
 i.bar.closed{background-image:repeating-linear-gradient(90deg,transparent 0 4px,#fffaf0 4px 6px)}.gtop i.bar.closed,.area i.bar.closed,.near i.bar.closed{background-image:repeating-linear-gradient(0deg,transparent 0 5px,#fffaf0 5px 7px)}
 .panel.area small.when{color:var(--text,inherit);opacity:1}
+
+.gps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.gps span{font-variant-numeric:tabular-nums;font-weight:600;user-select:all;-webkit-user-select:all}.gps small{color:var(--mut)}.gps button{padding:4px 10px;font-size:13px}
+.near.shut{margin:0 0 8px;border-color:#a5283a}.ptdetail:focus{outline:none}.panel.area{cursor:pointer}
+body.mapfull #shut{position:fixed;z-index:51;top:4px;left:4px;right:62px}body.mapfull #shut .near{background:var(--card)}

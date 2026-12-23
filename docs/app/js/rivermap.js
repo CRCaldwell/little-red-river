@@ -81,6 +81,22 @@ export function stretch(scene, from, to) {
 }
 
 // ---------- seasons ----------
+const isDay = (d) => typeof d === 'string' && /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d);
+/** The feed's map, ready to draw. Closed water comes under its own key, because app versions that don't know it would
+ *  paint it as catch-and-release. Dates that can't be read are dropped, so the rule shows all year instead of vanishing. */
+export function ready(m) {
+  const areas = [...(m.closures || []), ...(m.areas || [])].map((a) => {
+    if (a.season === undefined || (Array.isArray(a.season) && a.season.length === 2 && a.season.every(isDay))) return a;
+    const { season, ...rest } = a; return rest;
+  });
+  return { ...m, areas, closures: undefined };
+}
+/** Water closed for a season, today: it is announced above the map, since from far out its band is only a speck. */
+export const closedNow = (m, day = riverDay()) => (m.areas || []).filter((a) => a.kind === 'closed' && a.season && inSeason(a, day));
+/** Is this place's coordinate our own reading off the river line, rather than a published one? */
+export const estimated = (p) => !!(p.approx || p.fromMile);
+/** "35.51110, -91.99590", the way phones, GPS units and map searches take it. */
+export const gps = (c) => `${c[1].toFixed(5)}, ${c[0].toFixed(5)}`;
 /** Today as "MM-DD" on the river, in Central time, wherever the reader is. */
 export const riverDay = (now = new Date()) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: '2-digit', day: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
@@ -266,7 +282,7 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   if (dam) name(scene.m.damLabel || `${scene.m.name} Dam`, dam.x, dam.y, dam.r, 'dam', {}, { force: true });
   // Regulation areas are named before any access point, so a colored band is not left unexplained.
   const nameArea = ({ a, pts }, search) => {
-    if (ppm < 30 || !pts.length) return true;
+    if (ppm < 30 || !pts.length || (a.toMile - a.fromMile) * ppm < 12) return true;   // the 100 yards below a dam are named close in; until then a tap names them
     // Its leader never crosses another area's band: red "catch-and-release" must not seem to name the orange water.
     const others = areas.filter((o) => o.a !== a).flatMap((o) => sample(o.pts, S, W, H, 7).map(([x, y]) => around(x, y, half + 5)));
     // The middle of the band first, then other spots along it, until the name fits.
@@ -281,7 +297,9 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   shut.forEach((q) => nameArea(q, 150));
   rest.filter((q) => !nameArea(q, 0)).forEach((q) => nameArea(q, 150));
   const picked = markers.filter((k) => k.p && !k.sel);
-  picked.filter((k) => k.kind === 'dam' || k.kind === 'ramp' || k.kind === 'youth').forEach((k) => label(k));
+  // Youth water before ramps: its name is a rule, not only a place.
+  picked.filter((k) => k.kind === 'youth').forEach((k) => label(k));
+  picked.filter((k) => k.kind === 'dam' || k.kind === 'ramp').forEach((k) => label(k));
   const every = (n, first = 20) => Array.from({ length: n }, (_, k) => first + k * 30);
   /** On a line too crooked to write along, the name goes level beside it. */
   const beside = (text, pts, font, extra, from = 5) => { const q = sample(pts, S, W, H, 16); for (let i = from; i < q.length && i < from + 40; i += 3) if (name(text, q[i][0], q[i][1], 1, font, extra, { leaders: false })) return true; return false; };

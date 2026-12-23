@@ -38,10 +38,12 @@
   {
    "name": "Cold Springs Access",
    "type": "ramp",
-   "mile": 2,
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
-   "note": "Handicap-accessible fishing."
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "note": "Handicap-accessible fishing.",
+   "coord": [
+    -91.52429,
+    36.4768
+   ]
   },
   {
    "name": "Dam No. 3",
@@ -57,33 +59,39 @@
   {
    "name": "Jim Hinkle Spring River Hatchery",
    "type": "landmark",
-   "mile": 3.5,
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude"
+   "source": "Overture Maps places (CDLA Permissive 2.0), published business location",
+   "coord": [
+    -91.52914,
+    36.46689
+   ]
   },
   {
    "name": "Bayou Access",
    "type": "ramp",
-   "mile": 6,
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude"
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -91.52842,
+    36.43319
+   ]
   },
   {
    "name": "Myatt Creek mouth",
    "type": "landmark",
-   "mile": 12,
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
-   "note": "Lower end of the trout regulation zone."
+   "source": "USGS GNIS (public domain) coordinate",
+   "note": "Lower end of the trout regulation zone.",
+   "coord": [
+    -91.52375,
+    36.37118
+   ]
   },
   {
    "name": "Hardy Beach Access",
    "type": "ramp",
    "coord": [
-    -91.4828,
-    36.3136
+    -91.47298,
+    36.31263
    ],
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
    "note": "Below the trout water."
   },
   {
@@ -192,6 +200,15 @@
    "coord": [
     -91.47665,
     36.31385
+   ]
+  },
+  {
+   "name": "Dam 3 Access",
+   "type": "ramp",
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -91.52795,
+    36.4662
    ]
   }
  ],

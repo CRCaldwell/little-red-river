@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, ready, closedNow, estimated, gps, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
 
 const RIVERS = ['greers_ferry', 'bull_shoals', 'norfork', 'beaver', 'ouachita', 'spring_river'];
 const json = (p) => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url)));
-const scenes = Object.fromEntries(RIVERS.map((r) => [r, buildScene(json(`data/rivermaps/${r}.json`), json(`docs/app/rivers/${r}.json`))]));
+const scenes = Object.fromEntries(RIVERS.map((r) => [r, buildScene(ready(json(`data/rivermaps/${r}.json`)), json(`docs/app/rivers/${r}.json`))]));
 const measure = (t, f) => t.length * FONTS[f].size * 0.56;
 const WINTER = '12-23', SUMMER = '07-04', DAYS = [WINTER, SUMMER];
 const SCREENS = [[361, 580], [780, 560], [1068, 612], [1900, 1000]];
@@ -75,7 +75,7 @@ test('Regulation areas start and end where the feed says, and keep their dates o
   assert.deepEqual(wrap('Bull Shoals Dam catch-and-release (Feb 1-Oct 31)').at(-1), '(Feb 1-Oct 31)');
   assert.deepEqual(wrap('Seasonal brown trout catch-and-release (Nov 1-Jan 31)').at(-1), '(Nov 1-Jan 31)');
   const s = scenes.bull_shoals, [W, H] = [1068, 612], v = fit(stretch(s, 0, 4), W, H);
-  const dates = (day) => layout(s, v, W, H, measure, { day }).labels.filter((l) => l.area).map((l) => l.lines.at(-1)).sort();
+  const dates = (day) => layout(s, v, W, H, measure, { day }).labels.filter((l) => l.area).map((l) => l.lines.at(-1)).filter((t) => /^\(/.test(t)).sort();
   assert.deepEqual(dates(SUMMER), ['(Feb 1-Oct 31)', '(Nov 1-Jan 31)']);   // seasonal area below the dock, dashed
   assert.deepEqual(dates(WINTER), ['(Nov 1-Jan 31)', '(Nov 1-Jan 31)']);
 });
@@ -83,8 +83,8 @@ test('Regulation areas start and end where the feed says, and keep their dates o
 test('A place near the end of a regulation area is called near it, never plainly inside or outside', () => {
   const m = scenes.bull_shoals.m, at = (mile) => areasAt(m, mile).map(({ a, edge }) => `${edge ? 'edge' : 'in'} ${a.name}`);
   assert.deepEqual(at(22), ['in Rim Shoals catch-and-release']);
-  assert.deepEqual(at(22.4), ['edge Rim Shoals catch-and-release']);
-  assert.deepEqual(at(22.6), ['edge Rim Shoals catch-and-release']);
+  assert.deepEqual(at(22.75), ['edge Rim Shoals catch-and-release']);
+  assert.deepEqual(at(23), ['edge Rim Shoals catch-and-release']);
   assert.deepEqual(at(30), []); assert.deepEqual(at(null), []);
 });
 
@@ -95,7 +95,7 @@ test('Nearest access looks both ways and skips the place itself', () => {
 
 test('Without the setting file the map still draws the river, places and areas', () => {
   for (const r of RIVERS) {
-    const s = buildScene(json(`data/rivermaps/${r}.json`)), v = fit(s.river, 361, 580), l = layout(s, v, 361, 580, measure);
+    const s = buildScene(ready(json(`data/rivermaps/${r}.json`))), v = fit(s.river, 361, 580), l = layout(s, v, 361, 580, measure);
     assert.ok(l.markers.length >= 3 && s.areas.length === (s.m.areas || []).length, r);
   }
 });
@@ -146,7 +146,7 @@ test('Below Bull Shoals Dam the winter closure ends at the trout dock, where the
 });
 
 test('The closure is drawn from November 1 through January 31, to the day, and never left out', () => {
-  const s = scenes.bull_shoals, kinds = (day) => areasOn(s, day).filter(({ a }) => a.toMile < 3).map(({ a }) => a.kind).sort();
+  const s = scenes.bull_shoals, kinds = (day) => areasOn(s, day).filter(({ a }) => a.toMile < 3 && a.toMile > 0.1).map(({ a }) => a.kind).sort();
   for (const day of ['11-01', '12-31', '01-01', '01-31']) assert.deepEqual(kinds(day), ['closed', 'seasonal'], day);
   for (const day of ['02-01', '02-29', '07-04', '10-31']) assert.deepEqual(kinds(day), ['cr', 'seasonal'], day);
   assert.ok(inSeason(s.m.areas.find((a) => a.kind === 'seasonal'), '01-31') && !inSeason(s.m.areas.find((a) => a.kind === 'seasonal'), '02-01'));
@@ -160,4 +160,40 @@ test('A tap on the water below the dam opens the rule in force that day', () => 
   const tap = (day) => { const l = layout(s, v, 361, 580, measure, { day }); return hit(s, v, 361, 580, { ...l, markers: [], labels: [] }, 180.5, 290)?.area; };
   assert.match(tap('12-23'), /^Closed to fishing and wading/); assert.match(tap('07-04'), /catch-and-release \(Feb 1/);
   assert.ok(areasAt(s.m, 0.6, '12-23')[0].a.kind === 'closed' && areasAt(s.m, 0.6, '07-04')[0].a.kind === 'cr');
+});
+
+test('Every dam river shows the water closed all year below its dam, with its rule', () => {
+  for (const r of ['greers_ferry', 'norfork', 'bull_shoals', 'beaver']) {
+    const a = scenes[r].m.areas.find((x) => x.kind === 'closed' && !x.season);
+    assert.ok(a && a.fromMile === 0 && Math.abs(a.toMile - 0.057) < 0.01, r);   // 100 yards
+    const sec = json(`data/regulations/${r}.json`).sections.find((x) => x.name === a.reg_section);
+    assert.ok(sec?.rules.some((x) => /100 yards/.test(x)), `${r}: ${a.reg_section}`);
+  }
+  for (const r of RIVERS) for (const a of scenes[r].m.areas) assert.ok(json(`data/regulations/${r}.json`).sections.some((x) => x.name === a.reg_section), `${r}: ${a.reg_section}`);
+});
+
+test('App versions that do not know closed water never receive it as an ordinary area', () => {
+  for (const r of RIVERS) assert.ok((json(`data/rivermaps/${r}.json`).areas || []).every((a) => a.kind !== 'closed'), r);
+});
+
+test('A season that cannot be read shows its rule all year', () => {
+  const line = [[0, 0], [1, 1]], area = (season) => ({ name: 'x', kind: 'closed', fromMile: 0, toMile: 1, line, season });
+  for (const bad of [null, '11-01', [], ['11-01'], ['11-01', '13-01'], ['Nov 1', 'Jan 31'], [1101, 131], {}]) {
+    const m = ready({ closures: [area(bad)], areas: [] });
+    assert.ok(!('season' in m.areas[0]) && inSeason(m.areas[0], '07-04'), JSON.stringify(bad));
+  }
+  assert.deepEqual(ready({ closures: [area(['11-01', '01-31'])] }).areas[0].season, ['11-01', '01-31']);
+});
+
+test('The winter closure is announced from November 1 through January 31, on Bull Shoals only', () => {
+  for (const r of RIVERS) for (const [day, n] of [['10-31', 0], ['11-01', 1], ['01-31', 1], ['02-01', 0]])
+    assert.equal(closedNow(scenes[r].m, day).length, r === 'bull_shoals' ? n : 0, `${r} ${day}`);
+});
+
+test('Every place has a mile and a coordinate, and says whether the coordinate is ours or published', () => {
+  for (const r of RIVERS) for (const p of scenes[r].m.points) {
+    assert.ok(p.mile >= 0 && p.coord?.length === 2 && p.source, `${r}: ${p.name}`);
+    if (!estimated(p)) assert.match(p.source, /AGFC boating access|GNIS|Hydrography|Overture|OpenStreetMap|USGS|Dams|USACE/, `${r}: ${p.name} claims a published position`);
+  }
+  assert.equal(gps([-91.9959, 35.5111]), '35.51110, -91.99590');
 });

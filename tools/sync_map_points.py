@@ -86,13 +86,15 @@ def sync(rid):
             q["coord"] = old["coord"]
         else:
             q["coord"] = at_mile(line, cum, q["mile"])
+        if "coord" not in p:   # known by its river mile only: the coordinate is ours, read off the river line
+            q["fromMile"] = True
         q["coord"] = r(q["coord"])
         by_name[q["name"]] = q
         pts.append(q)
     pts.sort(key=lambda q: q["mile"])
-    old_areas = {a["name"]: a for a in built.get("areas", [])}
-    areas = []
-    for a in spec.get("areas", []):
+    old_areas = {a["name"]: a for a in built.get("areas", []) + built.get("closures", [])}
+
+    def place(a):
         res = lambda v: by_name[v]["mile"] if isinstance(v, str) else v
         m0 = res(a["from_mile"])
         m1 = res(a["to_mile"]) if a.get("to_mile") is not None else m0 + 1.0
@@ -103,14 +105,18 @@ def sync(rid):
         else:
             seg = [r(x) for x in segment(line, cum, m0, m1)]
         q.update({"fromMile": round(m0, 2), "toMile": round(m1, 2), "line": seg})
-        areas.append(q)
+        return q
+
+    # Closed water travels under its own key: app versions that don't know it would paint it as catch-and-release.
+    areas = [place(a) for a in spec.get("areas", [])]
+    closures = [place(a) for a in spec.get("closures", [])]
     built.update({
-        "points": pts, "areas": areas,
+        "points": pts, "areas": areas, "closures": closures or None,
         "officialMap": spec.get("official_map", []),
         "gauges": spec.get("gauges"), "links": spec.get("links"), "reaches": spec.get("reaches"),
         "weatherAnchor": spec.get("weather_anchor"), "note": spec.get("note"),
     })
-    for k in ("gauges", "links", "reaches", "weatherAnchor", "note"):
+    for k in ("closures", "gauges", "links", "reaches", "weatherAnchor", "note"):
         if built.get(k) is None:
             built.pop(k, None)
     text = json.dumps(built, separators=(",", ":"))
