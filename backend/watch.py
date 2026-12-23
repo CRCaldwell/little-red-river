@@ -25,6 +25,7 @@ from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 NOT_YET = "FILL IN THE DATE YOU COMPARED IT"
@@ -50,15 +51,29 @@ SKIP = {"script", "style", "noscript", "svg", "nav", "header", "footer", "templa
 HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 BLOCK = HEADINGS | {"p", "li", "ul", "ol", "div", "section", "article", "main", "br", "tr", "td", "th", "table"}
 NEWS = re.compile(r"^(Recent|Related) News\b", re.I)
-REFUSED = re.compile(r"access denied|captcha|(verify|confirm) (that )?you are (a )?human|checking your browser", re.I)
-HEADING, HEADLINE = "\0h\0", "\0news\0"  # line marks: a heading (h is its level) and one inside a link to a news story
-MARK = re.compile(r"\0(?:([1-6])|news)\0")
+REFUSED = re.compile(r"access denied|captcha|(verify|confirm) (that )?you are (a )?human|checking your browser"
+                     r"|403 forbidden|enable javascript and cookies", re.I)
+HEADLINE, NEWS_END = "\0headline\0", "\0end\0"  # line marks, see _Page
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+
+def _is_news(href: str) -> bool:
+    u = urlparse(href)
+    return u.hostname in ("agfc.com", "www.agfc.com") and u.path.startswith("/news/")
 
 
 class _Page(HTMLParser):
+    """Splits a page into lines of wording. A heading linked to a news story is marked HEADLINE, but only inside a
+    news section: from a "Recent News" or "Related News" heading until the box holding that heading closes, or a
+    heading of the same rank follows. If the heading sits in no box of its own, there is no news section."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.skip, self.news, self.canonical, self.ended, self.parts = 0, False, None, False, []
+        self.skip, self.canonical, self.ended, self.parts = 0, None, False, []
+        self.open: list[str] = []         # tags open at this point
+        self.link = False                 # inside a link to a news story
+        self.heading: list[str] | None = None  # words of the heading being read
+        self.news: tuple[int, str] | None = None  # (how many tags are open in the news box, rank of its heading)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -71,50 +86,66 @@ class _Page(HTMLParser):
                 self.parts.append("\n")
             if tag == "a":
                 href = a.get("href") or ""
-                self.news = "agfc.com/news/" in href
+                self.link = _is_news(href)
                 if m := DOC_LINK.match(href):
                     self.parts.append(f" [{m.group(0)}] ")
             elif tag in HEADINGS:
-                self.parts.append(HEADLINE if self.news else HEADING.replace("h", tag[1]))
+                if self.link and self.news:
+                    self.parts.append(HEADLINE)
+                elif not self.link:
+                    self.heading = []
+        if tag not in VOID:
+            self.open.append(tag)
 
     def handle_endtag(self, tag):
         if tag == "html":
             self.ended = True
+        if tag in self.open:  # also closes anything left open inside it
+            while self.open.pop() != tag:
+                pass
+            if self.news and len(self.open) < self.news[0]:
+                self._end_news()
         if tag in SKIP:
             self.skip = max(0, self.skip - 1)
         elif not self.skip:
             if tag == "a":
-                self.news = False
+                self.link = False
+            if tag in HEADINGS and self.heading is not None:
+                if NEWS.match(" ".join("".join(self.heading).split())):
+                    boxed = self.open and self.open[-1] in ("div", "section", "aside")
+                    self.news = (len(self.open), tag) if boxed else None
+                elif self.news and tag <= self.news[1]:
+                    self._end_news()
+                self.heading = None
             if tag in BLOCK:
                 self.parts.append("\n")
+
+    def _end_news(self):
+        self.news = None
+        self.parts.append(f"\n{NEWS_END}\n")
 
     def handle_data(self, data):
         if not self.skip:
             self.parts.append(data)
+            if self.heading is not None:
+                self.heading.append(data)
 
 
 def page_lines(html: str) -> list[str]:
     """The page's own wording, one line per block, without menus, footers or rotating news cards. A news card is
-    only this: under a "Recent News" or "Related News" heading, a headline linked to a news story, then a date."""
+    only a HEADLINE (see _Page) with a date right after it, in the same news section. In doubt, the words stay."""
     p = _Page()
     p.feed(html)
     p.close()
-    rows = [" ".join(raw.split()) for raw in "".join(p.parts).split("\n")]
-    rows = [r for r in rows if MARK.sub("", r).strip()]
-    out, in_news, i = [], 0, 0  # in_news: the level of the news heading we are under; a deeper heading stays under it
+    rows = [row for raw in "".join(p.parts).split("\n") if (row := " ".join(raw.split())) and row != HEADLINE]
+    out, i = [], 0
     while i < len(rows):
-        row, after = rows[i], rows[i + 1] if i + 1 < len(rows) else ""
-        i += 1
-        if in_news and row.startswith(HEADLINE) and DATE.match(after):
-            i += 1
+        if rows[i].startswith(HEADLINE) and i + 1 < len(rows) and DATE.match(rows[i + 1]):
+            i += 2
             continue
-        line = MARK.sub("", row).strip()
-        level = int((MARK.match(row) or [0, 0])[1] or 0)
-        if NEWS.match(line) and level:
-            in_news = level
-        elif level and level <= in_news:
-            in_news = 0
-        out.append(line)
+        if rows[i] != NEWS_END:
+            out.append(rows[i].replace(HEADLINE, "").strip())
+        i += 1
     return out
 
 

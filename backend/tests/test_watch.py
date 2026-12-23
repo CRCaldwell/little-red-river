@@ -25,8 +25,8 @@ def html(rule="Daily limit of 2 trout.", news="Old headline", url=PAGE, after=""
     return f"""<html><head><link rel="canonical" href="{url}"><script>var t={len(news)}</script></head><body>
     <header><nav>Menu</nav></header><main><p>{rule}</p><p>{FILLER}</p>
     <a href="https://drive.google.com/file/d/same/view">Guidebook</a>
-    <h2>Recent News</h2><div><a href="https://www.agfc.com/news/x/"><img></a>
-    <a href="https://www.agfc.com/news/x/"><h3>{news}</h3></a><p>Dec. {len(news)}, 2026</p></div>{after}</main>
+    <div><h2>Recent News</h2><div><a href="https://www.agfc.com/news/x/"><img></a>
+    <a href="https://www.agfc.com/news/x/"><h3>{news}</h3></a><p>Dec. {len(news)}, 2026</p></div></div>{after}</main>
     <footer>f</footer></body></html>""".encode()
 
 
@@ -149,11 +149,34 @@ def test_rotating_news_is_not_a_change():
 def test_news_section_ends_at_the_next_section():
     def page(headline, title):
         card = '<a href="https://www.agfc.com/news/x/"><h4>{}</h4><p>December 21, 2026</p></a>'
-        return html(after=f"<h2>Related News and Education Content</h2><h3>News</h3>{card.format(headline)}"
-                          f"<h2>Rules</h2>{card.format(title)}")
+        return html(after=f"<div><h2>Related News and Education Content</h2><h3>News</h3>{card.format(headline)}"
+                          f"<h2>Rules</h2>{card.format(title)}</div>")
     approved = approve(PAGE, page("Old", "Limit 2"))
     assert run(PAGE, page("New", "Limit 2"), approved)[0] == []
     assert run(PAGE, page("Old", "Limit 1"), approved)[0] == ["changed"]
+
+
+CARD = '<a href="https://www.agfc.com/news/x/"><h3>{}</h3></a><p>July 1, 2026</p>'
+
+
+@pytest.mark.parametrize("layout", [
+    "<section><h2>Recent News</h2>{news}</section><section>{rule}</section>",
+    "<section><h2>Recent News</h2>{news}</section>{rule}",
+    "<div><h2>Recent News</h2><div>{news}</div></div><div>{rule}</div>",
+    "<div><div><h2>Recent News</h2></div>{news}{rule}</div>",
+    "<div><h2>Recent News</h2>{news}<p>never closed</div><div>{rule}</div>",
+    "<h2>Recent News</h2>{news}{rule}",
+    "{rule}<div><h2>Recent News</h2>{news}</div>",
+])
+def test_dated_rule_notice_outside_the_news_section_is_reported(layout):
+    a, b = (html(after=layout.format(news=CARD.format("Outdoor event"), rule=CARD.format(f"Daily trout limit is {n}")))
+            for n in (2, 1))
+    assert run(PAGE, b, approve(PAGE, a))[0] == ["changed"]
+
+
+def test_only_agfc_news_links_count_as_news():
+    a, b = (html(after=f"<div><h2>Recent News</h2>{CARD.format(f'Limit {n}')}</div>".replace("www.agfc", "notagfc")) for n in (2, 1))
+    assert run(PAGE, b, approve(PAGE, a))[0] == ["changed"]
 
 
 def test_real_agfc_page_keeps_the_rules_and_drops_news_cards():

@@ -14,5 +14,5 @@ git config user.email "actions@users.noreply.github.com"
 git switch -q -c "$branch"
 cp report.approved.json data/watch-approved.json
 git add data/watch-approved.json
-git commit -q -m "To review: versions of AGFC's sources"
+git commit -q --allow-empty -m "To review: versions of AGFC's sources"
 git push -q origin "$branch"
