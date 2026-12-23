@@ -33,13 +33,15 @@ in the last 20 minutes, so extra triggers cost nothing.
    does the work if it didn't. Leave it as a backup or remove it.
 
 Within a run, publishing is tried up to three times, and the schedule archive is saved to the repo only after that, so
-a refused archive push can't hold back fresh readings. The next run archives anything that was missed.
+a refused archive push can't hold back fresh readings. The next run archives whatever the sources
+still show; a full day of refused pushes would lose that day's Corps forecast.
 
 ## Alarms
 
 - **Healthchecks.io**: each successful run pings it. If no ping arrives for 90 minutes it emails you.
   This works even if GitHub Actions itself is down. It also emails at once ("DOWN") when a run fails before or while publishing,
-  and again ("UP") at the next good run.
+  and again ("UP") at the next good run. A failed gate check or a run that times out sends nothing; the 90-minute limit
+  catches those.
 - **GitHub "Run failed" email**: sent for any failed run. If the failed step is *Commit new SWPA schedules to the archive*, the
   feed itself is fine.
 - **GitHub issue**: the *Feed health check* workflow opens a "Data feed is stale" issue (GitHub emails you)

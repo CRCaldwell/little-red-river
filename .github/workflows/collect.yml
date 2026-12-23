@@ -109,6 +109,7 @@ jobs:
       - name: Publish
         id: publish1
         uses: actions/deploy-pages@v4
+        timeout-minutes: 6
         continue-on-error: true
         with:
           timeout: 300000
@@ -118,6 +119,7 @@ jobs:
         id: publish2
         if: steps.publish1.outcome == 'failure'
         uses: actions/deploy-pages@v4
+        timeout-minutes: 6
         continue-on-error: true
         with:
           timeout: 300000
@@ -126,6 +128,7 @@ jobs:
       - name: Publish (last try)
         if: steps.publish2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+        timeout-minutes: 6
         with:
           timeout: 300000
 

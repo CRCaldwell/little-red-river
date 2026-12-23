@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Commits what the collector archived (SWPA schedules, river reports, Corps forecasts) and pushes it. If the branch
 # moved during the run (a merge, or the other collector run), it replays the commit on the new tip and tries again.
-# Losing here is safe: the next run compares SWPA's pages with the archive again and re-adds whatever is missing.
-# Usage: push_archive.sh <branch>
+# If it still fails, the next run re-adds whatever the sources still show. A schedule or Corps forecast that was
+# replaced before a push got through is lost, so a failure here marks the run failed (which emails the owner).
+# Usage: push_archive.sh <branch>   For GitHub's runners only: on a retry it discards other uncommitted edits.
 set -uo pipefail
 branch="${1:?branch}"
 
@@ -18,9 +19,10 @@ for try in 1 2 3 4 5; do
   [ "$try" = 5 ] && break
   sleep $((try * ${RETRY_WAIT:-3}))
   git fetch -q origin "$branch" || continue
-  if ! git rebase -q --autostash --onto FETCH_HEAD "$ours~1" "$ours"; then
+  git reset -q --hard  # a stray edit to a tracked file would block the replay
+  if ! git rebase -q --onto FETCH_HEAD "$ours~1" "$ours"; then
     git rebase --abort
-    echo "::error::The archive conflicts with a change on $branch. The feed is not affected; the next run archives again."
+    echo "::error::The archive commit could not be replayed on $branch. The feed is not affected; the next run archives again."
     exit 1
   fi
 done
