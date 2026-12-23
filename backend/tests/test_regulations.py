@@ -56,3 +56,10 @@ def test_banner_separates_the_full_review_from_the_later_code_check(f):
 def test_ouachita_has_minimum_lengths():
     text = " ".join(section(load("ouachita"), "Statewide")["rules"])
     assert "Brown Trout, daily limit of 2, 16 inch minimum" in text and "Brook Trout, daily limit of 2, 14 inch" in text
+
+
+@pytest.mark.parametrize("river,name", [("bull_shoals", "Dam to Norfork Access"), ("norfork", "Norfork Tailwater")])
+def test_only_rainbows_may_be_kept_where_the_code_says_so(river, name):
+    d = load(river)
+    assert any(r.startswith("All other trout species must be immediately released") for r in section(d, name)["rules"])
+    assert "all other trout species" in d["summary"]
