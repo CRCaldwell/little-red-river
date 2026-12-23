@@ -141,6 +141,39 @@ srv.listen(0, async () => {
   for (const i of [8, 9, 10]) { assert.match(m[i], /Generating at low output/, 'b2 ' + i); assert.doesNotMatch(m[i], /Minimum flow only/, 'b2 ' + i); }
   for (const i of [1, 2, 3, 5, 6, 7]) assert.match(out[i], /Generation status unknown/, 'page ' + i);
   assert.match(out[6], /Bull Shoals Dam/); assert.doesNotMatch(out[6], /Norfork|\d cfs/);
-  console.log('all', out.length + bad.length + rr.length + m.length, 'pages, 4 tabs and 2 river switches passed');
+  // B2-R01: pages left open for four hours. The network is down, then (on Maps) back with a new reading.
+  const fresh = { greers_ferry: (d) => cur(d, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: 0, release_cfs: 20 }), bull_shoals: (d) => d };
+  const leftOpen = (name, url, w, h, act) => open(name, url, w, h, fresh, async (p) => {
+    assert.match(await p.evaluate(() => document.body.innerText), /No generation observed/, name);
+    await p.route(/\/data\//, (r) => r.abort());
+    await act(p);
+  });
+  const age = (p) => p.evaluate(() => document.querySelector('#status, .card, .river').innerText);
+  const aged = await Promise.all([
+    leftOpen('open-landing', '/', 1200, 1500, async (p) => { await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300); }),
+    leftOpen('open-tv', '/display/?dam=greers_ferry', 1280, 720, async (p) => { await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300); }),
+    // Under the web app's 10-minute reload, so only the minute timer can have changed these.
+    ...['/app/', '/app/#/r/greers_ferry/now', '/app/#/r/greers_ferry/lake'].map((u, i) => leftOpen('open-web-' + i, u, 375, 900, async (p) => {
+      const before = await age(p);
+      await p.clock.fastForward('02:00');
+      assert.notEqual(await age(p), before, u);
+    })),
+    leftOpen('open-map', '/app/#/r/greers_ferry/map', 375, 900, async (p) => {
+      await p.waitForSelector('#mapbox svg');
+      await p.click('#zin'); await p.click('#zin');
+      const view = () => p.evaluate(() => { const s = document.querySelector('#mapbox svg'); s.dataset.same ??= Math.random(); return s.dataset.same + s.outerHTML.length + s.getAttribute('viewBox'); });
+      const before = await view();
+      await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300);
+      assert.match(await age(p), /Data delayed/);
+      await p.unroute(/\/data\//);
+      await p.route(/\/data\/greers_ferry\.json/, (r) => r.fulfill({ json: cur({ ...greers, generated_at: new Date(now.getTime() + 4 * 3600e3).toISOString() }, { hour_start: new Date(Math.floor(now / 3600e3 + 2) * 3600e3).toISOString(), gen_mwh: 48, units_equiv: 1 }) }));
+      await p.clock.fastForward('10:01'); await p.waitForTimeout(300);
+      assert.match(await age(p), /Generating/);
+      assert.equal(await view(), before, 'the map was redrawn');
+    }),
+  ]);
+  for (const i of [0, 1]) assert.match(aged[i], /Data delayed · observed at/, 'left open ' + i);
+  for (const i of [8, 9]) assert.match(m[i], /Total release unavailable\. Turbine 20 cfs · spillway unknown/, 'b2 ' + i); // B2-R02
+  console.log('all', out.length + bad.length + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

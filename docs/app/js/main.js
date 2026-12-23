@@ -20,6 +20,7 @@ const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', 
 
 let index = null;
 let renderSeq = 0;
+let keepCurrent = {}; // {age(), reload()} for the screen on show: readings keep ageing between loads
 
 async function loadIndex() {
   index = await feed('index.json', 120);
@@ -92,6 +93,7 @@ function riverCard(d, f, m) {
     ${fp ? `<div class="picks"><small>${esc(fp[0])}</small><p>${esc(fp[1])}</p></div>` : ''}
     <div class="grow"></div>
     <div class="bstats">${bigStat('Release', fmt(rel.cfs), 'cfs', rel.sub)}${bigStat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    ${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
     <p class="nextline">${icon('clock')}Next: ${esc(windowSummary(nextGeneration(f)))}</p>
     ${twoDayStrip(f)}</a>`;
 }
@@ -122,11 +124,17 @@ async function home(seq) {
   ]);
   const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
   if (seq !== renderSeq) return;
-  app.innerHTML = homeHeader(`Feed updated ${ago(idx.generated_at)}`)
+  const draw = () => {
+    const at = document.activeElement?.closest?.('#app a')?.getAttribute('href'); // redrawing keeps the keyboard's place
+    app.innerHTML = homeHeader(`Feed updated ${ago(idx.generated_at)}`)
     + `<div class="cards">${idx.dams.map((d, i) => riverCard(d, feeds[i], maps[i])).join('')}</div>`
     + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${waters.join('')}</div>`
     + homeFooter();
-  wireRefresh();
+    wireRefresh();
+    if (at) app.querySelector(`a[href="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+  };
+  draw();
+  keepCurrent = { age: draw };
 }
 
 /** River screen title band: serif name, dam, live status and the river's outline (tap for Maps). */
@@ -148,10 +156,21 @@ async function river(seq, id, tab) {
   let f, m;
   try { [f, m] = await Promise.all([feed(`${id}.json`), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
-  f = checkFeed(f, { id, name: SUB[id]?.replace(/ Dam$/, '') });
+  const want = { id, name: SUB[id]?.replace(/ Dam$/, '') };
+  f = checkFeed(f, want);
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
-  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], statusPill(genStatus(f)) + observedLine(f), m, `#/r/${id}/map`);
+  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
   wireRefresh();
+  let shown = genStatus(f);
+  keepCurrent = {
+    age() {
+      const st = genStatus(f), box = app.querySelector('#status');
+      if (box) box.innerHTML = statusPill(st) + observedLine(f);
+      if (st !== shown) { shown = st; if (tab === 'now') route(true); } // its warning, flies and readings change with the status
+    },
+    // The Maps tab is never redrawn, so it keeps its zoom; only the status above it is brought up to date.
+    async reload() { const n = checkFeed(await tryFeed(`${id}.json`), want); if (n && seq === renderSeq) { f = n; keepCurrent.age(); } },
+  };
   const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
   switch (tab) {
     case 'now': el.innerHTML = nowTab(f, id); later('#watertemp', waterTempPanel(id)); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); break;
@@ -235,6 +254,7 @@ function failed(e, el = app) {
 
 function route(keepScroll = false) {
   const seq = ++renderSeq;
+  keepCurrent = {};
   stopRadar();
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   if (!keepScroll) window.scrollTo(0, 0);
@@ -249,11 +269,13 @@ window.addEventListener('hashchange', () => route());
 // Refresh when the app comes back to the screen after 10 minutes, like the Apple apps.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
-  else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) autoRefresh();
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  keepCurrent.age?.();
+  if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) autoRefresh();
 });
 // The map keeps its zoom and your location; everything else reloads in place.
-function autoRefresh() { if (/\/map$/.test(location.hash)) return; clearFeedMemo(); route(true); }
+function autoRefresh() { clearFeedMemo(); if (/\/map$/.test(location.hash)) keepCurrent.reload?.(); else route(true); }
 setInterval(() => { if (!document.hidden) autoRefresh(); }, 10 * 60e3);
+setInterval(() => { if (!document.hidden) keepCurrent.age?.(); }, 60e3);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 route();

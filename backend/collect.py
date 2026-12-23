@@ -22,6 +22,7 @@ import reports  # noqa: E402
 import swpa  # noqa: E402
 import weather  # noqa: E402
 import gauges  # noqa: E402
+from release import total_release  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data"
@@ -271,19 +272,8 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
 
 
 def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str | None]:
-    """(Total release for hour h, where it came from). The Corps often posts generation before Res Out for the
-    same hour, so fall back to turbine + spillway, but only when both are known: a spillway figure that hasn't been
-    posted is not zero, and turbine flow alone is not the total release."""
-    if h is None:
-        return None, None
-    o, t, s = out.get(h), plant.get(h), spill.get(h)
-    if o is not None and t is not None and o < t - max(50, t * 0.1):
-        o = None  # a total can't be smaller than its own turbine flow (Norfork, 2026-12-18 6 AM: 823 against 2,903)
-    if o is not None:
-        return o, "reported"
-    if t is not None and s is not None:
-        return round(t + s), "calculated"
-    return None, None
+    """(Total release for hour h, where it came from). See release.py."""
+    return total_release(out.get(h), plant.get(h), spill.get(h)) if h is not None else (None, None)
 
 
 def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:

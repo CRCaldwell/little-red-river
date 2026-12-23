@@ -179,7 +179,7 @@ function render(f){
   $('rel').innerHTML = c.release_cfs==null ? '–<small>unavailable</small>' : esc(fmt(c.release_cfs)) + '<small>cfs' + (c.release_source==='calculated' ? ', calculated' : '') + '</small>';
   if (c.release_cfs == null){
     const last = lastRelease(f, Date.now()), part = v => v==null ? 'unknown' : fmt(v) + ' cfs';
-    $('parts').textContent = `Total release unavailable. Turbine ${part(c.turbine_cfs)} · spillway ${part(c.spill_cfs)}` + (last ? `. Last total: ${fmt(last.cfs)} cfs at ${at(last.end)}` : '');
+    $('parts').textContent = `Total release unavailable. Turbine ${part(c.turbine_cfs)} · spillway ${part(c.spill_cfs)}` + (last ? `. Last total: ${fmt(last.cfs)} cfs${last.source==='calculated' ? ' (calculated)' : ''} at ${at(last.end)}` : '');
   }
   $('lake').innerHTML = esc(fmt(c.lake_ft,2)) + '<small>ft</small>';
   $('pool').innerHTML = c.lake_vs_top_conservation_ft==null?'–':esc((c.lake_vs_top_conservation_ft>0?'+':'')+fmt(c.lake_vs_top_conservation_ft,1)) + '<small>ft</small>';
@@ -319,6 +319,7 @@ fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=
   if(ix && Array.isArray(ix.dams) && ix.dams.length) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);
+setInterval(()=>{ if(ids.length) show(); }, 60000); // a reading keeps ageing between loads
 // reload the page nightly so long-running displays pick up new versions
 setTimeout(()=>location.reload(), 6*3600000);
 }

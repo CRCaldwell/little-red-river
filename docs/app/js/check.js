@@ -26,6 +26,15 @@
   function known(a) { return a.filter(function (v) { return v !== null; }).length; }
   function sum(a) { return a.reduce(function (x, v) { return x + (v || 0); }, 0); }
 
+  /** Total release for one hour: {cfs, source}. Same rule as backend/release.py: turbine + spillway when no total is
+   *  posted (both must be known), and a posted total more than 10% (at least 50 cfs) below its known parts is not used. */
+  function totalRelease(total, turbine, spill) {
+    var parts = (turbine || 0) + (spill || 0);
+    if (total !== null && total >= parts - Math.max(50, parts * 0.1)) return { cfs: total, source: 'reported' };
+    if (turbine !== null && spill !== null) return { cfs: Math.round(turbine + spill), source: 'calculated' };
+    return { cfs: null, source: null };
+  }
+
   function cleanCurrent(cur, unitMw, latest) {
     var c = Object.assign({}, cur && typeof cur === 'object' ? cur : {});
     ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs'].forEach(function (k) { c[k] = atLeast0(c[k]); });
@@ -36,13 +45,9 @@
     if (c.release_source !== 'reported' && c.release_source !== 'calculated') c.release_source = null;
     if (c.release_cfs !== null && c.spill_cfs === null && (c.release_source === 'calculated' ||
         (!c.release_source && c.turbine_cfs !== null && Math.abs(c.release_cfs - c.turbine_cfs) <= 1))) c.release_cfs = null;
-    // A total can't be smaller than its own turbine flow (Norfork, 12/18/2026 6 AM: 823 against 2,903).
-    if (c.turbine_cfs !== null && c.release_cfs < c.turbine_cfs - Math.max(50, c.turbine_cfs * 0.1)) c.release_cfs = null;
-    if (c.release_cfs === null) {
-      var both = c.turbine_cfs !== null && c.spill_cfs !== null;
-      c.release_cfs = both ? c.turbine_cfs + c.spill_cfs : null;
-      c.release_source = both ? 'calculated' : null;
-    }
+    var total = totalRelease(c.release_cfs, c.turbine_cfs, c.spill_cfs);
+    if (total.source !== 'reported') c.release_source = total.source; // a feed that doesn't say where its total came from stays unlabelled
+    c.release_cfs = total.cfs;
     var t = time(c.hour_start);
     if (t === null || t > latest) c.hour_start = null;
     // units_equiv is only MWh divided by one unit's size and rounded, so near zero it proves nothing without the MWh.
@@ -109,17 +114,18 @@
   function observed(f, now) {
     var c = f.current;
     if (c.hour_start === null || reading(f) === 'unknown') return null;
-    var end = Date.parse(c.hour_start) + HOUR, min = Math.floor((now - end) / 60e3);
-    return min < -5 ? null : { end: end, min: Math.max(0, min), late: min > LATE_MIN };
+    var end = Date.parse(c.hour_start) + HOUR, age = now - end;
+    return age < -5 * 60e3 ? null : { end: end, min: Math.max(0, Math.floor(age / 60e3)), late: age > LATE_MIN * 60e3 };
   }
 
-  /** The newest hour with a total release, for when the current hour has none yet: {end: ms, cfs}, or null. */
+  /** The newest hour with a believable total, for when the current hour has none yet: {end: ms, cfs, source}, or null. */
   function lastRelease(f, now) {
     var rows = f.hourly.rows;
     for (var i = rows.length - 1; i >= 0; i--) {
       var end = Date.parse(rows[i][0]) + HOUR;
       if (now - end > LATE_MIN * 60e3) return null;
-      if (rows[i][4] !== null) return { end: end, cfs: rows[i][4] };
+      var total = totalRelease(rows[i][4], rows[i][2], rows[i][3]); // [start, gen, turbine, spillway, release, …]
+      if (total.cfs !== null && end <= now) return { end: end, cfs: total.cfs, source: total.source };
     }
     return null;
   }
@@ -137,7 +143,9 @@
     if (o.late) return 'delayed';
     if (reading(f) === 'running') return c.units_equiv !== null && c.units_equiv < HALF_UNIT ? 'low' : 'on';
     // A tenth of one unit: in the year to Dec 2026 the routine release with no generation never passed 207 cfs (Norfork).
-    if (c.release_cfs > (f.dam.unit_cfs || 3000) * 0.1) return 'release';
+    // It marks out a substantial release; staying under it does not make the river safe. Without a total, the known parts count.
+    var known = c.release_cfs !== null ? c.release_cfs : (c.turbine_cfs || 0) + (c.spill_cfs || 0);
+    if (known > (f.dam.unit_cfs || 3000) * 0.1) return 'release';
     var cells = dayHours(f, today);
     if (cells[hour].on && cells[hour].sched) return 'due';
     return cells.slice(hour).some(function (x) { return x.on; }) ? 'soon' : 'off';

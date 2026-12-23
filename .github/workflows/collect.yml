@@ -122,6 +122,7 @@ jobs:
       - name: Check each river's readings
         if: success() && steps.pages.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

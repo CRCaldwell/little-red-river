@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
-import { gen, river, makeFeed, tv, day, flat, NOW } from './helpers.mjs';
+import { gen, river, makeFeed, tv, landing, day, flat, NOW } from './helpers.mjs';
 
 const TV = async (f) => tv(`?dam=${f.dam.id}`, { [f.dam.id]: f });
 /** The web app and the TV must reach the same conclusion. */
@@ -135,4 +135,61 @@ test('S-06: the start of a scheduled run does not get low-water flies; steady lo
   const f = (sched) => makeFeed({ dam: 'norfork', gens: [0, 5], turbine: 299, schedule: [{ date: day(0), scheduled_mw: sched }] });
   assert.equal(river.lowWater(f(mw), 'low'), false);
   assert.equal(river.lowWater(f(flat(0)), 'low'), true);
+});
+
+// ---- Review round 2 (B2-R01 to B2-R04)
+
+test('B2-R01: the home page and the TV turn an old reading into "Data delayed" with no new data', async () => {
+  const p = await landing({ greers_ferry: makeFeed() }), t = await tv('?dam=greers_ferry', { greers_ferry: makeFeed() });
+  assert.match(p.text(), /No generation observed Observed: 4:00 PM · 60 min ago/);
+  try {
+    mock.timers.setTime(NOW + 121 * 60e3); p.minute(); t.minute(); // 7:01 PM: 3 hours 1 minute after the reading
+    assert.match(p.text(), /Data delayed Data delayed · observed at 4:00 PM \(3 hours ago\)/);
+    assert.equal(t.text('status'), 'Data delayed');
+    mock.timers.setTime(NOW + 4 * 3600e3); p.minute(); t.minute(); // the reviewer's 9 PM
+    assert.match(p.text(), /observed at 4:00 PM \(5 hours ago\)/); assert.doesNotMatch(p.text(), /No generation observed/);
+    assert.equal(t.text('seen'), 'Data delayed · observed at 4:00 PM (5 hours ago)');
+  } finally { mock.timers.setTime(NOW); }
+});
+
+test('B2-R02: the home page shows the known flows and the last total when the newest total is missing', async () => {
+  const f = makeFeed({ dam: 'norfork', gens: [0, 5, 39], turbine: 726, spill: null, release: null });
+  f.hourly.rows[f.hourly.rows.length - 2][4] = 479;
+  const p = await landing({ norfork: f });
+  assert.match(p.text(), /Total release unavailable\. Turbine 726 cfs · spillway unknown\. Last total: 479 cfs at 3:00 PM/);
+});
+
+// [what is posted: turbine, spillway, total] -> [total shown, status]
+for (const [name, turbine, spill, release, shown, status] of [
+  ['turbine unknown, spillway 10,000, no total', null, 10000, null, null, 'release'],
+  ['turbine 20, spillway 10,000, total 20', 20, 10000, 20, 10020, 'release'],
+  ['turbine unknown, spillway 10,000, total 20', null, 10000, 20, null, 'release'],
+  ['turbine 20, spillway 0, no total', 20, 0, null, 20, 'off'],
+  ['turbine 20, spillway unknown, no total', 20, null, null, null, 'off'],
+]) {
+  test(`B2-R03: no generation, ${name}`, async () => {
+    const f = makeFeed({ dam: 'beaver', spill, release, current: { turbine_cfs: turbine, release_source: release === null ? null : 'reported' } });
+    const { t, now } = await both(f, status);
+    assert.equal(gen.releaseInfo(f).cfs, shown);
+    assert.equal(/released without generation/.test(now) && /released without generation/.test(t.text('note')), status === 'release');
+    if (spill) assert.match(t.text('parts') + now, /spillway 10,000 cfs/);
+  });
+}
+
+test('B2-R04: a total that its own flows contradict is not shown as the last total either', async () => {
+  const f = makeFeed({ dam: 'norfork', gens: [36, 36, 36], turbine: 2900, spill: null, release: null });
+  const last = (...row) => { f.hourly.rows[f.hourly.rows.length - 2].splice(2, 3, ...row); return gen.releaseInfo(f).parts; };
+  assert.doesNotMatch(last(2903, null, 823), /Last total/);
+  assert.match(last(2903, 0, 823), /Last total: 2,903 cfs \(calculated\) at 3:00 PM$/);
+  assert.match(last(2903, 0, 2950), /Last total: 2,950 cfs at 3:00 PM$/);
+  last(2903, 0, 823);
+  assert.match((await TV(f)).text('parts'), /Last total: 2,903 cfs \(calculated\) at 3:00 PM$/);
+});
+
+test('B2 follow-up: a reading is delayed one second past three hours, as in the operator check', () => {
+  const f = makeFeed();
+  try {
+    mock.timers.setTime(NOW + 120 * 60e3); assert.equal(gen.genStatus(f), 'off');
+    mock.timers.setTime(NOW + 120 * 60e3 + 1000); assert.equal(gen.genStatus(f), 'delayed');
+  } finally { mock.timers.setTime(NOW); }
 });

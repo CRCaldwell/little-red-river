@@ -114,7 +114,7 @@ export function releaseInfo(raw) {
   const parts = `Turbine ${c.turbine_cfs === null ? 'unknown' : cfs(c.turbine_cfs)} · spillway ${c.spill_cfs === null ? 'unknown' : cfs(c.spill_cfs)}`;
   if (c.release_cfs !== null) return { cfs: c.release_cfs, sub: c.release_source === 'calculated' ? 'calculated' : '', parts: c.release_source === 'calculated' ? `Calculated: turbine + spillway. ${parts}` : c.release_source === 'reported' ? `Reported by the Corps. ${parts}` : parts };
   const last = globalThis.feedCheck.lastRelease(f, Date.now());
-  return { cfs: null, sub: 'total unavailable', parts: `Total release unavailable. ${parts}${last ? `. Last total: ${cfs(last.cfs)} at ${clock(last.end)}` : ''}` };
+  return { cfs: null, last, sub: 'total unavailable', parts: `Total release unavailable. ${parts}${last ? `. Last total: ${cfs(last.cfs)}${last.source === 'calculated' ? ' (calculated)' : ''} at ${clock(last.end)}` : ''}` };
 }
 
 /** Feed rows -> objects, one per hour with no hours skipped (a missing hour is a row of nulls). */
