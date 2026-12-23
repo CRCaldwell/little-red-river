@@ -327,6 +327,25 @@ final class SafetyScreens: XCTestCase {
         }
         XCTAssertFalse(FeedWhole.check("index.json", Data(#"{"dams":[{"id":"greers_ferry"}]}"#.utf8)))
         XCTAssertFalse(FeedWhole.check("gauges/07359002.json", Data("{}".utf8)))
+        let gauge = #"{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","series":{"00060":[[1766440800,310]]}}"#
+        XCTAssertTrue(FeedWhole.check("gauges/07359002.json", Data(gauge.utf8)))
+        for bad in [("310", "null"), ("310", "\"x\""), ("[[1766440800,310]]", "[]"), ("series", "lost"), ("07359002", "07076000")] {
+            XCTAssertFalse(FeedWhole.check("gauges/07359002.json", Data(gauge.replacingOccurrences(of: bad.0, with: bad.1).utf8)), bad.1)
+        }
+    }
+
+    /// S-07, S-08: the short "next" on a watch face says when it is a forecast or a schedule that was not rechecked.
+    func testWatchFaceNextIsMarked() throws {
+        var seen = Set<String>()
+        for c in try ParityTests.cases() {
+            let now = try XCTUnwrap(Dates.time(c.now))
+            guard let f = try? FeedCheck.parse(Data(c.feed.utf8), id: c.id), let w = f.nextGeneration(now: now).window else { continue }
+            let mark = !w.scheduled ? "(forecast)" : w.old ? "(not verified)" : ""
+            let next = WatchFace(date: now, feed: f).nextStart ?? ""
+            XCTAssertTrue(mark.isEmpty ? !next.contains("(") : next.hasSuffix(mark), "\(c.name): \(next)")
+            seen.insert(mark)
+        }
+        XCTAssertEqual(seen, ["", "(forecast)", "(not verified)"])
     }
 
     /// S-10: a reading saved at noon and no signal at 5 PM; nothing saved; and a damaged answer. Never an example reading.

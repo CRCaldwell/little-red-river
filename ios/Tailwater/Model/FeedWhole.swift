@@ -14,7 +14,9 @@ enum FeedWhole {
         let id = String((path.split(separator: "/").last ?? "").dropLast(".json".count))
         if path == "index.json" { return index(f) }
         if FeedCheck.identity[id] != nil, path == id + ".json" { return river(f, id) }
-        // The other files hold no generation readings: not empty, and for the river or gauge in their name if they name one.
+        if path.hasPrefix("gauges/") { return gauge(f, id) }
+        if path == id + ".json", id.hasSuffix("_history") { return history(f, String(id.dropLast("_history".count))) }
+        // The other files hold no readings: not empty, and for the river or gauge in their name if they name one.
         guard path.contains("/") else { return true }
         let own = [f["id"], f["river"], f["dam_id"], f["site"], f["dam"]?.object?["id"], f["water"]?.object?["id"]].compactMap { $0?.string }
         return own.isEmpty || own.contains(id)
@@ -32,6 +34,18 @@ enum FeedWhole {
     private static func absentOr(_ v: JSON?, _ ok: (JSON) -> Bool) -> Bool { v.map { $0.isNull || ok($0) } ?? true }
     private static func every(_ v: JSON?, _ ok: (Object) -> Bool) -> Bool { v?.array?.allSatisfy { $0.object.map(ok) ?? false } ?? false }
     private static func hours(_ v: JSON?, _ ok: (JSON) -> Bool) -> Bool { v?.array.map { $0.count == 24 && $0.allSatisfy { $0.isNull || ok($0) } } ?? false }
+
+    /// USGS readings: every list is [[time, value]], and a list that the gauge has nothing for is left out.
+    private static func gauge(_ f: Object, _ id: String) -> Bool {
+        guard f["site"]?.string == id, let made = f["generated_at"], time(made), let lists = f["series"]?.object?.values, !lists.isEmpty else { return false }
+        return lists.allSatisfy { l in l.array.map { !$0.isEmpty && $0.allSatisfy { p in p.array.map { $0.count >= 2 && $0.allSatisfy(number) } ?? false } } ?? false }
+    }
+
+    /// Daily lake levels, [[date, lake, tailwater]].
+    private static func history(_ f: Object, _ id: String) -> Bool {
+        guard f["dam"]?.string == id, let rows = f["rows"]?.array, !rows.isEmpty else { return false }
+        return rows.allSatisfy { r in r.array.map { $0.count == 3 && $0[0].string != nil && $0.dropFirst().allSatisfy { $0.isNull || number($0) } } ?? false }
+    }
 
     private static func index(_ f: Object) -> Bool {
         let ids = (f["dams"]?.array ?? []).compactMap { $0.object?["id"]?.string }

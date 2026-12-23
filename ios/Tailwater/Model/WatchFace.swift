@@ -8,7 +8,8 @@ struct WatchFace: Equatable {
     var releaseCfs: Double?
     /// "5h" or "3d", only for a reading that is too old to trust.
     var age: String?
-    /// The next generation in words, and just its start ("Tomorrow 6am"). Nil when we have no feed, or no window.
+    /// The next generation in words, and just its start, marked when it is our forecast or an old
+    /// schedule ("Tomorrow 6am (forecast)"). Nil when we have no feed, or no window.
     var next: String?
     var nextStart: String?
 
@@ -26,7 +27,7 @@ struct WatchFace: Equatable {
         }
         let n = f.nextGeneration(now: date)
         next = n.summary(now: date)
-        nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" }
+        nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" + (!$0.scheduled ? " (forecast)" : $0.old ? " (not verified)" : "") }
     }
 
     /// The newest answer or, when it fails or is damaged, the last good one saved here, which keeps its own time. Nil when

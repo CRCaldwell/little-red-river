@@ -68,7 +68,7 @@ struct RiverMap: Codable, Identifiable {
 
     /// Saves a newer server copy and drops the in-memory one so the next screen shows it.
     static func storeDownloaded(_ data: Data, id: String) {
-        guard decodeChecked(data, id: id) != nil else { return }
+        guard FeedWhole.check("maps/\(id).json", data), decodeChecked(data, id: id) != nil else { return }
         let dest = downloadedURL(id)
         if (try? Data(contentsOf: dest)) == data { return }
         try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
