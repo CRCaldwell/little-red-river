@@ -3,7 +3,7 @@ import { genStatus } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
 import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_NIGHT, AREA_LABEL } from './map.js';
-import { buildScene, fit, stretch, layout, hit, toScreen, nearestAccess, areasAt, isMouth, typeOf, FONTS, MILE } from './rivermap.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, nearestAccess, areasAt, inSeason, otherSeasons, riverDay, isMouth, typeOf, FONTS, MILE } from './rivermap.js';
 import { drawGround, fontCss, INK, NIGHT } from './mapdraw.js';
 
 let watchId = null;
@@ -34,6 +34,11 @@ const nearestPlace = (m, mile) => { let b = null; for (const p of m.points || []
 /** The setting around a river (true river width, creeks, roads, towns). Ships with the app, so it works offline. */
 export const loadGround = (id) => fetch(new URL(`../rivers/${id}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((g) => (g?.id === id && g.river?.length ? g : null)).catch(() => null);
 
+const areaBar = (kind) => `<i class="bar${kind === 'closed' ? ' closed' : ''}" style="background-color:${AREA_COLOR[kind] || '#f25c66'}"></i>`;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const longDay = (d) => `${MONTHS[+d.slice(0, 2) - 1]} ${+d.slice(3)}`;
+const seasonLine = (a) => (inSeason(a, riverDay()) ? `In force today, through ${longDay(a.season[1])}.` : `Not in force today. Starts ${longDay(a.season[0])}.`);
+
 /** `getFeed` returns the newest feed: the map stays up while the reading behind it is refreshed, so never keep a copy.
  *  `regs` are the regulations of a river without a generation feed. */
 export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg = '' } = {}) {
@@ -60,11 +65,11 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
       <p class="map-hint" id="hint"></p>
       <div id="detail" class="mapcard" aria-live="polite"></div></div>
     <div id="locline"></div>
-    <div class="legend mapkey">${legendTypes.map((t) => `<span>${badge(t, 18)}${esc(POINT_LABEL[t] || t)}</span>`).join('')}${scene.creeks.length ? `<span>${badge('creek', 18)}Creek</span>` : ''}${legendAreas.map((k) => `<span><i class="bar" style="background:${AREA_COLOR[k]}"></i>${esc(AREA_LABEL[k] || k)}</span>`).join('')}${m.dam ? `<span>${badge('dam', 18)}Dam</span>` : ''}</div>
+    <div class="legend mapkey">${legendTypes.map((t) => `<span>${badge(t, 18)}${esc(POINT_LABEL[t] || t)}</span>`).join('')}${scene.creeks.length ? `<span>${badge('creek', 18)}Creek</span>` : ''}${legendAreas.map((k) => `<span>${areaBar(k)}${esc(AREA_LABEL[k] || k)}</span>`).join('')}${m.dam ? `<span>${badge('dam', 18)}Dam</span>` : ''}</div>
     ${kbyg}
     <div id="pins"></div>
     ${(m.officialMap || []).length ? `<section class="panel">${(m.officialMap || []).map((o) => `<p><a href="${esc(o.url)}" target="_blank" rel="noopener">${icon('doc')} ${esc(o.title)}</a></p>`).join('')}${note("Official maps open AGFC's own PDF.")}</section>` : ''}
-    ${(m.areas || []).length ? `<div><h3 class="plain">Regulation areas</h3>${m.areas.map((a) => `<section class="panel area"><i class="bar" style="background:${AREA_COLOR[a.kind] || '#f25c66'}"></i><div><b>${esc(a.name)}</b><small>About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}${a.note ? '. ' + esc(a.note) : ''}</small></div></section>`).join('')}</div>` : ''}
+    ${(m.areas || []).length ? `<div><h3 class="plain">Regulation areas</h3>${m.areas.map((a) => `<section class="panel area">${areaBar(a.kind)}<div><b>${esc(a.name)}</b>${a.season ? `<small class="when">${esc(seasonLine(a))}</small>` : ''}<small>About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}${a.note ? '. ' + esc(a.note) : ''}</small></div></section>`).join('')}</div>` : ''}
     ${group('Access', listed(['ramp', 'walkin', 'youth']))}${group('Docks and lodging', listed(['dock', 'lodge']))}${group('Shoals and landmarks', listed(['shoal', 'landmark']))}
     ${group('Creeks', [...scene.creeks.filter((c) => c.mile != null).map((c) => ({ c, mile: c.mile })), ...places.filter(({ i }) => scene.orphanMouths.has(i)).map(({ p, i }) => ({ p, i, mile: p.mile }))].sort((x, y) => x.mile - y.mile).map((x) => (x.c ? row('c', x.c.name, x.c.name, 'creek', x.mile) : row('i', x.i, x.p.name.replace(/ mouth$/, ''), 'creek', x.mile))))}
     ${note(m.note)}<p class="note tiny">River, lakes, creeks, roads and towns: ${esc(ground?.source || m.geometrySource || 'USGS National Hydrography Dataset')}.</p>`;
@@ -213,16 +218,16 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     const rs = name && (getFeed()?.regulations || regs)?.sections?.find((x) => x.name === name);
     return rs ? `<div class="ptreg"><b>${icon('shield')} ${esc(rs.name)}</b>${rs.age ? `<p class="age">${icon('person')}${esc(rs.age)}</p>` : ''}${(rs.rules || []).map((r) => `<small>• ${esc(r)}</small>`).join('')}</div>` : '';
   };
-  const areaLine = (mile) => areasAt(m, mile).map(({ a, edge }) => `<button class="near" data-area="${esc(a.name)}"><i class="bar" style="background:${AREA_COLOR[a.kind] || '#f25c66'}"></i><span><small>${edge ? 'At or near the edge of' : 'Inside'}</small>${esc(a.name)}</span></button>`).join('');
+  const areaLine = (mile) => areasAt(m, mile).map(({ a, edge, now }) => `<button class="near" data-area="${esc(a.name)}">${areaBar(a.kind)}<span><small>${edge ? 'At or near the edge of' : 'Inside'}${a.season ? (now ? ', in force today' : ', not in force today') : ''}</small>${esc(a.name)}</span></button>`).join('');
   const accessLines = (mile, not) => {
     const { up: u, down: d } = nearestAccess(m, mile, not);
     const one = (p, way) => (p ? `<button class="near" data-i="${m.points.indexOf(p)}">${badge(p.type, 20)}<span><small>${esc(POINT_LABEL[p.type])} ${way}</small>${esc(p.name)}</span><em>${fmt(Math.abs(p.mile - mile), 1)} mi</em></button>` : '');
     return one(u, 'upstream') + one(d, 'downstream');
   };
-  function open(sel, title, sub, type, body, color = POINT_COLOR[type]) {
+  function open(sel, title, sub, type, body, color = POINT_COLOR[type], kind = null) {
     selected = sel;
     const d = root.querySelector('#detail');
-    d.innerHTML = `<section class="panel ptdetail" style="border-top-color:${color || '#fff'}"><div class="gtop">${type ? badge(type, 30) : `<i class="bar" style="background:${color}"></i>`}<div><b>${esc(title)}</b><small>${sub}</small></div><button class="x" aria-label="Close">×</button></div>${body}</section>`;
+    d.innerHTML = `<section class="panel ptdetail" style="border-top-color:${color || '#fff'}"><div class="gtop">${type ? badge(type, 30) : areaBar(kind)}<div><b>${esc(title)}</b><small>${sub}</small></div><button class="x" aria-label="Close">×</button></div>${body}</section>`;
     d.scrollTop = 0;
     d.querySelector('.x').onclick = () => close();
     d.querySelectorAll('.near').forEach((b) => { b.onclick = () => (b.dataset.area ? showArea(b.dataset.area) : showPoint(m.points[+b.dataset.i], true)); });
@@ -254,10 +259,11 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   function showArea(name) {
     const a = (m.areas || []).find((x) => x.name === name), q = scene.areas.find((x) => x.a === a);
     if (!a) return;
-    open({ area: name }, a.name, `${esc(AREA_LABEL[a.kind] || 'Regulation area')} · about mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`, null, `
-      ${a.note ? `<p>${esc(a.note)}</p>` : ''}${ruleBox(a.reg_section || a.regSection)}
+    open({ area: name }, a.name, `${a.kind === 'closed' ? 'Seasonal closure' : esc(AREA_LABEL[a.kind] || 'Regulation area')} · about mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`, null, `
+      ${a.season ? `<p class="when"><b>${esc(seasonLine(a))}</b></p>` : ''}${a.note ? `<p>${esc(a.note)}</p>` : ''}${ruleBox(a.reg_section || a.regSection)}
+      ${otherSeasons(m, a).map((o) => `<button class="near" data-area="${esc(o.name)}">${areaBar(o.kind)}<span><small>The same water at another time of year</small>${esc(o.name)}</span></button>`).join('')}
       ${accessLines((a.fromMile + a.toMile) / 2)}
-      <p class="note tiny">Ends are approximate. The posted signs and AGFC's own map decide where the area starts and stops.</p>`, AREA_COLOR[a.kind]);
+      <p class="note tiny">Ends are approximate. The posted signs and AGFC's own map decide where the area starts and stops.</p>`, AREA_COLOR[a.kind], a.kind);
     if (q) reveal(q.pts[Math.floor(q.pts.length / 2)], false);
   }
   function savePinAt([x, y]) {

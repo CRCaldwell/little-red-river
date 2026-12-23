@@ -80,6 +80,23 @@ export function stretch(scene, from, to) {
   return L.filter((_, i) => cum[i] * k >= from - 0.05 && cum[i] * k <= to + 0.05);
 }
 
+// ---------- seasons ----------
+/** Today as "MM-DD" on the river, in Central time, wherever the reader is. */
+export const riverDay = (now = new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: '2-digit', day: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]));
+  return `${p.month}-${p.day}`;
+};
+/** Is this area's rule in force on that day? Both dates count, and a season may run past New Year. No season = all year. */
+export function inSeason(a, day) {
+  if (!a.season || !day) return true;
+  const [from, to] = a.season;
+  return from <= to ? day >= from && day <= to : day >= from || day <= to;
+}
+/** Areas that share water with this one in another season. */
+export const otherSeasons = (m, a) => (m.areas || []).filter((o) => o !== a && o.season && a.season && o.fromMile < a.toMile - 0.05 && o.toMile > a.fromMile + 0.05);
+/** The bands to draw that day: where two seasons share the water, only the one in force. */
+export const areasOn = (scene, day) => scene.areas.filter(({ a }) => inSeason(a, day) || !otherSeasons(scene.m, a).some((o) => inSeason(o, day)));
+
 // ---------- the view: middle of the screen in metres, and screen points per metre ----------
 export function fit(pts, W, H, pad = 46) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -132,9 +149,11 @@ export const FONTS = {
 /**
  * Decide what shows at this view.
  * measure(text, fontName) -> width in screen points. keepClear: boxes used by buttons. selected: {point}|{creek}|{area} names.
+ * day: "MM-DD", for areas whose rule changes with the season.
  * Returns { markers, labels, shields, towns, hidden }, everything in screen points, most important first.
  */
-export function layout(scene, view, W, H, measure, { selected = {}, keepClear = [] } = {}) {
+export function layout(scene, view, W, H, measure, { selected = {}, keepClear = [], day = riverDay() } = {}) {
+  const areas = areasOn(scene, day);
   const S = toScreen(view, W, H), ppm = view.s * MILE;
   const taken = [...keepClear], markers = [], labels = [], shields = [], towns = [];
   const on = (x, y, m = 0) => x > -m && x < W + m && y > -m && y < H + m;
@@ -168,13 +187,13 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
 
   // 2. The river itself: names stay off it, unless it is so wide on screen that they can sit in it.
   const line = half > 14 ? [] : sample(scene.river, S, W, H, 7).map(([x, y]) => around(x, y, half + 1));
-  for (const { pts } of scene.areas) sample(pts, S, W, H, 7).forEach(([x, y]) => line.push(around(x, y, half + 5)));
+  for (const { pts } of areas) sample(pts, S, W, H, 7).forEach(([x, y]) => line.push(around(x, y, half + 5)));
   const free = (b) => b[0] >= 4 && b[1] >= 4 && b[2] <= W - 4 && b[3] <= H - 4
     && !taken.some((o) => hits(b, o)) && !line.some((o) => hits([b[0] + 1, b[1] + 2, b[2] - 1, b[3] - 2], o));
 
   const clear = (boxes) => !boxes.some((b) => taken.some((o) => hits(b, o)));
   /** A name beside its symbol: right, left, corners, above, below; then further out with a thin leader. */
-  function name(text, x, y, r, font, extra = {}, { force = false, leaders = far, avoid = [] } = {}) {
+  function name(text, x, y, r, font, extra = {}, { force = false, leaders = far, avoid = [], search = 0 } = {}) {
     const lines = wrap(text), f = FONTS[font], lh = f.size * 1.12;
     const w = Math.max(...lines.map((l) => measure(l, font))) + 2, h = lh * lines.length;
     const spots = (g) => { const c = g * 0.72; return [
@@ -187,6 +206,13 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
       if (free(b) && (!lead || clear(string(b))) && !string(b).some((o) => avoid.some((v) => hits(o, v)))) return put(b, anchor, lead);
       if (force && !worst && b[0] >= 2 && b[1] >= 2 && b[2] <= W - 2 && b[3] <= H - 2) worst = [b, anchor, lead];
     }
+    // Too tight beside it: the nearest open ground within `search`, still tied to it by its leader.
+    const open = [];
+    for (let dx = -search - w; dx <= search; dx += 9) for (let dy = -search - h; dy <= search; dy += 9) {
+      const b = [x + dx, y + dy, x + dx + w, y + dy + h], d = Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
+      if (d > r && d <= search && free(b)) open.push([d, b]);
+    }
+    for (const [, b] of open.sort((p, q) => p[0] - q[0])) if (clear(string(b)) && !string(b).some((o) => avoid.some((v) => hits(o, v)))) return put(b, b[2] < x ? 'end' : b[0] > x ? 'start' : 'middle', 1);
     return worst ? put(...worst) : false;
     // The thin leader from symbol to name, as small boxes: it may cross the river, never another name or symbol.
     function string(b) {
@@ -239,16 +265,21 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   if (sel) label(sel, { force: true });
   if (dam) name(scene.m.damLabel || `${scene.m.name} Dam`, dam.x, dam.y, dam.r, 'dam', {}, { force: true });
   // Regulation areas are named before any access point, so a colored band is not left unexplained.
-  for (const { a, pts } of scene.areas) {
-    if (ppm < 30 || !pts.length) continue;
+  const nameArea = ({ a, pts }, search) => {
+    if (ppm < 30 || !pts.length) return true;
     // Its leader never crosses another area's band: red "catch-and-release" must not seem to name the orange water.
-    const others = scene.areas.filter((o) => o.a !== a).flatMap((o) => sample(o.pts, S, W, H, 7).map(([x, y]) => around(x, y, half + 5)));
+    const others = areas.filter((o) => o.a !== a).flatMap((o) => sample(o.pts, S, W, H, 7).map(([x, y]) => around(x, y, half + 5)));
     // The middle of the band first, then other spots along it, until the name fits.
-    for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+    for (const f of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
       const [x, y] = S(pts[Math.floor((pts.length - 1) * f)]);
-      if (on(x, y) && name(a.name, x, y, half + 5, 'area', { area: a.name, of: a.kind }, { avoid: others })) break;
+      if (on(x, y) && name(a.name, x, y, half + 5, 'area', { area: a.name, of: a.kind }, { avoid: others, search })) return true;
     }
-  }
+    return false;
+  };
+  // Closed water first: of all the names here it is the one that must not be missing.
+  const shut = areas.filter((q) => q.a.kind === 'closed'), rest = areas.filter((q) => q.a.kind !== 'closed');
+  shut.forEach((q) => nameArea(q, 150));
+  rest.filter((q) => !nameArea(q, 0)).forEach((q) => nameArea(q, 150));
   const picked = markers.filter((k) => k.p && !k.sel);
   picked.filter((k) => k.kind === 'dam' || k.kind === 'ramp' || k.kind === 'youth').forEach((k) => label(k));
   const every = (n, first = 20) => Array.from({ length: n }, (_, k) => first + k * 30);
@@ -287,7 +318,7 @@ export function layout(scene, view, W, H, measure, { selected = {}, keepClear = 
   picked.filter((k) => ['dock', 'lodge', 'shoal'].includes(k.kind)).forEach((k) => label(k));
   if (ppm >= 11) creekNames(creeks.filter((c) => c.name !== selected.creek && (c.miles ?? 99) < 10));
   picked.filter((k) => k.kind === 'landmark').forEach((k) => label(k));
-  return { markers, labels, shields, towns, hidden, ppm, half };
+  return { markers, labels, shields, towns, hidden, ppm, half, areas };
 }
 
 // ---------- what a tap means ----------
@@ -305,7 +336,7 @@ export function hit(scene, view, W, H, lay, x, y) {
   }
   if (best) return { point: best.point };
   const p = [(x - W / 2) / view.s + view.x, (y - H / 2) / view.s + view.y];
-  for (const { a, pts } of scene.areas) if (pts.length > 1 && nearestOn(pts, p).d * view.s < Math.max(13, lay.half + 5)) return { area: a.name };
+  for (const { a, pts } of lay.areas) if (pts.length > 1 && nearestOn(pts, p).d * view.s < Math.max(13, lay.half + 5)) return { area: a.name };
   let near = null;
   for (const c of scene.creeks) { const d = nearestOn(c.pts, p).d * view.s; if (d < 13 && (!near || d < near.d)) near = { d, creek: c.name }; }
   return near ? { creek: near.creek } : null;
@@ -319,6 +350,6 @@ export function nearestAccess(m, mile, not = null) {
   const list = (m.points || []).filter((p) => ACCESS.has(p.type) && p.mile != null && p.name !== not).sort((a, b) => a.mile - b.mile);
   return { up: list.filter((p) => p.mile <= mile).pop() || null, down: list.find((p) => p.mile > mile) || null };
 }
-/** Regulation areas at a river mile. Miles are approximate, so a place close to either end is `edge`, never plainly in or out. */
-export const areasAt = (m, mile) => (mile == null ? [] : (m.areas || []).filter((a) => mile >= a.fromMile - 0.25 && mile <= a.toMile + 0.25)
-  .map((a) => ({ a, edge: mile < a.fromMile + 0.1 || mile > a.toMile - 0.1 })));
+/** Regulation areas at a river mile, those in force that day first. Miles are approximate, so a place close to either end is `edge`, never plainly in or out. */
+export const areasAt = (m, mile, day = riverDay()) => (mile == null ? [] : (m.areas || []).filter((a) => mile >= a.fromMile - 0.25 && mile <= a.toMile + 0.25)
+  .map((a) => ({ a, edge: mile < a.fromMile + 0.1 || mile > a.toMile - 0.1, now: inSeason(a, day) })).sort((x, y) => y.now - x.now));

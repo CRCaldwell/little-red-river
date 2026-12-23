@@ -2,20 +2,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
+import { buildScene, fit, stretch, layout, hit, toScreen, areasAt, areasOn, inSeason, otherSeasons, riverDay, nearestAccess, wrap, isMouth, FONTS, MILE } from '../../docs/app/js/rivermap.js';
 
 const RIVERS = ['greers_ferry', 'bull_shoals', 'norfork', 'beaver', 'ouachita', 'spring_river'];
 const json = (p) => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url)));
 const scenes = Object.fromEntries(RIVERS.map((r) => [r, buildScene(json(`data/rivermaps/${r}.json`), json(`docs/app/rivers/${r}.json`))]));
 const measure = (t, f) => t.length * FONTS[f].size * 0.56;
+const WINTER = '12-23', SUMMER = '07-04', DAYS = [WINTER, SUMMER];
 const SCREENS = [[361, 580], [780, 560], [1068, 612], [1900, 1000]];
 const cross = (a, b) => a[0] < b[2] - 0.5 && a[2] > b[0] + 0.5 && a[1] < b[3] - 0.5 && a[3] > b[1] + 0.5;
 const length = (pts, S) => pts.map(S).reduce((d, p, i, q) => d + (i ? Math.hypot(p[0] - q[i - 1][0], p[1] - q[i - 1][1]) : 0), 0);
 const views = (s, W, H) => [fit(s.river, W, H), ...s.sections.map((x) => fit(stretch(s, x.from, x.to), W, H))];
 
 test('Names never overlap each other or a symbol, on any river, stretch or screen', () => {
-  for (const r of RIVERS) for (const [W, H] of SCREENS) for (const v of views(scenes[r], W, H)) {
-    const l = layout(scenes[r], v, W, H, measure), boxes = l.labels.filter((x) => x.box);
+  for (const day of DAYS) for (const r of RIVERS) for (const [W, H] of SCREENS) for (const v of views(scenes[r], W, H)) {
+    const l = layout(scenes[r], v, W, H, measure, { day }), boxes = l.labels.filter((x) => x.box);
     boxes.forEach((a, i) => {
       if (a.font === 'dam') return;   // the dam's name always shows
       for (const b of boxes.slice(i + 1)) assert.ok(!cross(a.box, b.box), `${r} ${W}: ${a.lines} / ${b.lines}`);
@@ -74,7 +75,9 @@ test('Regulation areas start and end where the feed says, and keep their dates o
   assert.deepEqual(wrap('Bull Shoals Dam catch-and-release (Feb 1-Oct 31)').at(-1), '(Feb 1-Oct 31)');
   assert.deepEqual(wrap('Seasonal brown trout catch-and-release (Nov 1-Jan 31)').at(-1), '(Nov 1-Jan 31)');
   const s = scenes.bull_shoals, [W, H] = [1068, 612], v = fit(stretch(s, 0, 4), W, H);
-  assert.ok(layout(s, v, W, H, measure).labels.some((l) => l.area && l.lines.includes('(Feb 1-Oct 31)')));
+  const dates = (day) => layout(s, v, W, H, measure, { day }).labels.filter((l) => l.area).map((l) => l.lines.at(-1)).sort();
+  assert.deepEqual(dates(SUMMER), ['(Feb 1-Oct 31)', '(Nov 1-Jan 31)']);   // seasonal area below the dock, dashed
+  assert.deepEqual(dates(WINTER), ['(Nov 1-Jan 31)', '(Nov 1-Jan 31)']);
 });
 
 test('A place near the end of a regulation area is called near it, never plainly inside or outside', () => {
@@ -109,11 +112,11 @@ test('Places sit on the drawn river, not beside it', () => {
 
 // A band shorter than 30 pixels (JFK, with the whole Little Red on screen) may go unnamed: its stretch button names it.
 test('Regulation areas and youth water keep their names on a phone and a computer', () => {
-  for (const [W, H] of SCREENS) for (const r of RIVERS) for (const v of views(scenes[r], W, H)) {
+  for (const day of DAYS) for (const [W, H] of SCREENS) for (const r of RIVERS) for (const v of views(scenes[r], W, H)) {
     const keepClear = [[W - 58, 0, W, 290], [W - 290, H - 32, W, H]];
-    const l = layout(scenes[r], v, W, H, measure, { keepClear }), S = toScreen(v, W, H);
+    const l = layout(scenes[r], v, W, H, measure, { keepClear, day }), S = toScreen(v, W, H);
     if (l.ppm < 30) continue;
-    for (const { a, pts } of scenes[r].areas) if (length(pts, S) >= 30 && pts.every((p) => { const [x, y] = S(p); return x > 40 && x < W - 100 && y > 40 && y < H - 60; }))
+    for (const { a, pts } of areasOn(scenes[r], day)) if (length(pts, S) >= 30 && pts.every((p) => { const [x, y] = S(p); return x > 40 && x < W - 100 && y > 40 && y < H - 60; }))
       assert.ok(l.labels.some((x) => x.area === a.name), `${r} ${W}: ${a.name} has no name`);
     for (const k of l.markers) if (k.kind === 'youth' && k.x > 60 && k.x < W - 100 && k.y > 60 && k.y < H - 60)
       assert.ok(l.labels.some((x) => x.i === k.i), `${r} ${W}: ${k.p.name} has no name`);
@@ -121,12 +124,40 @@ test('Regulation areas and youth water keep their names on a phone and a compute
 });
 
 test("An area's name is never led across another area's band", () => {
-  for (const [W, H] of [...SCREENS, [393, 300]]) for (const r of RIVERS) for (const v of views(scenes[r], W, H)) {
-    const l = layout(scenes[r], v, W, H, measure), S = toScreen(v, W, H);
-    for (const n of l.labels) if (n.area && n.leader) for (const { a, pts } of scenes[r].areas) if (a.name !== n.area)
+  for (const day of DAYS) for (const [W, H] of [...SCREENS, [393, 300]]) for (const r of RIVERS) for (const v of views(scenes[r], W, H)) {
+    const l = layout(scenes[r], v, W, H, measure, { day }), S = toScreen(v, W, H);
+    for (const n of l.labels) if (n.area && n.leader) for (const { a, pts } of areasOn(scenes[r], day)) if (a.name !== n.area)
       for (let t = 0; t <= 1; t += 0.05) for (const p of pts) {
         const [x0, y0, x1, y1] = n.leader, [x, y] = S(p);
         assert.ok(Math.hypot(x0 + (x1 - x0) * t - x, y0 + (y1 - y0) * t - y) > l.half + 3, `${r} ${W}: ${n.area} is led across ${a.name}`);
       }
   }
+});
+
+// AGFC Code N1.03, B.2.f-h: closed Nov 1-Jan 31 from 100 yards below the dam to the wing dike at the state park trout dock,
+// the brown trout area from that dike to the end of the park, and catch-and-release below the dam Feb 1-Oct 31.
+test('Below Bull Shoals Dam the winter closure ends at the trout dock, where the brown trout area begins', () => {
+  const { m } = scenes.bull_shoals, of = (kind) => m.areas.find((a) => a.kind === kind), closed = of('closed'), brown = of('seasonal');
+  const dock = m.points.find((p) => p.name === 'State Park Trout Dock');
+  assert.equal(closed.toMile, dock.mile); assert.equal(brown.fromMile, dock.mile);
+  assert.ok(closed.fromMile <= 0.06 && Math.abs(dock.mile - 1.4) < 0.1);
+  assert.ok(json('data/regulations/bull_shoals.json').sections.some((x) => x.name === closed.reg_section));
+  assert.deepEqual(otherSeasons(m, closed).map((a) => a.name), ['Bull Shoals Dam catch-and-release (Feb 1-Oct 31)']);
+});
+
+test('The closure is drawn from November 1 through January 31, to the day, and never left out', () => {
+  const s = scenes.bull_shoals, kinds = (day) => areasOn(s, day).filter(({ a }) => a.toMile < 3).map(({ a }) => a.kind).sort();
+  for (const day of ['11-01', '12-31', '01-01', '01-31']) assert.deepEqual(kinds(day), ['closed', 'seasonal'], day);
+  for (const day of ['02-01', '02-29', '07-04', '10-31']) assert.deepEqual(kinds(day), ['cr', 'seasonal'], day);
+  assert.ok(inSeason(s.m.areas.find((a) => a.kind === 'seasonal'), '01-31') && !inSeason(s.m.areas.find((a) => a.kind === 'seasonal'), '02-01'));
+  // The river's own date counts, not the reader's: 11 pm on October 31 in Arkansas is already November 1 in London.
+  assert.equal(riverDay(new Date('2026-11-01T04:00:00Z')), '10-31'); assert.equal(riverDay(new Date('2026-11-01T05:00:00Z')), '11-01');
+  assert.equal(riverDay(new Date('2027-02-01T05:59:00Z')), '01-31'); assert.equal(riverDay(new Date('2027-02-01T06:00:00Z')), '02-01');
+});
+
+test('A tap on the water below the dam opens the rule in force that day', () => {
+  const s = scenes.bull_shoals, c = s.areas.find((x) => x.a.kind === 'closed').pts, p = c[Math.floor(c.length / 2)], v = { x: p[0], y: p[1], s: 0.02 };
+  const tap = (day) => { const l = layout(s, v, 361, 580, measure, { day }); return hit(s, v, 361, 580, { ...l, markers: [], labels: [] }, 180.5, 290)?.area; };
+  assert.match(tap('12-23'), /^Closed to fishing and wading/); assert.match(tap('07-04'), /catch-and-release \(Feb 1/);
+  assert.ok(areasAt(s.m, 0.6, '12-23')[0].a.kind === 'closed' && areasAt(s.m, 0.6, '07-04')[0].a.kind === 'cr');
 });
