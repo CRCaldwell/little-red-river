@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -227,11 +228,12 @@ class SafetyScreens {
         openRiver()
         compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(8)
         compose.onAllNodesWithText("Maps").onFirst().performClick()
-        sees("Pinch to zoom")
+        val map = hasContentDescription("map. The places", substring = true)
+        compose.waitUntil(15_000) { compose.onAllNodes(map).fetchSemanticsNodes().isNotEmpty() }
         served["greers_ferry.json"] = case("fresh, generating")
         compose.mainClock.advanceTimeBy(11 * 60_000L)
         sees("Generating")
-        compose.onRoot().performTouchInput { longClick(androidx.compose.ui.geometry.Offset(width / 2f, 410 * density)) }
+        compose.onNode(map).performTouchInput { longClick(androidx.compose.ui.geometry.Offset(width / 2f, 60 * density), 900) }
         val saved = { ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("pins", Context.MODE_PRIVATE).getString("greers_ferry", null) }
         compose.waitUntil(5_000) { saved() != null }
         val pin = Json.parseToJsonElement(saved()!!).jsonArray.last().jsonObject

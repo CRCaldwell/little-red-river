@@ -115,7 +115,7 @@ class FeedRepository(
     suspend fun dam(id: String, preferCache: Boolean = false) = file("$id.json", preferCache) { FeedCheck.parse(it, id) }
 
     /** The river's outline, for drawing only. The map tab reads the same file with [jsonFile]. */
-    suspend fun map(id: String): RiverMap? = runCatching { file("maps/$id.json", true, 24 * 3600_000L) { json.decodeFromString<RiverMap>(it) }.value }.getOrNull()
+    suspend fun map(id: String): RiverMap? = runCatching { file("maps/$id.json", true, 24 * 3600_000L) { json.decodeFromString<RiverMap>(it) }.value }.getOrNull()?.takeIf { it.id == id }   // never another river's map
     suspend fun weather(id: String): Read<Weather>? = runCatching { file("weather/$id.json", true) { json.decodeFromString<Weather>(it) } }.getOrNull()
     suspend fun waterTemp(id: String): Read<WaterTemp>? = runCatching { file("water_temp/$id.json", true, 3600_000L) { json.decodeFromString<WaterTemp>(it) } }.getOrNull()
     suspend fun gauge(site: String): Read<GaugeFile>? = runCatching { file("gauges/$site.json", true) { json.decodeFromString<GaugeFile>(it) } }.getOrNull()
