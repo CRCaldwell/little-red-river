@@ -699,6 +699,17 @@ class SafetyScreens {
         for (made in listOf(25L, null)) { shown = wx(1, made); sees("50°"); sees("Forecast unavailable"); never("Coming hour", "Tonight", "Data delayed") }
     }
 
+    /** Home and "Today and tomorrow" take figures and times from the forecast too. */
+    @Test fun anOldForecastIsMarkedWhereverItIsUsed() {
+        served["greers_ferry.json"] = case("forecast made 4 hours ago")
+        open()
+        sees("likely 1 unit · no confirmed schedule · delayed forecast from 1:00 PM")
+        shot("forecast_old_home")
+        openRiver()
+        sees("(delayed forecast from 1:00 PM)")
+        shot("forecast_old_now")
+    }
+
     /** Our generation and rain forecast has an age of its own: when the feed was made. Days that are over are gone. */
     @Test fun theGenerationForecastSaysHowOldItIs() {
         val day = { d: String -> "{\"date\":\"$d\",\"p_generate\":0.8,\"likely_units\":[${(0..23).joinToString(",") { if (it == 19) "1" else "0" }}],\"p_on\":[${(0..23).joinToString(",") { "0.1" }}]}" }
