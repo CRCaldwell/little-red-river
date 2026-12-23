@@ -59,13 +59,40 @@ final class SafetyScreens: XCTestCase {
         expect(try now("every reading null"), has: ["Generation status unknown", "No reading available"], never: ["No generation observed"])
     }
 
-    /// The ID and dam name are right, but the file says it is for another river: refused, so none of its readings show.
-    func testFileNamingAnotherRiverIsRefused() throws {
+    /// The ID and dam name are right, but the file says it is for another river. Goes through the app's own refresh, with
+    /// a simulated server: the file is refused, and the card says so instead of showing any of its readings.
+    func testFileNamingAnotherRiverIsRefused() async throws {
         for name in ["wrong river", "right id, wrong name", "right id and name, wrong river"] {
-            let (s, id) = try store(name)
+            let (s, id) = try await refreshed(name)
             XCTAssertNil(s.feeds[id], name)
             expect(try words(RiverCard(id: id, feed: s.feeds[id]), s, "home, \(name)"), has: ["Generation status unknown"], never: ["No generation observed", "20 cfs", "455.2"])
         }
+        // Control: the same route shows a good file's reading.
+        let (s, id) = try await refreshed("fresh zero")
+        expect(try words(RiverCard(id: id, feed: s.feeds[id]), s, "home, refreshed"), has: ["No generation observed", "Observed: 4:00 PM"], never: ["Generation status unknown"])
+    }
+
+    /// A store after its real refresh of one river, served the named case and nothing else. The saved copy on this Mac is
+    /// set aside meanwhile and put back.
+    private func refreshed(_ name: String) async throws -> (FeedStore, String) {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == name }, name)
+        let now = try XCTUnwrap(Dates.time(c.now))
+        Dates.now = { now }
+        let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(c.id).json")
+        let before = try? Data(contentsOf: saved)
+        try? FileManager.default.removeItem(at: saved)
+        SimulatedServer.files = ["\(c.id).json": Data(c.feed.utf8)]
+        SimulatedServer.served = []
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer {
+            URLProtocol.unregisterClass(SimulatedServer.self)
+            try? FileManager.default.removeItem(at: saved)
+            try? before?.write(to: saved)
+        }
+        let s = FeedStore()
+        await s.refresh(dam: c.id)
+        XCTAssertTrue(SimulatedServer.served.contains("\(c.id).json"), "the simulated file was never read")
+        return (s, c.id)
     }
 
     func testOldReadingIsDelayed() throws {
@@ -151,4 +178,21 @@ private extension XCTAttachment {
         self.name = name
         lifetime = .keepAlways
     }
+}
+
+/// Answers every web request of the app: the given files, and "not found" for anything else.
+private final class SimulatedServer: URLProtocol {
+    nonisolated(unsafe) static var files: [String: Data] = [:]
+    nonisolated(unsafe) static var served: Set<String> = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let url = request.url!, data = Self.files[url.lastPathComponent]
+        if data != nil { Self.served.insert(url.lastPathComponent) }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data ?? Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
