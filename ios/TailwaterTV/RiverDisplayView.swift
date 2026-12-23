@@ -106,9 +106,10 @@ struct RiverDisplayView: View {
                     .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
                 // today, hour by hour
                 VStack(alignment: .leading, spacing: 12) {
-                    let hours = f.dayHours(today)
+                    let hours = f.dayHours(today, now: now)
                     let sched = f.scheduledMw(today)
                     Text(todayTitle(sched, hours)).font(.title3).foregroundStyle(TVTheme.muted)
+                    oldSchedule(f, today)
                     Text(sched != nil ? "Orange = SWPA schedule, white = metered, tall grey = unknown" : "Forecast odds by hour, tall grey = unknown")
                         .font(.caption).foregroundStyle(TVTheme.muted)
                     TodayBars(hours: hours, posted: sched != nil, actual: f.schedule.first(where: { $0.date == today })?.actualMwh,
@@ -121,9 +122,11 @@ struct RiverDisplayView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Tomorrow").font(.title3).foregroundStyle(TVTheme.muted)
                     let fc = f.forecast.first(where: { $0.date == tomorrow })
-                    Text(tomorrowLine(f.scheduledMw(tomorrow), chance: fc?.pGenerate)).font(.system(size: 40, weight: .semibold))
+                    Text(tomorrowLine(f.scheduledMw(tomorrow), old: f.scheduleCheck(tomorrow, now: now)?.old == true, f.dayOdds(tomorrow, now: now)))
+                        .font(.system(size: 40, weight: .semibold))
+                    oldSchedule(f, tomorrow)
                     if f.scheduledMw(tomorrow) == nil, let fc {
-                        HourStrip(values: fc.hourlyP.map { TVTheme.risk($0) })
+                        HourStrip(values: fc.hourlyP.map { RiverPalette.risk($0) })
                             .frame(height: 36)
                         if let rain = f.rainForecast?.first(where: { $0.date == tomorrow }) {
                             Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.title3).foregroundStyle(TVTheme.muted)
@@ -171,6 +174,15 @@ struct RiverDisplayView: View {
     }
 }
 
+extension RiverDisplayView {
+    /// The warning for a day whose schedule could not be rechecked with SWPA.
+    @ViewBuilder fileprivate func oldSchedule(_ f: DamFeed, _ date: String) -> some View {
+        if let check = f.scheduleCheck(date, now: store.now), check.old {
+            Text(check.text).font(.callout).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// "Today: 384 MWh scheduled", or exactly what is missing.
 private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell]) -> String {
     if let mw {
@@ -180,12 +192,12 @@ private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell]) -> String {
     return hours.contains { $0.p != nil } ? "Today: schedule unavailable (bars show forecast odds)" : "Today: schedule and forecast unavailable"
 }
 
-private func tomorrowLine(_ mw: [Double?]?, chance: Double?) -> String {
-    let odds = chance.map { "\(Dates.percent($0)) chance of generation" }
-    guard let mw else { return odds ?? "Schedule and forecast unavailable" }
+private func tomorrowLine(_ mw: [Double?]?, old: Bool, _ odds: Odds?) -> String {
+    let forecast = odds?.text ?? "forecast unavailable"
+    guard let mw else { return odds == nil ? "Schedule and forecast unavailable" : "Schedule unavailable; \(forecast)" }
     let holes = mw.contains { $0 == nil }, runs = mw.indices.filter { (mw[$0] ?? 0) > 0 }
     if !runs.isEmpty { return "Scheduled: \(NextGen.stretches(runs))\(holes ? " (some hours missing)" : "")" }
-    return holes ? "Schedule incomplete" + (odds.map { " · \($0)" } ?? "") : "No generation scheduled"
+    return holes ? "Schedule incomplete; \(forecast)" : old ? "Schedule not verified; \(forecast)" : "No generation scheduled"
 }
 
 private struct TVStat: View {
@@ -221,7 +233,7 @@ struct TodayBars: View {
     /// Height (0 to 1) and colour of one hour. Unknown is a tall grey block, so it can't be read as "off".
     private func bar(_ c: HourCell) -> (Double, Color) {
         if let mw = c.mw { return (max(0.03, mw / maxMw), mw > 0 ? TVTheme.gen : .white.opacity(0.12)) }
-        if !posted, let p = c.p { return (max(0.03, p), TVTheme.risk(p)) }
+        if !posted, let p = c.p { return (max(0.03, p), RiverPalette.risk(p)) }
         return (1, RiverPalette.unknown.opacity(0.22))
     }
 
@@ -270,9 +282,4 @@ enum TVTheme {
     static let gen = Color(red: 0.96, green: 0.55, blue: 0.20)
     static let calm = Color(red: 0.35, green: 0.75, blue: 0.50)
     static let muted = Color.white.opacity(0.55)
-    static func risk(_ p: Double?) -> Color {
-        guard let p else { return RiverPalette.unknown.opacity(0.4) }
-        let x = min(max(p, 0), 1)
-        return Color(red: 0.35 + 0.61 * x, green: 0.75 - 0.20 * x, blue: 0.50 - 0.30 * x)
-    }
 }

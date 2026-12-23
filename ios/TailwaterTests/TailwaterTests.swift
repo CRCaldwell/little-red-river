@@ -85,24 +85,26 @@ final class TailwaterTests: XCTestCase {
     }
 
     func testNextGenerationWindow() throws {
-        let feed = try FeedCheck.parse(fixture("greers_ferry", "json"), id: "greers_ferry")
+        var feed = try FeedCheck.parse(fixture("greers_ferry", "json"), id: "greers_ferry")
         let day = try XCTUnwrap(feed.schedule.first)
         let earlyMorning = try XCTUnwrap(Dates.calendar.date(bySettingHour: 0, minute: 30, second: 0,
                                                        of: try XCTUnwrap(Dates.day.date(from: day.date))))
+        feed.schedule[0].checked = nil
+        let read = [day.date: earlyMorning]
         // A newer SWPA page running 2pm-5pm wins over the feed and forecast.
         var live = [Int?](repeating: 0, count: 24)
         for h in 14...17 { live[h] = 90 }
-        let n = feed.withSchedule([day.date: live]).nextGeneration(now: earlyMorning)
+        let n = feed.withSchedule([day.date: live], checked: read).nextGeneration(now: earlyMorning)
         XCTAssertEqual(n.window, .init(date: day.date, startHour: 14, endHour: 17, scheduled: true, units: 2, probability: nil))
         XCTAssertEqual(n.summary(now: earlyMorning), "Today 2pm–6pm · 2 units")
         // Low output under half a unit is not a generation window.
         var trickle = [Int?](repeating: 8, count: 24)
         for h in 20...21 { trickle[h] = 45 }
-        XCTAssertEqual(feed.withSchedule([day.date: trickle]).nextGeneration(now: earlyMorning).window?.startHour, 20)
+        XCTAssertEqual(feed.withSchedule([day.date: trickle], checked: read).nextGeneration(now: earlyMorning).window?.startHour, 20)
         // An hour the page didn't give stays unknown; a page with no readable hour changes nothing.
         live[3] = nil
-        XCTAssertTrue(feed.withSchedule([day.date: live]).dayHours(day.date)[3].unknown)
-        XCTAssertEqual(feed.withSchedule([day.date: Array(repeating: nil, count: 24)]).scheduledMw(day.date), feed.scheduledMw(day.date))
+        XCTAssertTrue(feed.withSchedule([day.date: live], checked: read).dayHours(day.date)[3].unknown)
+        XCTAssertEqual(feed.withSchedule([day.date: Array(repeating: nil, count: 24)], checked: read).scheduledMw(day.date), feed.scheduledMw(day.date))
     }
 
     func testDecodesRiverReport() throws {

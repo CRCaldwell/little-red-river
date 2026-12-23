@@ -216,22 +216,60 @@ struct WeatherView: View {
     }
 }
 
-/// Active NWS watches and warnings for the dam site, as a red banner. Shows nothing when there are none.
+/// Active NWS watches and warnings for the dam site, checked again every ten minutes while the screen is open.
 struct AlertsBanner: View {
     let damId: String
     var expanded = false
-    @State private var alerts: [NWSAlert] = []
-    @State private var open: String?
+    @State private var loaded: (damId: String, alerts: WeatherAlerts)?
+
+    var body: some View {
+        // Never another river's warnings.
+        AlertsList(alerts: loaded?.damId == damId ? loaded?.alerts : nil, expanded: expanded)
+            .task(id: damId) {
+                while !Task.isCancelled {
+                    var a = WeatherAlerts(at: Dates.now())
+                    if let c = RiverMap.load(damId)?.weatherSite { a = await WeatherClient.alerts(at: c) }
+                    if Task.isCancelled { return } // a check cut short is not a failed one
+                    loaded = (damId, a)
+                    try? await Task.sleep(for: .seconds(600))
+                }
+            }
+    }
+}
+
+/// What the last check found: still checking, none reported, unavailable, or the warnings themselves.
+struct AlertsList: View {
+    let alerts: WeatherAlerts?
+    var expanded = false
+    /// The warning opened or closed by hand; otherwise a single warning starts open on the Weather tab.
+    @State private var chosen: String??
+    private var open: String? { chosen ?? (expanded && alerts?.list.count == 1 ? alerts?.list.first?.id : nil) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(alerts) { a in
+            if let alerts {
+                if alerts.current && alerts.list.isEmpty {
+                    Text("No active warnings reported. National Weather Service, \(Dates.clock(alerts.at))").font(.caption).foregroundStyle(Theme.muted)
+                } else if !alerts.current {
+                    Link(destination: URL(string: "https://www.weather.gov/lzk/")!) {
+                        WarnCard("Weather alerts unavailable. \(alerts.list.isEmpty ? "There may be warnings this page can't show." : "The saved warnings below may be out of date.") Check weather.gov.")
+                            .multilineTextAlignment(.leading)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                Text("Checking for weather alerts…").font(.caption).foregroundStyle(Theme.muted)
+            }
+            ForEach(alerts?.list ?? []) { a in
                 VStack(alignment: .leading, spacing: 6) {
-                    Button { withAnimation(.snappy) { open = open == a.id ? nil : a.id } } label: {
+                    Button { withAnimation(.snappy) { chosen = .some(open == a.id ? nil : a.id) } } label: {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.properties.event).font(.system(.headline, design: .rounded))
+                                if let alerts, !alerts.current {
+                                    Text("Saved \(Dates.clock(alerts.at)) · not currently verified").font(.caption.weight(.semibold))
+                                }
                                 if let h = a.properties.headline { Text(h).font(.caption).lineLimit(open == a.id ? nil : 2) }
                             }
                             Spacer()
@@ -252,11 +290,6 @@ struct AlertsBanner: View {
                                            startPoint: .leading, endPoint: .trailing),
                             in: RoundedRectangle(cornerRadius: 14))
             }
-        }
-        .task(id: damId) {
-            guard let c = RiverMap.load(damId)?.weatherSite else { return }
-            alerts = await WeatherClient.alerts(at: c)
-            if expanded, alerts.count == 1 { open = alerts.first?.id }
         }
     }
 }

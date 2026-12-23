@@ -61,6 +61,7 @@ struct ScheduleView: View {
                 ForEach(week(weekOffset), id: \.self) { d in
                     let on = d == selected
                     let mw = feed.scheduledMw(d), total = mw.map { $0.compactMap { $0 }.reduce(0, +) }, holes = mw?.contains { $0 == nil } ?? false
+                    let old = d >= today && feed.scheduleCheck(d, now: store.now)?.old == true
                     Button { selected = d } label: {
                         VStack(spacing: 2) {
                             Text(weekday(d)).font(.system(.caption, design: .rounded).weight(.semibold))
@@ -70,8 +71,8 @@ struct ScheduleView: View {
                                 .lineLimit(1).minimumScaleFactor(0.6)
                             // Narrow strip (folded Duo, split view): drop the unit rather than break the number.
                             ViewThatFits(in: .horizontal) {
-                                Text(dayTotal(total, holes: holes, unit: " MWh"))
-                                Text(dayTotal(total, holes: holes, unit: "")).lineLimit(1).minimumScaleFactor(0.7)
+                                Text(dayTotal(total, holes: holes, old: old, unit: " MWh"))
+                                Text(dayTotal(total, holes: holes, old: old, unit: "")).lineLimit(1).minimumScaleFactor(0.7)
                             }
                             .font(.system(size: 10, design: .rounded))
                             .foregroundStyle(on ? Color.black.opacity(0.7) : ((total ?? 0) > 0 ? Theme.gen : Theme.muted))
@@ -95,6 +96,11 @@ struct ScheduleView: View {
             })
 
             if let mw {
+                // A day that is over can no longer change.
+                let check = selected >= today ? feed.scheduleCheck(selected, now: store.now) : nil
+                if let check {
+                    if check.old { WarnCard(check.text) } else { Text(check.text).font(.caption).foregroundStyle(Theme.muted) }
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Spacing.m) {
                         VStack(spacing: Spacing.m) { chartPanel(mw: mw, day: day); ScheduleReliability(feed: feed) }
@@ -104,7 +110,7 @@ struct ScheduleView: View {
                     VStack(spacing: Spacing.m) { chartPanel(mw: mw, day: day); tablePanel(mw: mw, day: day); ScheduleReliability(feed: feed) }
                 }
                 ShareLink(item: ScheduleShare.text(damName: feed.dam.name, river: feed.dam.river, longDate: longDate(selected),
-                                                   mw: mw, unitMw: feed.dam.unitMw)) {
+                                                   mw: mw, unitMw: feed.dam.unitMw, check: check)) {
                     Label("Share this day's schedule", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold))
                 }
             } else {
@@ -116,11 +122,11 @@ struct ScheduleView: View {
         }
     }
 
-    /// "384 MWh", "≥384 MWh" when some hours are missing, "off" only when SWPA gave all 24 hours.
-    private func dayTotal(_ total: Double?, holes: Bool, unit: String) -> String {
+    /// "384 MWh", "≥384 MWh" when some hours are missing, "off" only when SWPA gave all 24 hours and we could recheck them.
+    private func dayTotal(_ total: Double?, holes: Bool, old: Bool, unit: String) -> String {
         guard let total else { return "–" }
         if total > 0 { return (holes ? "≥" : "") + Dates.whole(total) + unit }
-        return holes ? "?" : "off"
+        return holes || old ? "?" : "off"
     }
 
     private var weekHeader: some View {
@@ -154,17 +160,17 @@ struct ScheduleView: View {
         if feed.schedule.isEmpty && selected >= today {
             Text("Schedule unavailable").font(.headline)
             Text("This does not mean the dam will be off. The app checks again every time it refreshes.").foregroundStyle(Theme.muted)
+            WarnText(feed.dayGap(selected, now: store.now) + ".")
         } else if selected > today {
             Text("No schedule posted yet").font(.headline)
             Text("SWPA usually posts each day's schedule the day before, and posts the weekend and Monday on Friday. The app checks SWPA every time it refreshes.")
                 .foregroundStyle(Theme.muted)
-            if let p = feed.forecast.first(where: { $0.date == selected })?.pGenerate {
-                Text("Our forecast: \(Dates.percent(p)) chance of generation. See the Generation tab for the hour-by-hour odds.")
-                    .foregroundStyle(Theme.muted)
-            }
+            WarnText(feed.dayGap(selected, now: store.now) + ".")
+            Text("See the Generation tab for the hour-by-hour odds.").foregroundStyle(Theme.muted)
         } else if selected == today {
             Text("SWPA hasn't posted today's schedule yet.").font(.headline)
             Text("Check back later, or see the Generation tab for our forecast.").foregroundStyle(Theme.muted)
+            WarnText(feed.dayGap(selected, now: store.now) + ".")
         } else {
             Text("No SWPA schedule saved for this day. SWPA overwrites each day's page a week later, and this app only has the days it saved.")
                 .foregroundStyle(Theme.muted)

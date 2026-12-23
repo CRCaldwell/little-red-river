@@ -358,6 +358,19 @@ struct WarnText: View {
     }
 }
 
+/// The same, as a card across the top of a screen.
+struct WarnCard: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.subheadline).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .cardStyle()
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(RiverPalette.statusSoon.opacity(0.35), lineWidth: 1))
+    }
+}
+
 /// Under every status: when it was measured, and what it does not tell you.
 struct ReadingLines: View {
     let feed: DamFeed
@@ -433,7 +446,7 @@ struct TwoDayStrip: View {
     var showLabels = false
 
     var body: some View {
-        let cells = feed.dayHours(Dates.add(0, to: store.now)) + feed.dayHours(Dates.add(1, to: store.now))
+        let cells = feed.dayHours(Dates.add(0, to: store.now), now: store.now) + feed.dayHours(Dates.add(1, to: store.now), now: store.now)
         let now = Dates.hour(store.now)
         let top = max(1, feed.dam.units ?? 0, Double(cells.compactMap(\.units).max() ?? 0))
         VStack(alignment: .leading, spacing: 4) {

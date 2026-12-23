@@ -151,8 +151,8 @@ struct NowView: View {
             ForEach(feed.forecast.prefix(4)) { d in
                 HStack(spacing: 10) {
                     Text(dayLabel(d.date)).font(.system(.subheadline, design: .rounded).weight(.semibold)).frame(width: 64, alignment: .leading)
-                    Capsule().fill(Theme.risk(d.pGenerate)).frame(width: 8, height: 8)
-                    Text(feed.outlookLine(d)).font(.system(.subheadline, design: .rounded)).fixedSize(horizontal: false, vertical: true)
+                    Capsule().fill(RiverPalette.risk(d.pGenerate)).frame(width: 8, height: 8)
+                    Text(feed.outlookLine(d, now: store.now)).font(.system(.subheadline, design: .rounded)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Text(d.pGenerate.map(Dates.percent) ?? "–").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
@@ -200,12 +200,7 @@ struct NowView: View {
     @ViewBuilder private var cautionBanner: some View {
         let caution = feed.caution(now: store.now)
         if !caution.isEmpty {
-            Text("\(feed.genStatus(now: store.now).label). \(caution)")
-                .font(.subheadline).foregroundStyle(RiverPalette.warnInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .cardStyle()
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(RiverPalette.statusSoon.opacity(0.35), lineWidth: 1))
+            WarnCard("\(feed.genStatus(now: store.now).label). \(caution)")
         }
     }
 }

@@ -58,8 +58,8 @@ struct NWSForecast: Decodable {
     let properties: Props
 }
 
-struct NWSAlert: Decodable, Identifiable {
-    struct Props: Decodable {
+struct NWSAlert: Codable, Identifiable {
+    struct Props: Codable {
         let id: String
         let event: String
         let headline: String?
@@ -74,6 +74,16 @@ struct NWSAlert: Decodable, Identifiable {
 }
 
 struct NWSAlerts: Decodable { let features: [NWSAlert] }
+
+/// NWS warnings for a place. `current` = the National Weather Service answered; otherwise `list` holds the last warnings
+/// seen that have not ended, and `at` is when they were seen.
+struct WeatherAlerts {
+    var current = false
+    let at: Date
+    var list: [NWSAlert] = []
+
+    fileprivate struct Saved: Codable { let at: Date, list: [NWSAlert] }
+}
 
 /// Current conditions from the nearest reporting station, plus the NWS gridpoint forecast for the dam.
 struct DamWeather {
@@ -96,7 +106,7 @@ struct DamWeather {
 enum WeatherClient {
     private static let agent = "Tailwater/0.1 (github.com/CRCaldwell/little-red-river)"
     private static var cache: [String: (Date, DamWeather)] = [:]
-    private static var alertCache: [String: (Date, [NWSAlert])] = [:]
+    private static var alertCache: [String: WeatherAlerts] = [:]
 
     private static func get<T: Decodable>(_ url: String) async throws -> T {
         guard let u = URL(string: url) else { throw URLError(.badURL) }
@@ -194,13 +204,22 @@ enum WeatherClient {
             radarStation: f.radar_station ?? "KLZK")
     }
 
-    static func alerts(at c: [Double]) async -> [NWSAlert] {
-        let key = "\(c[0]),\(c[1])"
-        if let (t, a) = alertCache[key], t.timeIntervalSinceNow > -600 { return a }
-        let url = String(format: "https://api.weather.gov/alerts/active?point=%.4f,%.4f", c[1], c[0])
-        guard let a: NWSAlerts = try? await get(url) else { return alertCache[key]?.1 ?? [] }
-        alertCache[key] = (Date(), a.features)
-        return a.features
+    /// Only a complete, readable answer counts as an answer. A failed check never reads as "no warnings".
+    static func alerts(at c: [Double]) async -> WeatherAlerts {
+        let point = String(format: "%.4f,%.4f", c[1], c[0]), now = Dates.now()
+        if let a = alertCache[point], (0..<540).contains(now.timeIntervalSince(a.at)) { return a }
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("alerts_\(point).json")
+        if let answer: NWSAlerts = try? await get("https://api.weather.gov/alerts/active?point=\(point)"),
+           answer.features.allSatisfy({ !$0.properties.event.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            let a = WeatherAlerts(current: true, at: now, list: answer.features)
+            alertCache[point] = a
+            try? JSONEncoder().encode(WeatherAlerts.Saved(at: now, list: a.list)).write(to: file)
+            return a
+        }
+        guard let data = try? Data(contentsOf: file), let seen = try? JSONDecoder().decode(WeatherAlerts.Saved.self, from: data),
+              seen.at <= now.addingTimeInterval(5 * 60) else { return WeatherAlerts(at: now) }
+        // A saved warning is kept until its own end time; one without an end time, for a day.
+        return WeatherAlerts(at: seen.at, list: seen.list.filter { ($0.properties.ends.flatMap(Dates.time) ?? seen.at.addingTimeInterval(86400)) > now })
     }
 
     /// Compass point for a wind direction in degrees ("from").

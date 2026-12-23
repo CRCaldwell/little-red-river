@@ -61,11 +61,4 @@ enum Theme {
     static let gen = Color(red: 0.96, green: 0.55, blue: 0.20)
     static let calm = Color(red: 0.35, green: 0.75, blue: 0.50)
     static let muted = Color.white.opacity(0.55)
-
-    /// Colour for a probability of generation (green = calm water, orange = generating, grey = unknown).
-    static func risk(_ p: Double?) -> Color {
-        guard let p else { return RiverPalette.unknown.opacity(0.4) }
-        let x = min(max(p, 0), 1)
-        return Color(red: 0.35 + 0.61 * x, green: 0.75 - 0.20 * x, blue: 0.50 - 0.30 * x)
-    }
 }

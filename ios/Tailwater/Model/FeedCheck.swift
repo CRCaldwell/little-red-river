@@ -131,7 +131,7 @@ enum FeedCheck {
             }
         }
         // Nothing can be measured after the feed was made.
-        let latest = f["generated_at"]?.string.flatMap(Dates.time).map { $0.addingTimeInterval(3600) } ?? .distantFuture
+        let made = f["generated_at"]?.string.flatMap(Dates.time), latest = made?.addingTimeInterval(3600) ?? .distantFuture
         let unitMw = above0(dam["unit_mw"])
         for k in ["units", "unit_mw", "unit_cfs", "top_conservation_ft"] { dam[k] = JSON(above0(dam[k])) }
         f["generated_at"] = JSON(f["generated_at"]?.string)
@@ -139,7 +139,10 @@ enum FeedCheck {
         f["current"] = .object(current(f["current"]?.object ?? [:], unitMw: unitMw, latest: latest))
         f["schedule"] = .array(objects(f["schedule"]).filter(hasDay).map { d in
             let mw = hours24(d["scheduled_mw"], atLeast0)
-            return .object(d.merging(["scheduled_mw": list(mw), "actual_mwh": list(hours24(d["actual_mwh"], atLeast0))]) { _, new in new })
+            // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first
+            // seen. A check that is later than the feed itself never happened, so an earlier one counts instead.
+            let checked = ["checked_at", "fetched_at"].compactMap { d[$0]?.string.flatMap(Dates.time) }.filter { $0 <= made ?? Dates.now() }.max()
+            return .object(d.merging(["checked": JSON(checked.map(Dates.iso.string(from:))), "scheduled_mw": list(mw), "actual_mwh": list(hours24(d["actual_mwh"], atLeast0))]) { _, new in new })
         })
         f["forecast"] = .array(objects(f["forecast"]).filter(hasDay).map { d in
             .object(d.merging(["p_generate": JSON(chance(d["p_generate"])), "hourly_p": list(hours24(d["hourly_p"], chance)),
@@ -152,7 +155,7 @@ enum FeedCheck {
 
     private static let core: Set = ["generated_at", "dam", "current", "schedule", "forecast", "hourly", "regulations"]
     private static let dam: Set = ["id", "name", "river", "units", "unit_mw", "unit_cfs", "top_conservation_ft"]
-    private static let day: Set = ["date", "scheduled_mw", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh"]
+    private static let day: Set = ["date", "scheduled_mw", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh", "checked"]
     /// As in backend/dams.json.
     static let identity = [
         "greers_ferry": ["name": "Greers Ferry", "river": "Little Red River"],
@@ -212,12 +215,13 @@ enum GenStatus: String, CaseIterable {
 struct Observed: Equatable { let end: Date, minutes: Int, late: Bool }
 
 /// One hour of a day. `units` is nil when unknown; `scheduled` = SWPA's schedule; `unknown` = nobody has told us;
-/// `chance` = we only have the odds `p` for this hour (low odds are not "off"); `low` = scheduled under half a unit.
+/// `old` = that schedule was not rechecked in the last 3 hours; `chance` = only our forecast covers this hour, and it doesn't
+/// expect a run (a forecast is never "off"); `low` = scheduled under half a unit.
 struct HourCell: Equatable {
     var on = false, low = false
     var units: Int? = 0
     var mw: Double?, p: Double?
-    var scheduled = false, unknown = false, chance = false
+    var scheduled = false, old = false, unknown = false, chance = false
 }
 
 extension DamFeed {
@@ -258,40 +262,50 @@ extension DamFeed {
         // It marks out a substantial release; staying under it does not make the river safe. Without a total, the known parts count.
         let flow = current.releaseCfs ?? ((current.turbineCfs ?? 0) + (current.spillCfs ?? 0))
         if flow > (dam.unitCfs ?? 3000) * 0.1 { return .release }
-        let cells = dayHours(Dates.day.string(from: now)), hour = Dates.hour(now)
+        let cells = dayHours(Dates.day.string(from: now), now: now), hour = Dates.hour(now)
         if cells[hour].on && cells[hour].scheduled { return .due }
         return cells[hour...].contains { $0.on } ? .soon : .off
     }
 
     /// SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast, but a
     /// forecast of "off" does not fill the hole: that hour stays unknown.
-    func dayHours(_ date: String, likelyAt threshold: Double = 0.5) -> [HourCell] {
+    func dayHours(_ date: String, likelyAt threshold: Double = 0.5, now: Date = Dates.now()) -> [HourCell] {
         let s = schedule.first { $0.date == date }, fc = forecast.first { $0.date == date }
-        let posted = s?.isPosted ?? false
+        let posted = s?.isPosted ?? false, old = posted && !(s?.isVerified(now: now) ?? false)
         return (0..<24).map { h in
             let lu = fc?.likelyUnits[h], p = fc?.hourlyP[h]
             if let mw = s?.scheduledMw[h] {
                 // Without the size of one unit we can't tell a small run from a large one, so any output counts.
                 let on = dam.unitMw.map { mw >= $0 * FeedCheck.halfUnit } ?? (mw > 0)
                 let units = on ? dam.unitMw.map { max(1, Int((mw / $0).rounded())) } : 0
-                return HourCell(on: on, low: mw > 0 && !on, units: units, mw: mw, p: p, scheduled: true)
+                return HourCell(on: on, low: mw > 0 && !on, units: units, mw: mw, p: p, scheduled: true, old: old)
             }
             let likely = lu.map { $0 > 0 } ?? (p.map { $0 >= threshold } ?? false)
             return HourCell(on: likely, units: likely ? lu.map { Int($0.rounded()) } : 0, p: p,
-                            unknown: !likely && (posted || (lu == nil && p == nil)), chance: !likely && !posted && lu == nil && p != nil)
+                            unknown: !likely && (posted || (lu == nil && p == nil)), chance: !likely && !posted && (lu != nil || p != nil))
         }
     }
 
-    /// Longest daylight run (5am to 8pm) that both the schedule and the forecast call quiet: first and last hour, or nil.
-    func calmHours(_ date: String) -> ClosedRange<Int>? {
+    /// Longest daylight run (5am to 8pm) with nothing on a verified SWPA schedule, where our forecast agrees: first and last
+    /// hour, or nil. A forecast alone never makes such a run.
+    func calmHours(_ date: String, now: Date = Dates.now()) -> ClosedRange<Int>? {
         guard let fc = forecast.first(where: { $0.date == date }), fc.hourlyP.allSatisfy({ $0 != nil }) else { return nil } // a missing hour is not a calm hour
         var best: ClosedRange<Int>?, start: Int?
-        for (h, c) in dayHours(date).enumerated() where (5...20).contains(h) {
-            guard (c.p ?? 1) < 0.15, !c.on, !c.low, !c.unknown, (fc.likelyUnits[h] ?? 0) <= 0 else { start = nil; continue }
+        for (h, c) in dayHours(date, now: now).enumerated() where (5...20).contains(h) {
+            guard c.scheduled, !c.old, c.mw == 0, (c.p ?? 1) < 0.15, (fc.likelyUnits[h] ?? 0) <= 0 else { start = nil; continue }
             let s = start ?? h
             start = s
             if best == nil || h - s > best!.upperBound - best!.lowerBound { best = s...h }
         }
         return best.flatMap { $0.count >= 3 ? $0 : nil }
+    }
+}
+
+extension ScheduleDay {
+    /// Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that lies
+    /// in this device's future proves nothing (5 minutes are allowed for a slow clock, as for readings).
+    func isVerified(now: Date = Dates.now()) -> Bool {
+        guard let at = checked.flatMap(Dates.time) else { return false }
+        return (-5 * 60...Double(FeedCheck.lateMinutes) * 60).contains(now.timeIntervalSince(at))
     }
 }

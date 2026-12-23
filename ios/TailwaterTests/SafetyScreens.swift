@@ -341,6 +341,17 @@ final class SafetyScreens: XCTestCase {
         XCTAssertNotNil(try changed(bars(mw, nowHour: 5), bars(missing, nowHour: 5), s, "tv chart, hour 6 still ahead", width: 960, height: 0.01))
     }
 
+    /// S-07 and S-08 on the Apple TV.
+    func testAppleTVSchedulesAndOdds() throws {
+        let before = UserDefaults.standard.string(forKey: "tv.damId")
+        defer { UserDefaults.standard.set(before, forKey: "tv.damId") }
+        UserDefaults.standard.set("greers_ferry", forKey: "tv.damId")
+        func tv(_ name: String) throws -> String { try words(RiverDisplayView().frame(height: 1080), try store(name).0, "tv, \(name)", width: 1920) }
+        expect(try tv("schedule last checked yesterday"), has: ["verification unavailable", "Dec 21, 5:00 PM"], never: quiet)
+        expect(try tv("20% for the day, 40% in one hour"), has: ["Schedule unavailable; forecast generation", "20%", "highest hour 40%"], never: quiet + ["probability 40%"])
+        expect(try tv("unverified day of zeros"), has: ["Schedule not verified"], never: quiet + ["No generation scheduled"])
+    }
+
     /// S-02 on the Apple TV: one open screen. Greers Ferry loads, Bull Shoals fails, the screen moves to Bull Shoals, and
     /// then Bull Shoals arrives.
     func testAppleTVShowsNothingOfThePreviousRiver() async throws {
@@ -366,6 +377,108 @@ final class SafetyScreens: XCTestCase {
         expect(try await redrawn(tv, "tv switch 3, Bull Shoals loaded", until: "Release 670"), has: ["Bull Shoals", "Release 670"], never: ["Greers Ferry", "Little Red", "Generation status unknown"])
     }
     #endif
+
+    // Batch 3: unverified schedules, forecast odds and weather alerts. Words that must never come out of a forecast or an old schedule:
+    private let quiet = ["None planned", "Nothing planned", "Likely calm", "Likely no generation"]
+
+    /// S-07: the last real check was yesterday at 5 PM; the feed also claims one at 5:30 PM, after it was made.
+    func testAnOldScheduleSaysSo() throws {
+        let old = ["verification unavailable", "Dec 21, 5:00 PM"]
+        for name in ["schedule last checked yesterday", "schedule check later than the feed"] {
+            let (s, id) = try store(name)
+            let f = try XCTUnwrap(s.feeds[id])
+            expect(try home(name), has: old + ["Today 6pm", "schedule not verified"], never: quiet)
+            expect(try now(name), has: old + ["The schedule has not been verified", "(not verified)"], never: quiet + ["Checked with SWPA"])
+            expect(try words(ScheduleView(feed: f, damId: id), s, "schedule, \(name)"), has: old, never: ["Checked with SWPA", "5:30"])
+        }
+        let (s, id) = try store("old schedule, rechecked now")
+        expect(try words(ScheduleView(feed: try XCTUnwrap(s.feeds[id]), damId: id), s, "schedule, rechecked"), has: ["Checked with SWPA: 4:50 PM"], never: ["verification unavailable"])
+        // The screen stays on the same feed past three hours.
+        let (late, lid) = try store("old schedule, rechecked now", minutesLater: 171)
+        expect(try words(ScheduleView(feed: try XCTUnwrap(late.feeds[lid]), damId: lid), late, "schedule, 171 min later"), has: ["verification unavailable", "4:50 PM"], never: ["Checked with SWPA"])
+    }
+
+    /// S-08: 20% for tomorrow with no schedule, and one hour at 40%.
+    func testForecastIsNeverAQuietDay() throws {
+        let name = "20% for the day, 40% in one hour", gap = ["schedule unavailable", "forecast generation probability 20%", "highest hour 40%"]
+        let never = quiet + ["probability 40%"]
+        expect(try home(name), has: gap, never: never)
+        expect(try now(name), has: gap + ["Possible generation", "no confirmed schedule"], never: never)
+        let (s, id) = try store(name)
+        expect(try words(ForecastView(feed: try XCTUnwrap(s.feeds[id]), damId: id), s, "forecast, odds"), has: gap, never: never)
+    }
+
+    func testNoOddsAreGreen() {
+        for p in 0...100 {
+            let c = RiverPalette.risk(Double(p) / 100).resolve(in: EnvironmentValues())
+            XCTAssertTrue(c.green <= c.red || c.green <= c.blue, "\(p)%")
+        }
+    }
+
+    func testSharedTextLeadsWithAnUnverifiedSchedule() throws {
+        func text(_ name: String) throws -> String {
+            let (s, id) = try store(name)
+            let f = try XCTUnwrap(s.feeds[id]), day = "2026-12-22"
+            return ScheduleShare.text(damName: "Greers Ferry", river: "Little Red River", longDate: "Tuesday, December 22", mw: try XCTUnwrap(f.scheduledMw(day)),
+                                      unitMw: f.dam.unitMw, check: f.scheduleCheck(day))
+        }
+        XCTAssertTrue(try text("schedule last checked yesterday").hasPrefix("Greers Ferry (Little Red River), Tuesday, December 22: Previously published schedule — verification unavailable. Last verified: Dec 21, 5:00 PM. It showed: generating 6pm–7pm"))
+        XCTAssertTrue(try text("old schedule, rechecked now").contains(" Checked with SWPA: 4:50 PM."))
+    }
+
+    /// SWPA pages read by this device: a newer check counts even when nothing changed, and an older copy never replaces a newer one.
+    func testPagesKeepTheTimeTheyWereRead() throws {
+        let (s, id) = try store("schedule last checked yesterday")
+        let f = try XCTUnwrap(s.feeds[id]), day = "2026-12-22", mw = try XCTUnwrap(f.scheduledMw(day)).map { $0.map { Int($0) } }
+        XCTAssertEqual(f.scheduleCheck(day)?.old, true)
+        XCTAssertEqual(f.withSchedule([day: mw], checked: [day: s.now]).scheduleCheck(day)?.text, "Checked with SWPA: 5:00 PM")
+        let zero = [Int?](repeating: 0, count: 24)
+        for at in [[:], [day: s.now.addingTimeInterval(-48 * 3600)]] { XCTAssertEqual(f.withSchedule([day: zero], checked: at).scheduledMw(day), f.scheduledMw(day)) }
+        s.addPages([day: ["GFD": mw]], checked: [day: s.now])
+        s.addPages([day: ["GFD": zero]], checked: [day: s.now.addingTimeInterval(-60)])
+        XCTAssertEqual(s.livePages[day]?["GFD"], mw)
+        // A check later than the file that reports it never happened.
+        let file = SWPAFeed(generatedAt: "", pages: [:], checkedAt: ["a": "2026-12-22T22:50:00Z", "b": "2026-12-22T22:51:00Z", "c": "?"])
+        XCTAssertEqual(file.checks(upTo: try XCTUnwrap(Dates.time("2026-12-22T22:50:00Z"))).keys.sorted(), ["a"])
+    }
+
+    /// S-09: "no warnings" needs an answer. Anything else says that alerts are unavailable; a warning seen earlier stays,
+    /// marked as not verified, until it ends.
+    func testFailedAlertCheckIsNotNoWarnings() async throws {
+        let place = [-91.0, 35.0], file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("alerts_35.0000,-91.0000.json")
+        try? FileManager.default.removeItem(at: file)
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); try? FileManager.default.removeItem(at: file) }
+        var clock = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z"))
+        /// The answer to a check ten minutes after the last one. Nil = the service fails.
+        func ask(_ answer: String?) async -> WeatherAlerts {
+            clock.addTimeInterval(600)
+            let now = clock
+            Dates.now = { now }
+            SimulatedServer.files = answer.map { ["active": Data($0.utf8)] } ?? [:]
+            return await WeatherClient.alerts(at: place)
+        }
+        func banner(_ a: WeatherAlerts, _ picture: String) throws -> String { try words(AlertsList(alerts: a, expanded: true), FeedStore(), picture) }
+        for bad in [nil, "", "<html>", "[]", "{}", #"{"title":"Not found"}"#, #"{"features":null}"#, #"{"features":[{"properties":{}}]}"#, #"{"features":[{"properties":{"id":"1","event":" "}}]}"#] {
+            let a = await ask(bad)
+            XCTAssertFalse(a.current, bad ?? "no answer")
+            XCTAssertTrue(a.list.isEmpty)
+        }
+        expect(try banner(await ask(nil), "alerts, failed"), has: ["Weather alerts unavailable", "There may be warnings"], never: ["No active warnings"])
+        let none = await ask(#"{"features":[]}"#)
+        expect(try banner(none, "alerts, none"), has: ["No active warnings reported", Dates.clock(clock)], never: ["unavailable"])
+        let ends = Dates.iso.string(from: clock.addingTimeInterval(3 * 3600))
+        let flood = await ask(#"{"features":[{"properties":{"id":"1","event":"Flash Flood Warning","headline":"Flash Flood Warning until tonight","description":"Heavy rain.","ends":"\#(ends)"}}]}"#)
+        let seen = Dates.clock(clock)
+        expect(try banner(flood, "alerts, warning"), has: ["Flash Flood Warning", "Heavy rain"], never: ["not currently verified", "unavailable", "No active warnings"])
+        let saved = await ask(nil)
+        expect(try banner(saved, "alerts, saved warning"), has: ["Weather alerts unavailable", "may be out of date", "Saved \(seen)", "not currently verified", "Flash Flood Warning"], never: ["No active warnings"])
+        clock.addTimeInterval(3 * 3600)
+        let ended = await ask(nil)
+        XCTAssertFalse(ended.current)
+        XCTAssertTrue(ended.list.isEmpty, "a warning that has ended is dropped")
+        expect(try words(AlertsList(alerts: nil), FeedStore(), "alerts, checking"), has: ["Checking for weather alerts"], never: ["No active warnings"])
+    }
 
     func testWrongRiverIsRefused() throws {
         let (s, id) = try store("wrong river")

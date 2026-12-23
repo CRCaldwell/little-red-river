@@ -2,6 +2,24 @@ import Foundation
 
 // Generation wording, the same as the web app (docs/app/js/gen.js). Every feed has been through FeedCheck first.
 
+/// Our forecast's chance of generation for a day: `p` = its daily figure, `top` = the highest of its hourly figures. They
+/// come from separate models and are never mixed: the hourly one is always named as such.
+struct Odds: Equatable {
+    let p: Double?, top: Double?, part: Bool
+
+    var text: String {
+        let high = p.map { Self.topHour($0, top) } ?? ""
+        return (p.map { "forecast generation probability \(Self.percent($0))\(high.isEmpty ? "" : " (\(high))")" }
+                ?? "highest hourly forecast probability \(Self.percent(top ?? 0))") + (part ? " (hourly forecast incomplete)" : "")
+    }
+    /// "highest hour 83%" when one hour is likelier than the figure for the whole day, which would otherwise hide it.
+    static func topHour(_ p: Double, _ top: Double?) -> String {
+        guard let top, (top * 100).rounded() > (p * 100).rounded() else { return "" }
+        return "highest hour \(percent(top))"
+    }
+    private static func percent(_ p: Double) -> String { p > 0 && p < 0.005 ? "under 1%" : Dates.percent(p) }
+}
+
 /// The next stretch of generation, or why there is none to name.
 struct NextGen: Equatable {
     struct Window: Equatable {
@@ -9,35 +27,47 @@ struct NextGen: Equatable {
         let startHour: Int      // first hour (0-23)
         let endHour: Int        // last hour, inclusive
         let scheduled: Bool     // true = SWPA schedule, false = forecast
+        var old = false         // that schedule was not rechecked in the last 3 hours
         let units: Int?         // scheduled units, or the forecast's likely units
         let probability: Double? // forecast odds (peak hour) when not scheduled
     }
-    struct Odds: Equatable { let date: String, p: Double }
+    /// A day without a complete, verified schedule: why, and what our forecast says. A forecast never closes such a day.
+    struct OpenDay: Equatable { let date: String, why: String, odds: Odds? }
     var window: Window?
-    var low = false             // only low output (under half a unit) is scheduled
-    var odds: Odds?             // the likeliest day we only have odds for
+    var low: String?            // the first day with only low output (under half a unit) scheduled
+    var open: [OpenDay] = []
     var noData: [String] = []   // days ahead nobody has told us about
     var partial: [String] = []  // days with some hours missing
 
-    /// "None planned" is only said when every hour of the 7 days has a schedule or a forecast.
+    /// "No generation scheduled" only covers days with a complete, verified SWPA schedule.
     func summary(now: Date = Dates.now()) -> String {
         func days(_ a: [String]) -> String { a.map { Dates.dayLabel($0, now: now) }.joined(separator: ", ") }
+        let today = Dates.add(0, to: now)
         guard let w = window else {
-            if let o = odds { return "Hours not known · \(Dates.percent(o.p)) chance of generation \(Dates.dayLabel(o.date, now: now))" }
             if noData.count == 7 { return "Schedule unavailable · forecast unavailable" }
-            var gaps: [String] = []
-            if !noData.isEmpty { gaps.append("no schedule or forecast for \(days(noData))") }
-            if !partial.isEmpty { gaps.append("incomplete schedule or forecast for \(days(partial))") }
-            if !gaps.isEmpty { return "Unknown · " + gaps.joined(separator: " · ") }
-            return low ? "Only low output (under half a unit) scheduled in the next 7 days" : "None planned or likely in the next 7 days"
+            func none(_ d: String) -> String { low.map { $0 <= d } ?? false ? "Only low output (under half a unit) scheduled" : "No generation scheduled" }
+            guard let gap = open.first else { return "\(none(Dates.add(6, to: now))) in the next 7 days" }
+            func mid(_ d: String) -> String { // "today", "tomorrow" inside a sentence
+                let l = Dates.dayLabel(d, now: now)
+                return l.hasPrefix("To") ? "to" + l.dropFirst(2) : l
+            }
+            let last = (0..<7).map { Dates.add($0, to: now) }.last { $0 < gap.date }
+            let top = open.reduce(gap) { ($1.odds?.p ?? 0) > ($0.odds?.p ?? 0) ? $1 : $0 }, p = top.odds?.p ?? 0 // the first of the likeliest
+            return (last.map { "\(none($0)) \($0 == today ? "today" : "through \(mid($0))"). " } ?? "")
+                + "\(Dates.dayLabel(gap.date, now: now)): \(gap.why); \(gap.odds?.text ?? "forecast unavailable")"
+                + (top != gap && p >= 0.2 ? ". Highest day: \(Dates.percent(p)) \(mid(top.date))" : "")
+                + (low.map { $0 >= gap.date ? ". Low output scheduled \(mid($0))" : "" } ?? "")
         }
-        let running = w.scheduled && w.date == Dates.day.string(from: now) && w.startHour <= Dates.hour(now)
+        let running = w.scheduled && w.date == today && w.startHour <= Dates.hour(now)
         let base = running ? "Scheduled until \(Dates.hourLabel(w.endHour + 1))"
                            : "\(Dates.dayLabel(w.date, now: now)) \(Dates.hourLabel(w.startHour))–\(Dates.hourLabel(w.endHour + 1))"
         let gap = (noData.isEmpty ? "" : " · no data for \(days(noData))") + (partial.isEmpty ? "" : " · some hours missing for \(days(partial))")
-        if w.scheduled { return base + (w.units.map { " · " + Self.units($0) } ?? "") + gap }
-        if let u = w.units { return base + " · likely \(Self.units(u))" + gap }
-        return base + (w.probability.map { " (\(Dates.percent($0)))" } ?? "") + gap
+        if w.scheduled {
+            let unsure = open.map(\.date).filter { !noData.contains($0) && !partial.contains($0) }
+            return base + (w.units.map { " · " + Self.units($0) } ?? "")
+                + (w.old ? " · schedule not verified" : unsure.isEmpty ? "" : " · no confirmed schedule for \(days(unsure))") + gap
+        }
+        return base + (w.units.map { " · likely \(Self.units($0))" } ?? w.probability.map { " (\(Dates.percent($0)))" } ?? "") + " · no confirmed schedule" + gap
     }
 
     static func units(_ n: Int) -> String { "\(n) unit\(n == 1 ? "" : "s")" }
@@ -61,28 +91,60 @@ extension DamFeed {
         var out = NextGen()
         for offset in 0..<7 {
             let date = Dates.add(offset, to: now), first = offset == 0 ? Dates.hour(now) : 0
-            let cells = dayHours(date, likelyAt: threshold), ahead = cells[first...]
-            if ahead.allSatisfy({ $0.unknown }) { out.noData.append(date); continue }
-            if ahead.contains(where: { $0.unknown }) { out.partial.append(date) }
-            if ahead.contains(where: { $0.low }) { out.low = true }
-            guard let s = ahead.firstIndex(where: { $0.on }) else {
-                if ahead.contains(where: { $0.chance }) {
-                    // Today's daily chance includes hours already gone, so today only the hours left count.
-                    let day = offset > 0 ? forecast.first { $0.date == date }?.pGenerate ?? 0 : 0
-                    let p = max(day, ahead.map { $0.chance ? $0.p ?? 0 : 0 }.max() ?? 0)
-                    if p >= 0.2 && p > (out.odds?.p ?? 0) { out.odds = .init(date: date, p: p) } // 20% = "Possible generation" in the outlook
-                }
-                continue
+            let cells = dayHours(date, likelyAt: threshold, now: now), ahead = cells[first...], odds = dayOdds(date, now: now)
+            if ahead.allSatisfy({ $0.unknown }) && odds == nil { out.noData.append(date) }
+            else if ahead.contains(where: { $0.unknown }) { out.partial.append(date) }
+            if out.low == nil && ahead.contains(where: { $0.low }) { out.low = date }
+            if let s = ahead.firstIndex(where: { $0.on }) {
+                var e = s
+                while e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled { e += 1 }
+                let run = cells[s...e], units = run.map { $0.units ?? 0 }.max() ?? 0
+                out.window = .init(date: date, startHour: s, endHour: e, scheduled: cells[s].scheduled, old: cells[s].old, units: units > 0 ? units : nil,
+                                   probability: cells[s].scheduled ? nil : run.compactMap(\.p).max())
+                out.low = nil
+                return out
             }
-            var e = s
-            while e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled { e += 1 }
-            let run = cells[s...e], units = run.map { $0.units ?? 0 }.max() ?? 0
-            out.window = .init(date: date, startHour: s, endHour: e, scheduled: cells[s].scheduled, units: units > 0 ? units : nil,
-                               probability: cells[s].scheduled ? nil : run.compactMap(\.p).max())
-            out.low = false; out.odds = nil
-            return out
+            if let why = Self.scheduleGap(ahead) { out.open.append(.init(date: date, why: why, odds: odds)) }
         }
         return out
+    }
+
+    /// Why these hours don't add up to a complete, verified schedule, or nil when they do.
+    private static func scheduleGap(_ cells: ArraySlice<HourCell>) -> String? {
+        if !cells.contains(where: { $0.scheduled }) { return "schedule unavailable" }
+        if cells.contains(where: { $0.old }) { return "schedule not verified" }
+        return cells.contains { !$0.scheduled } ? "schedule incomplete" : nil
+    }
+
+    /// Today's daily figure includes hours already gone, so today only the hours left count.
+    func dayOdds(_ date: String, now: Date) -> Odds? {
+        let fc = forecast.first { $0.date == date }, today = date == Dates.add(0, to: now), first = today ? Dates.hour(now) : 0
+        let ps = (fc?.hourlyP ?? []).dropFirst(first).compactMap { $0 }, day = today ? nil : fc?.pGenerate
+        return day == nil && ps.isEmpty ? nil : Odds(p: day, top: ps.max(), part: !ps.isEmpty && ps.count < 24 - first)
+    }
+
+    /// "Tomorrow: schedule unavailable; forecast generation probability 20%", or empty when that day has a complete, verified schedule.
+    func dayGap(_ date: String, now: Date = Dates.now()) -> String {
+        guard let why = Self.scheduleGap(dayHours(date, now: now)[(date == Dates.add(0, to: now) ? Dates.hour(now) : 0)...]) else { return "" }
+        return "\(Dates.dayLabel(date, now: now)): \(why); \(dayOdds(date, now: now)?.text ?? "forecast unavailable")"
+    }
+
+    /// When SWPA's schedule for a day was last checked, or nil when no schedule is posted for that day.
+    func scheduleCheck(_ date: String, now: Date = Dates.now()) -> (old: Bool, text: String)? {
+        guard let d = schedule.first(where: { $0.date == date }), d.isPosted else { return nil }
+        let at = d.checked.flatMap(Dates.time).map { Dates.clock($0, now: now) } ?? "unknown"
+        return d.isVerified(now: now) ? (false, "Checked with SWPA: \(at)")
+            : (true, "Previously published schedule — verification unavailable. Last verified: \(at).")
+    }
+
+    /// The warning for today's and tomorrow's schedule when SWPA could not be rechecked, or empty.
+    func oldScheduleNote(now: Date = Dates.now()) -> String {
+        let old = [0, 1].compactMap { n -> (String, String)? in
+            let d = Dates.add(n, to: now)
+            return scheduleCheck(d, now: now).flatMap { $0.old ? (Dates.dayLabel(d, now: now), $0.text) : nil }
+        }
+        if old.count == 2 && old[0].1 == old[1].1 { return old[0].1 }
+        return old.map { "\($0.0): \($0.1)" }.joined(separator: " ")
     }
 
     /// When the readings were measured. This is never the time the feed was published. Empty when there is no reading.
@@ -99,7 +161,10 @@ extension DamFeed {
         case .unknown: return Self.unknownNote
         case .delayed: return "These are the last readings received. \(Self.unknownNote)"
         case .release: return "Water is being released without generation."
-        case .due, .soon: return "No generation in the last hour observed."
+        case .due, .soon:
+            let next = dayHours(Dates.add(0, to: now), now: now)[Dates.hour(now)...].first { $0.on }
+            return "No generation in the last hour observed."
+                + (next?.scheduled != true ? " Later today is our forecast, not a confirmed schedule." : next?.old == true ? " The schedule has not been verified." : "")
         case .on, .low, .off: return ""
         }
     }
@@ -124,24 +189,29 @@ extension DamFeed {
         let st = genStatus(now: now)
         if st == .on || st == .release { return false }
         guard st == .off || st == .soon || st == .low else { return nil }
-        let cell = dayHours(Dates.day.string(from: now))[Dates.hour(now)]
+        let cell = dayHours(Dates.day.string(from: now), now: now)[Dates.hour(now)]
         if st == .low && cell.on && cell.scheduled { return false } // a scheduled run is starting up: the water is about to rise
         return current.releaseCfs.map { $0 < (dam.unitCfs ?? 3000) / 2 }
     }
 
-    /// What the two-day strip can't show as bars: missing hours, and hours we only have odds for.
+    /// What the two-day strip can't show as bars: missing hours, days without a confirmed schedule, and an old schedule.
     func stripNotes(now: Date = Dates.now()) -> [String] {
-        let days = [("today", dayHours(Dates.add(0, to: now))), ("tomorrow", dayHours(Dates.add(1, to: now)))]
-        let none = days.filter { $0.1.allSatisfy { $0.unknown } }.map { $0.0 }
-        let some = days.filter { d in d.1.contains { $0.unknown } && !d.1.allSatisfy { $0.unknown } }.map { $0.0 }
+        let days = [("today", 0), ("tomorrow", 1)].map { name, n -> (name: String, date: String, cells: [HourCell], gap: String?) in
+            let d = Dates.add(n, to: now), gap = dayGap(d, now: now)
+            return (name, d, dayHours(d, now: now), gap.contains("probability") ? gap : nil)
+        }
+        let none = days.filter { $0.gap == nil && $0.cells.allSatisfy { $0.unknown } }.map(\.name)
+        let some = days.filter { d in d.cells.contains { $0.unknown } && !d.cells.allSatisfy { $0.unknown } }.map(\.name)
+        let next = nextGeneration(now: now), said = next.window == nil ? next.open.first?.date : nil // the "Next" line beside this chart already says it
         var out: [String] = []
         if !none.isEmpty { out.append("Schedule and forecast unavailable for \(none.joined(separator: " or ")).") }
         if !some.isEmpty { out.append("Some hours of the schedule or forecast are missing for \(some.joined(separator: " or ")).") }
-        for (name, cells) in days {
-            let ahead = Array(cells[(name == "today" ? Dates.hour(now) : 0)...])
-            if ahead.contains(where: { $0.chance }) { out.append("Only the odds are known for \(name): up to \(Dates.percent(ahead.compactMap(\.p).max() ?? 0)) in \(name == "today" ? "any remaining" : "any") hour.") }
+        for d in days {
+            let ahead = d.cells[(d.name == "today" ? Dates.hour(now) : 0)...]
+            if let gap = d.gap, d.date != said, ahead.contains(where: { $0.chance || $0.unknown }) { out.append(gap + ".") }
         }
-        return out
+        let old = oldScheduleNote(now: now)
+        return old.isEmpty ? out : out + [old]
     }
 
     /// SWPA's hours for a day, or nil when none are posted. Single hours can still be nil.
@@ -160,31 +230,36 @@ extension DamFeed {
         return st == .unknown || st == .delayed ? nil : current
     }
 
-    /// One line for a forecast day. The posted schedule outranks our forecast, and a missing summary field never turns
-    /// the hourly units into "no generation".
-    func outlookLine(_ d: ForecastDay) -> String {
-        let cells = dayHours(d.date)
+    /// One line for a forecast day. The posted schedule outranks our forecast, and low odds, or no hour picked out by the
+    /// forecast, never read as a quiet day.
+    func outlookLine(_ d: ForecastDay, now: Date = Dates.now()) -> String {
+        let cells = dayHours(d.date, now: now), unsure = cells.contains { $0.old } ? " (not verified)" : ""
         func say(_ l: [Int]) -> String { let n = l.max() ?? 0; return n == 0 ? "" : " \(l.contains { $0 != n } ? "up to " : "")\(NextGen.units(n))" }
         let run = cells.indices.filter { cells[$0].scheduled && cells[$0].on }
-        if !run.isEmpty { return "Scheduled\(say(run.map { cells[$0].units ?? 0 })), \(NextGen.stretches(run))" }
-        if cells.contains(where: { $0.low }) { return "Low output scheduled" }
+        if !run.isEmpty { return "Scheduled\(say(run.map { cells[$0].units ?? 0 })), \(NextGen.stretches(run))\(unsure)" }
+        if cells.contains(where: { $0.low }) { return "Low output scheduled\(unsure)" }
+        if unsure.isEmpty && cells.allSatisfy({ $0.scheduled }) { return "No generation scheduled" }
         let on = d.likelyUnits.indices.filter { (d.likelyUnits[$0] ?? 0) > 0 }
         if !on.isEmpty { return "Likely\(say(on.map { Int(d.likelyUnits[$0]!.rounded()) })), \(NextGen.stretches(on))" }
-        if d.likelyUnits.allSatisfy({ $0 != nil }) { return "Likely no generation" }
-        guard let day = d.pGenerate else { return "Forecast unavailable" }
-        let p = max(day, d.hourlyP.compactMap { $0 }.max() ?? 0)
-        if p < 0.2 && d.hourlyP.contains(where: { $0 == nil }) { return "Low chance, but hourly forecast is incomplete" }
-        return p >= 0.5 ? "Generation likely" : p >= 0.2 ? "Possible generation" : "Likely calm"
+        guard let p = d.pGenerate else { return "Forecast unavailable" }
+        let high = Odds.topHour(p, d.hourlyP.compactMap { $0 }.max())
+        return (p >= 0.5 ? "Generation likely · no" : p >= 0.2 ? "Possible generation · no" : "No") + " confirmed schedule"
+            + (high.isEmpty ? "" : " · \(high)") + (d.hourlyP.contains { $0 == nil } ? " · hourly forecast incomplete" : "")
     }
 
-    /// The feed with SWPA pages read more recently than it was built. A page replaces the whole day it is dated for.
-    func withSchedule(_ pages: [String: [Int?]]) -> DamFeed {
+    /// The feed with any SWPA page that was read after the feed last checked its schedule. A page replaces the whole day it
+    /// is dated for. `checked` = when each date's page was last read.
+    func withSchedule(_ pages: [String: [Int?]], checked: [String: Date]) -> DamFeed {
         var f = self
         for (date, page) in pages where page.count == 24 {
             let mw = page.map { v in v.flatMap { $0 >= 0 ? Double($0) : nil } }
             if mw.allSatisfy({ $0 == nil }) { continue } // a page with no readable hour says nothing about the day
-            if let i = f.schedule.firstIndex(where: { $0.date == date }) { f.schedule[i].scheduledMw = mw }
-            else { f.schedule.append(ScheduleDay(date: date, scheduledMw: mw, actualMwh: Array(repeating: nil, count: 24), versions: nil)) }
+            let at = checked[date], stamp = at.map(Dates.iso.string(from:))
+            if let i = f.schedule.firstIndex(where: { $0.date == date }) {
+                if f.schedule[i].isPosted, let have = f.schedule[i].checked.flatMap(Dates.time), at.map({ $0 < have }) ?? true { continue }
+                f.schedule[i].scheduledMw = mw
+                f.schedule[i].checked = stamp
+            } else { f.schedule.append(ScheduleDay(date: date, scheduledMw: mw, actualMwh: Array(repeating: nil, count: 24), versions: nil, checked: stamp)) }
         }
         f.schedule.sort { $0.date < $1.date }
         return f

@@ -9,7 +9,9 @@ struct ParityCase: Decodable {
         let lowWater: Bool?
         let today, tomorrow: [[FeedCheck.JSON]]
         let calm: [[Int]?]
-        let outlook: [String]
+        let outlook, gaps, strip: [String]
+        let check: [String?]
+        let oldSchedule, missing: String
         let historyHours, historyKnown: Int
     }
     let name, now, id, feed: String
@@ -51,7 +53,13 @@ struct ParityCase: Decodable {
         same("today", e.today.map { $0.map(text).joined(separator: ",") }, cells(days[0]))
         same("tomorrow", e.tomorrow.map { $0.map(text).joined(separator: ",") }, cells(days[1]))
         same("calm", e.calm, days.map { f.calmHours($0).map { [$0.lowerBound, $0.upperBound] } })
-        same("outlook", e.outlook, f.forecast.prefix(4).map(f.outlookLine))
+        same("outlook", e.outlook, f.forecast.prefix(4).map { f.outlookLine($0) })
+        same("gaps", e.gaps, days.map { f.dayGap($0) })
+        same("schedule check", e.check, days.map { f.scheduleCheck($0)?.text })
+        same("old schedule", e.oldSchedule, f.oldScheduleNote())
+        same("strip", e.strip, f.stripNotes())
+        let blank = LakeGap.find(f.hours.map { LakePoint(date: $0.start, lakeFt: $0.lakeFt, genMwh: $0.genMwh) }, hourly: true)
+        same("missing", e.missing, blank.isEmpty ? "" : LakeGap.text(blank, hourly: true))
         same("history", [e.historyHours, e.historyKnown], [f.hours.count, f.hours.filter { $0.genMwh != nil }.count])
         return out
     }
@@ -66,7 +74,7 @@ final class ParityTests: XCTestCase {
     /// Every simulated feed leads to the same conclusions here as in the web app.
     func testSameConclusionsAsTheWeb() throws {
         let cases = try Self.cases()
-        XCTAssertGreaterThan(cases.count, 50)
+        XCTAssertGreaterThan(cases.count, 70)
         for c in cases { for d in c.differences() { XCTFail(d) } }
     }
 }

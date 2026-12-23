@@ -77,6 +77,8 @@ struct ScheduleDay: Codable, Identifiable {
     var scheduledMw: [Double?]  // 24 values; index h = h:00-(h+1):00 (SWPA "hour ending" h+1); nil = SWPA's page didn't give that hour
     let actualMwh: [Double?]    // 24 values from USACE, nil = not reported yet
     let versions: Int?
+    /// When SWPA's page last showed this schedule (set by FeedCheck, or when this device read the page). Nil = unknown.
+    var checked: String?
 
     /// True when SWPA has given at least one hour of this day.
     var isPosted: Bool { scheduledMw.contains { $0 != nil } }

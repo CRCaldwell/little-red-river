@@ -20,10 +20,14 @@ enum Download {
     }
 }
 
-/// swpa.json: every SWPA page the server holds, {date: {project code: [24 MW]}}.
+/// swpa.json: every SWPA page the server holds, {date: {project code: [24 MW]}}, and when each was last seen on SWPA's site.
 struct SWPAFeed: Decodable {
     let generatedAt: String
     let pages: [String: [String: [Int?]]]
+    let checkedAt: [String: String]?
+
+    /// A check later than the file itself never happened.
+    func checks(upTo made: Date) -> [String: Date] { (checkedAt ?? [:]).compactMapValues(Dates.time).filter { $0.value <= made } }
 }
 
 enum LoadState: Equatable {
@@ -46,6 +50,8 @@ final class FeedStore {
     /// All seven SWPA weekday pages read on the device, keyed by the date printed on each page, then project code.
     /// Lets the Schedule tab show tomorrow (and the weekend) as soon as SWPA posts it, even before our feed catches up.
     var livePages: [String: [String: [Int?]]] = [:]
+    /// When each date's page was last read from SWPA, by our server or by this device.
+    private var livePagesChecked: [String: Date] = [:]
     private var livePagesAt: Date?
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
     var guides: [String: GuideDirectory] = [:]
@@ -138,7 +144,7 @@ final class FeedStore {
     /// The feed with the newest SWPA pages in its schedule, so every screen and every rule reads the same one.
     private func withPages(_ f: DamFeed) -> DamFeed {
         guard let code = f.dam.swpaCode else { return f }
-        return f.withSchedule(livePages.compactMapValues { $0[code] })
+        return f.withSchedule(livePages.compactMapValues { $0[code] }, checked: livePagesChecked)
     }
 
     /// Reads SWPA's seven pages at most once every few minutes, shared by every river (one page holds all dams).
@@ -149,8 +155,7 @@ final class FeedStore {
         if let f: SWPAFeed = try? await fetch("swpa.json"),
            let at = ISO8601DateFormatter().date(from: f.generatedAt), at.timeIntervalSinceNow > -45 * 60 {
             livePagesAt = Date()
-            let cutoff = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: -14, to: Date()) ?? Date())
-            livePages = livePages.merging(f.pages) { _, new in new }.filter { $0.key >= cutoff }
+            addPages(f.pages, checked: f.checks(upTo: at))
             return
         }
         #if os(watchOS)
@@ -160,9 +165,21 @@ final class FeedStore {
         let pages = await SWPAClient.allPages()
         #endif
         livePagesAt = Date()
-        // Keep what we already had for any page that failed this time; drop dates more than two weeks old.
-        let cutoff = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: -14, to: Date()) ?? Date())
-        livePages = livePages.merging(pages) { _, new in new }.filter { $0.key >= cutoff }
+        let read = Dates.now()
+        addPages(pages, checked: pages.mapValues { _ in read })
+    }
+
+    /// Keeps what we already had for any page that is not in `pages`, or that was read more recently, with the time of that
+    /// read. Drops dates more than two weeks old.
+    func addPages(_ pages: [String: [String: [Int?]]], checked: [String: Date]) {
+        let cutoff = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: -14, to: Dates.now()) ?? Dates.now())
+        for (date, page) in pages where date >= cutoff {
+            if livePages[date] != nil, let have = livePagesChecked[date], checked[date].map({ $0 < have }) ?? true { continue }
+            livePages[date] = page
+            livePagesChecked[date] = checked[date]
+        }
+        livePages = livePages.filter { $0.key >= cutoff }
+        livePagesChecked = livePagesChecked.filter { $0.key >= cutoff }
     }
 
     func loadFishing() async {

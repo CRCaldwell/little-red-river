@@ -251,6 +251,13 @@ enum RiverPalette {
     static let warnInk = Color(red: 1.0, green: 0.89, blue: 0.63)
     static let statusSoon = Color(red: 0.98, green: 0.74, blue: 0.25)
     static let statusOn = Color(red: 0.95, green: 0.36, blue: 0.36)
+
+    /// Blue-grey to orange for a probability, grey when unknown. Never green: low odds don't make a river safe.
+    static func risk(_ p: Double?) -> Color {
+        guard let p else { return unknown.opacity(0.4) }
+        let x = min(max(p, 0), 1)
+        return Color(red: (125 + 120 * x) / 255, green: (150 - 10 * x) / 255, blue: (180 - 129 * x) / 255)
+    }
 }
 
 extension GenStatus {

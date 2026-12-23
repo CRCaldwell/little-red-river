@@ -40,14 +40,14 @@ struct ForecastDayCard: View {
         let units = day.likelyUnits.map { $0.map { Int($0.rounded()) } }
         let known = units.filter { $0 != nil }.count
         let on = units.indices.filter { (units[$0] ?? 0) > 0 }
-        let scheduled = feed.dayHours(day.date).contains { ($0.mw ?? 0) > 0 }
+        let scheduled = feed.dayHours(day.date, now: store.now).contains { ($0.mw ?? 0) > 0 }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.headline)
                 Spacer()
                 Text(day.pGenerate.map(Dates.percent) ?? "–")
                     .font(.title2.bold().monospacedDigit())
-                    .foregroundStyle(Theme.risk(day.pGenerate))
+                    .foregroundStyle(RiverPalette.risk(day.pGenerate))
                 Text("chance").font(.caption).foregroundStyle(Theme.muted)
             }
             if known > 0 {
@@ -55,7 +55,7 @@ struct ForecastDayCard: View {
             } else if day.hourlyP.contains(where: { $0 != nil }) {
                 HStack(spacing: 2) {
                     ForEach(0..<24, id: \.self) { h in
-                        Rectangle().fill(Theme.risk(day.hourlyP[h])).frame(height: 22)
+                        Rectangle().fill(RiverPalette.risk(day.hourlyP[h])).frame(height: 22)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 4))
@@ -67,7 +67,7 @@ struct ForecastDayCard: View {
             }
             .font(.system(size: 9)).foregroundStyle(Theme.muted)
             HStack {
-                if let c = feed.calmHours(day.date) { Label("Likely calm \(Dates.hourLabel(c.lowerBound))–\(Dates.hourLabel(c.upperBound + 1))", systemImage: "figure.fishing") }
+                if let c = feed.calmHours(day.date, now: store.now) { Label("No generation scheduled \(Dates.hourLabel(c.lowerBound))–\(Dates.hourLabel(c.upperBound + 1))", systemImage: "calendar") }
                 Spacer()
                 if let rain {
                     Label(String(format: "%.2f in (%d%%)", rain.rainIn, rain.pop), systemImage: "cloud.rain")
@@ -83,8 +83,10 @@ struct ForecastDayCard: View {
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             } else if known == 24 && !scheduled {
-                Text("Likely no generation").font(.subheadline.weight(.semibold))
+                Text("No hours of generation predicted").font(.subheadline.weight(.semibold))
             }
+            let gap = feed.dayGap(day.date, now: store.now)
+            if !gap.isEmpty { WarnText(gap + ".") }
             if (1..<24).contains(known) { WarnText("Some hours are missing from this forecast.") }
             if known > 0 {
                 Text("Based on the recent pattern. It is often off by a few unit-hours.").font(.caption2).foregroundStyle(Theme.muted)
