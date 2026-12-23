@@ -182,16 +182,16 @@ async function river(seq, id, tab) {
     case 'report': { const ids = (index || await loadIndex()).dams.map((d) => d.id); const [a, b] = await Promise.all([fishingTab(f, id, ids, TITLE), guidesTab(id, TITLE[id])]); if (seq === renderSeq) el.innerHTML = a + b; break; }
     case 'regulations': el.innerHTML = regulationsTab(f.regulations, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
     case 'research': el.innerHTML = researchTab(f.research, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
-    case 'map': if (m) await mapWithSafety(el, m, id, seq, f, f.regulations); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
+    case 'map': if (m) await mapWithSafety(el, m, id, seq, () => f); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
     default: location.replace(`#/r/${id}/now`);
   }
 }
 
 /** Maps tab, in the Apple apps' order: map, your location, Know before you go, then the rest. */
-async function mapWithSafety(el, m, id, seq, feedObj = null, regs = null) {
+async function mapWithSafety(el, m, id, seq, getFeed) {
   const kbyg = await knowBeforeYouGo(id);
   if (seq !== renderSeq) return;
-  mapTab(el, m, id, { feed: feedObj, regs, kbyg });
+  mapTab(el, m, id, { getFeed, kbyg });
 }
 
 // ---------- Ouachita / Spring River (no generation schedule) ----------

@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { gen, river, makeFeed, tv, landing, day, flat, NOW } from './helpers.mjs';
 
 const TV = async (f) => tv(`?dam=${f.dam.id}`, { [f.dam.id]: f });
@@ -192,4 +193,28 @@ test('B2 follow-up: a reading is delayed one second past three hours, as in the 
     mock.timers.setTime(NOW + 120 * 60e3); assert.equal(gen.genStatus(f), 'off');
     mock.timers.setTime(NOW + 120 * 60e3 + 1000); assert.equal(gen.genStatus(f), 'delayed');
   } finally { mock.timers.setTime(NOW); }
+});
+
+test('B2-R06: a spot saved on an open map records the refreshed reading, or none once it is delayed', async () => {
+  const saved = {}, els = {}, real = { storage: globalThis.localStorage, nav: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  const el = () => ({ innerHTML: '', classList: { add() {}, remove() {}, toggle() {} }, addEventListener() {}, setAttribute() {}, scrollIntoView() {}, querySelectorAll: () => [], querySelector: (s) => (els[s] ??= el()) });
+  globalThis.localStorage = { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { watchPosition: (ok) => { ok({ coords: { latitude: 35.51, longitude: -91.99 } }); return 1; }, clearWatch() {} } } });
+  try {
+    const { mapTab } = await import(new URL('../../docs/app/js/maptab.js', import.meta.url));
+    const m = JSON.parse(readFileSync(new URL('../../data/rivermaps/greers_ferry.json', import.meta.url)));
+    let f = gen.checkFeed(makeFeed());
+    mapTab(el(), m, 'greers_ferry', { getFeed: () => f });
+    els['#loc'].onclick();
+    const save = () => { els['#pinhere'].onclick(); const p = Object.values(saved).map((v) => JSON.parse(v)).find(Array.isArray).at(-1); return [p.release, p.units]; };
+    assert.deepEqual(save(), [20, 0]);
+    f = gen.checkFeed(makeFeed({ gens: [0, 0, 48], turbine: 3400 })); // the map's own refresh, without redrawing it
+    assert.deepEqual(save(), [3400, 1]);
+    assert.match(els['#detail'].innerHTML, /When saved: .*3,400 cfs · 1\.0 units/);
+    mock.timers.setTime(NOW + 4 * 3600e3);
+    assert.deepEqual(save(), [null, null]);
+  } finally {
+    mock.timers.setTime(NOW); globalThis.localStorage = real.storage;
+    if (real.nav) Object.defineProperty(globalThis, 'navigator', real.nav); else delete globalThis.navigator;
+  }
 });

@@ -166,10 +166,17 @@ srv.listen(0, async () => {
       await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300);
       assert.match(await age(p), /Data delayed/);
       await p.unroute(/\/data\//);
-      await p.route(/\/data\/greers_ferry\.json/, (r) => r.fulfill({ json: cur({ ...greers, generated_at: new Date(now.getTime() + 4 * 3600e3).toISOString() }, { hour_start: new Date(Math.floor(now / 3600e3 + 2) * 3600e3).toISOString(), gen_mwh: 48, units_equiv: 1 }) }));
+      await p.route(/\/data\/greers_ferry\.json/, (r) => r.fulfill({ json: cur({ ...greers, generated_at: new Date(now.getTime() + 4 * 3600e3).toISOString() }, { hour_start: new Date(Math.floor(now / 3600e3 + 2) * 3600e3).toISOString(), gen_mwh: 48, units_equiv: 1, turbine_cfs: 3400, spill_cfs: 0, release_cfs: 3400 }) }));
       await p.clock.fastForward('10:01'); await p.waitForTimeout(300);
       assert.match(await age(p), /Generating/);
       assert.equal(await view(), before, 'the map was redrawn');
+      // B2-R06: a spot saved now remembers the refreshed reading, the one in the header.
+      await p.click('#pinmode');
+      const box = await p.locator('#mapbox').boundingBox();
+      await p.mouse.click(box.x + box.width / 3, box.y + box.height * 0.8);
+      const [spot] = await p.evaluate(() => JSON.parse(localStorage.getItem('at.pins.greers_ferry')));
+      assert.deepEqual([spot.release, spot.units], [3400, 1]);
+      assert.match(await p.locator('#detail').innerText(), /When saved: .*3,400 cfs · 1\.0 units/);
     }),
   ]);
   for (const i of [0, 1]) assert.match(aged[i], /Data delayed · observed at/, 'left open ' + i);
