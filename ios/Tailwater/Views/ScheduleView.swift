@@ -176,10 +176,10 @@ struct ScheduleView: View {
             let actual = day?.actualMwh ?? Array(repeating: nil, count: 24)
             ScheduleChart(bars: Self.bars(mw: mw, actual: actual, over: hoursOver), nowHour: selected == today ? Dates.hour(store.now) : nil)
             .frame(height: 240)
-            totals(mw: mw, day: day)
+            let unread = (0..<hoursOver).filter { actual[$0] == nil }.count
+            totals(mw: mw, day: day, unread: unread)
             let missing = mw.filter { $0 == nil }.count
             if missing > 0 { WarnText("\(missing) hour\(missing == 1 ? " is" : "s are") missing from this schedule. That does not mean the dam will be off.") }
-            let unread = (0..<hoursOver).filter { actual[$0] == nil }.count
             if unread > 0 { WarnText("\(unread) hour\(unread == 1 ? " has" : "s have") no metered reading (narrow grey bars). That does not mean zero.") }
             if let n = day?.versions, n > 1 {
                 Text("SWPA revised this schedule \(n - 1) time(s); showing the latest.")
@@ -260,14 +260,14 @@ struct ScheduleView: View {
         .background(isNow ? Theme.water.opacity(0.18) : (h % 2 == 0 ? Color.white.opacity(0.025) : .clear), in: RoundedRectangle(cornerRadius: 6))
     }
 
-    private func totals(mw: [Double?], day: ScheduleDay?) -> some View {
+    private func totals(mw: [Double?], day: ScheduleDay?, unread: Int) -> some View {
         let metered = day?.actualMwh.compactMap { $0 } ?? []
         let act: Double? = metered.isEmpty ? nil : metered.reduce(0, +)
         return HStack {
             Text("Total").bold()
             Spacer()
             Text("\(mw.contains { $0 == nil } ? "at least " : "")\(Dates.whole(mw.compactMap { $0 }.reduce(0, +))) MWh scheduled").monospacedDigit()
-            if let act { Text("· \(Int(act.rounded())) actual").monospacedDigit().foregroundStyle(Theme.muted) }
+            if let act { Text("· \(Int(act.rounded())) actual\(unread > 0 ? " (\(unread) h missing)" : "")").monospacedDigit().foregroundStyle(Theme.muted) }
         }
         .font(.subheadline)
     }
@@ -322,7 +322,7 @@ struct ScheduleChart: View {
                 RuleMark(x: .value("Now", Double(h))).foregroundStyle(Color.white.opacity(0.6))
             }
         }
-        .chartForegroundStyleScale(["SWPA schedule": Theme.gen, "Actual (Corps)": RiverPalette.lakeEdge, "Missing": RiverPalette.unknown.opacity(0.35)])
+        .chartForegroundStyleScale(["SWPA schedule": Theme.gen, "Actual (Corps)": RiverPalette.lakeEdge, "Missing": RiverPalette.missing])
         .chartXScale(domain: -0.5...23.5)
         .chartXAxis { xAxis }
         .chartYAxis { AxisMarks(position: .leading) }

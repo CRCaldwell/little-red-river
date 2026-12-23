@@ -236,7 +236,7 @@ final class SimulatorTests: XCTestCase {
         }
         tab("Now", has: ["No generation observed"])
         tab("Schedule", has: ["no metered reading (narrow grey bars). That does not mean zero."])
-        tab("Lake", has: ["no generation reading (shown grey)", "That does not mean zero."])
+        tab("Lake", has: ["missing a generation reading (shown grey)", "That does not mean zero."])
     }
     #endif
 }

@@ -245,6 +245,8 @@ enum RiverPalette {
     static let statusOff = Color(red: 0.73, green: 0.80, blue: 0.88)      // a plain grey-blue
     static let statusLow = Color(red: 0.96, green: 0.55, blue: 0.20)
     static let unknown = Color(red: 0.87, green: 0.90, blue: 0.93)
+    /// An hour without a reading. Solid, so it still shows when drawn over an orange scheduled bar.
+    static let missing = Color(red: 0.38, green: 0.43, blue: 0.47)
     /// Text for a warning or something we don't know.
     static let warnInk = Color(red: 1.0, green: 0.89, blue: 0.63)
     static let statusSoon = Color(red: 0.98, green: 0.74, blue: 0.25)

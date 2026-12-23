@@ -50,7 +50,7 @@ struct LakeGap: Identifiable {
         }
         let n = gaps.map(\.count).reduce(0, +), newest = gaps.suffix(3).reversed().map(name).joined(separator: ", ")
         let more = gaps.count > 3 ? " and \(gaps.count - 3) earlier gap\(gaps.count == 4 ? "" : "s")" : ""
-        return "\(n) \(hourly ? "hour" : "day")\(n == 1 ? " has" : "s have") no generation reading (shown grey): \(newest)\(more). That does not mean zero."
+        return "\(n) \(hourly ? "hour" : "day")\(n == 1 ? " is" : "s are") missing a generation reading (shown grey): \(newest)\(more). That does not mean zero."
     }
 }
 

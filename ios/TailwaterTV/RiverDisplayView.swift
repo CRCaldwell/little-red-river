@@ -240,7 +240,7 @@ struct TodayBars: View {
                                 RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.9))
                                     .frame(width: 10, height: max(6, geo.size.height * min(1, a / maxMw)))
                             } else if actual != nil, h < nowHour {
-                                RoundedRectangle(cornerRadius: 3).fill(RiverPalette.unknown.opacity(0.6))
+                                RoundedRectangle(cornerRadius: 3).fill(RiverPalette.missing)
                                     .frame(width: 10, height: geo.size.height)
                             }
                         }

@@ -217,6 +217,14 @@ final class SafetyScreens: XCTestCase {
         XCTAssertLessThan(metered.upperBound, 0.6)
         for h in 6..<12 { scheduled[h] = nil }
         XCTAssertNotNil(try changed(chart(mw, mw), chart(scheduled, mw), s, "schedule chart, scheduled"), "missing schedule hours look like zero")
+        // The grey mark is solid and shows over a run scheduled for the same hour.
+        let run = (0..<24).map { (6..<9).contains($0) ? 96 : 0 } as [Double?]
+        var unread = run
+        for h in 6..<9 { unread[h] = nil }
+        let over = try XCTUnwrap(try changed(chart(run, unread, over: 6), chart(run, unread), s, "schedule chart, missing over a run"), "the orange bar hides the missing mark")
+        XCTAssertGreaterThan(over.lowerBound, 0.2)
+        XCTAssertLessThan(over.upperBound, 0.5)
+        XCTAssertEqual(RiverPalette.missing.resolve(in: EnvironmentValues()).opacity, 1)
         // An hour that hasn't ended is not missing.
         let early = ScheduleView.bars(mw: mw, actual: Array(repeating: nil, count: 24), over: 3).filter { $0.series == "Missing" }
         XCTAssertEqual(early.map(\.id), ["a0", "a1", "a2"])
@@ -241,11 +249,11 @@ final class SafetyScreens: XCTestCase {
             XCTAssertGreaterThan(grey.lowerBound, 0.15)
             XCTAssertLessThan(grey.upperBound, 0.6)
             XCTAssertEqual(LakeGap.text(LakeGap.find(some, hourly: true), hourly: true),
-                           "12 hours have no generation reading (shown grey): Dec 20 noon to Dec 21 12am. That does not mean zero.")
+                           "12 hours are missing a generation reading (shown grey): Dec 20 noon to Dec 21 12am. That does not mean zero.")
         }
         let days = ["2026-12-18", "2026-12-19", "2026-12-22"].compactMap { Dates.day.date(from: $0) }.enumerated().map { LakePoint(date: $1, lakeFt: 455, genMwh: $0 == 1 ? nil : 0) }
         XCTAssertEqual(LakeGap.text(LakeGap.find(days, hourly: false), hourly: false),
-                       "3 days have no generation reading (shown grey): Dec 19 to Dec 21. That does not mean zero.")
+                       "3 days are missing a generation reading (shown grey): Dec 19 to Dec 21. That does not mean zero.")
     }
 
     func testSpillwayReleaseWithoutGeneration() throws {
@@ -307,7 +315,7 @@ final class SafetyScreens: XCTestCase {
     func testAppleTVChartTellsMissingFromZero() throws {
         let (s, _) = try store("fresh zero")
         let mw = (0..<24).map { $0 == 7 ? 96 : 0 } as [Double?]
-        func bars(_ actual: [Double?], nowHour: Int = 16) -> some View {
+        func bars(_ actual: [Double?]?, nowHour: Int = 16) -> some View {
             TodayBars(hours: mw.map { HourCell(mw: $0, p: nil) }, posted: true, actual: actual, maxMw: 96, nowHour: nowHour).frame(height: 150)
         }
         var missing = mw
@@ -315,6 +323,11 @@ final class SafetyScreens: XCTestCase {
         let grey = try XCTUnwrap(try changed(bars(mw), bars(missing), s, "tv chart, hour 6", width: 960), "a missing hour looks like zero")
         XCTAssertEqual((grey.lowerBound + grey.upperBound) / 2, 6.5 / 24, accuracy: 0.02)
         XCTAssertLessThan(grey.upperBound - grey.lowerBound, 1.0 / 24)
+        // And over a run scheduled for the same hour.
+        var unread = mw
+        unread[7] = nil
+        let over = try XCTUnwrap(try changed(bars(nil), bars(unread), s, "tv chart, missing over a run", width: 960), "the orange bar hides the missing mark")
+        XCTAssertEqual((over.lowerBound + over.upperBound) / 2, 7.5 / 24, accuracy: 0.02)
         // A measured zero has a mark of its own, so it is not the same as an hour nobody has reported yet.
         XCTAssertNotNil(try changed(bars(mw, nowHour: 5), bars(missing, nowHour: 5), s, "tv chart, hour 6 still ahead", width: 960, height: 0.01))
     }

@@ -220,6 +220,29 @@ targets:
         TEST_TARGET_NAME: TailwaterWatch
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterWatchSimulatorTests
 schemes:
+  # Listed by hand: once a project has any scheme of its own, Xcode no longer makes the apps' schemes by itself.
+  Tailwater:
+    build:
+      targets:
+        Tailwater: all
+    test:
+      config: Debug
+      targets: [TailwaterTests]
+  TailwaterMac:
+    build:
+      targets:
+        TailwaterMac: all
+    test:
+      config: Debug
+      targets: [TailwaterMacTests]
+  TailwaterTV:
+    build:
+      targets:
+        TailwaterTV: all
+  TailwaterWatch:
+    build:
+      targets:
+        TailwaterWatch: all
   # The real apps in Apple's simulators, on simulated feeds (.github/workflows/apple-simulators.yml).
   TailwaterSimulatorTests:
     build:
