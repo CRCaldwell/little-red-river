@@ -5,7 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -24,6 +26,26 @@ class FeedRepository(
     companion object {
         const val BASE = "https://data.arkansastailwaters.com/data/"
         val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+        /** For answers where a mistake must not pass as good news: a field of the wrong type is an error here, not a guess. */
+        private val strict = Json { ignoreUnknownKeys = true }
+        private val number = Regex("-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][+-]?[0-9]+)?")
+
+        /** The warnings in a National Weather Service answer. Throws unless all of it is valid JSON of the expected shape. */
+        fun warnings(answer: String): List<AlertProps> {
+            val root = strict.parseToJsonElement(answer)
+            check(valid(root)) { "not JSON" }
+            val list = ((root as JsonObject)["features"] as JsonArray).map { strict.decodeFromJsonElement(AlertFeature.serializer(), it).properties }
+            check(list.all { it.event.isNotBlank() }) { "a warning without a name" }
+            return list
+        }
+
+        /** The parser lets a bare word through as a value ({"a":oops}); JSON does not. */
+        private fun valid(e: JsonElement): Boolean = when (e) {
+            is JsonObject -> e.values.all(::valid)
+            is JsonArray -> e.all(::valid)
+            is JsonPrimitive -> e.isString || e.content in listOf("true", "false", "null") || number.matches(e.content)
+        }
 
         @Volatile private var instance: FeedRepository? = null
         fun get(context: Context): FeedRepository = instance ?: synchronized(this) {
@@ -77,9 +99,7 @@ class FeedRepository(
         val at = String.format(java.util.Locale.US, "%.4f,%.4f", lat, lon)
         val saved = File(cacheDir, "alerts_$at.json")
         try {
-            val features = (json.parseToJsonElement(alertFetcher("https://api.weather.gov/alerts/active?point=$at")) as JsonObject)["features"] as JsonArray
-            val list = features.map { json.decodeFromJsonElement(AlertFeature.serializer(), it).properties }
-            check(list.all { it.event.isNotBlank() }) { "unreadable answer" }
+            val list = warnings(alertFetcher("https://api.weather.gov/alerts/active?point=$at"))
             runCatching { cacheDir.mkdirs(); saved.writeText(json.encodeToString(SavedAlerts.serializer(), SavedAlerts(now.toEpochMilli(), list))) }
             Alerts(true, now, list)
         } catch (e: Exception) {

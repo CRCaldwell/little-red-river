@@ -98,7 +98,7 @@ class SafetyScreens {
     private fun sees(text: String, ms: Long = 15_000) = compose.waitUntil("\"$text\" on screen", ms) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     private fun never(vararg text: String) = text.forEach { compose.onAllNodes(hasText(it, substring = true)).assertCountEquals(0) }
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/safety_$name.png")
-    private fun openRiver() { compose.onAllNodesWithText("Little Red River").onFirst().performClick(); sees("Today and tomorrow") }
+    private fun openRiver() { sees("Little Red River"); compose.onAllNodesWithText("Little Red River").onFirst().performClick(); sees("Today and tomorrow") }
     private val calm = arrayOf("Not generating", "Minimum flow only", "No generation observed", "None planned")
 
     @Test fun missingReadingsAreUnknown() {
@@ -346,6 +346,36 @@ class SafetyScreens {
         compose.mainClock.advanceTimeBy(11 * 60_000L)
         sees("No active warnings reported. National Weather Service, 9:01 PM")
         never("Weather alerts unavailable")
+    }
+
+    /** B3-AND-01: an answer that isn't proper JSON, or has a field of the wrong type, is a failed check. It neither reads as
+     *  "no warnings" nor replaces the saved warning. */
+    @Test fun damagedAnswerKeepsTheSavedWarning() {
+        val repo = FeedRepository(cache, { error("unused") }, { alerts() })
+        val ask = { kotlinx.coroutines.runBlocking { repo.alerts(35.52, -91.99) } }
+        alerts = { warning }
+        val good = ask()
+        assertTrue(good.current && good.list.single().event == "Flash Flood Warning")
+        for (bad in listOf("{features:[]}", """{"features":[{"properties":{"event":42}}]}""", """{'features':[]}""", """{"features":[]""", """{"features":[],}""", """{"features":[]} x""",
+            """{"features":[],"title":oops}""", """{"features":[{"properties":{"event":Flood}}]}""", """{"features":[{"properties":{"event":null}}]}""", """{"features":[{"properties":{"event":true}}]}""",
+            """{"features":[{"properties":{"event":"Flood Warning","headline":42}}]}""", """{"features":[{"properties":{"event":"Flood Warning","ends":42}}]}""", """{"features":[{"properties":[]}]}""",
+            """{"features":[42]}""", """{"features":[null]}""", """{"features":{}}""", """{"features":"none"}""")) {
+            alerts = { bad }
+            assertEquals(bad, good.copy(current = false), ask())
+        }
+        alerts = { """{"@context":["x",{"v":1.5e3}],"type":"FeatureCollection","features":[],"title":null,"updated":true}""" }
+        assertEquals("a good answer clears it", Alerts(true, now), ask())
+
+        served["greers_ferry.json"] = located("fresh zero")
+        alerts = { warning }
+        ask()
+        alerts = { "{features:[]}" }
+        open()
+        openRiver()
+        sees("Weather alerts unavailable. The saved warnings below may be out of date.")
+        sees("Saved 5:00 PM · not currently verified")
+        sees("Flash Flood Warning until 9 PM")
+        never("No active warnings")
     }
 
     /** B2-APL-04 on Android: a missing hour is a grey block, a measured zero is not, and a scheduled run doesn't hide it. */
