@@ -81,7 +81,8 @@ final class SimulatorTests: XCTestCase {
     }
 
     /// Opens a river's screen (its card, on the iPhone's home screen).
-    private func open(_ r: River) {
+    /// `listed` = what the Watch's own list of rivers must say about it first.
+    private func open(_ r: River, listed: String? = nil) {
         #if os(tvOS)
         for _ in 0..<4 where !visible().contains("\(r.dam) Dam") {
             XCUIRemote.shared.press(.right)
@@ -96,6 +97,7 @@ final class SimulatorTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Rivers"].waitForExistence(timeout: 20), visible())
         let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label CONTAINS 'Change river'", r.watch)).firstMatch
         for _ in 0..<4 where !choice.isHittable { app.swipeUp() }
+        if let listed { XCTAssertTrue(choice.label.contains(listed), "the list says: \(choice.label)") }
         choice.tap()
         sleep(2)
         #else
@@ -228,7 +230,7 @@ final class SimulatorTests: XCTestCase {
                 (rivers[2], ["Generating", release(6820)], ["Data delayed", "status unknown", "No generation observed"]),
                 (rivers[3], ["Water is being released without generation", release(2020)], ["Data delayed", "status unknown"]),
             ] as [(River, [String], [String])] {
-                if r.id != greers.id { open(r) }
+                if r.id != greers.id { open(r, listed: r.id == rivers[3].id ? "Water released" : r.id == rivers[2].id ? "Generating" : nil) }
                 expect(r, "four rivers, Bull Shoals \(how), \(r.dam)", has: has, never: never)
             }
         }

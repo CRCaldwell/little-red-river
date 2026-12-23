@@ -304,6 +304,10 @@ final class SafetyScreens: XCTestCase {
         XCTAssertEqual(faces.last?.word, "13h old")
         XCTAssertNil(faces.last?.releaseCfs)
         XCTAssertEqual(WatchFace.timeline(nil, damId: id, now: s.now).map(\.word), ["?"])
+        // Water released without generation is never just "None observed", on the face or in the Watch's list of rivers.
+        let (w, _) = try store("turbine 20, spillway 2000, no total")
+        XCTAssertEqual(WatchFace(date: w.now, feed: try XCTUnwrap(w.feeds[id])).line, "Water released")
+        XCTAssertEqual(w.feeds[id]?.genStatus(now: w.now).short, "Water released")
         let (m, _) = try store("every reading null")
         XCTAssertTrue(WatchFace.timeline(m.feeds[id], damId: id, now: m.now).allSatisfy { $0.status == .unknown && $0.releaseCfs == nil && $0.line == "Unavailable" })
     }

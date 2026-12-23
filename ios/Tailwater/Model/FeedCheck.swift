@@ -240,7 +240,8 @@ enum GenStatus: String, CaseIterable {
         switch self {
         case .on: return "Generating"
         case .low: return "Low output"
-        case .release, .off: return "None observed"
+        case .release: return "Water released"
+        case .off: return "None observed"
         case .due: return "Scheduled now"
         case .soon: return "Later today"
         case .delayed, .unknown: return "Unknown or delayed"

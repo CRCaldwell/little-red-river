@@ -68,7 +68,6 @@ struct WatchFace: Equatable {
     }
     var line: String {
         switch status {
-        case .release: return "Water released"
         case .delayed: return "Delayed" + (age.map { " · \($0) old" } ?? "")
         case .unknown: return "Unavailable"
         default: return status.short
