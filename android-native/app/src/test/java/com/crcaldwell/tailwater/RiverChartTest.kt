@@ -54,10 +54,23 @@ class RiverChartTest {
 
     @Test fun winterClosureFollowsTheCalendarOnTheRiver() {
         val s = RiverChart.scene(feed("bull_shoals"), setting("bull_shoals"))!!
-        fun closed(day: String) = RiverChart.areasOn(s, day).any { it.kind == "closed" }
+        fun closed(day: String) = RiverChart.areasOn(s, day).any { it.kind == "closed" && it.season != null }
         assertEquals(listOf(false, true, true, true, true, false), listOf("10-31", "11-01", "12-31", "01-01", "01-31", "02-01").map { closed(it) })
         for (d in listOf("11-01", "01-31")) RiverChart.areasAt(s, 0.8, d).let { assertEquals("closed", it.first().area.kind); assertTrue(it.first().now) }
         // Still October 31 in Arkansas when it is already November in London.
         assertEquals("10-31", RiverChart.riverDay(Instant.parse("2026-11-01T03:00:00Z")))
+    }
+
+    @Test fun aSeasonThatCannotBeReadShowsItsRuleAllYearAndAnAreaWithoutALineIsStillListed() {
+        fun area(season: String) = Json.parseToJsonElement("""{"name":"x","kind":"closed"$season}""").jsonObject
+        for (bad in listOf("", ""","season":null""", ""","season":["11-01"]""", ""","season":["11-01","13-01"]""", ""","season":["Nov 1","Jan 31"]""", ""","season":"11-01"""")) assertEquals(bad, null, RiverChart.seasonOf(area(bad)))
+        assertEquals("11-01" to "01-31", RiverChart.seasonOf(area(""","season":["11-01","01-31"]""")))
+        val m = JsonObject(feed("norfork") + ("closures" to Json.parseToJsonElement("""[{"name":"x","kind":"closed"}]""")))
+        assertTrue(RiverChart.scene(m, setting("norfork"))!!.areas.any { it.name == "x" })
+    }
+
+    @Test fun everyPlaceHasAMileAndCoordinates() {
+        for (id in listOf("beaver", "bull_shoals", "greers_ferry", "norfork", "ouachita", "spring_river")) RiverChart.scene(feed(id), setting(id))!!.places.forEach { assertTrue("$id ${it.name}", it.mile != null && it.at != null) }
+        assertEquals("35.51110, -91.99590", RiverChart.gps(-91.9959, 35.5111))
     }
 }

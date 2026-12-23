@@ -42,6 +42,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +78,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -96,12 +99,14 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -126,6 +131,7 @@ import com.crcaldwell.tailwater.data.objs
 import com.crcaldwell.tailwater.data.s
 import com.crcaldwell.tailwater.data.strings
 import com.crcaldwell.tailwater.ui.LocalRepo
+import com.crcaldwell.tailwater.ui.LocalTick
 import com.crcaldwell.tailwater.ui.components.NoteText
 import com.crcaldwell.tailwater.ui.components.panel
 import com.crcaldwell.tailwater.ui.theme.Serif
@@ -244,6 +250,9 @@ private const val MAX_SCALE = 700 / RiverChart.MILE
 private val YOU = Color(0xFF1F6FE5)
 private val PIN_INK = Color(0xFF8A3FD1)
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+private fun reach(a: RiverChart.Area, dam: String) = if (a.toMile <= 0.0) "Below $dam" else if (a.toMile < 0.1) "The first 100 yards below $dam" else "About mile ${mi(a.fromMile)}–${mi(a.toMile)} below $dam"
+private val VIEW_SAVER = listSaver<RiverChart.View?, Double>({ v -> v?.let { listOf(it.x, it.y, it.s) } ?: emptyList() }, { if (it.size == 3) RiverChart.View(it[0], it[1], it[2]) else null })
+private val SELECTED_SAVER = listSaver<RiverChart.Selected, String>({ listOf(it.point ?: "", it.creek ?: "", it.area ?: "") }, { l -> RiverChart.Selected(point = l[0].ifEmpty { null }, creek = l[1].ifEmpty { null }, area = l[2].ifEmpty { null }) })
 private fun longDay(d: String) = "${MONTHS.getOrElse((d.take(2).toIntOrNull() ?: 1) - 1) { "" }} ${d.drop(3).toIntOrNull() ?: ""}"
 private fun seasonLine(a: RiverChart.Area, day: String): String? = a.season?.let { (from, to) -> if (RiverChart.inSeason(a.season, day)) "In force today, through ${longDay(to)}." else "Not in force today. Starts ${longDay(from)}." }
 
@@ -255,18 +264,20 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     val newest by rememberUpdatedState(feed) // the map stays up while the reading behind it is refreshed
     val river = line(m["riverLine"])
     val damTitle = scene.damLabel
+    LocalTick.current   // looked at every minute: the rules change at midnight, and a map can stay open for days
     val day = RiverChart.riverDay(Clock.now())
     val ink = if (isSystemInDarkTheme()) SLATE else PAPER
     val ground = remember(scene) { Ground(scene) }
 
     var size by remember { mutableStateOf(Size.Zero) }                          // the map box, in dp
-    var view by remember(scene) { mutableStateOf<RiverChart.View?>(null) }
+    var view by rememberSaveable(id, stateSaver = VIEW_SAVER) { mutableStateOf<RiverChart.View?>(null) }   // kept when the phone turns
+    var fitted by rememberSaveable(id) { mutableStateOf(true) }                  // still showing a whole river or stretch, so a new size fits it again
     var placedAt by remember(scene) { mutableStateOf<RiverChart.View?>(null) }  // the view the names were placed for
-    var section by remember(scene) { mutableIntStateOf(0) }
-    var selected by remember(scene) { mutableStateOf(RiverChart.Selected()) }
+    var section by rememberSaveable(id) { mutableIntStateOf(0) }
+    var selected by rememberSaveable(id, stateSaver = SELECTED_SAVER) { mutableStateOf(RiverChart.Selected()) }
     var card by remember { mutableStateOf(Size.Zero) }
     var toShow by remember { mutableStateOf<Pair<RiverChart.P, Boolean>?>(null) }
-    var full by remember { mutableStateOf(false) }
+    var full by rememberSaveable { mutableStateOf(false) }
     var pins by remember(id) { mutableStateOf(loadPins(ctx, id)) }
     var you by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var openPin by remember { mutableStateOf<Int?>(null) }
@@ -285,18 +296,21 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         return RiverChart.View(hold(v.x) { it.x }, hold(v.y) { it.y }, min(MAX_SCALE, max(whole.s * 0.8, v.s)))
     }
     fun home() = clamp(RiverChart.fit(if (section > 0) scene.sections[section - 1].let { RiverChart.stretch(scene, it.from, it.to) } else scene.river, W, H))
-    fun show(v: RiverChart.View) { view = v; placedAt = v }
+    fun show(v: RiverChart.View) { view = v; placedAt = v; fitted = false }
+    fun showHome() { show(home()); fitted = true }
     fun zoomed(v: RiverChart.View, f: Double, cx: Double, cy: Double): RiverChart.View {
         val px = (cx - W / 2) / v.s + v.x; val py = (cy - H / 2) / v.s + v.y
         val s = clamp(v.copy(s = v.s * f)).s
         return clamp(RiverChart.View(px - (cx - W / 2) / s, py - (cy - H / 2) / s, s))
     }
     fun close() { selected = RiverChart.Selected(); openPin = null; toShow = null; card = Size.Zero }
-    fun choose(i: Int) { section = i; close(); if (W > 0) show(home()) }
+    fun choose(i: Int) { section = i; close(); if (W > 0) showHome() }
     fun showPoint(p: RiverChart.Place, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(point = p.name); toShow = p.at?.let { it to closer } }
     fun showCreek(name: String, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(creek = name); toShow = scene.creeks.firstOrNull { it.name == name }?.pts?.firstOrNull()?.let { it to closer } }
     fun showArea(name: String, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(area = name); toShow = scene.areas.firstOrNull { it.name == name }?.pts?.let { it.getOrNull(it.size / 2) }?.let { it to closer } }
     fun fromList(go: () -> Unit) { go(); scope.launch { toMap.bringIntoView() } }
+    // The card sits along the bottom of the map, which may be below the screen's edge when the first tap lands.
+    LaunchedEffect(hasCard) { if (hasCard && !full) toMap.bringIntoView() }
 
     // Bring a chosen place into the open part of the map, beside its card, and closer in when it is only a speck.
     LaunchedEffect(toShow, size) {
@@ -365,9 +379,9 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     val mapBox: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.background(ink.land).onSizeChanged { px ->
             val now = with(density) { Size(px.width / this.density, px.height / this.density) }
-            if (now != size) { size = now; view = null; placedAt = null }
+            if (now != size) { size = now; placedAt = null }
         }) {
-            LaunchedEffect(size, scene) { if (W > 0 && view == null) show(home()) }
+            LaunchedEffect(size, scene) { if (W > 0) { val v = view; if (v == null || fitted) showHome() else if (placedAt == null) show(clamp(v)) } }
             Canvas(Modifier.matchParentSize().semantics { contentDescription = "${scene.riverName} map. The places on it are listed below." }.pointerInput(scene) {
                 awaitEachGesture {
                     val down = awaitFirstDown(); var moved = false; var held = false; var last = down.uptimeMillis
@@ -383,6 +397,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                         e.changes.forEach { it.consume() }
                         val v = view
                         if (held || v == null) continue
+                        fitted = false
                         val pan = e.calculatePan() / this.density; val zoom = e.calculateZoom(); val c = e.calculateCentroid(useCurrent = false)
                         val slid = v.copy(x = v.x - pan.x / v.s, y = v.y - pan.y / v.s)
                         // While one finger slides the map, the names slide with it; they are placed again when it stops.
@@ -460,10 +475,18 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                 modifier = Modifier.clip(CircleShape).background(if (on) PAPER.land else Color.White.copy(alpha = 0.06f)).selectable(on, role = Role.Tab) { choose(i) }.padding(horizontal = 13.dp, vertical = 8.dp))
         }
     }
+    // From far out the closed water is only a speck on the map, so it is said here too.
+    @Composable fun Shut(mod: Modifier = Modifier) = RiverChart.closedNow(scene, day).forEach { a ->
+        Row(mod.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.card).border(1.dp, Color(0xFFA5283A), RoundedCornerShape(12.dp)).clickable(role = Role.Button) { showArea(a.name) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            AreaBar(a.kind, 6.dp, 32.dp); Spacer(Modifier.width(10.dp))
+            Column { Text("Closed today: ${reach(a, damTitle).replaceFirst("About", "about")}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Tw.ink); Text("No fishing or wading through ${longDay(a.season!!.second)}. Tap to see the rule.", fontSize = 12.sp, color = Tw.mut) }
+        }
+    }
+    Shut()
     val tall = (LocalConfiguration.current.screenHeightDp * 0.68f).coerceIn(380f, 680f).dp
     if (full) {
         Spacer(Modifier.fillMaxWidth().height(tall))
-        Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false)) { mapBox(Modifier.fillMaxSize()) }
+        Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false)) { Column(Modifier.fillMaxSize().background(Tw.bg)) { Shut(); mapBox(Modifier.weight(1f).fillMaxWidth()) } }
     } else mapBox(Modifier.bringIntoViewRequester(toMap).fillMaxWidth().height(tall).clip(RoundedCornerShape(16.dp)).border(1.dp, Tw.line, RoundedCornerShape(16.dp)))
 
     // Your location line.
@@ -538,7 +561,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                 Column {
                     Text(a.name, fontWeight = FontWeight.Bold, color = Tw.ink)
                     seasonLine(a, day)?.let { Text(it, fontSize = 13.sp, color = Tw.ink) }
-                    Text("About mile ${mi(a.fromMile)}–${mi(a.toMile)} below $damTitle${a.json.s("note")?.let { ". $it" } ?: ""}", fontSize = 13.sp, color = Tw.mut)
+                    Text("${reach(a, damTitle)}${a.json.s("note")?.let { ". $it" } ?: ""}", fontSize = 13.sp, color = Tw.mut)
                 }
             }
         }
@@ -552,7 +575,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     PlaceList("Creeks", (scene.creeks.filter { it.mile != null }.map { c -> ListRow("creek", c.name, c.mile) { fromList { showCreek(c.name, true) } } } +
         scene.places.filter { it.i in scene.orphanMouths }.map { p -> ListRow("creek", p.name.removeSuffix(" mouth"), p.mile) { fromList { showPoint(p, true) } } }).sortedBy { it.mile ?: 0.0 })
     m.s("note")?.let { NoteText(it) }
-    Text("River, lakes, creeks, roads and towns: ${scene.source ?: m.s("geometrySource") ?: "USGS National Hydrography Dataset"}.", fontSize = 11.sp, color = Tw.mut)
+    Text("River, lakes, creeks, roads and towns: ${scene.source ?: m.s("geometrySource") ?: "USGS National Hydrography Dataset"}. Boat ramps: AGFC access list. Some places: © OpenStreetMap contributors (ODbL) and Overture Maps Foundation.", fontSize = 11.sp, color = Tw.mut)
 }
 
 /** Symbols, names, towns and road numbers, where [RiverChart.layout] put them. */
@@ -649,6 +672,16 @@ private fun PlaceCard(scene: RiverChart.Scene, place: RiverChart.Place?, creek: 
             r.strings("rules").forEach { Text("• $it", fontSize = 13.sp, color = Tw.mut) }
         }
     }
+    /** Coordinates to copy into a GPS unit, or to open in Maps. */
+    @Composable fun where(c: Pair<Double, Double>, about: Boolean) {
+        val (lon, lat) = c; val gps = RiverChart.gps(lon, lat); val clip = LocalClipboardManager.current; var copied by remember(gps) { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (about) "GPS (approximate)" else "GPS", fontSize = 12.sp, color = Tw.mut)
+            SelectionContainer(Modifier.weight(1f, fill = false)) { Text(gps, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Tw.ink) }
+            Text(if (copied) "Copied" else "Copy", fontSize = 13.sp, color = Tw.lakeEdge, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { clip.setText(AnnotatedString(gps)); copied = true }.padding(horizontal = 10.dp, vertical = 8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { LinkButton("Directions", "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon", bold = true); LinkButton("Open in Maps", "https://www.google.com/maps/search/?api=1&query=$lat,$lon", bold = true) }
+    }
     @Composable fun areas(mile: Double?) = RiverChart.areasAt(scene, mile, day).forEach { x ->
         NearRow((if (x.edge) "At or near the edge of" else "Inside") + if (x.area.season == null) "" else if (x.now) ", in force today" else ", not in force today", x.area.name, null, { AreaBar(x.area.kind, 6.dp, 32.dp) }) { onArea(x.area.name) }
     }
@@ -665,21 +698,22 @@ private fun PlaceCard(scene: RiverChart.Scene, place: RiverChart.Place?, creek: 
     }
     if (place != null) {
         val p = place.json; val type = if (place.isMouth) "creek" else place.shown
-        head(place.name, (POINT_LABEL[place.shown] ?: place.type) + (place.mile?.let { " · about mile ${mi(it)} below $dam" } ?: "")) { MapBadge(type, 30.dp) }
+        head(place.name, (POINT_LABEL[place.shown] ?: place.type) + (place.mile?.let { " · ${if (RiverChart.estimated(place)) "about " else ""}${fmt(it, 1)} river miles below $dam" } ?: "")) { MapBadge(type, 30.dp) }
         p.s("note")?.let { Text(it, color = Tw.ink, fontSize = 15.sp) }
         rules(p.s("reg_section") ?: p.s("regSection"))
-        coord(p["coord"])?.let { (lon, lat) -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { LinkButton("Directions", "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon", bold = true); LinkButton("Open in Maps", "https://www.google.com/maps/search/?api=1&query=$lat,$lon", bold = true) } }
+        coord(p["coord"])?.let { where(it, RiverChart.estimated(place)) }
         areas(place.mile); access(place.mile, place.name)
-        foot("Position ${if (p["approx"]?.toString() == "true") "estimated" else "from ${p.s("source") ?: "public data"}"}. Check posted signs and the official AGFC map.", place.name)
+        foot("${if (p["approx"]?.toString() == "true") "Position estimated" else "${if (RiverChart.estimated(place)) "Placed on the river by its mile, from" else "Position from"} ${p.s("source") ?: "public data"}"}. Check posted signs and the official AGFC map.", place.name)
     } else if (creek != null) {
-        val mile = creek.point?.mile ?: creek.mile
-        head(creek.name, (if (creek.name.endsWith("River")) "River" else "Creek") + (mile?.let { " · meets the ${scene.riverName} at about mile ${mi(it)}" } ?: "")) { MapBadge("creek", 30.dp) }
+        val mile = creek.point?.mile ?: creek.mile; val about = creek.point?.let { RiverChart.estimated(it) } ?: true
+        head(creek.name, (if (creek.name.endsWith("River")) "River" else "Creek") + (mile?.let { " · meets the ${scene.riverName} ${if (about) "about " else ""}${fmt(it, 1)} river miles below $dam" } ?: "")) { MapBadge("creek", 30.dp) }
         creek.point?.json?.s("note")?.let { Text(it, color = Tw.ink, fontSize = 15.sp) }
         listOfNotNull(creek.side?.let { "Comes in on the $it side as you face downstream." }, creek.miles?.let { "About ${if (it < 10) fmt(it, 1) else fmt(it)} miles long." }).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" "), color = Tw.ink, fontSize = 15.sp) }
+        (coord(creek.point?.json?.get("coord")) ?: creek.pts.firstOrNull()?.takeIf { mile != null }?.let { scene.lonLat(it) })?.let { where(it, about) }
         areas(mile); access(mile)
         foot("Creek line from the USGS National Hydrography Dataset. Rules on the creek can differ from the river; check AGFC before you fish it.", creek.name)
     } else if (area != null) {
-        head(area.name, "${if (area.kind == "closed") "Seasonal closure" else AREA_LABEL[area.kind] ?: "Regulation area"} · about mile ${mi(area.fromMile)}–${mi(area.toMile)} below $dam") { AreaBar(area.kind, 6.dp, 36.dp) }
+        head(area.name, "${if (area.kind == "closed") (if (area.season != null) "Seasonal closure" else "Closed all year") else AREA_LABEL[area.kind] ?: "Regulation area"} · ${reach(area, dam).replaceFirstChar { it.lowercase() }}") { AreaBar(area.kind, 6.dp, 36.dp) }
         seasonLine(area, day)?.let { Text(it, color = Tw.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         area.json.s("note")?.let { Text(it, color = Tw.ink, fontSize = 15.sp) }
         rules(area.json.s("reg_section") ?: area.json.s("regSection"))

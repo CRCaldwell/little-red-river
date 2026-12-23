@@ -12,7 +12,7 @@ const measure = (t, f) => t.length * R.FONTS[f].size * 0.52;
 const r1 = (n) => Math.round(n * 10) / 10;
 const out = [];
 for (const file of readdirSync(new URL('../feed/maps/', here)).sort()) {
-  const m = json(new URL(`../feed/maps/${file}`, here)), g = json(`${web}/docs/app/rivers/${file}`), id = file.replace('.json', '');
+  const m = R.ready(json(new URL(`../feed/maps/${file}`, here))), g = json(`${web}/docs/app/rivers/${file}`), id = file.replace('.json', '');
   const seasonal = (m.areas || []).some((a) => a.season);
   for (const setting of [true, false]) {
     const scene = R.buildScene(m, setting ? g : null);

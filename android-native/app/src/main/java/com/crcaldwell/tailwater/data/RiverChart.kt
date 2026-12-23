@@ -102,7 +102,7 @@ object RiverChart {
             g?.a("roads")?.objs()?.map { r -> Road(r.s("no") ?: "", r.s("kind") ?: "", r.a("lines").map { line(it) }) } ?: emptyList(),
             g?.a("lanes")?.map { line(it) } ?: emptyList(),
             g?.a("towns")?.objs()?.mapNotNull { t -> pair(t["at"])?.let { Town(t.s("name") ?: "", t.d("off") ?: 0.0, w(it)) } } ?: emptyList(),
-            m.a("areas").objs().filter { it.a("line").isNotEmpty() }.map { Area(it.s("name") ?: "", it.s("kind") ?: "cr", it.d("fromMile") ?: 0.0, it.d("toMile") ?: 0.0, it, along(river, raw(it["line"]))) },
+            (m.a("closures").objs() + m.a("areas").objs()).map { Area(it.s("name") ?: "", it.s("kind") ?: "cr", it.d("fromMile") ?: 0.0, it.d("toMile") ?: 0.0, it, along(river, raw(it["line"]))) },
             pair(m["dam"])?.let { w(it) }, places, places.filter { it.at != null && !(it.shown == "dam" && it.name == main) },
             g?.a("sections")?.objs()?.map { Section(it.s("name") ?: "", it.d("from") ?: 0.0, it.d("to") ?: 0.0) } ?: emptyList(), g?.s("source"),
         )
@@ -148,7 +148,15 @@ object RiverChart {
     // ---------- seasons ----------
     /** Today as "MM-DD" on the river, in Central time, wherever the reader is. */
     fun riverDay(now: java.time.Instant = java.time.Instant.now()): String = java.time.format.DateTimeFormatter.ofPattern("MM-dd", java.util.Locale.US).format(now.atZone(java.time.ZoneId.of("America/Chicago")))
-    fun seasonOf(a: JsonObject): Pair<String, String>? { val l = a.a("season").mapNotNull { (it as? JsonPrimitive)?.content }; return if (l.size == 2) l[0] to l[1] else null }
+    private val DAY = Regex("(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])")
+    /** Dates that can't be read count as none, so the rule shows all year instead of vanishing. */
+    fun seasonOf(a: JsonObject): Pair<String, String>? { val l = a.a("season").mapNotNull { (it as? JsonPrimitive)?.content }; return if (l.size == 2 && a.a("season").size == 2 && l.all { DAY.matches(it) }) l[0] to l[1] else null }
+    /** Water closed for a season, today: it is announced above the map, since from far out its band is only a speck. */
+    fun closedNow(scene: Scene, day: String) = scene.areas.filter { it.kind == "closed" && it.season != null && inSeason(it.season, day) }
+    /** Is this place's coordinate our own reading off the river line, rather than a published one? */
+    fun estimated(p: Place) = p.json["approx"]?.toString() == "true" || p.json["fromMile"]?.toString() == "true"
+    /** "35.51110, -91.99590", the way phones, GPS units and map searches take it. */
+    fun gps(lon: Double, lat: Double): String = String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon)
     /** Is this area's rule in force on that day? Both dates count, and a season may run past New Year. No season = all year. */
     fun inSeason(season: Pair<String, String>?, day: String): Boolean {
         val (from, to) = season ?: return true
@@ -343,7 +351,7 @@ object RiverChart {
         markers.firstOrNull { it.kind == "dam" && it.place == null }?.let { name(scene.damLabel, it.x, it.y, it.r, Font.DAM, force = true) }
         // Regulation areas are named before any access point, so a colored band is not left unexplained.
         fun nameArea(a: Area, search: Double): Boolean {
-            if (ppm < 30 || a.pts.isEmpty()) return true
+            if (ppm < 30 || a.pts.isEmpty() || (a.toMile - a.fromMile) * ppm < 12) return true   // the 100 yards below a dam are named close in; until then a tap names them
             // Its leader never crosses another area's band: red "catch-and-release" must not seem to name the orange water.
             val others = ArrayList<Box>(); areas.forEach { o -> if (o !== a) sample(o.pts, view, w, h, 7.0).forEach { others += around(it.x, it.y, half + 5) } }
             // The middle of the band first, then other spots along it, until the name fits.
@@ -357,7 +365,9 @@ object RiverChart {
         areas.filter { it.kind == "closed" }.forEach { nameArea(it, 150.0) }
         areas.filter { it.kind != "closed" && !nameArea(it, 0.0) }.forEach { nameArea(it, 150.0) }
         val picked = markers.filter { it.place != null && !it.sel }
-        picked.filter { it.kind == "dam" || it.kind == "ramp" || it.kind == "youth" }.forEach { label(it) }
+        // Youth water before ramps: its name is a rule, not only a place.
+        picked.filter { it.kind == "youth" }.forEach { label(it) }
+        picked.filter { it.kind == "dam" || it.kind == "ramp" }.forEach { label(it) }
         /** On a line too crooked to write along, the name goes level beside it. */
         fun beside(text: String, pts: List<P>, font: Font, tag: Tag, from: Int) {
             val q = sample(pts, view, w, h, 16.0); var i = from

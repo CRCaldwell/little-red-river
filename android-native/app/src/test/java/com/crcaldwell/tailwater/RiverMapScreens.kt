@@ -1,5 +1,10 @@
 package com.crcaldwell.tailwater
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import com.crcaldwell.tailwater.ui.LocalTick
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,10 +39,12 @@ class RiverMapScreens {
     private val repo = FeedRepository(Files.createTempDirectory("feed").toFile(), { url -> javaClass.classLoader!!.getResource("feed/${url.removePrefix(FeedRepository.BASE)}")?.readText() ?: error("no fixture") }, { "{\"features\":[]}" })
     @After fun clock() { Clock.now = { Instant.now() } }
 
+    private var tick by mutableLongStateOf(0L)
+    private val restore = StateRestorationTester(compose)
     private fun open(id: String = "bull_shoals", now: String = "2026-12-23T18:00:00Z") {
         Clock.now = { Instant.parse(now) }
         val d = runBlocking { RiverData(repo.dam(id).value, repo.map(id)) }
-        compose.setContent { TailwatersTheme { CompositionLocalProvider(LocalRepo provides repo) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, "map", Loadable(d), {}, {}, {}) } } } }
+        restore.setContent { TailwatersTheme { CompositionLocalProvider(LocalRepo provides repo, LocalTick provides tick) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, "map", Loadable(d), {}, {}, {}) } } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("map. The places", substring = true).fetchSemanticsNodes().isNotEmpty() }
         settle()
     }
@@ -73,9 +80,23 @@ class RiverMapScreens {
         assert(!has("Suggest a correction"))
     }
     @Test fun longPressSavesASpotAndFullScreenWorks() {
-        open(); map.performTouchInput { longClick(Offset(centerX * .6f, centerY), 900) }; settle(); shot("pin")
+        open(); map.performTouchInput { longClick(Offset(centerX * .6f, height * .3f), 900) }; settle(); shot("pin")
         assert(has("New spot")); compose.onNodeWithText("Save").performScrollTo().performClick(); settle(); assert(!has("New spot"))
         compose.onNodeWithContentDescription("Fill the screen").performClick(); settle(); compose.onNodeWithContentDescription("Leave full screen").performClick(); settle()
         compose.onNodeWithContentDescription("Fill the screen").assertExists()
+    }
+    @Test fun aMapLeftOpenPastMidnightShowsTheNewDaysRule() {
+        open(now = "2027-02-01T05:58:00Z")
+        compose.onNodeWithText("Closed today: about mile", substring = true).performClick(); settle()
+        assert(has("In force today, through January 31."))
+        Clock.now = { Instant.parse("2027-02-01T06:01:00Z") }; tick++; settle()
+        assert(!has("Closed today")); assert(!has("In force today, through January 31.")); assert(has("Not in force today. Starts November 1."))
+    }
+    @Test fun turningThePhoneKeepsTheOpenCardAndCoordinatesCanBeCopied() {
+        open(); row("Red's Landing Access"); shot("gps")
+        assert(has("50.5 river miles below Bull Shoals Dam")); assert(has("36.16070, -92.25510"))
+        compose.onNodeWithText("Copy").performScrollTo().performClick(); settle(); assert(has("Copied"))
+        restore.emulateSavedInstanceStateRestore()
+        compose.waitUntil(10_000) { has("36.16070, -92.25510") }
     }
 }
