@@ -1,9 +1,9 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, caution, releaseInfo } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
-import { statusPill, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
+import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
 import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
 import { fishingTab, regulationsTab, guidesTab, knowBeforeYouGo, researchTab } from './fishing.js';
 import { mapTab, stopLocation } from './maptab.js';
@@ -49,6 +49,9 @@ function contours() {
   return contourCache;
 }
 
+const cautionLine = (f) => { const t = caution(f); return t ? `<p class="unk">${esc(t)}</p>` : ''; };
+const observedLine = (f) => { const t = observedText(f); return t ? `<p class="seen">${esc(t)}</p>` : ''; };
+
 /** Up to three fly names suited to the current water (same order of preference as the Apple apps). */
 function flyPicks(f, st) {
   const fr = f.fly_report || {};
@@ -57,8 +60,8 @@ function flyPicks(f, st) {
     const d = hot.date ? ' · ' + new Date(hot.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     return [(hot.label || 'Hot fly').toUpperCase() + d, [hot.size ? `${hot.name} #${hot.size}` : hot.name, ...(hot.also || []).slice(0, 2)].filter(Boolean).join(' · ')];
   }
-  const low = st === 'off' || st === 'minimum';
-  const names = (st === 'unknown' ? [] : (low ? fr.low_water : fr.generation) || []) // no water-level fly picks when the level is unknown
+  const low = lowWater(f, st);
+  const names = (low === null ? [] : (low ? fr.low_water : fr.generation) || []) // no water-level fly picks when the level is unknown
     .slice(0, 3).map((x) => x.name);
   if (names.length) return [low ? 'FLIES TO TRY · LOW WATER' : 'FLIES TO TRY · GENERATION', names.join(' · ')];
   const items = f.river_report?.items || [];
@@ -80,15 +83,15 @@ function riverCard(d, f, m) {
   f = checkFeed(f, d); // null when it is missing or for another river
   if (!f) return `<a class="card st-unknown" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(d.name)} Dam</p></div>${art}</div>${statusPill('unknown')}<p class="unk">${UNKNOWN_NOTE} Release and schedule unavailable.</p></a>`;
   const st = genStatus(f);
-  const c = f.current;
+  const c = f.current, rel = releaseInfo(f);
   const fp = flyPicks(f, st);
   const lv = c.lake_vs_top_conservation_ft;
   return `<a class="card st-${st}" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(SUB[d.id] || d.name + ' Dam')}</p></div>${art}</div>
     ${statusPill(st)}
-    ${st === 'unknown' ? `<p class="unk">${UNKNOWN_NOTE}</p>` : ''}
+    ${observedLine(f)}${cautionLine(f)}
     ${fp ? `<div class="picks"><small>${esc(fp[0])}</small><p>${esc(fp[1])}</p></div>` : ''}
     <div class="grow"></div>
-    <div class="bstats">${bigStat('Release', fmt(c.release_cfs), 'cfs', c.release_cfs == null ? 'unavailable' : '')}${bigStat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    <div class="bstats">${bigStat('Release', fmt(rel.cfs), 'cfs', rel.sub)}${bigStat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
     <p class="nextline">${icon('clock')}Next: ${esc(windowSummary(nextGeneration(f)))}</p>
     ${twoDayStrip(f)}</a>`;
 }
@@ -103,7 +106,7 @@ async function troutCard(w, m) {
     <div class="bstats">${flow != null ? bigStat('Flow', fmt(flow), 'cfs') : ''}${temp != null ? bigStat('Water', fmt(temp * 9 / 5 + 32), '°F') : ''}${flow == null && temp == null ? '<span class="muted">Live USGS gauge</span>' : ''}</div></a>`;
 }
 
-const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'minimum', 'soon', 'on', 'unknown'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
+const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'low', 'soon', 'on', 'unknown'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
   <p class="muted">Schedules: SWPA · Flows &amp; lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · <a href="#/about">About, privacy &amp; sources</a></p></footer>`;
 
 // ---------- Home ----------
@@ -119,7 +122,7 @@ async function home(seq) {
   ]);
   const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
   if (seq !== renderSeq) return;
-  app.innerHTML = homeHeader(`Updated ${ago(idx.generated_at)}`)
+  app.innerHTML = homeHeader(`Feed updated ${ago(idx.generated_at)}`)
     + `<div class="cards">${idx.dams.map((d, i) => riverCard(d, feeds[i], maps[i])).join('')}</div>`
     + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${waters.join('')}</div>`
     + homeFooter();
@@ -147,7 +150,7 @@ async function river(seq, id, tab) {
   if (seq !== renderSeq) return;
   f = checkFeed(f, { id, name: SUB[id]?.replace(/ Dam$/, '') });
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
-  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], statusPill(genStatus(f)), m, `#/r/${id}/map`);
+  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], statusPill(genStatus(f)) + observedLine(f), m, `#/r/${id}/map`);
   wireRefresh();
   const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
   switch (tab) {

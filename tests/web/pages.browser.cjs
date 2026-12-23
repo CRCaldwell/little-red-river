@@ -117,8 +117,30 @@ srv.listen(0, async () => {
   assert.match(rr[0], /Only the odds are known for tomorrow: up to 40%/); assert.match(rr[0], /90% chance of generation/);
   assert.match(rr[2], /Scheduled 1 unit, 6am–8am, 4pm–8pm/);
   assert.match(rr[3], /SWPA has generation scheduled this day[\s\S]*about 120 MWh expected/);
+  // R1 Batch 2: a delayed river, water without generation, a missing total and low output, on every page.
+  const iso = (h) => new Date(Math.floor(now.getTime() / 3600e3 - h) * 3600e3).toISOString();
+  const cur = (d, c) => ({ ...d, current: { ...d.current, ...c } });
+  const measured = {
+    greers_ferry: (d) => cur(d, { hour_start: iso(6), gen_mwh: 0, units_equiv: 0 }),
+    bull_shoals: (d) => cur(d, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 0, spill_cfs: 10000, release_cfs: 10000, release_source: 'reported' }),
+  };
+  const partial = {
+    greers_ferry: (d) => cur(d, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: null, release_cfs: null }),
+    bull_shoals: (d) => cur(d, { hour_start: iso(2), gen_mwh: 8.6, units_equiv: 0.2, turbine_cfs: 654, spill_cfs: 0, release_cfs: 654, release_source: 'reported' }),
+  };
+  const m = await Promise.all([
+    open('b2-home', '/app/', 375, 1100, measured), open('b2-landing', '/', 1200, 1500, measured),
+    open('b2-now-delayed', '/app/#/r/greers_ferry/now', 375, 900, measured), open('b2-tv-delayed', '/display/?dam=greers_ferry', 1280, 720, measured),
+    open('b2-now-release', '/app/#/r/bull_shoals/now', 375, 900, measured), open('b2-tv-release', '/display/?dam=bull_shoals', 1280, 720, measured),
+    open('b2-now-partial', '/app/#/r/greers_ferry/now', 375, 900, partial), open('b2-tv-partial', '/display/?dam=greers_ferry', 1280, 720, partial),
+    open('b2-home-wide', '/app/', 1200, 1000, partial), open('b2-landing-partial', '/', 1200, 1500, partial), open('b2-tv-low', '/display/?dam=bull_shoals', 1280, 720, partial),
+  ]);
+  for (const i of [0, 1, 2, 3]) assert.match(m[i], /Data delayed · observed at .*5 hours ago/, 'b2 ' + i);
+  for (const i of [0, 1, 4, 5]) { assert.match(m[i], /No generation observed/, 'b2 ' + i); assert.match(m[i], /10,000/, 'b2 ' + i); assert.match(m[i], /released without generation/, 'b2 ' + i); }
+  for (const i of [6, 7]) assert.match(m[i], /Total release unavailable\. Turbine 20 cfs · spillway unknown/, 'b2 ' + i);
+  for (const i of [8, 9, 10]) { assert.match(m[i], /Generating at low output/, 'b2 ' + i); assert.doesNotMatch(m[i], /Minimum flow only/, 'b2 ' + i); }
   for (const i of [1, 2, 3, 5, 6, 7]) assert.match(out[i], /Generation status unknown/, 'page ' + i);
   assert.match(out[6], /Bull Shoals Dam/); assert.doesNotMatch(out[6], /Norfork|\d cfs/);
-  console.log('all', out.length + bad.length + rr.length, 'pages, 4 tabs and 2 river switches passed');
+  console.log('all', out.length + bad.length + rr.length + m.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

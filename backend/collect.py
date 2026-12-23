@@ -270,16 +270,20 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
-def _release(h, out: dict, plant: dict, spill: dict):
-    """Total release for hour h. The Corps often posts generation before Res Out for the same hour
-    (Beaver showed "–" on 2026-12-12), so fall back to turbine + spill, as the apps' live fallback does."""
+def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str | None]:
+    """(Total release for hour h, where it came from). The Corps often posts generation before Res Out for the
+    same hour, so fall back to turbine + spillway, but only when both are known: a spillway figure that hasn't been
+    posted is not zero, and turbine flow alone is not the total release."""
     if h is None:
-        return None
-    if out.get(h) is not None:
-        return out[h]
-    if plant.get(h) is not None:
-        return round(plant[h] + (spill.get(h) or 0))
-    return None
+        return None, None
+    o, t, s = out.get(h), plant.get(h), spill.get(h)
+    if o is not None and t is not None and o < t - max(50, t * 0.1):
+        o = None  # a total can't be smaller than its own turbine flow (Norfork, 2026-12-18 6 AM: 823 against 2,903)
+    if o is not None:
+        return o, "reported"
+    if t is not None and s is not None:
+        return round(t + s), "calculated"
+    return None, None
 
 
 def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
@@ -313,13 +317,15 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
 
     tg, g = last(gen)
     te, e = last(elev)
+    release, release_source = _release(tg, out, plant, spill)
     current = {
         "hour_start": tg.isoformat() if tg is not None else None,
         "gen_mwh": g,
         "units_equiv": round(g / dam["unit_mw"], 2) if g is not None else None,
         "turbine_cfs": plant.get(tg) if tg is not None else None,
         "spill_cfs": spill.get(tg) if tg is not None else None,
-        "release_cfs": _release(tg, out, plant, spill),
+        "release_cfs": release,
+        "release_source": release_source,  # "reported" by the Corps, "calculated" (turbine + spillway), or null
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
         "tailwater_ft": last(tw)[1],

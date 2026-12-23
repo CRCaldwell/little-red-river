@@ -68,7 +68,8 @@ jobs:
       - run: pip install -r backend/requirements.txt
       # Not the regulation tests: a slip in a rule file or the regulation watch must never stop dam data. They run
       # in regulation-watch.yml when those files change.
-      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py
+      # The river-reading alert's tests are left out for the same reason; they run in web-tests.yml.
+      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py
 
       - name: Week number (model cache key)
         id: week
@@ -115,6 +116,16 @@ jobs:
           path: site
       - if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
+
+      # Publishing on time doesn't prove each river has readings. This opens an issue (which emails the owner) while any
+      # river's readings are missing or more than 3 hours old, and closes it when they return. It never fails the run.
+      - name: Check each river's readings
+        if: success() && steps.pages.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash backend/data_alert.sh docs/data
 
       # Dead-man's switch: Healthchecks.io emails Charles if these pings stop (feed older than ~90 min).
       # Set the repo secret HEALTHCHECK_PING_URL to enable; harmless when unset.

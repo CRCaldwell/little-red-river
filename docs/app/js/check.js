@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   var HOUR = 3600e3;
+  var LATE_MIN = 180; // a reading more than 3 hours old is "delayed" (owner's decision, 12/22/2026)
   var HALF_UNIT = 0.5; // a "unit running" starts at half a unit, as in the Apple apps
 
   var done = new WeakSet(); // feeds that already went through checkFeed()
@@ -30,6 +31,18 @@
     ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs'].forEach(function (k) { c[k] = atLeast0(c[k]); });
     ['lake_ft', 'tailwater_ft'].forEach(function (k) { c[k] = above0(c[k]); });
     c.lake_vs_top_conservation_ft = anyNum(c.lake_vs_top_conservation_ft);
+    // Total release. The Corps posts turbine flow before spillway flow, so a total without a spillway figure is only
+    // the turbine part. A feed without `release_source` (before R1 Batch 2) counted a missing spillway as zero.
+    if (c.release_source !== 'reported' && c.release_source !== 'calculated') c.release_source = null;
+    if (c.release_cfs !== null && c.spill_cfs === null && (c.release_source === 'calculated' ||
+        (!c.release_source && c.turbine_cfs !== null && Math.abs(c.release_cfs - c.turbine_cfs) <= 1))) c.release_cfs = null;
+    // A total can't be smaller than its own turbine flow (Norfork, 12/18/2026 6 AM: 823 against 2,903).
+    if (c.turbine_cfs !== null && c.release_cfs < c.turbine_cfs - Math.max(50, c.turbine_cfs * 0.1)) c.release_cfs = null;
+    if (c.release_cfs === null) {
+      var both = c.turbine_cfs !== null && c.spill_cfs !== null;
+      c.release_cfs = both ? c.turbine_cfs + c.spill_cfs : null;
+      c.release_source = both ? 'calculated' : null;
+    }
     var t = time(c.hour_start);
     if (t === null || t > latest) c.hour_start = null;
     // units_equiv is only MWh divided by one unit's size and rounded, so near zero it proves nothing without the MWh.
@@ -68,7 +81,7 @@
     if (done.has(f)) return f;
     var made = time(f.generated_at), latest = made === null ? Infinity : made + HOUR; // nothing can be measured after the feed was made
     var out = Object.assign({}, f);
-    out.dam = Object.assign({}, f.dam, { units: above0(f.dam.units), unit_mw: above0(f.dam.unit_mw), top_conservation_ft: above0(f.dam.top_conservation_ft) });
+    out.dam = Object.assign({}, f.dam, { units: above0(f.dam.units), unit_mw: above0(f.dam.unit_mw), unit_cfs: above0(f.dam.unit_cfs), top_conservation_ft: above0(f.dam.top_conservation_ft) });
     out.current = cleanCurrent(f.current, out.dam.unit_mw, latest);
     out.schedule = list(f.schedule).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
       var mw = hours24(d.scheduled_mw, atLeast0);
@@ -90,6 +103,46 @@
     if (c.gen_mwh > 0 || c.units_equiv > 0) return 'running';
     return c.gen_mwh === 0 ? 'zero' : 'unknown';
   }
+
+  /** When the newest generation reading was measured: {end: ms, min: minutes since, late}. Null if there is none, or
+   *  if it lies in this device's future (then the clock or the stamp is wrong and no age can be trusted). */
+  function observed(f, now) {
+    var c = f.current;
+    if (c.hour_start === null || reading(f) === 'unknown') return null;
+    var end = Date.parse(c.hour_start) + HOUR, min = Math.floor((now - end) / 60e3);
+    return min < -5 ? null : { end: end, min: Math.max(0, min), late: min > LATE_MIN };
+  }
+
+  /** The newest hour with a total release, for when the current hour has none yet: {end: ms, cfs}, or null. */
+  function lastRelease(f, now) {
+    var rows = f.hourly.rows;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var end = Date.parse(rows[i][0]) + HOUR;
+      if (now - end > LATE_MIN * 60e3) return null;
+      if (rows[i][4] !== null) return { end: end, cfs: rows[i][4] };
+    }
+    return null;
+  }
+
+  /**
+   * One status for every page. `today` and `hour` are Central time.
+   * unknown | delayed | on | low (under half a unit) | release (no generation, but water is being let out)
+   * | due (none observed yet, scheduled now) | soon (none observed, expected later today) | off (a measured zero)
+   * None of them means the river is safe. "low" is not called minimum flow: most such hours at Greers Ferry and
+   * Beaver are the first hour of a start-up.
+   */
+  function status(f, now, today, hour) {
+    var o = observed(f, now), c = f.current;
+    if (!o) return 'unknown';
+    if (o.late) return 'delayed';
+    if (reading(f) === 'running') return c.units_equiv !== null && c.units_equiv < HALF_UNIT ? 'low' : 'on';
+    // A tenth of one unit: in the year to Dec 2026 the routine release with no generation never passed 207 cfs (Norfork).
+    if (c.release_cfs > (f.dam.unit_cfs || 3000) * 0.1) return 'release';
+    var cells = dayHours(f, today);
+    if (cells[hour].on && cells[hour].sched) return 'due';
+    return cells.slice(hour).some(function (x) { return x.on; }) ? 'soon' : 'off';
+  }
+  var statusText = { on: 'Generating', low: 'Generating at low output', release: 'No generation observed', due: 'Scheduled to be running now', soon: 'Generation later today', off: 'No generation observed', delayed: 'Data delayed', unknown: 'Generation status unknown' };
 
   /**
    * One day as 24 hours, from a checked feed. Each hour: `on` (at least half a unit), `units` (null if unknown),
@@ -130,5 +183,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { num: num, checkFeed: checkFeed, reading: reading, dayHours: dayHours, calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);

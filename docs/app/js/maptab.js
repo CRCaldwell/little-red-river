@@ -1,4 +1,5 @@
 // Map tab: the river map with pan/zoom, tappable points, your location and private saved spots (this device only).
+import { genStatus } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
 import { riverMap, unproject, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_LABEL } from './map.js';
@@ -124,7 +125,8 @@ export function mapTab(root, m, id, { feed = null, regs = null, kbyg = '' } = {}
   }
   function addPin(lat, lon) {
     const loc = locate(m, lon, lat);
-    const c = feed?.current || {};
+    // A spot remembers the water at that moment, so only a reading that is still current is saved with it.
+    const c = feed && !['unknown', 'delayed'].includes(genStatus(feed)) ? feed.current : {};
     const pins = store.get(pinsKey, []);
     pins.push({ name: 'My spot', note: '', lat: +lat.toFixed(5), lon: +lon.toFixed(5), at: new Date().toISOString(),
       mile: loc && loc.meters < 1609 ? +loc.mile.toFixed(2) : null, release: c.release_cfs ?? null, units: c.units_equiv ?? null, lake: c.lake_ft ?? null });

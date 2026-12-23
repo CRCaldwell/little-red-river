@@ -37,6 +37,9 @@ in the last 20 minutes, so extra triggers cost nothing.
   This works even if GitHub Actions itself is down.
 - **GitHub issue**: the *Feed health check* workflow opens a "Data feed is stale" issue (GitHub emails you)
   when the feed is over 90 minutes old. The next good collector run closes it.
+- **River readings**: after publishing, each collector run checks every river (`backend/data_health.py`). While any river's
+  readings are missing or more than 3 hours old it keeps one `river-data` issue open, and closes it when they return.
+  It usually means the Corps is late, not that anything here is broken.
 - **cron-job.org** can email you when its call fails (for example an expired token).
 - **Weekly link check** (`link-check.yml`, Mondays): checks every shop, guide, lodge, dock and source link and
   keeps one open `link-check` issue listing anything dead, parked or moved. It edits nothing; removals are

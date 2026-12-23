@@ -21,7 +21,7 @@ for (const [name, o] of Object.entries(UNKNOWN)) {
     assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'Schedule unavailable · forecast unavailable');
     const now = river.nowTab(f, 'greers_ferry');
     assert.match(now, /Generation status unknown/);
-    assert.match(now, /Release unavailable/);
+    assert.match(now, /Total release unavailable/);
     assert.match(now, /No generation readings available/);
     assert.equal((now.match(/no schedule or forecast"/g) || []).length, 48);
     assert.doesNotMatch(now, REASSURING);
@@ -62,7 +62,7 @@ test('control: a real observed zero says "No generation observed"', async () => 
 test('any positive generation is never "No generation observed" (TV used to ignore anything under 10 MWh)', async () => {
   const f = makeFeed({ dam: 'bull_shoals', gens: [7.5, 7.5, 7.5] });
   assert.notEqual(gen.genStatus(f), 'off');
-  assert.equal((await tv('?dam=bull_shoals', { bull_shoals: f })).text('status'), 'Generating');
+  assert.equal((await tv('?dam=bull_shoals', { bull_shoals: f })).text('status'), 'Generating at low output');
 });
 test('control: generating', async () => {
   const f = makeFeed({ gens: [0, 90] });
