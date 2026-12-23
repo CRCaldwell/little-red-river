@@ -161,6 +161,93 @@ final class SafetyScreens: XCTestCase {
         }
     }
 
+    /// The same when the hour arrives as two rows that each hold half of it, in either order. A spillway figure in either
+    /// row makes the total a real one.
+    func testLastTotalAcrossTwoRowsOfOneHour() throws {
+        let now = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z"))
+        Dates.now = { now }
+        for (spill, shown) in [("null", nil), ("0", 752)] as [(String, Double?)] {
+            let a = #"["2026-12-22T20:00:00Z",10,752,null,null,455,270]"#, b = #"["2026-12-22T20:00:00Z",null,null,\#(spill),752,455,270]"#
+            for rows in [[a, b], [b, a]] {
+                let json = #"{"generated_at":"2026-12-22T22:50:00Z","dam":{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River","units":2,"unit_mw":48,"unit_cfs":3400},"#
+                    + #""current":{"hour_start":"2026-12-22T21:00:00Z","gen_mwh":0,"units_equiv":0,"turbine_cfs":20,"spill_cfs":null,"release_cfs":null,"release_source":null},"#
+                    + #""hourly":{"rows":[\#(rows.joined(separator: ",")),["2026-12-22T21:00:00Z",0,20,null,null,455,270]]}}"#
+                let f = try FeedCheck.parse(Data(json.utf8), id: "greers_ferry")
+                XCTAssertEqual(f.lastRelease()?.cfs, shown, "spillway \(spill)")
+                let hour = try XCTUnwrap(f.hours.first { $0.genMwh == 10 })
+                XCTAssertEqual(hour.releaseCfs, shown)
+                XCTAssertEqual(f.releaseInfo().parts.contains("Last total: 752 cfs"), shown != nil)
+            }
+        }
+    }
+
+    /// Where two pictures of the same size differ over at least `height` of theirs, as parts of the width from 0 to 1. Nil
+    /// when they don't.
+    private func changed<A: View, B: View>(_ a: A, _ b: B, _ s: FeedStore, _ picture: String, width: CGFloat = 390, height: Double = 1.0 / 3) throws -> ClosedRange<Double>? {
+        func pixels(_ r: ImageRenderer<some View>, _ name: String) throws -> (w: Int, h: Int, px: [UInt8]) {
+            let image = try XCTUnwrap(r.cgImage)
+            add(XCTAttachment(image: image, name: name))
+            var px = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            let c = try XCTUnwrap(CGContext(data: &px, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return (image.width, image.height, px)
+        }
+        let p = try pixels(screen(a, s, width: width), picture + ", all measured"), q = try pixels(screen(b, s, width: width), picture + ", some missing")
+        XCTAssertEqual([p.w, p.h], [q.w, q.h])
+        let columns = (0..<p.w).filter { x in
+            (0..<p.h).filter { y in (0..<3).contains { abs(Int(p.px[(y * p.w + x) * 4 + $0]) - Int(q.px[(y * p.w + x) * 4 + $0])) > 12 } }.count > Int(height * Double(p.h))
+        }
+        guard let first = columns.first, let last = columns.last else { return nil }
+        return Double(first) / Double(p.w)...Double(last) / Double(p.w)
+    }
+
+    /// B2-APL-04: in the Schedule chart, an hour nobody reported is a grey block and a measured zero is not.
+    func testScheduleChartTellsMissingFromZero() throws {
+        let (s, _) = try store("fresh zero")
+        // Hours 6 to 11 go missing, between a measured zero at 5 and a run at 12.
+        let mw = (0..<24).map { $0 == 12 ? 96 : 0 } as [Double?]
+        var actual = mw, scheduled = mw
+        func chart(_ m: [Double?], _ a: [Double?], over: Int = 24) -> some View {
+            ScheduleChart(bars: ScheduleView.bars(mw: m, actual: a, over: over), nowHour: nil).frame(height: 240)
+        }
+        for h in 6..<12 { actual[h] = nil }
+        let metered = try XCTUnwrap(try changed(chart(mw, mw), chart(mw, actual), s, "schedule chart, metered"), "missing hours look like zero")
+        XCTAssertGreaterThan(metered.lowerBound, 0.2)
+        XCTAssertLessThan(metered.upperBound, 0.6)
+        for h in 6..<12 { scheduled[h] = nil }
+        XCTAssertNotNil(try changed(chart(mw, mw), chart(scheduled, mw), s, "schedule chart, scheduled"), "missing schedule hours look like zero")
+        // An hour that hasn't ended is not missing.
+        let early = ScheduleView.bars(mw: mw, actual: Array(repeating: nil, count: 24), over: 3).filter { $0.series == "Missing" }
+        XCTAssertEqual(early.map(\.id), ["a0", "a1", "a2"])
+        XCTAssertEqual(ScheduleView.bars(mw: mw, actual: mw, over: 24).filter { $0.v == nil }.count, 0)
+    }
+
+    /// B2-APL-04: the same for the Lake tab's generation chart, which also says which hours are missing.
+    func testLakeChartTellsMissingFromZero() throws {
+        let (s, _) = try store("fresh zero")
+        let start = try XCTUnwrap(Dates.time("2026-12-20T06:00:00Z")) // midnight Central
+        func points(missing: Range<Int>, absent: Bool = false) -> [LakePoint] {
+            (0..<48).filter { !absent || !missing.contains($0) }.map { h in
+                LakePoint(date: start.addingTimeInterval(Double(h) * 3600), lakeFt: 455, genMwh: missing.contains(h) ? nil : h == 24 ? 96 : 0)
+            }
+        }
+        func chart(_ p: [LakePoint]) -> some View { GenHistoryChart(points: p, gaps: LakeGap.find(p, hourly: true), hourly: true).frame(height: 160) }
+        let all = points(missing: 0..<0)
+        XCTAssertTrue(LakeGap.find(all, hourly: true).isEmpty)
+        for absent in [false, true] {
+            let some = points(missing: 12..<24, absent: absent)
+            let grey = try XCTUnwrap(try changed(chart(all), chart(some), s, "lake chart, absent \(absent)"), "missing hours look like zero")
+            XCTAssertGreaterThan(grey.lowerBound, 0.15)
+            XCTAssertLessThan(grey.upperBound, 0.6)
+            XCTAssertEqual(LakeGap.text(LakeGap.find(some, hourly: true), hourly: true),
+                           "12 hours have no generation reading (shown grey): Dec 20 noon to Dec 21 12am. That does not mean zero.")
+        }
+        let days = ["2026-12-18", "2026-12-19", "2026-12-22"].compactMap { Dates.day.date(from: $0) }.enumerated().map { LakePoint(date: $1, lakeFt: 455, genMwh: $0 == 1 ? nil : 0) }
+        XCTAssertEqual(LakeGap.text(LakeGap.find(days, hourly: false), hourly: false),
+                       "3 days have no generation reading (shown grey): Dec 19 to Dec 21. That does not mean zero.")
+    }
+
     func testSpillwayReleaseWithoutGeneration() throws {
         expect(try home("turbine 20, spillway 2000, no total"), has: ["Water is being released without generation", "2,020", "calculated"])
         expect(try home("no generation: turbine null, spillway 10000, total null"), has: ["Water is being released", "Total release unavailable", "10,000"])
@@ -214,6 +301,22 @@ final class SafetyScreens: XCTestCase {
         expect(try tv("stale zero"), has: ["Data delayed", "last readings received"], never: ["No generation observed"])
         expect(try tv("no generation: turbine null, spillway 10000, total null"), has: ["Water is being released without generation", "Total release unavailable"])
         expect(try tv("no schedule or forecast"), has: ["schedule and forecast unavailable"], never: ["No generation scheduled"])
+    }
+
+    /// B2-APL-04: the metered bars over today's schedule. Hour 6 is missing, 5 a measured zero, 7 a run.
+    func testAppleTVChartTellsMissingFromZero() throws {
+        let (s, _) = try store("fresh zero")
+        let mw = (0..<24).map { $0 == 7 ? 96 : 0 } as [Double?]
+        func bars(_ actual: [Double?], nowHour: Int = 16) -> some View {
+            TodayBars(hours: mw.map { HourCell(mw: $0, p: nil) }, posted: true, actual: actual, maxMw: 96, nowHour: nowHour).frame(height: 150)
+        }
+        var missing = mw
+        missing[6] = nil
+        let grey = try XCTUnwrap(try changed(bars(mw), bars(missing), s, "tv chart, hour 6", width: 960), "a missing hour looks like zero")
+        XCTAssertEqual((grey.lowerBound + grey.upperBound) / 2, 6.5 / 24, accuracy: 0.02)
+        XCTAssertLessThan(grey.upperBound - grey.lowerBound, 1.0 / 24)
+        // A measured zero has a mark of its own, so it is not the same as an hour nobody has reported yet.
+        XCTAssertNotNil(try changed(bars(mw, nowHour: 5), bars(missing, nowHour: 5), s, "tv chart, hour 6 still ahead", width: 960, height: 0.01))
     }
 
     /// S-02 on the Apple TV: one open screen. Greers Ferry loads, Bull Shoals fails, the screen moves to Bull Shoals, and

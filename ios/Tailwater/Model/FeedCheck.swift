@@ -104,12 +104,13 @@ enum FeedCheck {
         for r in raw?.array ?? [] {
             guard let r = r.array, let t = r.first?.string.flatMap(Dates.time), t <= latest else { continue }
             func cell(_ i: Int) -> JSON? { i < r.count ? r[i] : nil }
-            var v = (1...4).map { atLeast0(cell($0)) } + (5...6).map { above0(cell($0)) }
-            // [generation, turbine, spillway, total, lake, tailwater]. An hour never says where its total came from.
-            if onlyTurbine(v[3], turbine: v[1], spill: v[2]) { v[3] = nil }
+            let v = (1...4).map { atLeast0(cell($0)) } + (5...6).map { above0(cell($0)) }
             let hour = Int((t.timeIntervalSince1970 / 3600).rounded(.down))
             if let old = at[hour] { at[hour] = zip(v, old).map { $0 ?? $1 } } else { at[hour] = v }
         }
+        // [generation, turbine, spillway, total, lake, tailwater]. An hour never says where its total came from, and two rows
+        // for the same hour can each hold half of it, so this looks at the finished hour.
+        for (h, v) in at where onlyTurbine(v[3], turbine: v[1], spill: v[2]) { at[h]![3] = nil }
         guard let newest = at.keys.max(), let oldest = at.keys.min() else { return .array([]) }
         return .array((max(oldest, newest - 45 * 24)...newest).map { h in
             .array([.string(Dates.iso.string(from: Date(timeIntervalSince1970: Double(h) * 3600)))] + (at[h] ?? Array(repeating: nil, count: 6)).map { JSON($0) })

@@ -173,11 +173,14 @@ struct ScheduleView: View {
 
     private func chartPanel(mw: [Double?], day: ScheduleDay?) -> some View {
         Panel(longDate(selected), subtitle: selected > today ? "SWPA schedule, MW per hour" : "Scheduled vs. metered, MW per hour", symbol: "calendar") {
-            ScheduleChart(bars: bars(mw: mw, day: day), nowHour: selected == today ? Dates.hour(store.now) : nil)
+            let actual = day?.actualMwh ?? Array(repeating: nil, count: 24)
+            ScheduleChart(bars: Self.bars(mw: mw, actual: actual, over: hoursOver), nowHour: selected == today ? Dates.hour(store.now) : nil)
             .frame(height: 240)
             totals(mw: mw, day: day)
             let missing = mw.filter { $0 == nil }.count
             if missing > 0 { WarnText("\(missing) hour\(missing == 1 ? " is" : "s are") missing from this schedule. That does not mean the dam will be off.") }
+            let unread = (0..<hoursOver).filter { actual[$0] == nil }.count
+            if unread > 0 { WarnText("\(unread) hour\(unread == 1 ? " has" : "s have") no metered reading (narrow grey bars). That does not mean zero.") }
             if let n = day?.versions, n > 1 {
                 Text("SWPA revised this schedule \(n - 1) time(s); showing the latest.")
                     .font(.caption).foregroundStyle(Theme.muted)
@@ -189,21 +192,26 @@ struct ScheduleView: View {
         let id: String
         let x0: Double
         let x1: Double
-        let v: Double
+        /// Nil draws a full-height grey block: nobody has told us this hour, so it must not look like zero.
+        let v: Double?
         let series: String
     }
 
-    private func bars(mw: [Double?], day: ScheduleDay?) -> [Bar] {
+    /// `over` = how many of the day's hours have ended. Only those can lack a metered reading.
+    static func bars(mw: [Double?], actual: [Double?], over: Int) -> [Bar] {
         var out: [Bar] = []
         for h in 0..<24 {
             let x = Double(h)
-            if let v = mw[h] { out.append(Bar(id: "s\(h)", x0: x - 0.42, x1: x + 0.42, v: v, series: "SWPA schedule")) }
-            if let a = day?.actualMwh[h] {
-                out.append(Bar(id: "a\(h)", x0: x - 0.16, x1: x + 0.16, v: a, series: "Actual (Corps)"))
+            func bar(_ id: String, _ half: Double, _ v: Double?, _ series: String) -> Bar {
+                Bar(id: "\(id)\(h)", x0: x - half, x1: x + half, v: v, series: v == nil ? "Missing" : series)
             }
+            out.append(bar("s", 0.42, mw[h], "SWPA schedule"))
+            if actual[h] != nil || h < over { out.append(bar("a", 0.16, actual[h], "Actual (Corps)")) }
         }
         return out
     }
+
+    private var hoursOver: Int { selected < today ? 24 : selected == today ? Dates.hour(store.now) : 0 }
 
     private func tablePanel(mw: [Double?], day: ScheduleDay?) -> some View {
         Panel("Hour by hour", symbol: "list.bullet") {
@@ -314,19 +322,23 @@ struct ScheduleChart: View {
                 RuleMark(x: .value("Now", Double(h))).foregroundStyle(Color.white.opacity(0.6))
             }
         }
-        .chartForegroundStyleScale(["SWPA schedule": Theme.gen, "Actual (Corps)": RiverPalette.lakeEdge])
+        .chartForegroundStyleScale(["SWPA schedule": Theme.gen, "Actual (Corps)": RiverPalette.lakeEdge, "Missing": RiverPalette.unknown.opacity(0.35)])
         .chartXScale(domain: -0.5...23.5)
         .chartXAxis { xAxis }
         .chartYAxis { AxisMarks(position: .leading) }
     }
 
-    private func mark(_ b: ScheduleView.Bar) -> some ChartContent {
+    @ChartContentBuilder private func mark(_ b: ScheduleView.Bar) -> some ChartContent {
         let x0: PlottableValue<Double> = .value("Hour", b.x0)
         let x1: PlottableValue<Double> = .value("Hour", b.x1)
         let y0: PlottableValue<Double> = .value("MW", 0.0)
-        let y1: PlottableValue<Double> = .value("MW", b.v)
         let series: PlottableValue<String> = .value("Series", b.series)
-        return RectangleMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(by: series)
+        if let v = b.v {
+            let y1: PlottableValue<Double> = .value("MW", v)
+            RectangleMark(xStart: x0, xEnd: x1, yStart: y0, yEnd: y1).foregroundStyle(by: series)
+        } else {
+            RectangleMark(xStart: x0, xEnd: x1).foregroundStyle(by: series)
+        }
     }
 
     private var xAxis: some AxisContent {

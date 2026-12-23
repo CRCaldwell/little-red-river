@@ -109,7 +109,7 @@ struct RiverDisplayView: View {
                     let hours = f.dayHours(today)
                     let sched = f.scheduledMw(today)
                     Text(todayTitle(sched, hours)).font(.title3).foregroundStyle(TVTheme.muted)
-                    Text(sched != nil ? "Orange = SWPA schedule, white = actually ran, tall grey = unknown" : "Forecast odds by hour, tall grey = unknown")
+                    Text(sched != nil ? "Orange = SWPA schedule, white = metered, tall grey = unknown" : "Forecast odds by hour, tall grey = unknown")
                         .font(.caption).foregroundStyle(TVTheme.muted)
                     TodayBars(hours: hours, posted: sched != nil, actual: f.schedule.first(where: { $0.date == today })?.actualMwh,
                               maxMw: max(1, f.dam.fullLoad ?? 0, hours.compactMap(\.mw).max() ?? 0), nowHour: Dates.hour(now))
@@ -210,7 +210,7 @@ private struct HourStrip: View {
     }
 }
 
-private struct TodayBars: View {
+struct TodayBars: View {
     let hours: [HourCell]
     /// True when SWPA has posted any hour of today; otherwise the bars are forecast odds.
     let posted: Bool
@@ -234,9 +234,14 @@ private struct TodayBars: View {
                         ZStack(alignment: .bottom) {
                             RoundedRectangle(cornerRadius: 4).fill(color)
                                 .frame(height: geo.size.height * min(1, frac))
-                            if let a = actual?[h] ?? nil, a >= 1 {
+                            // Metered: a white bar, a white tick for a measured zero, and tall grey for an hour that has
+                            // ended without a reading.
+                            if let a = actual?[h] ?? nil {
                                 RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.9))
-                                    .frame(width: 10, height: geo.size.height * min(1, a / maxMw))
+                                    .frame(width: 10, height: max(6, geo.size.height * min(1, a / maxMw)))
+                            } else if actual != nil, h < nowHour {
+                                RoundedRectangle(cornerRadius: 3).fill(RiverPalette.unknown.opacity(0.6))
+                                    .frame(width: 10, height: geo.size.height)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

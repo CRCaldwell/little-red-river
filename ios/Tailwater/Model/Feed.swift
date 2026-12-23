@@ -281,6 +281,8 @@ enum Dates {
         let at = clockTime.string(from: t), said = at == "12:00 PM" ? "noon" : at == "12:00 AM" ? "midnight" : at
         return day.string(from: t) == day.string(from: now) ? said : "\(monthDay.string(from: t)), \(said)"
     }
+    /// "Dec 20"
+    static func shortDay(_ t: Date) -> String { monthDay.string(from: t) }
     static func percent(_ p: Double) -> String { "\(Int((p * 100).rounded()))%" }
     /// 2,903
     static func whole(_ v: Double) -> String {

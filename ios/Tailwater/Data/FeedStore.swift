@@ -82,6 +82,9 @@ final class FeedStore {
     }
 
     init(everyMinute wait: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: FeedStore.clockInterval) }) {
+        #if DEBUG
+        SimulatedFeed.start()
+        #endif
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         if let i: FeedIndex = loadCached("index.json") { index = i }
         startClock(wait)

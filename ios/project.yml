@@ -177,3 +177,68 @@ targets:
         PRODUCT_MODULE_NAME: TailwaterMacTests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Arkansas Tailwaters.app/Contents/MacOS/Arkansas Tailwaters"
         BUNDLE_LOADER: $(TEST_HOST)
+  TailwaterSimulatorTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - SimulatorTests
+      - path: TailwaterTests/Fixtures/parity_cases.json
+        buildPhase: resources
+    dependencies:
+      - target: Tailwater
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Tailwater
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterSimulatorTests
+  TailwaterTVSimulatorTests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - SimulatorTests
+      - path: TailwaterTests/Fixtures/parity_cases.json
+        buildPhase: resources
+    dependencies:
+      - target: TailwaterTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TailwaterTV
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterTVSimulatorTests
+  TailwaterWatchSimulatorTests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - SimulatorTests
+      - path: TailwaterTests/Fixtures/parity_cases.json
+        buildPhase: resources
+    dependencies:
+      - target: TailwaterWatch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TailwaterWatch
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterWatchSimulatorTests
+schemes:
+  # The real apps in Apple's simulators, on simulated feeds (.github/workflows/apple-simulators.yml).
+  TailwaterSimulatorTests:
+    build:
+      targets:
+        Tailwater: all
+    test:
+      config: Debug
+      targets: [TailwaterTests, TailwaterSimulatorTests]
+  TailwaterTVSimulatorTests:
+    build:
+      targets:
+        TailwaterTV: all
+    test:
+      config: Debug
+      targets: [TailwaterTVSimulatorTests]
+  TailwaterWatchSimulatorTests:
+    build:
+      targets:
+        TailwaterWatch: all
+    test:
+      config: Debug
+      targets: [TailwaterWatchSimulatorTests]

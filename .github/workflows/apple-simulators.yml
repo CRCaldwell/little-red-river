@@ -1,0 +1,60 @@
+name: Apple apps
+
+# Runs the real iPhone, Apple TV and Apple Watch apps in Apple's simulators, on simulated feeds (ios/SimulatorTests), and
+# the unit tests on the iPhone and Mac. Nothing is signed, published or sent to TestFlight.
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/apple-simulators.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-simulators-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.device }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: iPhone, scheme: TailwaterSimulatorTests, app: Tailwater, destination: "platform=iOS Simulator,name=iPhone 17,OS=26.5" }
+          - { device: Mac, scheme: TailwaterMac, app: TailwaterMac, destination: "platform=macOS" }
+          - { device: Apple TV, scheme: TailwaterTVSimulatorTests, app: TailwaterTV, destination: "platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=26.5" }
+          - { device: Apple Watch, scheme: TailwaterWatchSimulatorTests, app: TailwaterWatch, destination: "platform=watchOS Simulator,name=Apple Watch Series 11 (46mm),OS=26.5" }
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      UNSIGNED: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -project Tailwater.xcodeproj -scheme ${{ matrix.scheme }} -destination "${{ matrix.destination }}" \
+            -derivedDataPath build/dd -resultBundlePath build/results.xcresult $UNSIGNED \
+            | grep -E "error:|warning: .*Simulat|Test (Case|Suite)|Testing (started|failed)|BUILD|TEST|Executed"
+      - name: Pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.device }} pictures
+          path: ios/build/pictures
+      - name: The release app has no simulated feed in it
+        run: |
+          set -o pipefail
+          xcodebuild build -project Tailwater.xcodeproj -scheme ${{ matrix.app }} -configuration Release -destination "${{ matrix.destination }}" \
+            -derivedDataPath build/release $UNSIGNED | grep -E "error:|BUILD"
+          app() { find "build/$1/Build/Products" -name "*.app" -maxdepth 2 | grep -v Runner; }
+          app dd | grep . && grep -rqa SIMULATED_FEED $(app dd | tr '\n' ' ')
+          app release | grep .
+          if grep -rla SIMULATED_FEED $(app release | tr '\n' ' '); then echo "::error::the release app contains the simulated feed"; exit 1; fi
