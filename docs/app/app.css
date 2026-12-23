@@ -117,20 +117,53 @@ svg.line .ref{stroke:var(--mut);stroke-dasharray:4 4;vector-effect:non-scaling-s
 .gauge{padding:8px 0;border-bottom:1px solid var(--line)}.gauge:last-child{border-bottom:0}
 .gv{display:inline-flex;flex-direction:column;margin:6px 18px 0 0}.gv small{color:var(--mut)}.gv b{font-size:22px}
 
-/* map */
-.map-wrap{position:relative;border-radius:var(--r);overflow:hidden;background:#0d1219;border:1px solid var(--line)}
-#mapbox svg{display:block;width:100%;height:auto;min-height:300px;max-height:75vh;touch-action:none;user-select:none;-webkit-user-select:none}
-.m-lake{fill:var(--lake);stroke:var(--lakeEdge);stroke-width:1;vector-effect:non-scaling-stroke}
-.m-creek{fill:none;stroke:#6bb89e;stroke-width:1.5;vector-effect:non-scaling-stroke;opacity:.8}
-.m-river-edge{fill:none;stroke:rgba(125,199,245,.25);stroke-width:9;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.m-river{fill:none;stroke:var(--river);stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.m-area{fill:none;stroke-width:7;stroke-linecap:round;opacity:.9;vector-effect:non-scaling-stroke}
-.m-dam{fill:var(--gen);stroke:#000;stroke-width:1.5}
-.m-pt{cursor:pointer}.m-pt .hit{fill:transparent}.m-pt .dot{stroke:#0d1219;stroke-width:2}
-.m-pin .hit{fill:transparent}.m-pin .pin{fill:#b873fa;stroke:#fff;stroke-width:1.5}
-.m-you{fill:#3385ff;stroke:#fff;stroke-width:2.5}.m-you-halo{fill:rgba(51,133,255,.25)}
+/* map: a paper map (land, water, ink), whatever the app around it looks like */
+.stretches{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}.stretches::-webkit-scrollbar{display:none}
+.stretches button{flex:none;padding:7px 13px;border-radius:999px;font-size:14px;background:rgba(255,255,255,.06)}.stretches button.on{background:#ebe3d3;color:#2b2a25;font-weight:650;border-color:transparent}
+.map-wrap{position:relative;border-radius:var(--r);overflow:hidden;background:#ebe3d3;border:1px solid var(--line)}
+#mapbox{position:relative;height:clamp(380px,68vh,680px)}
+#mapbox canvas,#mapbox svg.rivermap{position:absolute;inset:0;width:100%;height:100%;display:block}
+#mapbox svg.rivermap{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;outline:none}
+.map-wrap.full{position:fixed;inset:0;z-index:50;border-radius:0;border:0}.map-wrap.full #mapbox{height:100%}body.mapfull{overflow:hidden}
+.rivermap text{fill:#2b2a25;stroke:#f3ecdd;stroke-width:3.2px;stroke-linejoin:round;paint-order:stroke;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.rivermap .t-place{font-size:13px;font-weight:600}.rivermap .t-minor{font-size:12px;font-weight:500;fill:#4b473d}.rivermap .t-dam{font-size:14px;font-weight:700}
+.rivermap .t-area{font-size:12px;font-weight:700}
+.rivermap .t-town,.rivermap .t-creek,.rivermap .t-river,.rivermap .t-lake{font-family:Georgia,"Iowan Old Style","Noto Serif",serif}
+.rivermap .t-town{font-size:14px;font-weight:700}
+.rivermap .t-creek{font-size:12.5px;font-weight:500;font-style:italic;fill:#1f5f73;cursor:pointer}
+.rivermap .t-river{font-size:15px;font-weight:600;font-style:italic;fill:#1f5f73}
+.rivermap .t-lake{font-size:15px;font-weight:600;font-style:italic;fill:#174a5a;stroke:#dfeaea;stroke-width:3px}
+.rivermap .sel{font-weight:750;fill:#000}
+.rivermap .lead{fill:none;stroke:#6b6455;stroke-width:1}
+.rivermap .towndot{fill:#e0952e;stroke:#2b2a25;stroke-width:1.2}
+.rivermap .shield rect{fill:#fffaf0;stroke:#6b6455;stroke-width:1.2}.rivermap .shield text{stroke:none;font-size:10.5px;font-weight:700}
+.rivermap .shield.us rect{fill:#4a4437;stroke:#fffaf0}.rivermap .shield.us text{fill:#fffaf0}
+.m-pt[data-i],.m-pin{cursor:pointer}.m-pt .ring{fill:rgba(255,250,240,.75);stroke:#2b2a25;stroke-width:1.6}
+.m-pt:focus-visible,.m-pin:focus-visible{outline:3px solid #2b2a25;outline-offset:2px}
+.m-pin .pin{fill:#8a3fd1;stroke:#fff;stroke-width:1.5}
+.m-you{fill:#1f6fe5;stroke:#fff;stroke-width:2.5}.m-you-halo{fill:rgba(31,111,229,.25)}
+.badge{flex:none;vertical-align:-5px}
+.scale{position:absolute;left:12px;bottom:10px;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#2b2a25;pointer-events:none}.scale i{height:5px;border:1.5px solid #2b2a25;border-top:0}
+.north{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:1;color:#2b2a25;pointer-events:none}.north b{font-size:12px}
 .map-ctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
-.map-ctl button{width:40px;height:40px;padding:0;border-radius:10px;background:rgba(30,32,41,.9);font-size:20px}
+.map-ctl button{width:40px;height:40px;padding:0;border-radius:10px;background:rgba(30,32,41,.92);font-size:20px}
+.map-hint{position:absolute;right:10px;bottom:8px;margin:0;padding:3px 9px;border-radius:999px;background:rgba(246,240,227,.9);color:#4b473d;font-size:12px;pointer-events:none}
+@media (prefers-color-scheme:dark){
+.north,.scale{color:#f1ece0}.scale i{border-color:#f1ece0}.map-wrap{background:#19212a}.map-wrap .map-hint{background:rgba(16,22,28,.9);color:#b9c0c4}
+.rivermap text{fill:#f1ece0;stroke:#141a21}.rivermap .t-minor{fill:#c3c1b8}.rivermap .t-creek,.rivermap .t-river{fill:#93cfe4}
+.rivermap .t-lake{fill:#d8eef5;stroke:#23566b}.rivermap .sel{fill:#fff}.rivermap .lead{stroke:#9a9688}.rivermap .towndot{stroke:#141a21}
+.rivermap .shield rect{fill:#2a323b;stroke:#a89f8b}.rivermap .shield.us rect{fill:#e9e1cf;stroke:#141a21}.rivermap .shield.us text{fill:#2b2a25}
+.m-pt .ring{fill:rgba(242,234,216,.3);stroke:#fffaf0}.m-pt:focus-visible,.m-pin:focus-visible{outline-color:#fffaf0}
+}
+.mapcard{position:absolute;left:0;right:0;bottom:0;max-height:52%;overflow-y:auto;overscroll-behavior:contain}
+.mapcard .panel{border-radius:16px 16px 0 0;border-top:4px solid #fff;box-shadow:0 -4px 18px rgba(0,0,0,.3)}
+@media (min-width:640px){.mapcard{left:12px;right:auto;bottom:12px;width:330px;max-height:calc(100% - 24px)}.mapcard{border-radius:14px}.mapcard .panel{border-radius:14px}}
+.mapcard p{margin:8px 0 0}.mapcard .note{margin-top:12px}.mapcard .links a{margin-right:14px;font-weight:600}
+.mapcard .gtop{display:flex;gap:10px;align-items:flex-start}.mapcard .gtop>div{flex:1;min-width:0}.mapcard .gtop small{display:block;color:var(--mut);font-size:13px}
+.mapcard .gtop i.bar{flex:none;width:6px;height:36px;border-radius:3px}
+.mapcard .x{flex:none;width:32px;height:32px;padding:0;border-radius:50%;font-size:20px;line-height:1}.mapcard .pinedit .x{float:right}
+.near{display:flex;width:100%;align-items:center;gap:10px;text-align:left;margin-top:8px;padding:8px 10px}.near span{flex:1;min-width:0;font-weight:600;font-size:14px}.near small{display:block;font-weight:400;color:var(--mut);font-size:12px}.near em{font-style:normal;color:var(--mut);font-size:13px}.near i.bar{flex:none;width:6px;height:28px;border-radius:3px}
+.ptrow{cursor:pointer}.mapkey span{display:inline-flex;align-items:center;gap:5px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}.legend i.bar{width:16px;height:5px;border-radius:3px}.legend i.sq{border-radius:3px;background:var(--gen)}
 .pinrow{cursor:pointer}
@@ -321,14 +354,13 @@ table.counts th{white-space:nowrap}
 .wxgrid{display:grid;gap:14px;grid-template-columns:1fr}
 @media (min-width:900px){.wxgrid{grid-template-columns:1fr minmax(420px,560px);grid-template-areas:"a r" "d r";align-items:start}.wa{grid-area:a}.wr{grid-area:r}.wd2{grid-area:d}}
 /* maps */
-.map-hint{position:absolute;left:10px;bottom:8px;margin:0;font-size:11px;color:var(--mut);background:rgba(13,18,25,.7);padding:2px 8px;border-radius:999px}
 .map-ctl button.on{color:#3385ff;border-color:#3385ff}#pinmode{position:relative}#pinmode b{position:absolute;right:5px;top:2px;font-size:12px}#pinmode.on{color:#b873fa;border-color:#b873fa}
 .map-ctl .ic{width:20px;height:20px}#pinhere{color:#b873fa;font-size:22px}
 .m-label{font-size:22px;fill:#e8eef2;paint-order:stroke;stroke:#0d1219;stroke-width:5px;font-family:var(--round);pointer-events:none}.m-label.lm{fill:#9fb1b8;font-size:20px}.m-label.dam{fill:var(--gen);font-weight:700}
 .locl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;font-weight:500}.locl .ic{color:#3385ff}.locl small{color:var(--mut);font-size:11px;margin-left:auto}
 .ptrow{cursor:pointer}.ptrow span,.pinrow span{display:flex;flex-direction:column}.ptrow small,.pinrow small{color:var(--mut);font-size:12px}.pn{font-weight:500!important;min-width:0!important}
 .area{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;padding:12px}.area>i{flex:none;width:16px;height:5px;border-radius:3px;margin-top:9px}.area>div{display:flex;flex-direction:column}.area small{color:var(--mut);font-size:12px}
-.dot.big{width:14px;height:14px;border-radius:50%;margin-top:4px;flex:none}.ptdetail{border-width:1px}
+.dot.big{width:14px;height:14px;border-radius:50%;margin-top:4px;flex:none}.ptdetail{border-top-width:4px}
 .ptreg{background:rgba(255,214,77,.12);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;margin:6px 0}.ptreg .ic{width:14px;height:14px}
 a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 .pinedit input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px}.pinedit .ic{width:13px;height:13px}
@@ -338,7 +370,6 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 .callrow span{flex:1;display:flex;flex-direction:column}.callrow small{color:var(--mut);font-size:12px}.callrow em{font-style:normal;color:var(--lakeEdge);font-variant-numeric:tabular-nums;white-space:nowrap}
 .kbsub{font-weight:600;margin:8px 0 2px!important;font-size:14px}.kbp{display:flex;flex-direction:column;margin:4px 0!important;font-size:14px}.kbp small,.kb small.m{color:var(--mut);font-size:12px;display:block}
 .tip{display:flex;gap:8px;font-size:14px;margin:4px 0!important}.tip .ic{color:var(--calm);margin-top:2px}.strong{font-weight:600;color:var(--ink)!important}
-#mapbox svg{height:min(440px,70vh);max-height:none}
 .kb p{font-size:14px;margin:6px 0}
 
 /* Unknown and delayed are grey and dashed. No status is green: a measured zero is not an all-clear. */
@@ -354,3 +385,10 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 .tds+.unk{max-width:none!important}svg.bars .na{fill:rgba(174,183,196,.18)}
 
 .wxok{margin:0 0 8px;font-size:13px;color:var(--mut)}.alertban.old{background:#3a2a2e;border:1px dashed #d98a90}.alertban summary em{font-style:normal;font-weight:600;font-size:13px;color:#ffe2a0}.banner a{color:inherit}
+/* Closed water is barred, on the map and in the key. */
+i.bar.closed{background-image:repeating-linear-gradient(90deg,transparent 0 4px,#fffaf0 4px 6px)}.gtop i.bar.closed,.area i.bar.closed,.near i.bar.closed{background-image:repeating-linear-gradient(0deg,transparent 0 5px,#fffaf0 5px 7px)}
+.panel.area small.when{color:var(--text,inherit);opacity:1}
+
+.gps{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.gps span{font-variant-numeric:tabular-nums;font-weight:600;user-select:all;-webkit-user-select:all}.gps small{color:var(--mut)}.gps button{padding:4px 10px;font-size:13px}
+.near.shut{margin:0 0 8px;border-color:#a5283a}.ptdetail:focus{outline:none}.panel.area{cursor:pointer}
+body.mapfull #shut{position:fixed;z-index:51;top:4px;left:4px;right:62px}body.mapfull #shut .near{background:var(--card)}

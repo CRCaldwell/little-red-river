@@ -164,7 +164,7 @@ srv.listen(0, async () => {
     })),
     leftOpen('open-map', '/app/#/r/greers_ferry/map', 375, 900, async (p) => {
       await p.waitForSelector('#mapbox svg');
-      await p.click('#zin'); await p.click('#zin');
+      await p.click('#zin'); await p.click('#zin'); await p.clock.runFor(1000); // the map draws in the next frame, and this clock stands still
       const view = () => p.evaluate(() => { const s = document.querySelector('#mapbox svg'); s.dataset.same ??= Math.random(); return s.dataset.same + s.outerHTML.length + s.getAttribute('viewBox'); });
       const before = await view();
       await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300);
@@ -177,7 +177,7 @@ srv.listen(0, async () => {
       // B2-R06: a spot saved now remembers the refreshed reading, the one in the header.
       await p.click('#pinmode');
       const box = await p.locator('#mapbox').boundingBox();
-      await p.mouse.click(box.x + box.width / 3, box.y + box.height * 0.8);
+      await p.mouse.click(box.x + box.width / 3, box.y + box.height * 0.6);
       const [spot] = await p.evaluate(() => JSON.parse(localStorage.getItem('at.pins.greers_ferry')));
       assert.deepEqual([spot.release, spot.units], [3400, 1]);
       assert.match(await p.locator('#detail').innerText(), /When saved: .*3,400 cfs · 1\.0 units/);
