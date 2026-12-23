@@ -547,10 +547,10 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     }
 
     // Official AGFC maps.
-    val official = m.a("officialMap").objs()
+    val official = m.a("officialMap").objs().filter { it.s("url")?.startsWith("https://") == true }
     if (official.isNotEmpty()) Column(Modifier.fillMaxWidth().panel().padding(16.dp)) {
         official.forEach { o ->
-            Row(Modifier.padding(vertical = 4.dp).clickable { o.s("url")?.takeIf { it.startsWith("https://") }?.let { openUrl(ctx, it) } }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(vertical = 4.dp).clickable { o.s("url")?.let { openUrl(ctx, it) } }, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Description, null, tint = Tw.lakeEdge, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
                 Text(o.s("title") ?: "Official map", color = Tw.lakeEdge, fontSize = 15.sp)
             }

@@ -102,7 +102,7 @@ object RiverChart {
             g?.a("roads")?.objs()?.map { r -> Road(r.s("no") ?: "", r.s("kind") ?: "", r.a("lines").map { line(it) }) } ?: emptyList(),
             g?.a("lanes")?.map { line(it) } ?: emptyList(),
             g?.a("towns")?.objs()?.mapNotNull { t -> pair(t["at"])?.let { Town(t.s("name") ?: "", t.d("off") ?: 0.0, w(it)) } } ?: emptyList(),
-            (m.a("closures").objs() + m.a("areas").objs()).map { Area(it.s("name") ?: "", it.s("kind") ?: "cr", it.d("fromMile") ?: 0.0, it.d("toMile") ?: 0.0, it, along(river, raw(it["line"]))) },
+            (m.a("closures").objs().map { it to true } + m.a("areas").objs().map { it to false }).map { (it, shut) -> Area(it.s("name")?.ifEmpty { null } ?: if (shut) "Closed water" else "Special rules", if (shut) "closed" else it.s("kind") ?: "cr", it.d("fromMile") ?: 0.0, it.d("toMile") ?: 0.0, it, along(river, raw(it["line"]))) },
             pair(m["dam"])?.let { w(it) }, places, places.filter { it.at != null && !(it.shown == "dam" && it.name == main) },
             g?.a("sections")?.objs()?.map { Section(it.s("name") ?: "", it.d("from") ?: 0.0, it.d("to") ?: 0.0) } ?: emptyList(), g?.s("source"),
         )

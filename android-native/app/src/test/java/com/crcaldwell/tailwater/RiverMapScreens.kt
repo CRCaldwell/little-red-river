@@ -107,6 +107,10 @@ class RiverMapScreens {
     }
     @Test @Config(qualifiers = "w820dp-h1180dp-notnight-xhdpi") fun closuresAtTheOtherDams() { open("greers_ferry"); row("No fishing within 100 yards of the dam"); shot("year_greers") }
     @Test @Config(qualifiers = "w820dp-h1180dp-notnight-xhdpi") fun closureAtNorfork() { open("norfork"); row("No fishing within 100 yards of the dam"); shot("year_norfork") }
+    @Test fun winterClosureCloseUp() {
+        open(); row("State Park Trout Dock"); repeat(4) { compose.onNodeWithContentDescription("Zoom in").performClick(); settle() }
+        row("State Park Trout Dock"); shot("closeup")
+    }
     @Test fun directionsOnlyToAPublishedPlaceYouCanDriveTo() {
         open(); row("State Park Trout Dock")
         assert(!has("Directions")); assert(has("No driving directions: this position is our estimate")); assert(has("· approximate"))

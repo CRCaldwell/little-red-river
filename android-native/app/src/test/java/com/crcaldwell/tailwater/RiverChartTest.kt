@@ -87,6 +87,13 @@ class RiverChartTest {
         assertTrue(RiverChart.nextTo(s, year, "12-25").any { it.season != null && it.kind == "closed" })
     }
 
+    @Test fun aDamagedClosureNeitherBreaksTheMapNorLosesItsClosedStatus() {
+        for (bad in listOf("""[null,{"name":"x"}]""", """[{"kind":"cr","line":[null,["a",1]]}]""", """[{"name":null,"line":5}]""")) {
+            val s = RiverChart.scene(JsonObject(feed("norfork") + ("closures" to Json.parseToJsonElement(bad))), setting("norfork"))!!
+            assertTrue(bad, s.areas.any { it.kind == "closed" && it.name.isNotEmpty() })
+        }
+    }
+
     @Test fun midnightOnTheRiver() {
         fun ms(t: String) = RiverChart.untilMidnight(Instant.parse(t))
         assertEquals(1000L, ms("2027-02-01T05:59:59Z")); assertEquals(3_600_000L, ms("2027-02-01T06:00:00Z")); assertEquals(1000L, ms("2026-07-02T04:59:59Z"))

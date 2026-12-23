@@ -141,8 +141,8 @@ fun DrawScope.drawGround(g: Ground, view: RiverChart.View, selected: RiverChart.
         }
         if (g.scene.banks.isNotEmpty()) { stroke(g.banks, ink.shore, 1.4); drawPath(g.banks, ink.water) }
         if (wide < 9 || g.scene.banks.isEmpty()) stroke(g.river, ink.water, line)
-        // Right below a dam the water is wider than the river, and would cover the band: there the closure lies on the water.
-        for ((a, p) in g.areas) if (a.kind == "closed" && a.season == null && a in shown) {
+        // Close in, water wider than the river's usual width would cover the band and look open: there the closure lies on the water too.
+        for ((a, p) in g.areas) if (a.kind == "closed" && a in shown && RiverChart.inSeason(a.season, day) && (a.season == null || wide >= 14)) {
             stroke(p, ink.area("closed"), 9.0, StrokeCap.Butt); stroke(p, ink.bar, 9.0, StrokeCap.Butt, floatArrayOf(3f, 6f))
         }
         for ((p, c, w) in listOf(Triple(g.ar, ink.ar, 1.8), Triple(g.us, ink.us, 2.8))) { stroke(p, ink.halo, w + 2); stroke(p, c, w) }
