@@ -68,7 +68,7 @@ enum FeedWhole {
               every(f["forecast"], { d in FeedCheck.hasDay(d) && written(d, ["p_generate"], chance) && hours(d["hourly_p"], chance) && (d["likely_units"].map { hours($0, atLeast0) } ?? true) }) else { return false }
         // One odd value from the Corps would stay in the history for 30 days, so a negative one here is shown as unknown and
         // does not stop every update until it is gone.
-        guard hourly["columns"]?.array?.map(\.string) == columns,
+        guard hourly["columns"]?.array?.map({ $0.string }) == columns,
               rows.allSatisfy({ r in r.array.map { $0.count == columns.count && time($0[0]) && $0.dropFirst().allSatisfy { $0.isNull || number($0) } } ?? false }) else { return false }
         return written(f, ["regulations", "research", "fly_report", "river_report"]) { $0.object != nil } && f["flies"]?.array != nil && written(f, ["rain_forecast"]) { $0.array != nil }
     }
