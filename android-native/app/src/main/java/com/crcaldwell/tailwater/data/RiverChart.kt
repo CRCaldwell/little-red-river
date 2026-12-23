@@ -90,7 +90,8 @@ object RiverChart {
         val river = if (g != null) line(g["river"]) else raw(m["riverLine"])
         val places = m.a("points").objs().mapIndexed { i, p -> Place(i, p.s("name") ?: "", p.s("type") ?: "landmark", p.d("mile"), p, pair(p["coord"])?.let { w(it) }) }
         val main = m.s("damLabel") ?: "${m.s("name") ?: ""} Dam"
-        fun mouth(name: String) = places.firstOrNull { it.name == "$name mouth" }
+        // A creek with rules of its own (Dry Run Creek) is listed as the place to fish, and a tap on its line opens that entry.
+        fun mouth(name: String) = places.firstOrNull { it.name == "$name mouth" } ?: places.firstOrNull { it.type == "youth" && it.name.startsWith(name) }
         val creeks = if (g != null) g.a("creeks").objs().map { c -> val n = c.s("name") ?: ""; Creek(n, c.d("mile"), c.d("miles"), c.s("side"), line(c["line"]), mouth(n)) }
             else m.o("creeks")?.map { (n, l) -> Creek(n, null, null, null, raw(l), mouth(n)) } ?: emptyList()
         return Scene(
@@ -142,8 +143,14 @@ object RiverChart {
         if (pts.isEmpty()) return View(0.0, 0.0, 0.01)
         val x0 = pts.minOf { it.x }; val x1 = pts.maxOf { it.x }; val y0 = pts.minOf { it.y }; val y1 = pts.maxOf { it.y }
         val px = min(pad, w * .14); val py = min(pad, h * .14)
-        return View((x0 + x1) / 2, (y0 + y1) / 2, min((w - 2 * px) / max(x1 - x0, 400.0), (h - 2 * py) / max(y1 - y0, 400.0)))
+        fun view(r: Double): View { val s = min((w - r - 2 * px) / max(x1 - x0, 400.0), (h - 2 * py) / max(y1 - y0, 400.0)); return View((x0 + x1) / 2 + r / 2 / s, (y0 + y1) / 2, s) }
+        // The map's buttons stand down the right side. When they would cover part of it (Norfork Dam), it is drawn beside them instead.
+        val v = view(0.0)
+        return if (pts.any { (it.x - v.x) * v.s + w / 2 > w - BUTTONS_W - 12 && (it.y - v.y) * v.s + h / 2 < BUTTONS_H }) view(BUTTONS_W - px / 2) else v
     }
+    /** The room the map's buttons take in its upper right corner. */
+    const val BUTTONS_W = 58.0
+    const val BUTTONS_H = 292.0
 
     // ---------- seasons ----------
     /** Today as "MM-DD" on the river, in Central time, wherever the reader is. */
@@ -274,7 +281,10 @@ object RiverChart {
         fun free(b: Box): Boolean {
             if (!(b.x0 >= 4 && b.y0 >= 4 && b.x1 <= w - 4 && b.y1 <= h - 4) || taken.any { hits(b, it) }) return false
             val c = Box(b.x0 + 1, b.y0 + 2, b.x1 - 1, b.y1 - 2)
-            return line.none { hits(c, it) }
+            if (line.any { hits(c, it) }) return false
+            // From far out, names also keep a little air between them.
+            val air = Box(b.x0 - 5, b.y0 - 6, b.x1 + 5, b.y1 + 6)
+            return far || labels.none { l -> l.box != null && hits(air, l.box) }
         }
 
         /** A name beside its symbol: right, left, corners, above, below; then further out with a thin leader. */
@@ -360,8 +370,8 @@ object RiverChart {
 
         // 3. Names, most important first.
         fun label(mk: Marker, force: Boolean = false) { val p = mk.place ?: return; name(p.name, mk.x, mk.y, mk.r, if (mk.kind in MINOR) Font.MINOR else Font.PLACE, Tag(place = p, sel = mk.sel), force) }
-        markers.firstOrNull { it.sel }?.let { label(it, force = true) }
-        markers.firstOrNull { it.kind == "dam" && it.place == null }?.let { name(scene.damLabel, it.x, it.y, it.r, Font.DAM, force = true) }
+        val chosen = markers.firstOrNull { it.sel }; chosen?.let { label(it, force = true) }
+        markers.firstOrNull { it.kind == "dam" && it.place == null }?.let { name(scene.damLabel, it.x, it.y, it.r, Font.DAM, force = chosen == null) }
         // Regulation areas are named before any access point, so a colored band is not left unexplained.
         fun nameArea(a: Area, search: Double): Boolean {
             if (ppm < 30 || a.pts.isEmpty() || (a.toMile - a.fromMile) * ppm < 12) return true   // the 100 yards below a dam are named close in; until then a tap names them
@@ -377,7 +387,9 @@ object RiverChart {
         // Closed water first: of all the names here it is the one that must not be missing.
         areas.filter { it.kind == "closed" }.forEach { nameArea(it, 150.0) }
         areas.filter { it.kind != "closed" && !nameArea(it, 0.0) }.forEach { nameArea(it, 150.0) }
-        val picked = markers.filter { it.place != null && !it.sel }
+        // "Wildcat Shoals" right beside "Wildcat Shoals Access" says the same thing twice: the shoal keeps its symbol, and its name waits until closer in.
+        fun twice(k: Marker) = ppm < CLOSE && (k.kind == "shoal" || k.kind == "landmark") && markers.any { o -> o !== k && o.place != null && o.place.name.startsWith(k.place!!.name.removeSuffix("s")) && hypot(o.x - k.x, o.y - k.y) < 60 }
+        val picked = markers.filter { it.place != null && !it.sel && !twice(it) }
         // Youth water before ramps: its name is a rule, not only a place.
         picked.filter { it.kind == "youth" }.forEach { label(it) }
         picked.filter { it.kind == "dam" || it.kind == "ramp" }.forEach { label(it) }

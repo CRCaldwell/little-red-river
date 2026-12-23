@@ -102,7 +102,7 @@ fun RiverHero(title: String, sub: String?, map: RiverMap?, onBack: () -> Unit, o
         BackCircle(onBack)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp, color = Tw.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp, color = Tw.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrEmpty()) Text(sub, fontSize = 15.sp, color = Tw.mut, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (pill != null) Box(Modifier.padding(top = 8.dp)) { pill() }
         }

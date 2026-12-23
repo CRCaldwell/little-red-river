@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -576,7 +577,8 @@ fun DataTab(f: DamFeed) {
             }
             Box(Modifier.padding(top = 12.dp).heightIn(max = 600.dp).horizontalScroll(rememberScrollState())) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    val widths = listOf(118.dp, 52.dp, 72.dp, 52.dp, 66.dp, 62.dp)
+                    val k = LocalDensity.current.fontScale.coerceAtLeast(1f)   // "Dec 23, 12:00 PM" must fit whole: without AM or PM, noon and midnight look the same
+                    val widths = listOf(138.dp, 52.dp, 72.dp, 52.dp, 66.dp, 62.dp).map { it * k }
                     Row(Modifier.background(Color(0xFF1A1F2A))) {
                         listOf("Hour", "MWh", "Turb cfs", "Spill", "Lake ft", "TW ft").forEachIndexed { i, h ->
                             Text(h, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tw.mut, textAlign = if (i == 0) TextAlign.Start else TextAlign.End, modifier = Modifier.width(widths[i]).padding(horizontal = 8.dp, vertical = 5.dp))
