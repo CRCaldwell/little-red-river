@@ -16,10 +16,8 @@ struct RiverDisplayView: View {
             TVTheme.bg.ignoresSafeArea()
             if let f = store.feeds[damId] {
                 content(f)
-            } else if case .failed(let msg) = store.state {
-                Text("Generation status unknown\n\(DamFeed.unknownNote)\n\(msg)").font(.title2).foregroundStyle(TVTheme.muted).multilineTextAlignment(.center)
             } else if store.attempted.contains(damId) {
-                Text("Generation status unknown\n\(DamFeed.unknownNote)").font(.title2).foregroundStyle(RiverPalette.warnInk).multilineTextAlignment(.center)
+                unavailable
             } else {
                 ProgressView("Loading river data…")
             }
@@ -33,31 +31,48 @@ struct RiverDisplayView: View {
         }
     }
 
+    /// A river whose file could not be read: named, with nothing known about it and nothing left over from another river.
+    private var unavailable: some View {
+        VStack(alignment: .leading, spacing: 36) {
+            header
+            Label(GenStatus.unknown.label, systemImage: GenStatus.unknown.symbol)
+                .font(.system(size: 76, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(GenStatus.unknown.color)
+            Text(DamFeed.unknownNote).font(.title3).foregroundStyle(RiverPalette.warnInk)
+            Text("Total release, schedule and forecast unavailable.").font(.title3).foregroundStyle(TVTheme.muted)
+            if case .failed(let msg) = store.state { Text(msg).font(.title3).foregroundStyle(TVTheme.muted) }
+            Spacer(minLength: 0)
+        }
+        .padding(60)
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(FeedCheck.identity[damId]?["name"] ?? store.feeds[damId]?.dam.name ?? damId) Dam").font(.system(size: 64, weight: .bold))
+                Text(FeedCheck.identity[damId]?["river"] ?? store.feeds[damId]?.dam.river ?? "").font(.title3).foregroundStyle(TVTheme.muted)
+            }
+            Spacer(minLength: 40)
+            // Our own river map (USGS outline, C&R areas in red, access points as dots).
+            if let map = RiverMap.load(damId) {
+                RiverMapCanvas(map: map, labels: false, markerSize: 10)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 124)
+                    .background(TVTheme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 20))
+            }
+            Spacer(minLength: 40)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(clock.formatted(date: .omitted, time: .shortened)).font(.system(size: 64, weight: .semibold).monospacedDigit())
+                Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(TVTheme.muted)
+            }
+        }
+    }
+
     private func content(_ f: DamFeed) -> some View {
         let c = f.current
         let now = store.now, rel = f.releaseInfo(now: now)
         let today = Dates.add(0, to: now), tomorrow = Dates.add(1, to: now)
         return VStack(alignment: .leading, spacing: 22) {
-            // header
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(f.dam.name) Dam").font(.system(size: 64, weight: .bold))
-                    Text(f.dam.river).font(.title3).foregroundStyle(TVTheme.muted)
-                }
-                Spacer(minLength: 40)
-                // Our own river map (USGS outline, C&R areas in red, access points as dots).
-                if let map = RiverMap.load(damId) {
-                    RiverMapCanvas(map: map, labels: false, markerSize: 10)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 124)
-                        .background(TVTheme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 20))
-                }
-                Spacer(minLength: 40)
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(clock.formatted(date: .omitted, time: .shortened)).font(.system(size: 64, weight: .semibold).monospacedDigit())
-                    Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(TVTheme.muted)
-                }
-            }
+            header
 
             HStack(alignment: .top, spacing: 36) {
                 VStack(alignment: .leading, spacing: 28) {

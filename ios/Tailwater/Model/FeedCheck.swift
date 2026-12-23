@@ -153,7 +153,7 @@ enum FeedCheck {
     private static let dam: Set = ["id", "name", "river", "units", "unit_mw", "unit_cfs", "top_conservation_ft"]
     private static let day: Set = ["date", "scheduled_mw", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh"]
     /// As in backend/dams.json.
-    private static let identity = [
+    static let identity = [
         "greers_ferry": ["name": "Greers Ferry", "river": "Little Red River"],
         "bull_shoals": ["name": "Bull Shoals", "river": "White River"],
         "norfork": ["name": "Norfork", "river": "North Fork River"],

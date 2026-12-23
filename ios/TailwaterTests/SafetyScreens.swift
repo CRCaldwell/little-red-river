@@ -80,16 +80,23 @@ final class SafetyScreens: XCTestCase {
         expect(try words(RiverCard(id: id, feed: s.feeds[id]), s, "home, refreshed"), has: ["No generation observed", "Observed: 4:00 PM"], never: ["Generation status unknown"])
     }
 
-    /// A store after its real refresh of one river, served the named case and nothing else. The saved copy on this Mac is
-    /// set aside meanwhile and put back.
+    /// A store after its real refresh of one river, served the named case and nothing else.
     private func refreshed(_ name: String) async throws -> (FeedStore, String) {
         let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == name }, name)
         let now = try XCTUnwrap(Dates.time(c.now))
         Dates.now = { now }
-        let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(c.id).json")
+        let s = FeedStore()
+        try await refresh(s, c.id, serving: Data(c.feed.utf8))
+        return (s, c.id)
+    }
+
+    /// The app's own refresh of one river, with a simulated server that has only this file, or none at all. The saved copy
+    /// on this Mac is set aside meanwhile and put back.
+    private func refresh(_ s: FeedStore, _ id: String, serving file: Data?) async throws {
+        let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(id).json")
         let before = try? Data(contentsOf: saved)
         try? FileManager.default.removeItem(at: saved)
-        SimulatedServer.files = ["\(c.id).json": Data(c.feed.utf8)]
+        SimulatedServer.files = file.map { ["\(id).json": $0] } ?? [:]
         SimulatedServer.served = []
         URLProtocol.registerClass(SimulatedServer.self)
         defer {
@@ -97,10 +104,8 @@ final class SafetyScreens: XCTestCase {
             try? FileManager.default.removeItem(at: saved)
             try? before?.write(to: saved)
         }
-        let s = FeedStore()
-        await s.refresh(dam: c.id)
-        XCTAssertTrue(SimulatedServer.served.contains("\(c.id).json"), "the simulated file was never read")
-        return (s, c.id)
+        await s.refresh(dam: id)
+        XCTAssertEqual(SimulatedServer.served.contains("\(id).json"), file != nil, "the simulated file was never read")
     }
 
     func testOldReadingIsDelayed() throws {
@@ -198,6 +203,32 @@ final class SafetyScreens: XCTestCase {
         expect(try tv("stale zero"), has: ["Data delayed", "last readings received"], never: ["No generation observed"])
         expect(try tv("no generation: turbine null, spillway 10000, total null"), has: ["Water is being released without generation", "Total release unavailable"])
         expect(try tv("no schedule or forecast"), has: ["schedule and forecast unavailable"], never: ["No generation scheduled"])
+    }
+
+    /// S-02 on the Apple TV: one open screen. Greers Ferry loads, Bull Shoals fails, the screen moves to Bull Shoals, and
+    /// then Bull Shoals arrives.
+    func testAppleTVShowsNothingOfThePreviousRiver() async throws {
+        let before = UserDefaults.standard.string(forKey: "tv.damId")
+        defer { UserDefaults.standard.set(before, forKey: "tv.damId") }
+        UserDefaults.standard.set("greers_ferry", forKey: "tv.damId")
+        let (s, _) = try await refreshed("fresh zero")
+        try await refresh(s, "bull_shoals", serving: nil)
+        let tv = screen(RiverDisplayView().frame(height: 1080), s, width: 1920)
+        expect(try read(tv, "tv switch 1, Greers Ferry"), has: ["Greers Ferry", "No generation observed", "20 cfs"], never: ["Bull Shoals"])
+
+        UserDefaults.standard.set("bull_shoals", forKey: "tv.damId")
+        for _ in 0..<5 { try await Task.sleep(for: .milliseconds(20)) }
+        expect(try read(tv, "tv switch 2, Bull Shoals failed"), has: ["Bull Shoals", "White River", "Generation status unknown", "Total release, schedule and forecast unavailable"],
+               never: ["Greers Ferry", "Little Red", "20 cfs", "No generation observed", "Observed:"])
+
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.id == "bull_shoals" })
+        var f = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(c.feed.utf8)) as? [String: Any])
+        var now = try XCTUnwrap(f["current"] as? [String: Any])
+        for (k, v) in ["turbine_cfs": 670, "spill_cfs": 0, "release_cfs": 670] { now[k] = v }
+        now["release_source"] = "reported"
+        f["current"] = now
+        try await refresh(s, "bull_shoals", serving: try JSONSerialization.data(withJSONObject: f))
+        expect(try read(tv, "tv switch 3, Bull Shoals loaded"), has: ["Bull Shoals", "670 cfs"], never: ["Greers Ferry", "Little Red", "Generation status unknown"])
     }
     #endif
 
