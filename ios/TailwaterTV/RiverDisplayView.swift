@@ -42,7 +42,8 @@ struct RiverDisplayView: View {
             if case .failed(let msg) = store.state { Text(msg).font(.title3).foregroundStyle(TVTheme.muted) }
             Spacer(minLength: 0)
         }
-        .padding(60)
+        .padding(.horizontal, 80)
+        .padding(.vertical, 32)
     }
 
     private var header: some View {
