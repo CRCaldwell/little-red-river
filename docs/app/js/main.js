@@ -6,7 +6,7 @@ import { outline } from './map.js';
 import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
 import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
 import { fishingTab, regulationsTab, guidesTab, knowBeforeYouGo, researchTab } from './fishing.js';
-import { mapTab, stopLocation } from './maptab.js';
+import { mapTab, loadGround, stopLocation } from './maptab.js';
 import { startRadar, stopRadar } from './radar.js';
 
 const app = document.getElementById('app');
@@ -189,10 +189,10 @@ async function river(seq, id, tab) {
 }
 
 /** Maps tab, in the Apple apps' order: map, your location, Know before you go, then the rest. */
-async function mapWithSafety(el, m, id, seq, getFeed) {
-  const kbyg = await knowBeforeYouGo(id);
+async function mapWithSafety(el, m, id, seq, getFeed, regs) {
+  const [kbyg, ground] = await Promise.all([knowBeforeYouGo(id), loadGround(id)]);
   if (seq !== renderSeq) return;
-  mapTab(el, m, id, { getFeed, kbyg });
+  mapTab(el, m, id, { getFeed, regs, ground, kbyg });
 }
 
 // ---------- Ouachita / Spring River (no generation schedule) ----------

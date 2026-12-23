@@ -1,9 +1,8 @@
-// River maps drawn from the feed's maps/<id>.json (USGS NHD geometry + sourced points), as SVG.
-import { esc } from './util.js';
+// Names, colours and symbols shared by the river map, its key and its lists, and the small outline on the home cards.
 
-export const POINT_LABEL = { ramp: 'Boat ramp', walkin: 'Walk-in access', shoal: 'Shoal', youth: 'Youth fishing area', dock: 'Trout dock', lodge: 'Lodging', landmark: 'Landmark' };
-export const POINT_COLOR = { ramp: '#f2f2f2', walkin: '#bfe6ff', shoal: '#8cd9cc', youth: '#ffd64d', dock: '#e0c28a', lodge: '#e0c28a', landmark: '#9fb1b8' };
-export const AREA_COLOR = { cr: '#f25c66', seasonal: '#fa9e4d', special: '#ba85f2' };
+export const POINT_LABEL = { ramp: 'Boat ramp', walkin: 'Walk-in access', shoal: 'Shoal', youth: 'Youth fishing area', dock: 'Trout dock', lodge: 'Lodging', landmark: 'Landmark', dam: 'Dam' };
+export const POINT_COLOR = { ramp: '#24506b', walkin: '#a4372a', shoal: '#2f8f86', youth: '#b67a00', dock: '#7a5a2b', lodge: '#7a5a2b', landmark: '#6b6455', creek: '#4f93a8', dam: '#3a352c' };
+export const AREA_COLOR = { cr: '#d63f4c', seasonal: '#e8862a', special: '#8a55c8' };
 export const AREA_LABEL = { cr: 'Catch-and-release', seasonal: 'Seasonal catch-and-release', special: 'Special regulations' };
 
 export function projection(bbox, w, h, pad = 0) {
@@ -26,48 +25,25 @@ export function outline(m, w = 220, h = 120) {
   return `<svg viewBox="0 0 ${w} ${h}" class="outline" aria-hidden="true">${lake}<path d="${p.line(m.riverLine || [])}" class="o-river"/>${dam ? `<circle cx="${dam[0].toFixed(1)}" cy="${dam[1].toFixed(1)}" r="4" class="o-dam"/>` : ''}</svg>`;
 }
 
-/** Full map. Returns SVG markup; points carry data-i for the tap handler. Extra layers: you (lon,lat) and pins. */
-export function riverMap(m, { you = null, pins = [], w = 1000, h = 700 } = {}) {
-  const p = projection(m.mapBbox || m.bbox, w, h, 24);
-  const parts = [];
-  for (const poly of m.lake || []) parts.push(`<path d="${p.line(poly, true)}" class="m-lake"/>`);
-  for (const [, line] of Object.entries(m.creeks || {})) parts.push(`<path d="${p.line(line)}" class="m-creek"/>`);
-  parts.push(`<path d="${p.line(m.riverLine || [])}" class="m-river-edge"/><path d="${p.line(m.riverLine || [])}" class="m-river"/>`);
-  for (const a of m.areas || []) if (a.line?.length) parts.push(`<path d="${p.line(a.line)}" class="m-area" stroke="${AREA_COLOR[a.kind] || '#f25c66'}"/>`);
-  if (m.dam) { const [x, y] = p.pt(m.dam); parts.push(`<rect x="${(x - 9).toFixed(1)}" y="${(y - 9).toFixed(1)}" width="18" height="18" rx="4" class="m-dam"/>`); }
-  (m.points || []).forEach((pt, i) => {
-    if (!pt.coord) return;
-    const [x, y] = p.pt(pt.coord);
-    parts.push(`<g class="m-pt" data-i="${i}" tabindex="0" role="button" aria-label="${esc(pt.name)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" class="hit"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pt.type === 'landmark' ? 4.5 : 7}" fill="${POINT_COLOR[pt.type] || '#fff'}" class="dot"/></g>`);
-  });
-  // Labels: greedy placement, right of the dot then left; skipped where they would overlap (like the Apple apps).
-  const boxes = [];
-  const fs = 22;
-  const tryPlace = (x, y, text, cls) => {
-    const tw = text.length * fs * 0.52, th = fs * 1.1;
-    for (const [lx, anchor] of [[x + 12, 'start'], [x - 12, 'end']]) {
-      const bx = anchor === 'start' ? lx : lx - tw, b = [bx, y - th / 2, bx + tw, y + th / 2];
-      if (b[0] < 0 || b[2] > w || boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
-      boxes.push(b);
-      parts.push(`<text x="${lx.toFixed(1)}" y="${(y + fs * 0.35).toFixed(1)}" text-anchor="${anchor}" class="m-label ${cls}">${esc(text)}</text>`);
-      return;
-    }
-  };
-  if (m.dam) { const [x, y] = p.pt(m.dam); tryPlace(x, y, m.damLabel || `${m.name} Dam`, 'dam'); }
-  (m.points || []).filter((pt) => pt.coord).sort((a, b) => (a.type === 'landmark') - (b.type === 'landmark')).forEach((pt) => { const [x, y] = p.pt(pt.coord); tryPlace(x, y, pt.name, pt.type === 'landmark' ? 'lm' : ''); });
-  pins.forEach((pin, i) => {
-    const [x, y] = p.pt([pin.lon, pin.lat]);
-    parts.push(`<g class="m-pin" data-pin="${i}" tabindex="0" role="button" aria-label="${esc(pin.name)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" class="hit"/><path d="M${x.toFixed(1)},${y.toFixed(1)} l-7,-14 a8,8 0 1,1 14,0 z" class="pin"/></g>`);
-  });
-  if (you) {
-    const [x, y] = p.pt([you.lon, you.lat]);
-    parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="16" class="m-you-halo"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" class="m-you"/>`);
-  }
-  return { svg: `<svg viewBox="0 0 ${w} ${h}" class="rivermap" role="img" aria-label="${esc(m.river)} map">${parts.join('')}</svg>`, proj: p, w, h };
+/** The dot in front of a place in lists and cards: the same badge the map uses. */
+export function badge(type, size = 22) {
+  return `<svg class="badge" width="${size}" height="${size}" viewBox="-12 -12 24 24" aria-hidden="true">${symbol(type)}</svg>`;
 }
-
-/** Inverse projection for long-press "save a spot here". */
-export function unproject(p, x, y) {
-  const [x0, , , y1] = p.bbox;
-  return { lon: x0 + (x - p.ox) / (p.k * p.scale), lat: y1 - (y - p.oy) / p.scale };
+/** One map symbol around 0,0, about 22 across. Access is a filled badge, water features are plain shapes. */
+export function symbol(type) {
+  const c = POINT_COLOR[type] || POINT_COLOR.landmark, g = GLYPH[type];
+  if (type === 'dam') return `<rect x="-10" y="-6" width="20" height="12" rx="2" fill="#3a352c" stroke="#fffaf0" stroke-width="1.5"/><path d="M-6-6v12M-2-6v12M2-6v12M6-6v12" stroke="#fffaf0" stroke-width="1"/>`;
+  if (type === 'shoal') return `<path d="M0-7L7 0L0 7L-7 0Z" fill="${c}" stroke="#fffaf0" stroke-width="1.6"/>`;
+  if (type === 'landmark') return `<circle r="4" fill="#fffaf0" stroke="${c}" stroke-width="2"/>`;
+  if (type === 'creek') return `<path d="M-10 6C-6-2-3 7 1-1S7-5 10-8" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`;
+  const shape = type === 'walkin' ? '<path d="M0-11.5L11.5 9.5H-11.5Z" stroke-linejoin="round"' : type === 'dock' || type === 'lodge' ? '<rect x="-10" y="-10" width="20" height="20" rx="4"' : '<circle r="10.5"';
+  return `${shape} fill="${c}" stroke="#fffaf0" stroke-width="1.6"/>${g || ''}`;
 }
+const w = 'fill="none" stroke="#fffaf0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+const GLYPH = {
+  ramp: `<path d="M-6 2.2H6L4 5.6H-4ZM-.6 0V-6L4 0Z" fill="#fffaf0"/>`,
+  walkin: `<circle cy="-3.2" r="1.7" fill="#fffaf0"/><path d="M0-1V3L-2.4 7M0 3L2.4 7M-2.8 1.6L0-.4L2.8 1.6" ${w}/>`,
+  dock: `<path d="M-6-2.5H6M-4-2.5V5M0-2.5V5M4-2.5V5" ${w}/>`,
+  lodge: `<path d="M-6 5V-4M-6 2H6V5M6 2V0Q6-1.5 4-1.5H-2V2" ${w}/>`,
+  youth: `<path d="M0-6.6L1.9-2.3L6.5-1.9L3 1.1L4.1 5.7L0 3.2L-4.1 5.7L-3 1.1L-6.5-1.9L-1.9-2.3Z" fill="#fffaf0"/>`,
+};
