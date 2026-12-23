@@ -243,7 +243,8 @@ struct TroutWaterView: View {
             .padding(.horizontal).padding(.top, 8)
 
             ScrollView {
-                Group {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    SafetyCard()
                     switch tab {
                     case .now: TroutNowView(id: id)
                     case .weather: WeatherView(damId: id)

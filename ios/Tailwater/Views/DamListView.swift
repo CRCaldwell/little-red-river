@@ -21,6 +21,7 @@ struct DamListView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.m) {
                         HomeHeader(showAbout: $showAbout)
+                        SafetyCard()
                         if case .failed(let msg) = store.state {
                             Label(msg, systemImage: "wifi.exclamationmark")
                                 .font(.footnote).foregroundStyle(Theme.muted)
@@ -280,7 +281,7 @@ struct RiverCard: View {
                     VStack(alignment: .leading, spacing: 5) {
                         StatusChip(status: status)
                         if let feed { ReadingLines(feed: feed, now: now) }
-                        else { WarnText("\(DamFeed.unknownNote) Release and schedule unavailable.") }
+                        else { UnsureText("\(DamFeed.unknownNote) Release and schedule unavailable.") }
                     }
                     .frame(maxWidth: textMax, alignment: .leading)
                 }
@@ -358,6 +359,30 @@ struct WarnText: View {
     }
 }
 
+/// Old or missing readings get a larger warning than the other notes.
+struct UnsureText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(RiverPalette.statusSoon.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+/// The safety warning, on every screen with flow or generation.
+struct SafetyCard: View {
+    var body: some View {
+        Text(DamFeed.safetyNote).font(.footnote.weight(.semibold)).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
+            .background(RiverPalette.statusSoon.opacity(0.12))
+            .overlay(alignment: .leading) { Rectangle().fill(RiverPalette.statusSoon).frame(width: 4) }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(RiverPalette.statusSoon.opacity(0.35), lineWidth: 1))
+    }
+}
+
 /// The same, as a card across the top of a screen.
 struct WarnCard: View {
     let text: String
@@ -380,7 +405,9 @@ struct ReadingLines: View {
     var body: some View {
         let seen = feed.observedText(now: now), caution = feed.caution(now: now)
         if !seen.isEmpty { Text(seen).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
-        if showCaution && !caution.isEmpty { WarnText(caution) }
+        if showCaution && !caution.isEmpty {
+            if feed.genStatus(now: now).unsure { UnsureText(caution) } else { WarnText(caution) }
+        }
     }
 }
 

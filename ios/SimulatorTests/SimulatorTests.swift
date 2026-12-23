@@ -133,6 +133,14 @@ final class SimulatorTests: XCTestCase {
         while !missing(text).isEmpty && Date() < end { sleep(1); text = words(r) }
         picture(shot)
         XCTAssertEqual(missing(text), [], "not on the screen: \(text)", line: line)
+        // W-02: the safety warning is on every screen, whatever the reading says. It is the only place that may say "safe".
+        let warning = "Generation and river levels can change without notice. This app does not establish that it is safe to enter the river."
+        #if os(iOS)
+        XCTAssertTrue(visible().contains(warning), "no safety warning: \(visible())", line: line)
+        #else
+        XCTAssertTrue(text.contains(warning), "no safety warning: \(text)", line: line)
+        #endif
+        text = text.replacingOccurrences(of: warning, with: "")
         for n in never + ["Not generating", "Minimum flow only", "safe"] {
             for one in n.split(separator: "|") { XCTAssertFalse(text.localizedCaseInsensitiveContains(one), "\"\(one)\" in: \(text)", line: line) }
         }

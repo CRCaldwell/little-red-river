@@ -23,6 +23,8 @@ struct WatchHomeView: View {
                         }
                     }
                 }
+                // First, so it is on the screen with the reading and in every state.
+                Section { Text(DamFeed.safetyNote).font(.caption2.weight(.semibold)).foregroundStyle(RiverPalette.warnInk) }
                 if let f = store.feeds[damId] {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
@@ -35,7 +37,7 @@ struct WatchHomeView: View {
                                 .font(.headline)
                                 .foregroundStyle(st.color)
                             if !seen.isEmpty { Text(seen).font(.caption2).foregroundStyle(.secondary) }
-                            if !caution.isEmpty { Text(caution).font(.caption).foregroundStyle(RiverPalette.warnInk) }
+                            if !caution.isEmpty { Text(caution).font(st.unsure ? .footnote.bold() : .caption).foregroundStyle(RiverPalette.warnInk) }
                             if let cfs = rel.cfs {
                                 Text("\(Dates.whole(cfs)) cfs release").font(.title3.monospacedDigit())
                                 if !rel.sub.isEmpty { Text(rel.sub).font(.caption2).foregroundStyle(.secondary) }
@@ -73,7 +75,7 @@ struct WatchHomeView: View {
                 } else if store.attempted.contains(damId) {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(GenStatus.unknown.label, systemImage: GenStatus.unknown.symbol).font(.headline)
-                        Text(DamFeed.unknownNote).font(.caption).foregroundStyle(RiverPalette.warnInk)
+                        Text(DamFeed.unknownNote).font(.footnote.bold()).foregroundStyle(RiverPalette.warnInk)
                         if case .failed(let msg) = store.state { Text(msg).font(.caption2).foregroundStyle(.secondary) }
                     }
                 } else {

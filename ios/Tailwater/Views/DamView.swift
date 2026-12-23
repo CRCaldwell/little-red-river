@@ -60,7 +60,10 @@ struct DamView: View {
 
             if let feed = store.feeds[damId] {
                 ScrollView {
-                    Group {
+                    VStack(alignment: .leading, spacing: Spacing.m) {
+                        SafetyCard()
+                        // The Now tab has its own banner for old and missing readings.
+                        if tab != .now && feed.genStatus(now: store.now).unsure { WarnCard("\(feed.genStatus(now: store.now).label). \(feed.caution(now: store.now))") }
                         switch tab {
                         case .now:
                             NowView(feed: feed, damId: damId)
@@ -79,9 +82,10 @@ struct DamView: View {
                 }
                 .refreshable { await store.refresh(dam: damId) }
             } else {
+                SafetyCard().padding()
                 Spacer()
                 if store.attempted.contains(damId) {
-                    WarnText("Data unavailable. \(DamFeed.unknownNote)").padding()
+                    UnsureText("Data unavailable. \(DamFeed.unknownNote)").padding()
                     Button("Try again") { Task { await store.refresh(dam: damId) } }
                 } else {
                     ProgressView("Loading \(title)…")

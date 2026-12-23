@@ -19,7 +19,7 @@ struct RiverDisplayView: View {
             } else if store.attempted.contains(damId) {
                 unavailable
             } else {
-                ProgressView("Loading river data…")
+                VStack(spacing: 36) { safety; ProgressView("Loading river data…") }.padding(80)
             }
         }
         .onReceive(timer) { clock = $0 }
@@ -35,6 +35,7 @@ struct RiverDisplayView: View {
     private var unavailable: some View {
         VStack(alignment: .leading, spacing: 36) {
             header
+            safety
             Label(GenStatus.unknown.label, systemImage: GenStatus.unknown.symbol)
                 .font(.system(size: 76, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(GenStatus.unknown.color)
             Text(DamFeed.unknownNote).font(.title3).foregroundStyle(RiverPalette.warnInk)
@@ -44,6 +45,15 @@ struct RiverDisplayView: View {
         }
         .padding(.horizontal, 80)
         .padding(.vertical, 32)
+    }
+
+    /// The safety warning, in every state.
+    private var safety: some View {
+        Text(DamFeed.safetyNote).font(.system(size: 28, weight: .semibold)).foregroundStyle(RiverPalette.warnInk)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, 10)
+            .background(RiverPalette.statusSoon.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var header: some View {
@@ -72,8 +82,9 @@ struct RiverDisplayView: View {
         let c = f.current
         let now = store.now, rel = f.releaseInfo(now: now)
         let today = Dates.add(0, to: now), tomorrow = Dates.add(1, to: now)
-        return VStack(alignment: .leading, spacing: 22) {
+        return VStack(alignment: .leading, spacing: 18) {
             header
+            safety
 
             HStack(alignment: .top, spacing: 36) {
                 VStack(alignment: .leading, spacing: 28) {
@@ -86,7 +97,7 @@ struct RiverDisplayView: View {
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(st.color)
                         if !seen.isEmpty { Text(seen).font(.title3).foregroundStyle(TVTheme.muted) }
-                        if !caution.isEmpty { Text(caution).font(.title3).foregroundStyle(RiverPalette.warnInk) }
+                        if !caution.isEmpty { Text(caution).font(st.unsure ? .title3.bold() : .title3).foregroundStyle(RiverPalette.warnInk) }
                         Grid(alignment: .leading, horizontalSpacing: 48, verticalSpacing: 20) {
                             GridRow {
                                 TVStat("Generation", c.genMwh.map { "\(Int($0.rounded()))" }, "MWh")

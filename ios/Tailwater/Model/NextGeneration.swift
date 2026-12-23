@@ -84,6 +84,8 @@ struct NextGen: Equatable {
 struct ReleaseInfo { let cfs: Double?, sub: String, parts: String, anyKnown: Bool }
 
 extension DamFeed {
+    /// Stands beside flow and generation in every state, also while loading and after a failure (R1 W-02).
+    static let safetyNote = "Generation and river levels can change without notice. This app does not establish that it is safe to enter the river."
     static let unknownNote = "Current water conditions cannot be verified."
 
     /// Next stretch of generation, looking 7 days ahead: SWPA's schedule when posted, otherwise our forecast.

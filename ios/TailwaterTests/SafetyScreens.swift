@@ -73,6 +73,7 @@ final class SafetyScreens: XCTestCase {
 
     private func expect(_ text: String, has: [String], never: [String] = [], line: UInt = #line) {
         for h in has { XCTAssertTrue(text.localizedCaseInsensitiveContains(h), "missing \"\(h)\" in: \(text)", line: line) }
+        let text = text.replacingOccurrences(of: "safe to enter the river", with: "", options: .caseInsensitive) // the safety warning itself
         for n in never + ["Not generating", "Minimum flow only", "safe"] { XCTAssertFalse(text.localizedCaseInsensitiveContains(n), "\"\(n)\" in: \(text)", line: line) }
     }
 

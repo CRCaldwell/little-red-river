@@ -188,6 +188,9 @@ enum FeedCheck {
 enum GenStatus: String, CaseIterable {
     case on, low, release, due, soon, off, delayed, unknown
 
+    /// Nothing is known about the water now: the reading is missing or too old.
+    var unsure: Bool { self == .unknown || self == .delayed }
+
     var label: String {
         switch self {
         case .on: return "Generating"
