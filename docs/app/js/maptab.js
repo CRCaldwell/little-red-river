@@ -94,7 +94,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     view.y = Math.max(Math.min(...ys) - 1500, Math.min(Math.max(...ys) + 1500, view.y));
   }
   // Paper by day; the same map on slate when the device is in dark mode.
-  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const dark = globalThis.matchMedia?.('(prefers-color-scheme: dark)') || {};
   const tone = () => (dark.matches ? { ink: NIGHT, areaColor: AREA_NIGHT } : { ink: INK, areaColor: AREA_COLOR });
   dark.onchange = () => { if (canvas.isConnected) draw(); };
   const n1 = (v) => v.toFixed(1);
