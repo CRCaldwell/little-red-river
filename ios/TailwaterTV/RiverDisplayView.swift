@@ -38,13 +38,14 @@ struct RiverDisplayView: View {
             safety
             Label(GenStatus.unknown.label, systemImage: GenStatus.unknown.symbol)
                 .font(.system(size: 76, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(GenStatus.unknown.color)
-            Text(DamFeed.unknownNote).font(.title3).foregroundStyle(RiverPalette.warnInk)
-            Text("Total release, schedule and forecast unavailable.").font(.title3).foregroundStyle(TVTheme.muted)
-            if case .failed(let msg) = store.state { Text(msg).font(.title3).foregroundStyle(TVTheme.muted) }
+            Text(DamFeed.unknownNote).font(.tvText).foregroundStyle(RiverPalette.warnInk)
+            Text("Total release, schedule and forecast unavailable.").font(.tvText).foregroundStyle(TVTheme.muted)
+            if case .failed(let msg) = store.state { Text(msg).font(.tvText).foregroundStyle(TVTheme.muted) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 80)
-        .padding(.vertical, 32)
+        .padding(.vertical, 44)
+        .ignoresSafeArea()   // these are the margins; the Apple TV's own would be added to them
     }
 
     /// The safety warning, in every state.
@@ -59,22 +60,25 @@ struct RiverDisplayView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(FeedCheck.identity[damId]?["name"] ?? store.feeds[damId]?.dam.name ?? damId) Dam").font(.system(size: 64, weight: .bold))
-                Text(FeedCheck.identity[damId]?["river"] ?? store.feeds[damId]?.dam.river ?? "").font(.title3).foregroundStyle(TVTheme.muted)
+                Text("\(FeedCheck.identity[damId]?["name"] ?? store.feeds[damId]?.dam.name ?? damId) Dam").font(.system(size: 52, weight: .bold))
+                Text(FeedCheck.identity[damId]?["river"] ?? store.feeds[damId]?.dam.river ?? "").font(.tvText).foregroundStyle(TVTheme.muted)
             }
+            .lineLimit(1).fixedSize()
             Spacer(minLength: 40)
             // Our own river map (USGS outline, C&R areas in red, access points as dots).
             if let map = RiverMap.load(damId) {
                 RiverMapCanvas(map: map, labels: false, markerSize: 10)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 124)
-                    .background(TVTheme.card.opacity(0.6), in: RoundedRectangle(cornerRadius: 20))
+                    .frame(height: 100)
+                    .background(TVTheme.card.opacity(0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))   // the lake is larger than the box
             }
             Spacer(minLength: 40)
             VStack(alignment: .trailing, spacing: 4) {
-                Text(clock.formatted(date: .omitted, time: .shortened)).font(.system(size: 64, weight: .semibold).monospacedDigit())
-                Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(TVTheme.muted)
+                Text(clock.formatted(date: .omitted, time: .shortened)).font(.system(size: 52, weight: .semibold).monospacedDigit())
+                Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.tvText).foregroundStyle(TVTheme.muted)
             }
+            .lineLimit(1).fixedSize()
         }
     }
 
@@ -87,18 +91,18 @@ struct RiverDisplayView: View {
             safety
 
             HStack(alignment: .top, spacing: 36) {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 18) {
                     // right now
-                    VStack(alignment: .leading, spacing: 24) {
-                        Text("Right now").font(.title3).foregroundStyle(TVTheme.muted)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Right now").font(.tvText).foregroundStyle(TVTheme.muted)
                         let st = f.genStatus(now: now), seen = f.observedText(now: now), caution = f.caution(now: now)
                         Label(st.label, systemImage: st.symbol)
-                            .font(.system(size: 76, weight: .heavy))
+                            .font(.system(size: 64, weight: .heavy))
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(st.color)
-                        if !seen.isEmpty { Text(seen).font(.title3).foregroundStyle(TVTheme.muted) }
-                        if !caution.isEmpty { Text(caution).font(st.unsure ? .title3.bold() : .title3).foregroundStyle(RiverPalette.warnInk) }
-                        Grid(alignment: .leading, horizontalSpacing: 48, verticalSpacing: 20) {
+                        if !seen.isEmpty { Text(seen).font(.tvText).foregroundStyle(TVTheme.muted) }
+                        if !caution.isEmpty { Text(caution).font(st.unsure ? .tvText.bold() : .tvText).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true) }
+                        Grid(alignment: .leading, horizontalSpacing: 110, verticalSpacing: 20) {
                             GridRow {
                                 TVStat("Generation", c.genMwh.map { "\(Int($0.rounded()))" }, "MWh")
                                 TVStat("Units", c.unitsEquiv.map { String(format: "%.1f", $0) }, f.dam.unitsText)
@@ -110,28 +114,28 @@ struct RiverDisplayView: View {
                                 TVStat("Tailwater", c.tailwaterFt.map { String(format: "%.2f", $0) }, "ft")
                             }
                         }
-                        if rel.cfs == nil && rel.anyKnown { Text(rel.parts).font(.callout).foregroundStyle(TVTheme.muted) }
+                        if rel.cfs == nil && rel.anyKnown { Text(rel.parts).font(.tvNote).foregroundStyle(TVTheme.muted) }
                     }
-                    .padding(36)
+                    .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
                 // today, hour by hour
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
                     let hours = f.dayHours(today, now: now)
                     let sched = f.scheduledMw(today)
-                    Text(todayTitle(sched, hours)).font(.title3).foregroundStyle(TVTheme.muted)
+                    Text(todayTitle(sched, hours)).font(.tvText).foregroundStyle(TVTheme.muted)
                     oldSchedule(f, today)
                     Text(sched != nil ? "Orange = SWPA schedule, white = metered, tall grey = unknown" : "Forecast odds by hour, tall grey = unknown")
-                        .font(.caption).foregroundStyle(TVTheme.muted)
+                        .font(.tvSmall).foregroundStyle(TVTheme.muted)
                     TodayBars(hours: hours, posted: sched != nil, actual: f.schedule.first(where: { $0.date == today })?.actualMwh,
                               maxMw: max(1, f.dam.fullLoad ?? 0, hours.compactMap(\.mw).max() ?? 0), nowHour: Dates.hour(now))
-                        .frame(height: 150)
+                        .frame(minHeight: 70, maxHeight: 150)   // gives way when there is more to say
                 }
                 }
 
                 // tomorrow + flies
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Tomorrow").font(.title3).foregroundStyle(TVTheme.muted)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Tomorrow").font(.tvText).foregroundStyle(TVTheme.muted)
                     let fc = f.forecast.first(where: { $0.date == tomorrow })
                     Text(tomorrowLine(f.scheduledMw(tomorrow), old: f.scheduleCheck(tomorrow, now: now)?.old == true, f.dayOdds(tomorrow, now: now)))
                         .font(.system(size: 36, weight: .semibold))
@@ -141,15 +145,15 @@ struct RiverDisplayView: View {
                         HourStrip(values: fc.hourlyP.map { RiverPalette.risk($0) })
                             .frame(height: 36)
                         if let rain = f.rainForecast?.first(where: { $0.date == tomorrow }) {
-                            Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.title3).foregroundStyle(TVTheme.muted)
+                            Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.tvText).foregroundStyle(TVTheme.muted)
                         }
                     }
                     Divider()
                     Text("Recommended flies" + (f.flyReport?.season.map { " · \($0)" } ?? ""))
-                        .font(.title3).foregroundStyle(TVTheme.muted)
+                        .font(.tvText).foregroundStyle(TVTheme.muted)
                     let flies = f.topFlies
                     if flies.isEmpty {
-                        Text("Weekly guide and fly shop report coming soon.").font(.title3)
+                        Text("Weekly guide and fly shop report coming soon.").font(.tvText)
                     } else {
                         // Fly names only (sizes included): notes were cut off mid-word across the room.
                         // The phone app shows the full notes.
@@ -165,12 +169,12 @@ struct RiverDisplayView: View {
                         }
                         if let r = f.riverReport?.newest {
                             Text("Latest report: \(r.reporter ?? r.source ?? "guide report")" + (r.latestDate.map { ", \($0)" } ?? ""))
-                                .font(.callout).foregroundStyle(TVTheme.muted).lineLimit(1)
+                                .font(.tvNote).foregroundStyle(TVTheme.muted).lineLimit(1)
                         }
-                        Text(FlyReport.draftLabel).font(.caption).foregroundStyle(TVTheme.muted)
+                        Text(FlyReport.draftLabel).font(.tvSmall).foregroundStyle(TVTheme.muted)
                     }
                 }
-                .padding(36)
+                .padding(24)
                 .frame(width: 720, alignment: .leading)
                 .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
             }
@@ -180,10 +184,11 @@ struct RiverDisplayView: View {
                 Spacer()
                 Text("SWPA · U.S. Army Corps of Engineers · NWS. Not an official product. Water rises fast below the dam.")
             }
-            .font(.caption).foregroundStyle(TVTheme.muted)
+            .font(.tvSmall).foregroundStyle(TVTheme.muted)
         }
         .padding(.horizontal, 80)
-        .padding(.vertical, 32)
+        .padding(.vertical, 44)
+        .ignoresSafeArea()   // these are the margins; the Apple TV's own would be added to them
     }
 }
 
@@ -191,7 +196,7 @@ extension RiverDisplayView {
     /// The warning for a day whose schedule could not be rechecked with SWPA.
     @ViewBuilder fileprivate func oldSchedule(_ f: DamFeed, _ date: String) -> some View {
         if let check = f.scheduleCheck(date, now: store.now), check.old {
-            Text(check.text).font(.callout).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+            Text(check.text).font(.tvNote).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -217,11 +222,11 @@ private struct TVStat: View {
     let label: String, value: String?, unit: String
     init(_ label: String, _ value: String?, _ unit: String) { self.label = label; self.value = value; self.unit = unit }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.callout).foregroundStyle(TVTheme.muted)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(.tvNote).foregroundStyle(TVTheme.muted)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(value ?? "–").font(.system(size: 52, weight: .bold).monospacedDigit())
-                Text(unit).font(.callout).foregroundStyle(TVTheme.muted)
+                Text(value ?? "–").font(.system(size: 44, weight: .bold).monospacedDigit())
+                Text(unit).font(.tvNote).foregroundStyle(TVTheme.muted)
             }
         }
     }
@@ -278,7 +283,7 @@ struct TodayBars: View {
             }
             HStack(spacing: 0) {
                 ForEach([0, 6, 12, 18], id: \.self) { h in
-                    Text(Dates.hourLabel(h)).font(.caption2).foregroundStyle(TVTheme.muted)
+                    Text(Dates.hourLabel(h)).font(.tvSmall).foregroundStyle(TVTheme.muted)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -287,6 +292,11 @@ struct TodayBars: View {
     }
 }
 
+
+/// Fixed sizes: the named ones are far larger on the Apple TV than on the Mac that draws this screen to check it.
+private extension Font {
+    static let tvText = Font.system(size: 28), tvNote = Font.system(size: 24), tvSmall = Font.system(size: 22)
+}
 
 enum TVTheme {
     static let bg = Color(red: 0.04, green: 0.07, blue: 0.09)

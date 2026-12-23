@@ -55,6 +55,7 @@ struct WatchHomeView: View {
                             }
                             FreshnessLabel(generatedAt: f.generatedAt.flatMap(Dates.time), compact: true)
                                 .font(.caption2).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     } header: { Text(f.dam.river) }
 
