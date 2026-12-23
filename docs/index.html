@@ -77,8 +77,10 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:-.01em;line-hei
 .river .dam{font-size:13px;color:var(--mut);margin:0 0 10px}
 .pill{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--sans);padding:3px 10px;border-radius:99px;background:#ffffff10}
 .pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
-.st-on .pill{color:#ff8a7e;background:#e8574a22}.st-minimum .pill{color:#7cc0f0;background:#4fa3e022}
-.st-soon .pill{color:var(--soon);background:#f2b84b22}.st-off .pill{color:#6fd99b;background:#46c37b22}
+.st-on .pill{color:#ff8a7e;background:#e8574a22}.st-low .pill{color:#f5a35c;background:#f58c3322}.st-release .pill{color:#ff8a7e;background:#e8574a22}
+.st-soon .pill,.st-due .pill{color:var(--soon);background:#f2b84b22}.st-off .pill{color:#b9cbe0;background:#96b4d722}
+.st-delayed .nums b{opacity:.55}.river .seen{font-size:12.5px;color:var(--mut);margin:8px 0 0}.river .parts{margin:0 0 6px}
+.st-unknown .pill,.st-delayed .pill{color:#dfe5ee;background:#dfe5ee22}.river .unk{font-size:12.5px;color:#ffe2a0;margin:8px 0 0}
 .river .nums{display:flex;gap:18px;margin:10px 0 6px;font-size:13px;color:var(--mut)}
 .river .nums b{display:block;font:600 19px var(--sans);color:var(--ink)}
 .river .next{font-size:13px;color:#c7d5da;margin:0}
@@ -255,7 +257,7 @@ footer a{color:var(--mut)}
 const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'Upper White River' };
 const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', norfork: 'Norfork Dam', beaver: 'Beaver Dam' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (v, d = 0) => (v == null || isNaN(v)) ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+const num = (v, d = 0) => !Number.isFinite(v) ? '–' : v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 
 async function webAppOnline() {
   try { const r = await fetch('/app/manifest.webmanifest', { method: 'HEAD', cache: 'no-cache' }); return r.ok; } catch { return false; }
@@ -266,19 +268,26 @@ async function liveStrip() {
   const { ago } = await import('/app/js/util.js');
   const idx = await (await fetch('/data/index.json', { cache: 'no-cache' })).json();
   const feeds = await Promise.all(idx.dams.map((d) => fetch(`/data/${d.id}.json`, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)));
+  const draw = () => {
   const cards = idx.dams.map((d, i) => {
-    const f = feeds[i];
-    if (!f?.current) return '';
+    // A river that fails to load stays on the page as unknown; it is never dropped or filled from another river.
+    const f = gen.checkFeed(feeds[i], d) || gen.checkFeed({ dam: d });
+    const c = f.current, rel = gen.releaseInfo(f), seen = gen.observedText(f), warn = gen.caution(f), old = gen.oldScheduleNote(f);
     const st = gen.genStatus(f);
     return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
-      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' ? ` · ${num(f.current.units_equiv, 1)} units` : ''}</span>
-      <div class="nums"><span>Release<b>${num(f.current.release_cfs)} cfs</b></span><span>Lake<b>${num(f.current.lake_ft, 1)} ft</b></span></div>
-      <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p></a>`;
+      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' && c.units_equiv != null ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${seen ? `<p class="seen">${esc(seen)}</p>` : ''}${warn ? `<p class="unk">${esc(warn)}</p>` : ''}
+      <div class="nums"><span>${rel.cfs == null ? 'Total release' : rel.sub ? 'Release, ' + rel.sub : 'Release'}<b>${rel.cfs == null ? 'unavailable' : num(rel.cfs) + ' cfs'}</b></span><span>Lake<b>${c.lake_ft == null ? 'unavailable' : num(c.lake_ft, 1) + ' ft'}</b></span></div>${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
+      <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p>${old ? `<p class="unk">${esc(old)}</p>` : ''}</a>`;
   }).join('');
   if (!cards) return;
   document.getElementById('rivers').innerHTML = cards;
-  if (idx.generated_at) document.getElementById('liveAge').textContent = `Updated ${ago(idx.generated_at)}`;
+  if (idx.generated_at) document.getElementById('liveAge').textContent = `Feed updated ${ago(idx.generated_at)}`;
   document.getElementById('live').hidden = false;
+  };
+  draw();
+  // A reading keeps ageing while the page stays open, and turns into "Data delayed" without a reload.
+  setInterval(draw, 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });
 }
 
 if (await webAppOnline()) {

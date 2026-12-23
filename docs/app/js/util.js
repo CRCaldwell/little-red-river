@@ -62,11 +62,11 @@ export function dayLabel(dateStr, long = false) {
 }
 export const hourLabel = (h) => { h = ((h % 24) + 24) % 24; return h === 0 ? '12am' : h === 12 ? 'noon' : h < 12 ? `${h}am` : `${h - 12}pm`; };
 export function timeLabel(iso) {
-  if (!iso) return '';
+  if (Number.isNaN(Date.parse(iso))) return '';
   return new Date(iso).toLocaleString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 export function ago(iso) {
-  if (!iso) return '';
+  if (Number.isNaN(Date.parse(iso))) return '';
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return 'just now';
   if (m < 60) return `${m} min ago`;
@@ -75,12 +75,13 @@ export function ago(iso) {
 }
 
 // ---------- numbers ----------
-export const fmt = (v, digits = 0) => (v == null || Number.isNaN(v)) ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-export const pct = (p) => p == null ? '–' : `${Math.round(p * 100)}%`;
-/** Green (calm) to orange (generating) for a probability, same ramp as the Apple apps. */
+export const fmt = (v, digits = 0) => !Number.isFinite(v) ? '–' : v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const pct = (p) => !Number.isFinite(p) ? '–' : `${Math.round(p * 100)}%`;
+/** Blue-grey to orange for a probability. Never green: low odds don't make a river safe. */
 export function risk(p) {
-  const x = Math.min(Math.max(p ?? 0, 0), 1);
-  return `rgb(${Math.round(255 * (0.35 + 0.61 * x))},${Math.round(255 * (0.75 - 0.20 * x))},${Math.round(255 * (0.50 - 0.30 * x))})`;
+  if (typeof p !== 'number' || Number.isNaN(p)) return '#5b6472'; // unknown is grey
+  const x = Math.min(Math.max(p, 0), 1);
+  return `rgb(${Math.round(125 + 120 * x)},${Math.round(150 - 10 * x)},${Math.round(180 - 129 * x)})`;
 }
 
 // ---------- storage ----------

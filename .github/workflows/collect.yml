@@ -66,7 +66,10 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r backend/requirements.txt
-      - run: python -m pytest -q backend/tests
+      # Not the regulation tests: a slip in a rule file or the regulation watch must never stop dam data. They run
+      # in regulation-watch.yml when those files change.
+      # The river-reading alert's and schedule-check tests are left out for the same reason; they run in web-tests.yml.
+      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py --ignore=backend/tests/test_schedule_check.py
 
       - name: Week number (model cache key)
         id: week
@@ -93,19 +96,11 @@ jobs:
         run: |
           git config user.name "lrr-collector"
           git config user.email "actions@users.noreply.github.com"
-          git add data/swpa-archive data/reports data/watch.json data/usace-forecast-archive
+          git add data/swpa-archive data/reports data/usace-forecast-archive
           if ! git diff --cached --quiet; then
             git commit -m "Archive SWPA schedules $(date -u +%FT%H:%MZ)"
             git push
           fi
-
-      - name: Open a review issue if AGFC regulations or research sources changed
-        if: hashFiles('data/watch-changed.txt') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          body="$(printf 'The weekly check found a change on these sources. Review them and update data/regulations or data/research by hand, then bump \`updated\` and \`next_review\`.\n\n'; sed 's/^/- /' data/watch-changed.txt)"
-          gh api repos/${{ github.repository }}/issues -f title="Review fishing regulations/research: source changed $(date -u +%F)" -f body="$body"
 
       - name: Build site
         run: |
@@ -121,6 +116,17 @@ jobs:
           path: site
       - if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
+
+      # Publishing on time doesn't prove each river has readings. This opens an issue (which emails the owner) while any
+      # river's readings are missing or more than 3 hours old, and closes it when they return. It never fails the run.
+      - name: Check each river's readings
+        if: success() && steps.pages.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash backend/data_alert.sh docs/data
 
       # Dead-man's switch: Healthchecks.io emails Charles if these pings stop (feed older than ~90 min).
       # Set the repo secret HEALTHCHECK_PING_URL to enable; harmless when unset.

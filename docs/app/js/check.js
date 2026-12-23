@@ -1,0 +1,217 @@
+// One data check for every web page: the web app and home page import it (through gen.js), the TV display loads it
+// with a <script> tag, so it stays a plain script that older TV browsers can run.
+// Rule: a value that is missing, malformed or impossible becomes null ("unknown"). It never becomes zero, "off" or "calm".
+(function (root) {
+  'use strict';
+  var HOUR = 3600e3;
+  var LATE_MIN = 180; // a reading more than 3 hours old is "delayed" (owner's decision, 12/22/2026)
+  var HALF_UNIT = 0.5; // a "unit running" starts at half a unit, as in the Apple apps
+
+  // As in backend/dams.json (a test keeps the two the same).
+  var RIVERS = {
+    greers_ferry: { name: 'Greers Ferry', river: 'Little Red River' }, bull_shoals: { name: 'Bull Shoals', river: 'White River' },
+    norfork: { name: 'Norfork', river: 'North Fork River' }, beaver: { name: 'Beaver', river: 'White River (Beaver tailwater)' }
+  };
+  var done = new WeakSet(); // feeds that already went through checkFeed()
+
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function atLeast0(v) { return num(v) && v >= 0 ? v : null; }
+  function above0(v) { return num(v) && v > 0 ? v : null; }
+  function chance(v) { return num(v) && v >= 0 && v <= 1 ? v : null; }
+  function anyNum(v) { return num(v) ? v : null; }
+  function list(v) { return Array.isArray(v) ? v : []; }
+  function time(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) && !isNaN(Date.parse(v)) ? Date.parse(v) : null; }
+  function dateOk(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)); }
+  /** Always 24 entries, one per clock hour. A list of any other length can't be matched to hours, so all are unknown. */
+  function hours24(a, ok) {
+    var good = Array.isArray(a) && a.length === 24, out = [];
+    for (var h = 0; h < 24; h++) out.push(good ? ok(a[h]) : null);
+    return out;
+  }
+  function known(a) { return a.filter(function (v) { return v !== null; }).length; }
+  function sum(a) { return a.reduce(function (x, v) { return x + (v || 0); }, 0); }
+
+  /** Total release for one hour: {cfs, source}. Same rule as backend/release.py: turbine + spillway when no total is
+   *  posted (both must be known), and a posted total more than 10% (at least 50 cfs) below its known parts is not used. */
+  function totalRelease(total, turbine, spill) {
+    var parts = (turbine || 0) + (spill || 0);
+    if (total !== null && total >= parts - Math.max(50, parts * 0.1)) return { cfs: total, source: 'reported' };
+    if (turbine !== null && spill !== null) return { cfs: Math.round(turbine + spill), source: 'calculated' };
+    return { cfs: null, source: null };
+  }
+
+  function cleanCurrent(cur, unitMw, latest) {
+    var c = Object.assign({}, cur && typeof cur === 'object' ? cur : {});
+    ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs'].forEach(function (k) { c[k] = atLeast0(c[k]); });
+    ['lake_ft', 'tailwater_ft'].forEach(function (k) { c[k] = above0(c[k]); });
+    c.lake_vs_top_conservation_ft = anyNum(c.lake_vs_top_conservation_ft);
+    // Total release. The Corps posts turbine flow before spillway flow, so a total without a spillway figure is only
+    // the turbine part. A feed without `release_source` (before R1 Batch 2) counted a missing spillway as zero.
+    if (c.release_source !== 'reported' && c.release_source !== 'calculated') c.release_source = null;
+    if (c.release_cfs !== null && c.spill_cfs === null && (c.release_source === 'calculated' ||
+        (!c.release_source && c.turbine_cfs !== null && Math.abs(c.release_cfs - c.turbine_cfs) <= 1))) c.release_cfs = null;
+    var total = totalRelease(c.release_cfs, c.turbine_cfs, c.spill_cfs);
+    if (total.source !== 'reported') c.release_source = total.source; // a feed that doesn't say where its total came from stays unlabelled
+    c.release_cfs = total.cfs;
+    var t = time(c.hour_start);
+    if (t === null || t > latest) c.hour_start = null;
+    // units_equiv is only MWh divided by one unit's size and rounded, so near zero it proves nothing without the MWh.
+    var idle = c.units_equiv !== null && c.units_equiv < 0.05;
+    if (c.gen_mwh === null && idle) c.units_equiv = null;
+    if (c.gen_mwh === 0 && c.units_equiv !== null && !idle) c.gen_mwh = c.units_equiv = null; // the two disagree
+    if (c.gen_mwh !== null && c.units_equiv === null && unitMw) c.units_equiv = Math.round((c.gen_mwh / unitMw) * 100) / 100;
+    return c;
+  }
+
+  /** Hour-by-hour history with every missing hour put back as a row of nulls. */
+  function cleanRows(rows, latest) {
+    var at = {}, newest = null, oldest = null;
+    list(rows).forEach(function (r) {
+      var t = Array.isArray(r) ? time(r[0]) : null;
+      if (t === null || t > latest) return;
+      t = Math.floor(t / HOUR) * HOUR;
+      var v = [atLeast0(r[1]), atLeast0(r[2]), atLeast0(r[3]), atLeast0(r[4]), above0(r[5]), above0(r[6])], old = at[t];
+      at[t] = old ? v.map(function (x, i) { return x === null ? old[i] : x; }) : v;
+      newest = newest === null ? t : Math.max(newest, t);
+      oldest = oldest === null ? t : Math.min(oldest, t);
+    });
+    var out = [];
+    if (newest === null) return out;
+    // An hour never says where its total came from. One that only repeats the turbine flow, with no spillway figure, is
+    // no proof of the total. Two rows for the same hour can each hold half of it, so this looks at the finished hour.
+    Object.keys(at).forEach(function (t) {
+      var v = at[t]; // [generation, turbine, spillway, total, lake, tailwater]
+      if (v[3] !== null && v[1] !== null && v[2] === null && Math.abs(v[3] - v[1]) <= 1) v[3] = null;
+    });
+    for (var t = Math.max(oldest, newest - 45 * 24 * HOUR); t <= newest; t += HOUR) out.push([new Date(t).toISOString()].concat(at[t] || [null, null, null, null, null, null]));
+    return out;
+  }
+
+  /**
+   * A checked copy of one river's feed file, or null when the file isn't for the river that was asked for.
+   * `want` = {id, name, river} of the selected river; names that contradict it reject the file. A page that only knows
+   * the ID still has the names checked, from RIVERS.
+   */
+  function checkFeed(f, want) {
+    if (!f || typeof f !== 'object' || !f.dam || typeof f.dam !== 'object') return null;
+    if (want) want = Object.assign({}, RIVERS[want.id], want);
+    if (want) for (var k of ['id', 'name', 'river']) if (want[k] && (k === 'id' || f.dam[k] != null) && f.dam[k] !== want[k]) return null;
+    if (done.has(f)) return f;
+    var made = time(f.generated_at), latest = made === null ? Infinity : made + HOUR; // nothing can be measured after the feed was made
+    var out = Object.assign({}, f);
+    out.dam = Object.assign({}, f.dam, { units: above0(f.dam.units), unit_mw: above0(f.dam.unit_mw), unit_cfs: above0(f.dam.unit_cfs), top_conservation_ft: above0(f.dam.top_conservation_ft) });
+    out.current = cleanCurrent(f.current, out.dam.unit_mw, latest);
+    out.schedule = list(f.schedule).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
+      var mw = hours24(d.scheduled_mw, atLeast0);
+      // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first seen.
+      // A check that is later than the feed itself never happened, so an earlier one counts instead.
+      var seen = [time(d.checked_at), time(d.fetched_at)].filter(function (t) { return t !== null && t <= (made === null ? Date.now() : made); });
+      return Object.assign({}, d, { checked: seen.length ? Math.max.apply(null, seen) : null, scheduled_mw: mw, scheduled_mwh: known(mw) === 24 ? sum(mw) : null, actual_mwh: hours24(d.actual_mwh, atLeast0) });
+    });
+    out.forecast = list(f.forecast).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
+      return Object.assign({}, d, { p_generate: chance(d.p_generate), hourly_p: hours24(d.hourly_p, chance), likely_units: hours24(d.likely_units, atLeast0), expected_mwh: atLeast0(d.expected_mwh) });
+    });
+    out.rain_forecast = list(f.rain_forecast).filter(function (r) { return r && num(r.rain_in) && num(r.pop); });
+    out.hourly = Object.assign({}, f.hourly, { rows: cleanRows(f.hourly && f.hourly.rows, latest) });
+    done.add(out);
+    return out;
+  }
+
+  /** What the newest reading proves: 'running', 'zero' (a measured zero) or 'unknown'. Takes a checked feed. */
+  function reading(f) {
+    var c = f.current;
+    if (c.hour_start === null) return 'unknown';
+    if (c.gen_mwh > 0 || c.units_equiv > 0) return 'running';
+    return c.gen_mwh === 0 ? 'zero' : 'unknown';
+  }
+
+  /** When the newest generation reading was measured: {end: ms, min: minutes since, late}. Null if there is none, or
+   *  if it lies in this device's future (then the clock or the stamp is wrong and no age can be trusted). */
+  function observed(f, now) {
+    var c = f.current;
+    if (c.hour_start === null || reading(f) === 'unknown') return null;
+    var end = Date.parse(c.hour_start) + HOUR, age = now - end;
+    return age < -5 * 60e3 ? null : { end: end, min: Math.max(0, Math.floor(age / 60e3)), late: age > LATE_MIN * 60e3 };
+  }
+
+  /** The newest hour with a believable total, for when the current hour has none yet: {end: ms, cfs, source}, or null. */
+  function lastRelease(f, now) {
+    var rows = f.hourly.rows;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var end = Date.parse(rows[i][0]) + HOUR;
+      if (now - end > LATE_MIN * 60e3) return null;
+      var total = totalRelease(rows[i][4], rows[i][2], rows[i][3]); // [start, gen, turbine, spillway, release, …]
+      if (total.cfs !== null && end <= now) return { end: end, cfs: total.cfs, source: total.source };
+    }
+    return null;
+  }
+
+  /**
+   * One status for every page. `today` and `hour` are Central time.
+   * unknown | delayed | on | low (under half a unit) | release (no generation, but water is being let out)
+   * | due (none observed yet, scheduled now) | soon (none observed, expected later today) | off (a measured zero)
+   * None of them means the river is safe. "low" is not called minimum flow: most such hours at Greers Ferry and
+   * Beaver are the first hour of a start-up.
+   */
+  function status(f, now, today, hour) {
+    var o = observed(f, now), c = f.current;
+    if (!o) return 'unknown';
+    if (o.late) return 'delayed';
+    if (reading(f) === 'running') return c.units_equiv !== null && c.units_equiv < HALF_UNIT ? 'low' : 'on';
+    // A tenth of one unit: in the year to Dec 2026 the routine release with no generation never passed 207 cfs (Norfork).
+    // It marks out a substantial release; staying under it does not make the river safe. Without a total, the known parts count.
+    var known = c.release_cfs !== null ? c.release_cfs : (c.turbine_cfs || 0) + (c.spill_cfs || 0);
+    if (known > (f.dam.unit_cfs || 3000) * 0.1) return 'release';
+    var cells = dayHours(f, today);
+    if (cells[hour].on && cells[hour].sched) return 'due';
+    return cells.slice(hour).some(function (x) { return x.on; }) ? 'soon' : 'off';
+  }
+  var statusText = { on: 'Generating', low: 'Generating at low output', release: 'No generation observed', due: 'Scheduled to be running now', soon: 'Generation later today', off: 'No generation observed', delayed: 'Data delayed', unknown: 'Generation status unknown' };
+
+  /** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that
+   *  lies in this device's future proves nothing (5 minutes are allowed for a slow clock, as for readings). */
+  function verified(d, now) { return d.checked !== null && now - d.checked >= -5 * 60e3 && now - d.checked <= LATE_MIN * 60e3; }
+
+  /**
+   * One day as 24 hours, from a checked feed. Each hour: `on` (at least half a unit), `units` (null if unknown),
+   * `mw` and `sched` (true = SWPA's schedule), `old` (true = that schedule was not rechecked in the last 3 hours),
+   * `na` (true = nobody has told us), `chance` (true = only our forecast covers this hour, and it doesn't expect a run:
+   * a forecast is never "off").
+   * SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast,
+   * but a forecast of "off" does not fill the hole: that hour stays unknown.
+   */
+  function dayHours(f, date, threshold) {
+    var s = f.schedule.filter(function (d) { return d.date === date; })[0], fc = f.forecast.filter(function (d) { return d.date === date; })[0];
+    var posted = !!s && known(s.scheduled_mw) > 0, unit = f.dam.unit_mw, out = [], old = posted && !verified(s, Date.now());
+    for (var h = 0; h < 24; h++) {
+      var mw = s ? s.scheduled_mw[h] : null, lu = fc ? fc.likely_units[h] : null, p = fc ? fc.hourly_p[h] : null;
+      if (mw !== null) {
+        // Without the size of one unit we can't tell a small run from a large one, so any output counts.
+        var on = unit ? mw >= unit * HALF_UNIT : mw > 0;
+        out.push({ on: on, low: mw > 0 && !on, units: on ? (unit ? Math.max(1, Math.round(mw / unit)) : null) : 0, mw: mw, p: p, sched: true, old: old, na: false, chance: false });
+      } else {
+        var likely = lu !== null ? lu > 0 : p !== null && p >= (threshold || 0.5);
+        out.push({ on: likely, low: false, units: likely ? lu : 0, mw: null, p: p, sched: false, old: false, na: !likely && (posted || (lu === null && p === null)), chance: !likely && !posted && (lu !== null || p !== null) });
+      }
+    }
+    return out;
+  }
+
+  /** Longest daylight run (5am to 8pm) with nothing on a verified SWPA schedule, where our forecast agrees:
+   *  [first hour, last hour], or null. A forecast alone never makes such a run. */
+  function calmHours(f, date) {
+    var fc = f.forecast.filter(function (d) { return d.date === date; })[0];
+    if (!fc || known(fc.hourly_p) < 24) return null; // a missing hour is not a calm hour
+    var best = null, start = null;
+    dayHours(f, date).forEach(function (c, h) {
+      if (h < 5 || h > 20) return;
+      if (c.sched && !c.old && c.mw === 0 && c.p < 0.15 && !(fc.likely_units[h] > 0)) {
+        if (start === null) start = h;
+        if (!best || h - start > best[1] - best[0]) best = [start, h];
+      } else start = null;
+    });
+    return best && best[1] - best[0] >= 2 ? best : null;
+  }
+
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+})(typeof window !== 'undefined' ? window : globalThis);

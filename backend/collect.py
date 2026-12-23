@@ -6,7 +6,7 @@ Usage: python backend/collect.py
 from __future__ import annotations
 
 import json
-import hashlib
+import os
 import pickle
 import re
 import sys
@@ -23,6 +23,7 @@ import reports  # noqa: E402
 import swpa  # noqa: E402
 import weather  # noqa: E402
 import gauges  # noqa: E402
+from release import total_release  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data"
@@ -37,10 +38,37 @@ def get(url: str, accept: str = "*/*") -> bytes:
 
 
 # ---------- SWPA ----------
+def last_checks(url: str | None = None) -> dict:
+    """The feed we published last time: {"checked_at": {date: time}, "pages": {...}}. It is the only place that remembers
+    when an unchanged schedule was last confirmed (the archive only gets a line when SWPA changes something)."""
+    try:
+        doc = json.loads(get(url or os.environ.get("FEED_URL", "https://data.arkansastailwaters.com/data/").rstrip("/") + "/swpa.json"))
+        return doc if isinstance(doc, dict) else {}
+    except Exception as e:
+        print(f"warn: last published schedule check: {e}")
+        return {}
+
+
+def checked_at(rec: dict, prior: dict, now: pd.Timestamp) -> str:
+    """When this schedule was last confirmed on SWPA's site, for one that couldn't be read this time. Never later than
+    we can prove: the published time counts only if it was for this same schedule."""
+    v = rec["versions"][-1]
+    times = [pd.Timestamp(v["fetched_at"])]
+    try:
+        if prior["pages"][rec["date"]] == v["projects"]:
+            t = pd.Timestamp(prior["checked_at"][rec["date"]])
+            if t <= now:
+                times.append(t)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return max(times).isoformat(timespec="seconds")
+
+
 def archive_swpa(now: pd.Timestamp) -> dict:
-    """Fetch all 7 weekday pages; store each distinct version per date. Returns {date: latest schedule}."""
+    """Fetch all 7 weekday pages; store each distinct version per date. Returns {date: latest schedule}, each with
+    `checked_at`: when SWPA's page last showed this schedule (S-07)."""
     ARCHIVE.mkdir(parents=True, exist_ok=True)
-    latest = {}
+    latest, missed = {}, {}
     for day in swpa.DAY_FILES:
         try:
             s = swpa.parse(get(swpa.URL.format(day=day)).decode("utf-8", "replace"))
@@ -52,11 +80,16 @@ def archive_swpa(now: pd.Timestamp) -> dict:
         if not rec["versions"] or rec["versions"][-1]["projects"] != s["projects"]:
             rec["versions"].append({"fetched_at": now.isoformat(timespec="seconds"), "projects": s["projects"]})
             json.dump(rec, open(f, "w"), separators=(",", ":"))
-        latest[s["date"]] = rec
+        latest[s["date"]] = dict(rec, checked_at=now.isoformat(timespec="seconds"))  # not archived: it changes every run
     # also include archived dates from the last 14 days that are no longer on SWPA's site
     for f in sorted(ARCHIVE.glob("*.json"))[-21:]:
         rec = json.load(open(f))
-        latest.setdefault(rec["date"], rec)
+        missed.setdefault(rec["date"], rec)
+    missed = {d: r for d, r in missed.items() if d not in latest and r["versions"]}
+    today = now.tz_convert(TZ).strftime("%Y-%m-%d")
+    prior = last_checks() if any(d >= today for d in missed) else {}  # days already over can't change any more
+    for d, r in missed.items():
+        latest[d] = dict(r, checked_at=checked_at(r, prior, now))
     return latest
 
 
@@ -240,46 +273,6 @@ def curated(kind: str, dam_id: str) -> dict | None:
     return d
 
 
-def _fingerprint(url: str, body: bytes) -> str:
-    """PDFs: hash the bytes. HTML: hash only the set of linked documents (Drive files, PDFs, news posts),
-    so rotating 'recent news' boxes don't raise false alarms but a new report or guidebook does."""
-    if body[:5] == b"%PDF-":
-        return hashlib.sha256(body).hexdigest()
-    html = body.decode("utf-8", "replace")
-    links = sorted(set(re.findall(r'https://drive\.google\.com/file/d/[\w-]+|[\w/.:-]+\.pdf', html)))
-    return hashlib.sha256("\n".join(links).encode()).hexdigest()
-
-
-def watch_sources(now: pd.Timestamp) -> list[str]:
-    """Weekly: fingerprint every 'watch' URL in data/regulations and data/research.
-    Returns URLs whose fingerprint changed; the workflow turns those into a GitHub issue for review."""
-    f = ROOT / "data" / "watch.json"
-    state = json.load(open(f)) if f.exists() else {"checked_at": None, "urls": {}}
-    if state["checked_at"] and now - pd.Timestamp(state["checked_at"]) < pd.Timedelta(days=7):
-        return []
-    urls = sorted({u for kind in ("regulations", "research") for g in (ROOT / "data" / kind).glob("*.json")
-                   for u in json.load(open(g)).get("watch", [])})
-    changed, ok = [], 0
-    for u in urls:
-        try:
-            fp = _fingerprint(u, get(u))
-            ok += 1
-        except Exception as e:
-            print(f"warn: watch {u}: {e}")
-            continue
-        old = state["urls"].get(u)
-        if old and old["fp"] != fp:
-            changed.append(u)
-        if not old or old["fp"] != fp:
-            state["urls"][u] = {"fp": fp, "changed_at": now.isoformat(timespec="seconds")}
-    if ok:
-        state["checked_at"] = now.isoformat(timespec="seconds")
-        json.dump(state, open(f, "w"), indent=1)
-    if changed:
-        (ROOT / "data" / "watch-changed.txt").write_text("\n".join(changed) + "\n")
-    return changed
-
-
 # ---------- per dam ----------
 USACE_ARCHIVE = ROOT / "data" / "usace-forecast-archive"
 
@@ -311,16 +304,9 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
-def _release(h, out: dict, plant: dict, spill: dict):
-    """Total release for hour h. The Corps often posts generation before Res Out for the same hour
-    (Beaver showed "–" on 2026-12-12), so fall back to turbine + spill, as the apps' live fallback does."""
-    if h is None:
-        return None
-    if out.get(h) is not None:
-        return out[h]
-    if plant.get(h) is not None:
-        return round(plant[h] + (spill.get(h) or 0))
-    return None
+def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str | None]:
+    """(Total release for hour h, where it came from). See release.py."""
+    return total_release(out.get(h), plant.get(h), spill.get(h)) if h is not None else (None, None)
 
 
 def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
@@ -354,13 +340,15 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
 
     tg, g = last(gen)
     te, e = last(elev)
+    release, release_source = _release(tg, out, plant, spill)
     current = {
         "hour_start": tg.isoformat() if tg is not None else None,
         "gen_mwh": g,
         "units_equiv": round(g / dam["unit_mw"], 2) if g is not None else None,
         "turbine_cfs": plant.get(tg) if tg is not None else None,
         "spill_cfs": spill.get(tg) if tg is not None else None,
-        "release_cfs": _release(tg, out, plant, spill),
+        "release_cfs": release,
+        "release_source": release_source,  # "reported" by the Corps, "calculated" (turbine + spillway), or null
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
         "tailwater_ft": last(tw)[1],
@@ -378,7 +366,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         actual = [gen.get(day0 + pd.Timedelta(hours=h)) for h in range(24)]  # hour h = h:00-(h+1):00
         schedule.append({"date": date, "weekday": rec["weekday"], "scheduled_mw": v,
                          "scheduled_mwh": int(sum(v)), "actual_mwh": actual,
-                         "versions": len(rec["versions"]), "fetched_at": rec["versions"][-1]["fetched_at"]})
+                         "versions": len(rec["versions"]), "fetched_at": rec["versions"][-1]["fetched_at"], "checked_at": rec["checked_at"]})
     schedule = schedule[-15:]
 
     # forecast
@@ -444,9 +432,6 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
     agfc_page: dict = {}  # fetched once per run, shared by all dams
-    changed = watch_sources(now)
-    if changed:
-        print("sources changed, review needed:", *changed, sep="\n  ")
     # Regulations/research for every river, including dams whose live feed isn't enabled yet.
     (OUT / "fishing").mkdir(parents=True, exist_ok=True)
     for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"]:
@@ -492,6 +477,7 @@ def main():
     cutoff = (now.tz_convert(TZ) - pd.Timedelta(days=14)).strftime("%Y-%m-%d")
     json.dump({"generated_at": now.isoformat(timespec="seconds"),
                "fetched_at": {d: r["versions"][-1]["fetched_at"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]},
+               "checked_at": {d: r["checked_at"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]},
                "pages": {d: r["versions"][-1]["projects"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]}},
               open(OUT / "swpa.json", "w"), separators=(",", ":"))
     # Weather per river from NWS, fetched once here for every user instead of by each phone (alerts stay live).

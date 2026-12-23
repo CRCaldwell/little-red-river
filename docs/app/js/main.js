@@ -1,9 +1,9 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusText, statusShort, statusIcon } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, caution, releaseInfo, oldScheduleNote } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
-import { statusPill, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
+import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
 import { scheduleTab, wireSchedule, forecastTab } from './schedule.js';
 import { fishingTab, regulationsTab, guidesTab, knowBeforeYouGo, researchTab } from './fishing.js';
 import { mapTab, stopLocation } from './maptab.js';
@@ -20,6 +20,7 @@ const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', 
 
 let index = null;
 let renderSeq = 0;
+let keepCurrent = {}; // {age(), reload()} for the screen on show: readings keep ageing between loads
 
 async function loadIndex() {
   index = await feed('index.json', 120);
@@ -49,6 +50,9 @@ function contours() {
   return contourCache;
 }
 
+const cautionLine = (f) => { const t = caution(f); return t ? `<p class="unk">${esc(t)}</p>` : ''; };
+const observedLine = (f) => { const t = observedText(f); return t ? `<p class="seen">${esc(t)}</p>` : ''; };
+
 /** Up to three fly names suited to the current water (same order of preference as the Apple apps). */
 function flyPicks(f, st) {
   const fr = f.fly_report || {};
@@ -57,8 +61,9 @@ function flyPicks(f, st) {
     const d = hot.date ? ' · ' + new Date(hot.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     return [(hot.label || 'Hot fly').toUpperCase() + d, [hot.size ? `${hot.name} #${hot.size}` : hot.name, ...(hot.also || []).slice(0, 2)].filter(Boolean).join(' · ')];
   }
-  const low = st === 'off' || st === 'minimum';
-  const names = ((low ? fr.low_water : fr.generation) || []).slice(0, 3).map((x) => x.name);
+  const low = lowWater(f, st);
+  const names = (low === null ? [] : (low ? fr.low_water : fr.generation) || []) // no water-level fly picks when the level is unknown
+    .slice(0, 3).map((x) => x.name);
   if (names.length) return [low ? 'FLIES TO TRY · LOW WATER' : 'FLIES TO TRY · GENERATION', names.join(' · ')];
   const items = f.river_report?.items || [];
   const picked = [];
@@ -76,16 +81,19 @@ const bigStat = (label, value, unit, sub = '') => `<div class="bs"><small>${esc(
 function riverCard(d, f, m) {
   const title = TITLE[d.id] || d.river;
   const art = outline(m);
-  if (!f) return `<a class="card" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(d.name)} Dam</p></div>${art}</div><p class="muted">Data unavailable right now</p></a>`;
+  f = checkFeed(f, d); // null when it is missing or for another river
+  if (!f) return `<a class="card st-unknown" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(d.name)} Dam</p></div>${art}</div>${statusPill('unknown')}<p class="unk">${UNKNOWN_NOTE} Release and schedule unavailable.</p></a>`;
   const st = genStatus(f);
-  const c = f.current || {};
+  const c = f.current, rel = releaseInfo(f);
   const fp = flyPicks(f, st);
   const lv = c.lake_vs_top_conservation_ft;
   return `<a class="card st-${st}" href="#/r/${esc(d.id)}/now"><div class="ch"><div><h2>${esc(title)}</h2><p class="sub">${esc(SUB[d.id] || d.name + ' Dam')}</p></div>${art}</div>
     ${statusPill(st)}
+    ${observedLine(f)}${cautionLine(f)}
     ${fp ? `<div class="picks"><small>${esc(fp[0])}</small><p>${esc(fp[1])}</p></div>` : ''}
     <div class="grow"></div>
-    <div class="bstats">${bigStat('Release', fmt(c.release_cfs), 'cfs')}${bigStat('Units', fmt(c.units_equiv, 1), `of ${f.dam.units}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    <div class="bstats">${bigStat('Release', fmt(rel.cfs), 'cfs', rel.sub)}${bigStat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`)}${bigStat('Lake', fmt(c.lake_ft, 1), 'ft', lv != null ? `${lv >= 0 ? '+' : ''}${fmt(lv, 1)} vs full` : '')}</div>
+    ${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
     <p class="nextline">${icon('clock')}Next: ${esc(windowSummary(nextGeneration(f)))}</p>
     ${twoDayStrip(f)}</a>`;
 }
@@ -100,7 +108,7 @@ async function troutCard(w, m) {
     <div class="bstats">${flow != null ? bigStat('Flow', fmt(flow), 'cfs') : ''}${temp != null ? bigStat('Water', fmt(temp * 9 / 5 + 32), '°F') : ''}${flow == null && temp == null ? '<span class="muted">Live USGS gauge</span>' : ''}</div></a>`;
 }
 
-const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'minimum', 'soon', 'on'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
+const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'low', 'soon', 'on', 'unknown'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>
   <p class="muted">Schedules: SWPA · Flows &amp; lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · <a href="#/about">About, privacy &amp; sources</a></p></footer>`;
 
 // ---------- Home ----------
@@ -108,7 +116,7 @@ async function home(seq) {
   app.innerHTML = homeHeader() + '<div class="loading">Loading…</div>';
   wireRefresh();
   let idx;
-  try { idx = await loadIndex(); } catch (e) { return failed(e); }
+  try { idx = await loadIndex(); } catch (e) { return seq === renderSeq && failed(e); }
   const tw = idx.trout_waters || [];
   const [feeds, maps] = await Promise.all([
     Promise.all(idx.dams.map((d) => tryFeed(`${d.id}.json`))),
@@ -116,11 +124,17 @@ async function home(seq) {
   ]);
   const waters = await Promise.all(tw.map((w, i) => troutCard(w, maps[idx.dams.length + i])));
   if (seq !== renderSeq) return;
-  app.innerHTML = homeHeader(`Updated ${ago(idx.generated_at)}`)
+  const draw = () => {
+    const at = document.activeElement?.closest?.('#app a')?.getAttribute('href'); // redrawing keeps the keyboard's place
+    app.innerHTML = homeHeader(`Feed updated ${ago(idx.generated_at)}`)
     + `<div class="cards">${idx.dams.map((d, i) => riverCard(d, feeds[i], maps[i])).join('')}</div>`
     + `<div class="more"><h2>More trout water</h2><p class="muted">No generation schedule · live gauges, weather, maps and regulations</p></div><div class="cards">${waters.join('')}</div>`
     + homeFooter();
-  wireRefresh();
+    wireRefresh();
+    if (at) app.querySelector(`a[href="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+  };
+  draw();
+  keepCurrent = { age: draw };
 }
 
 /** River screen title band: serif name, dam, live status and the river's outline (tap for Maps). */
@@ -142,8 +156,22 @@ async function river(seq, id, tab) {
   let f, m;
   try { [f, m] = await Promise.all([feed(`${id}.json`), tryFeed(`maps/${id}.json`, 3600)]); } catch (e) { return failed(e, el); }
   if (seq !== renderSeq) return;
-  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], statusPill(genStatus(f)), m, `#/r/${id}/map`);
+  const want = { id }; // its names are checked too, see check.js
+  f = checkFeed(f, want);
+  if (!f) return failed(new Error('The feed returned the wrong river.'), el);
+  app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
   wireRefresh();
+  const state = () => genStatus(f) + oldScheduleNote(f);
+  let shown = state();
+  keepCurrent = {
+    age() {
+      const st = genStatus(f), box = app.querySelector('#status');
+      if (box) box.innerHTML = statusPill(st) + observedLine(f);
+      if (state() !== shown) { shown = state(); if (['now', 'schedule', 'generation'].includes(tab)) route(true); } // their warnings, flies and readings change with it
+    },
+    // The Maps tab is never redrawn, so it keeps its zoom; only the status above it is brought up to date.
+    async reload() { const n = checkFeed(await tryFeed(`${id}.json`), want); if (n && seq === renderSeq) { f = n; keepCurrent.age(); } },
+  };
   const later = (sel, p) => p.then((h) => { if (seq === renderSeq) { const x = el.querySelector(sel); if (x) x.innerHTML = h; } });
   switch (tab) {
     case 'now': el.innerHTML = nowTab(f, id); later('#watertemp', waterTempPanel(id)); later('#alerts', alertsBanner(f.dam.lat, f.dam.lon)); break;
@@ -155,16 +183,16 @@ async function river(seq, id, tab) {
     case 'report': { const ids = (index || await loadIndex()).dams.map((d) => d.id); const [a, b] = await Promise.all([fishingTab(f, id, ids, TITLE), guidesTab(id, TITLE[id])]); if (seq === renderSeq) el.innerHTML = a + b; break; }
     case 'regulations': el.innerHTML = regulationsTab(f.regulations, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
     case 'research': el.innerHTML = researchTab(f.research, id, (index || await loadIndex()).dams.map((d) => d.id), TITLE); break;
-    case 'map': if (m) await mapWithSafety(el, m, id, seq, f, f.regulations); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
+    case 'map': if (m) await mapWithSafety(el, m, id, seq, () => f); else el.innerHTML = '<p class="muted">Map unavailable right now.</p>'; break;
     default: location.replace(`#/r/${id}/now`);
   }
 }
 
 /** Maps tab, in the Apple apps' order: map, your location, Know before you go, then the rest. */
-async function mapWithSafety(el, m, id, seq, feedObj = null, regs = null) {
+async function mapWithSafety(el, m, id, seq, getFeed) {
   const kbyg = await knowBeforeYouGo(id);
   if (seq !== renderSeq) return;
-  mapTab(el, m, id, { feed: feedObj, regs, kbyg });
+  mapTab(el, m, id, { getFeed, kbyg });
 }
 
 // ---------- Ouachita / Spring River (no generation schedule) ----------
@@ -185,7 +213,7 @@ async function water(seq, id, tab) {
     case 'now': {
       const reaches = (fi.map?.reaches || []).map((r) => `<div class="report"><b>${esc(r.name)}</b>${r.dam ? `<p class="muted">${esc(r.dam)}</p>` : ''}${r.generation_phone ? `<p>Generation info: <a href="tel:${esc(r.generation_phone.replace(/[^0-9]/g, ''))}">${esc(r.generation_phone)}</a></p>` : ''}${r.note ? note(r.note) : ''}</div>`).join('');
       const regSum = fi.regulations?.summary;
-      el.innerHTML = `<div id="alerts"></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
+      el.innerHTML = `<div id="alerts"><p class="wxok">Checking for weather alerts…</p></div><p class="banner info">${esc(w.kind === 'spring_fed' ? 'Spring-fed river: flows are steady and there is no generation schedule.' : 'No public generation schedule here. Call the generation line before you wade, and watch the water.')}</p>
         ${regSum ? panel('On the water', `<p>${esc(regSum)}</p><p><a href="#/w/${esc(id)}/regulations">Full regulations ›</a></p>`, '', 'fish') : ''}
         ${await gaugesPanel(fi.map?.gauges)}<div id="watertemp"></div>${reaches ? panel('Dams and generation', reaches, '', 'phone') : ''}
         ${fi.map?.links?.length ? panel('Links', fi.map.links.map((l) => `<p>${link(l.url, l.title + ' ›')}</p>`).join(''), '', 'link') : ''}`;
@@ -221,11 +249,13 @@ function wireRefresh() {
   if (b) b.onclick = () => { clearFeedMemo(); route(true); };
 }
 function failed(e, el = app) {
-  el.innerHTML += `<div class="banner">Couldn't reach the data feed${navigator.onLine ? '' : ' (you appear to be offline)'}. ${esc(e.message || '')}</div>`;
+  el.querySelector('.loading')?.remove();
+  el.innerHTML += `<div class="banner">Couldn't reach the data feed${navigator.onLine ? '' : ' (you appear to be offline)'}. ${UNKNOWN_NOTE} ${esc(e.message || '')}</div>`;
 }
 
 function route(keepScroll = false) {
   const seq = ++renderSeq;
+  keepCurrent = {};
   stopRadar();
   const parts = location.hash.replace(/^#\/?/, '').split('/');
   if (!keepScroll) window.scrollTo(0, 0);
@@ -240,11 +270,13 @@ window.addEventListener('hashchange', () => route());
 // Refresh when the app comes back to the screen after 10 minutes, like the Apple apps.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
-  else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) autoRefresh();
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  keepCurrent.age?.();
+  if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3) autoRefresh();
 });
 // The map keeps its zoom and your location; everything else reloads in place.
-function autoRefresh() { if (/\/map$/.test(location.hash)) return; clearFeedMemo(); route(true); }
+function autoRefresh() { clearFeedMemo(); if (/\/map$/.test(location.hash)) keepCurrent.reload?.(); else route(true); }
 setInterval(() => { if (!document.hidden) autoRefresh(); }, 10 * 60e3);
+setInterval(() => { if (!document.hidden) keepCurrent.age?.(); }, 60e3);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 route();

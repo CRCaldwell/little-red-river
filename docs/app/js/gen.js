@@ -1,72 +1,169 @@
 // Generation logic, ported from the Apple apps (NextGeneration.swift, RiverMap.swift genStatus).
-import { central, addDays, dayLabel, hourLabel } from './util.js';
+import './check.js';
+import { central, addDays, dayLabel, hourLabel, TZ } from './util.js';
 
-export const isGenerating = (f) => (f.current?.gen_mwh ?? 0) > 0 || (f.current?.units_equiv ?? 0) > 0.05;
+export const { num, checkFeed, dayHours, calmHours, known, sum } = globalThis.feedCheck;
 
-function firstRun(on, start) {
-  const s = on.findIndex((v, i) => i >= start && v);
+function firstRun(cells, start) {
+  const s = cells.findIndex((c, i) => i >= start && c.on);
   if (s < 0) return null;
   let e = s;
-  while (e + 1 < on.length && on[e + 1]) e++;
+  while (e + 1 < cells.length && cells[e + 1].on && cells[e + 1].sched === cells[s].sched) e++;
   return [s, e];
 }
 
-/** Next stretch of generation: SWPA's schedule when posted, otherwise our forecast. */
-export function nextGeneration(f, threshold = 0.5) {
+/** Next stretch of generation: SWPA's schedule when posted, otherwise our forecast.
+ *  `noData` = days ahead nobody has told us about; `partial` = days with some hours missing;
+ *  `open` = days without a complete, verified schedule: {date, why, odds}. A forecast never closes such a day. */
+export function nextGeneration(raw, threshold = 0.5) {
+  const f = checkFeed(raw);
   const now = central();
+  const noData = [], partial = [], open = [];
+  let low = null; // first day with only low output scheduled
   for (let off = 0; off < 7; off++) {
     const date = addDays(now.date, off);
     const first = off === 0 ? now.hour : 0;
-    const sched = (f.schedule || []).find((d) => d.date === date)?.scheduled_mw;
-    if (sched?.length === 24) {
-      const half = f.dam.unit_mw / 2;
-      const w = firstRun(sched.map((mw) => mw >= half), first);
-      if (w) {
-        const peak = Math.max(...sched.slice(w[0], w[1] + 1));
-        return { date, start: w[0], end: w[1], scheduled: true, units: Math.max(1, Math.round(peak / f.dam.unit_mw)) };
-      }
-      continue;
+    const cells = dayHours(f, date, threshold);
+    const ahead = cells.slice(first);
+    if (ahead.every((c) => c.na) && !dayOdds(f, date, first)) noData.push(date);
+    else if (ahead.some((c) => c.na)) partial.push(date);
+    if (!low && ahead.some((c) => c.low)) low = date;
+    const w = firstRun(cells, first);
+    if (w) {
+      const run = cells.slice(w[0], w[1] + 1);
+      const ps = run.map((c) => c.p).filter(num);
+      return { date, start: w[0], end: w[1], scheduled: run[0].sched, old: run[0].old, units: Math.max(...run.map((c) => c.units ?? 0)) || null,
+               p: !run[0].sched && ps.length ? Math.max(...ps) : null, noData, partial, open };
     }
-    const fc = (f.forecast || []).find((d) => d.date === date);
-    if (fc?.likely_units?.length === 24) {
-      const w = firstRun(fc.likely_units.map((u) => u > 0), first);
-      if (w) {
-        return { date, start: w[0], end: w[1], scheduled: false, units: Math.max(...fc.likely_units.slice(w[0], w[1] + 1)),
-                 p: fc.hourly_p?.length === 24 ? Math.max(...fc.hourly_p.slice(w[0], w[1] + 1)) : null };
-      }
-      continue;
-    }
-    if (fc?.hourly_p?.length === 24) {
-      const w = firstRun(fc.hourly_p.map((p) => p >= threshold), first);
-      if (w) return { date, start: w[0], end: w[1], scheduled: false, p: Math.max(...fc.hourly_p.slice(w[0], w[1] + 1)) };
-    }
+    if (ahead.some((c) => !c.sched || c.old)) open.push({ date, why: scheduleGap(ahead), odds: dayOdds(f, date, first) });
   }
-  return null;
+  return { none: true, low, noData, partial, open };
+}
+const scheduleGap = (cells) => (cells.every((c) => !c.sched) ? 'schedule unavailable' : cells.some((c) => c.old) ? 'schedule not verified' : 'schedule incomplete');
+
+/** Our forecast's chance of generation for a day: `p` = its daily figure, `top` = the highest of its hourly figures. They
+ *  come from separate models and are never mixed: the hourly one is always named as such. Today's daily figure includes
+ *  hours already gone, so today only the hours left count. */
+function dayOdds(f, date, first = 0) {
+  const fc = f.forecast.find((d) => d.date === date);
+  const ps = (fc?.hourly_p ?? []).slice(first).filter(num);
+  const day = date === central().date ? null : fc?.p_generate ?? null;
+  if (day === null && !ps.length) return null;
+  return { p: day, top: ps.length ? Math.max(...ps) : null, part: ps.length > 0 && ps.length < 24 - first };
+}
+const odds100 = (p) => (p > 0 && p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`);
+/** " (highest hour 83%)" when one hour is likelier than the figure for the whole day, which would otherwise hide it. */
+export const topHour = (p, top) => (top !== null && Math.round(top * 100) > Math.round(p * 100) ? `highest hour ${odds100(top)}` : '');
+function oddsText(o) {
+  if (o === null) return 'forecast unavailable';
+  const high = o.p === null ? '' : topHour(o.p, o.top);
+  return (o.p === null ? `highest hourly forecast probability ${odds100(o.top)}` : `forecast generation probability ${odds100(o.p)}${high && ` (${high})`}`) + (o.part ? ' (hourly forecast incomplete)' : '');
 }
 
+/** "Tomorrow: schedule unavailable; forecast generation probability 20%", or '' when that day has a complete, verified schedule. */
+export function dayGap(raw, date) {
+  const f = checkFeed(raw), now = central(), first = date === now.date ? now.hour : 0;
+  const ahead = dayHours(f, date).slice(first);
+  return ahead.some((c) => !c.sched || c.old) ? `${dayLabel(date)}: ${scheduleGap(ahead)}; ${oddsText(dayOdds(f, date, first))}` : '';
+}
+
+/** When SWPA's schedule for a day was last checked: {old, text}, or null when no schedule is posted for that day. */
+export function scheduleCheck(raw, date) {
+  const d = checkFeed(raw).schedule.find((x) => x.date === date);
+  if (!d || !known(d.scheduled_mw)) return null;
+  const { verified, OLD_SCHEDULE } = globalThis.feedCheck, at = d.checked === null ? 'unknown' : clock(d.checked);
+  return verified(d, Date.now()) ? { old: false, text: `Checked with SWPA: ${at}` } : { old: true, text: `${OLD_SCHEDULE}. Last verified: ${at}.` };
+}
+
+/** The warning for today's and tomorrow's schedule when SWPA could not be rechecked, or ''. */
+export function oldScheduleNote(raw) {
+  const t = central().date, old = [t, addDays(t, 1)].map((d) => [d, scheduleCheck(raw, d)]).filter(([, c]) => c?.old);
+  if (!old.length) return '';
+  return old.length === 2 && old[0][1].text === old[1][1].text ? old[0][1].text : old.map(([d, c]) => `${dayLabel(d)}: ${c.text}`).join(' ');
+}
+
+/** Clock hours as separate stretches: [6,7,16,17] is "6am–8am, 4pm–6pm". The gaps are never swallowed. */
+export function stretches(hrs) {
+  const runs = [];
+  for (const h of hrs) { const last = runs[runs.length - 1]; if (last && last[1] === h) last[1] = h + 1; else runs.push([h, h + 1]); }
+  return runs.map(([a, b]) => `${hourLabel(a)}–${hourLabel(b)}`).join(', ');
+}
+
+/** Text for nextGeneration(). "No generation scheduled" only covers days with a complete, verified SWPA schedule. */
 export function windowSummary(w) {
-  if (!w) return 'None planned or likely in the next 7 days';
+  const days = (a) => a.map((d) => dayLabel(d)).join(', ');
+  if (w.none) {
+    if (w.noData.length === 7) return 'Schedule unavailable · forecast unavailable';
+    const none = (d) => (w.low && w.low <= d ? 'Only low output (under half a unit) scheduled' : 'No generation scheduled');
+    const [gap] = w.open, today = central().date;
+    if (!gap) return `${none(addDays(today, 6))} in the next 7 days`;
+    const last = addDays(gap.date, -1), chance = (d) => d.odds?.p ?? 0, top = w.open.reduce((a, d) => (chance(d) > chance(a) ? d : a));
+    const mid = (d) => dayLabel(d).replace(/^To/, 'to'); // "today", "tomorrow" inside a sentence
+    return (gap.date === today ? '' : `${none(last)} ${last === today ? 'today' : `through ${mid(last)}`}. `)
+      + `${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}`
+      + (top !== gap && chance(top) >= 0.2 ? `. Highest day: ${Math.round(chance(top) * 100)}% ${mid(top.date)}` : '')
+      + (w.low && w.low >= gap.date ? `. Low output scheduled ${mid(w.low)}` : '');
+  }
   const now = central();
   const running = w.scheduled && w.date === now.date && w.start <= now.hour;
   const base = running ? `Scheduled until ${hourLabel(w.end + 1)}` : `${dayLabel(w.date)} ${hourLabel(w.start)}–${hourLabel(w.end + 1)}`;
   const u = w.units ? `${w.units} unit${w.units === 1 ? '' : 's'}` : '';
-  if (w.scheduled) return `${base}${u ? ' · ' + u : ''}`;
-  if (w.units) return `${base} · likely ${u}`;
-  return `${base}${w.p != null ? ` (${Math.round(w.p * 100)}%)` : ''}`;
+  const gap = (w.noData.length ? ` · no data for ${days(w.noData)}` : '') + (w.partial.length ? ` · some hours missing for ${days(w.partial)}` : '');
+  if (w.scheduled) {
+    const unsure = w.open.map((d) => d.date).filter((d) => !w.noData.includes(d) && !w.partial.includes(d));
+    return `${base}${u ? ' · ' + u : ''}${w.old ? ' · schedule not verified' : unsure.length ? ` · no confirmed schedule for ${days(unsure)}` : ''}${gap}`;
+  }
+  return `${base}${w.units ? ` · likely ${u}` : w.p != null ? ` (${Math.round(w.p * 100)}%)` : ''} · no confirmed schedule${gap}`;
 }
 
-/** on | minimum | soon | off, as on the Apple home screen. */
-export function genStatus(f) {
-  if (isGenerating(f)) return (f.current?.units_equiv ?? 1) < 0.5 ? 'minimum' : 'on';
-  const w = nextGeneration(f);
-  if (w && w.date === central().date) return 'soon';
-  return 'off';
+/** The shared status (see check.js). A feed that failed its checks is unknown. */
+export function genStatus(raw) {
+  const f = checkFeed(raw), now = central();
+  return f ? globalThis.feedCheck.status(f, Date.now(), now.date, now.hour) : 'unknown';
 }
-export const statusText = { on: 'Generating', minimum: 'Minimum flow only', soon: 'Generation later today', off: 'Not generating' };
-export const statusShort = { off: 'Off', minimum: 'Min flow', soon: 'Later today', on: 'Generating' };
-export const statusIcon = { off: 'check', minimum: 'drop', soon: 'clockFill', on: 'bolt' };
+export const { statusText } = globalThis.feedCheck;
+export const UNKNOWN_NOTE = 'Current water conditions cannot be verified.';
+export const statusShort = { off: 'None observed', low: 'Low output', soon: 'Later today', on: 'Generating', unknown: 'Unknown or delayed' };
+export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };
 
-/** Feed rows -> objects. */
-export function hours(f) {
-  return (f.hourly?.rows || []).map((r) => ({ start: r[0], gen: r[1], turbine: r[2], spill: r[3], release: r[4], lake: r[5], tail: r[6] }));
+/** "4:00 PM", "noon", or "Dec 21, 4:00 PM" when it wasn't today. */
+export function clock(ms) {
+  const d = new Date(ms), at = d.toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+  const t = at === '12:00 PM' ? 'noon' : at === '12:00 AM' ? 'midnight' : at;
+  return central(d).date === central().date ? t : `${d.toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' })}, ${t}`;
+}
+const spell = (min) => { const h = Math.floor(min / 60); return h < 48 ? `${h} hours ago` : `${Math.floor(h / 24)} days ago`; };
+
+/** When the readings were measured. This is never the time the feed was published. '' when there is no reading. */
+export function observedText(raw) {
+  const o = globalThis.feedCheck.observed(checkFeed(raw), Date.now());
+  if (!o) return '';
+  return o.late ? `Data delayed · observed at ${clock(o.end)} (${spell(o.min)})` : `Observed: ${clock(o.end)} · ${o.min} min ago`;
+}
+
+/** What a reader must know beside the status, or ''. */
+export function caution(raw) {
+  const f = checkFeed(raw), st = genStatus(f);
+  if (st === 'unknown') return UNKNOWN_NOTE;
+  if (st === 'delayed') return `These are the last readings received. ${UNKNOWN_NOTE}`;
+  if (st === 'release') return 'Water is being released without generation.';
+  if (st === 'due' || st === 'soon') {
+    const now = central(), next = dayHours(f, now.date).slice(now.hour).find((c) => c.on);
+    return `No generation in the last hour observed.${!next?.sched ? ' Later today is our forecast, not a confirmed schedule.' : next.old ? ' The schedule has not been verified.' : ''}`;
+  }
+  return '';
+}
+
+/** Total release in words: {value, sub, parts}. The total is never guessed from the turbines alone. */
+export function releaseInfo(raw) {
+  const f = checkFeed(raw), c = f.current, cfs = (v) => `${v.toLocaleString('en-US')} cfs`;
+  const parts = `Turbine ${c.turbine_cfs === null ? 'unknown' : cfs(c.turbine_cfs)} · spillway ${c.spill_cfs === null ? 'unknown' : cfs(c.spill_cfs)}`;
+  if (c.release_cfs !== null) return { cfs: c.release_cfs, sub: c.release_source === 'calculated' ? 'calculated' : '', parts: c.release_source === 'calculated' ? `Calculated: turbine + spillway. ${parts}` : c.release_source === 'reported' ? `Reported by the Corps. ${parts}` : parts };
+  const last = globalThis.feedCheck.lastRelease(f, Date.now());
+  return { cfs: null, last, sub: 'total unavailable', parts: `Total release unavailable. ${parts}${last ? `. Last total: ${cfs(last.cfs)}${last.source === 'calculated' ? ' (calculated)' : ''} at ${clock(last.end)}` : ''}` };
+}
+
+/** Feed rows -> objects, one per hour with no hours skipped (a missing hour is a row of nulls). */
+export function hours(raw) {
+  return checkFeed(raw).hourly.rows.map((r) => ({ start: r[0], gen: r[1], turbine: r[2], spill: r[3], release: r[4], lake: r[5], tail: r[6] }));
 }
