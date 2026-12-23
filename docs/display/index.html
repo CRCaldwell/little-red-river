@@ -257,13 +257,15 @@ function show(){
   catch(e){ blank(d, 'Data unavailable. ' + NOTE); }
 }
 
+// A damaged file never replaces a good one (good[id]); with no good one yet, what it still holds is shown.
+const good = {};
 // A request that never answers is given up after 20 s so the screen says "unavailable" instead of waiting forever.
 function get(id){
   return new Promise((ok, no) => {
     const t = setTimeout(()=>no(new Error('timeout')), 20000);
     fetch(`../data/${encodeURIComponent(id)}.json?t=${Date.now()}`)
       .then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
-      .then(f => { const ok = window.feedCheck.checkFeed(f, DAMS.find(d=>d.id===id)); if(!ok) throw new Error('wrong river'); return ok; })
+      .then(f => { const ok = window.feedCheck.checkFeed(f, DAMS.find(d=>d.id===id)), whole = window.feedCheck.whole(id + '.json', f); if(!ok || (!whole && good[id])) throw new Error('not usable'); good[id] = whole; return ok; })
       .then(ok, no).then(()=>clearTimeout(t));
   });
 }

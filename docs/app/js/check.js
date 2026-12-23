@@ -117,6 +117,42 @@
     return out;
   }
 
+  /**
+   * Whether a downloaded file may replace the last good copy. `f` is the file as it arrived, before checkFeed, and `path` its
+   * name in the feed ("norfork.json"). A damaged file can often still be shown, but it never takes a good one's place: every
+   * part that backend/collect.py always writes must be there and sound. A reading may be null, because that is how the
+   * collector says "unknown"; one that is missing, negative or not a number is damage. Same rules as Android's FeedWhole.kt.
+   */
+  function whole(path, f) {
+    if (!obj(f)) return false;
+    var id = path.replace(/\.json$/, '').split('/').pop();
+    if (path === 'index.json') return time(f.generated_at) !== null && every(f.dams, function (d) { return text(d.id) && text(d.name) && text(d.river); }) && Object.keys(RIVERS).every(function (k) { return f.dams.some(function (d) { return d.id === k; }); });
+    if (RIVERS[id] && path === id + '.json') return wholeRiver(f, id);
+    // The other files hold no generation readings: not empty, and for the river or gauge in their name if they name one.
+    var own = f.id || f.river || f.dam_id || f.site || (obj(f.dam) ? f.dam.id : null) || (obj(f.water) ? f.water.id : null);
+    return Object.keys(f).length > 0 && !(path.indexOf('/') > 0 && typeof own === 'string' && own !== id && f.id !== id);
+  }
+  function obj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function text(v) { return typeof v === 'string' && v.trim() !== ''; }
+  function every(l, ok) { return Array.isArray(l) && l.every(function (x) { return obj(x) && ok(x); }); }
+  function written(o, keys, ok) { return keys.every(function (k) { return o[k] === null || (o[k] !== undefined && ok(o[k])); }); }
+  function hours(l, ok) { return Array.isArray(l) && l.length === 24 && l.every(function (v) { return v === null || ok(v); }); }
+  function min0(v) { return num(v) && v >= 0; }
+  function isTime(v) { return time(v) !== null; }
+  function wholeRiver(f, id) {
+    var c = f.current, h = f.hourly;
+    return !!checkFeed(f, { id: id }) && isTime(f.generated_at) && ['name', 'river'].every(function (k) { return text(f.dam[k]); }) && ['units', 'unit_mw', 'unit_cfs'].every(function (k) { return above0(f.dam[k]) !== null; }) &&
+      obj(c) && written(c, ['hour_start', 'lake_at'], isTime) && written(c, ['lake_vs_top_conservation_ft'], num) &&
+      written(c, ['gen_mwh', 'units_equiv', 'turbine_cfs', 'spill_cfs', 'release_cfs', 'lake_ft', 'tailwater_ft'], min0) && [undefined, null, 'reported', 'calculated'].indexOf(c.release_source) >= 0 &&
+      every(f.schedule, function (d) { return dateOk(d.date) && hours(d.scheduled_mw, min0) && hours(d.actual_mwh, num) && ['fetched_at', 'checked_at'].every(function (k) { return d[k] == null || isTime(d[k]); }); }) &&
+      every(f.forecast, function (d) { return dateOk(d.date) && written(d, ['p_generate'], function (v) { return chance(v) !== null; }) && hours(d.hourly_p, function (v) { return chance(v) !== null; }) && (d.likely_units == null || hours(d.likely_units, min0)); }) &&
+      // One odd value from the Corps would stay in the history for 30 days, so a negative one here is shown as unknown and
+      // does not stop every update until it is gone.
+      obj(h) && String(h.columns) === 'hour_start,gen_mwh,turbine_cfs,spill_cfs,release_cfs,lake_ft,tailwater_ft' && Array.isArray(h.rows) &&
+      h.rows.every(function (r) { return Array.isArray(r) && r.length === 7 && isTime(r[0]) && r.slice(1).every(function (v) { return v === null || num(v); }); }) &&
+      written(f, ['regulations', 'research', 'fly_report', 'river_report'], obj) && Array.isArray(f.flies) && written(f, ['rain_forecast'], Array.isArray);
+  }
+
   /** What the newest reading proves: 'running', 'zero' (a measured zero) or 'unknown'. Takes a checked feed. */
   function reading(f) {
     var c = f.current;
@@ -213,5 +249,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);

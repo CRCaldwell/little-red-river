@@ -1,5 +1,6 @@
 // Shared helpers: feed loading with an offline copy, Central-time dates, formatting, HTML escaping.
 import { icon } from './icons.js';
+import './check.js';
 export const FEED = new URL('../data/', document.baseURI).href;   // same origin as the app: /data/
 export const TZ = 'America/Chicago';
 
@@ -27,7 +28,9 @@ export async function feed(path, maxAge = 240) {
     const r = await fetch(FEED + path, { cache: 'no-cache' });
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     const data = await r.json();
-    mem.set(path, { at: Date.now(), data });
+    const whole = globalThis.feedCheck.whole(path, data);
+    if (!whole && hit?.whole) return hit.data; // a damaged file never replaces a good one
+    mem.set(path, { at: Date.now(), data, whole });
     return data;
   } catch (e) {
     if (hit) return hit.data;

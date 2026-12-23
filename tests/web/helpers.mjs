@@ -32,12 +32,13 @@ export function makeFeed({ dam = 'greers_ferry', gens = [0, 0, 0, 0], release, s
   const tq = turbine ?? Math.round((g / d.unit_mw) * d.unit_cfs) + 20;
   return {
     schema: 1, generated_at: '2026-12-22T22:50:00+00:00', dam: { ...d },
-    current: { hour_start: hourStart, gen_mwh: g, units_equiv: +(g / d.unit_mw).toFixed(2), turbine_cfs: tq, spill_cfs: spill, release_cfs: release === undefined ? tq + (spill ?? 0) : release, lake_ft: 455.24, tailwater_ft: 266.34, lake_vs_top_conservation_ft: -6.8, ...current },
+    current: { hour_start: hourStart, gen_mwh: g, units_equiv: +(g / d.unit_mw).toFixed(2), turbine_cfs: tq, spill_cfs: spill, release_cfs: release === undefined ? tq + (spill ?? 0) : release, lake_ft: 455.24, tailwater_ft: 266.34, lake_at: null, lake_vs_top_conservation_ft: -6.8, ...current },
     schedule: (schedule ?? [{ date: day(0), scheduled_mw: flat(0), actual_mwh: flat(null) }, { date: day(1), scheduled_mw: flat(0), actual_mwh: flat(null) }])
       .map((s) => ({ checked_at: '2026-12-22T22:50:00+00:00', ...s })), // checked with SWPA when the feed was made
     forecast: forecast ?? [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), p_generate: n === 3 ? 0.204 : 0.1, hourly_p: flat(0.05), likely_units: flat(0) })),
     rain_forecast: [], flies: [{ name: `${d.name} fly` }],
-    hourly: { rows: [...Array(Math.max(0, 48 - gens.length)).fill(gens.some((v) => v != null) ? 0 : null), ...gens].map((v, i, a) => [new Date(t0 - (a.length - 1 - i) * 3600e3).toISOString(), v, null, null, null, 455, 266]) },
+    regulations: null, research: null, fly_report: null, river_report: null,
+    hourly: { columns: ['hour_start', 'gen_mwh', 'turbine_cfs', 'spill_cfs', 'release_cfs', 'lake_ft', 'tailwater_ft'], rows: [...Array(Math.max(0, 48 - gens.length)).fill(gens.some((v) => v != null) ? 0 : null), ...gens].map((v, i, a) => [new Date(t0 - (a.length - 1 - i) * 3600e3).toISOString(), v, null, null, null, 455, 266]) },
   };
 }
 

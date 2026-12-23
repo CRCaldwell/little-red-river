@@ -11,7 +11,7 @@ const newer = (o = {}) => ({ ...makeFeed({ gens: [0, 0, 0, 48], hourStart: '2026
 const scene = (name, f) => test(name, async () => { at(0); try { await f(); } finally { at(0); } });
 
 scene('directive W-01: the open page takes the 5:10 PM reading, survives a failed refresh and then says delayed', async () => {
-  const feeds = { greers_ferry: four() }, p = await landing(feeds);
+  const feeds = { greers_ferry: four(), ...Object.fromEntries(['bull_shoals', 'norfork', 'beaver'].map((dam) => [dam, makeFeed({ dam })])) }, p = await landing(feeds);
   assert.match(p.text(), /No generation observed Observed: 4:00 PM · 60 min ago/);
   at(10); feeds.greers_ferry = newer(); await p.refresh();
   assert.match(p.text(), /Generating · 1\.0 units Observed: 5:00 PM · 10 min ago/);

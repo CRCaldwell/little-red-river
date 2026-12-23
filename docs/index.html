@@ -268,14 +268,16 @@ async function liveStrip() {
   const gen = await import('/app/js/gen.js');
   const { ago } = await import('/app/js/util.js');
   let dams = Object.entries(globalThis.feedCheck.RIVERS).map(([id, d]) => ({ id, ...d })), made = null, loaded = 0, failed = false;
-  const feeds = {};
+  const feeds = {}, good = {};
   const get = async (id) => { const r = await fetch(`/data/${id}.json`, { cache: 'no-cache', signal: AbortSignal.timeout?.(20e3) }); if (!r.ok) throw new Error(r.status); return r.json(); };
   // An update that fails, is damaged, is for another river or is older than the one shown never replaces the last good reading, which keeps its own age.
+  // With no good one yet, whatever a damaged file still holds is shown, with the rest unknown.
+  const whole = (id, f) => globalThis.feedCheck.whole(id + '.json', f);
   const update = async () => {
     loaded = Date.now();
     let bad = false;
-    try { const idx = await get('index'); if (!idx.dams.length) throw new Error('no rivers'); dams = idx.dams; made = idx.generated_at; } catch { bad = true; }
-    await Promise.all(dams.map(async (d) => { try { const f = gen.checkFeed(await get(d.id), d); if (!f || Date.parse(f.generated_at) < Date.parse(feeds[d.id]?.generated_at)) throw new Error('not usable'); feeds[d.id] = f; } catch { bad = true; } }));
+    try { const idx = await get('index'); if (!whole('index', idx)) throw new Error('no rivers'); dams = idx.dams; made = idx.generated_at; } catch { bad = true; }
+    await Promise.all(dams.map(async (d) => { try { const raw = await get(d.id), f = gen.checkFeed(raw, d), ok = whole(d.id, raw); if (!ok) bad = true; if (!f || (good[d.id] && !ok) || Date.parse(f.generated_at) < Date.parse(feeds[d.id]?.generated_at)) throw new Error('not usable'); feeds[d.id] = f; good[d.id] = ok; } catch { bad = true; } }));
     failed = bad;
     draw();
   };
