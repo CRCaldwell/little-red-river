@@ -98,6 +98,20 @@ enum FeedCheck {
         ]) { _, new in new }
     }
 
+    /// The feed gives the last known lake and tailwater level without its time, so the history has to show how old each one is.
+    /// A tailwater level more than 3 hours older than the reading it stands beside, or one that nothing dates, is unknown. The
+    /// lake moves slowly and gets a day.
+    private static func dropOldLevels(_ c: inout [String: JSON], _ rows: JSON, made: Date?) {
+        let start = c["hour_start"]?.string.flatMap(Dates.time)
+        func seen(_ column: Int) -> Date? { rows.array?.last { $0.array?[column].number != nil }?.array?[0].string.flatMap(Dates.time) }
+        func old(_ ref: Date?, _ at: Date?, hours: Double) -> Bool {
+            guard let ref, let at else { return true }
+            return ref.timeIntervalSince(at) > hours * 3600
+        }
+        if old(start ?? made, seen(5), hours: 24) { c["lake_ft"] = .null; c["lake_vs_top_conservation_ft"] = .null }
+        if old(start, seen(6), hours: Double(lateMinutes) / 60) { c["tailwater_ft"] = .null }
+    }
+
     /// Hour-by-hour history with every missing hour put back as a row of nulls.
     private static func rows(_ raw: JSON?, latest: Date) -> JSON {
         var at: [Int: [Double?]] = [:]
@@ -136,7 +150,10 @@ enum FeedCheck {
         for k in ["units", "unit_mw", "unit_cfs", "top_conservation_ft"] { dam[k] = JSON(above0(dam[k])) }
         f["generated_at"] = JSON(f["generated_at"]?.string)
         f["dam"] = .object(dam)
-        f["current"] = .object(current(f["current"]?.object ?? [:], unitMw: unitMw, latest: latest))
+        let history = rows(f["hourly"]?.object?["rows"], latest: latest)
+        var now = current(f["current"]?.object ?? [:], unitMw: unitMw, latest: latest)
+        dropOldLevels(&now, history, made: made)
+        f["current"] = .object(now)
         f["schedule"] = .array(objects(f["schedule"]).filter(hasDay).map { d in
             let mw = hours24(d["scheduled_mw"], atLeast0)
             // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first
@@ -149,7 +166,7 @@ enum FeedCheck {
                                "likely_units": list(hours24(d["likely_units"], atLeast0)), "expected_mwh": JSON(atLeast0(d["expected_mwh"]))]) { _, new in new })
         })
         f["rain_forecast"] = .array(objects(f["rain_forecast"]).filter { $0["rain_in"]?.number != nil && $0["pop"]?.number != nil }.map { .object($0) })
-        f["hourly"] = .object(["rows": rows(f["hourly"]?.object?["rows"], latest: latest)])
+        f["hourly"] = .object(["rows": history])
         return f
     }
 
@@ -181,6 +198,23 @@ enum FeedCheck {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         return try d.decode(DamFeed.self, from: JSONEncoder().encode(JSON.object(f)))
+    }
+}
+
+/// When a USGS gauge reading was measured, and whether it is too old (or too far ahead) to stand for the water now.
+struct GaugeSeen {
+    let late: Bool, text: String
+
+    init(_ t: Date, now: Date) {
+        let age = now.timeIntervalSince(t)
+        late = age > Double(FeedCheck.lateMinutes) * 60 || age < -5 * 60
+        text = "\(late ? "Data delayed · measured" : "Measured") \(Dates.clock(t, now: now))"
+    }
+
+    /// For values shown together: the oldest of them.
+    init?(_ times: [Date?], now: Date) {
+        guard let oldest = times.compactMap({ $0 }).min() else { return nil }
+        self.init(oldest, now: now)
     }
 }
 

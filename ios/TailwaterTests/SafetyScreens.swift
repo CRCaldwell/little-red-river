@@ -334,6 +334,49 @@ final class SafetyScreens: XCTestCase {
         }
     }
 
+    /// A server in between can hand out an older copy; it never replaces a newer one. A saved time in the future holds nothing back.
+    func testAnOlderFileDoesNotReplaceANewerOne() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" }), now = try XCTUnwrap(Dates.time(c.now))
+        Dates.now = { now }
+        defer { Dates.now = { Date() } }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func made(_ t: String) -> String { c.feed.replacingOccurrences(of: "2026-12-22T22:50:00+00:00\",\"dam\"", with: "\(t)\",\"dam\"") }
+        func shown(_ answer: String) async -> String? { await WatchFace.feed(c.id, folder: folder) { Data(answer.utf8) }?.generatedAt }
+        for (answer, want) in [("2026-12-22T22:50:00+00:00", "2026-12-22T22:50:00+00:00"), ("2026-12-22T22:20:00+00:00", "2026-12-22T22:50:00+00:00"),
+                               ("2027-12-22T22:20:00+00:00", "2027-12-22T22:20:00+00:00"), ("2026-12-22T22:55:00+00:00", "2026-12-22T22:55:00+00:00")] {
+            let got = await shown(made(answer))
+            XCTAssertEqual(got, want, answer)
+        }
+    }
+
+    /// A supporting file that lost a part its screen needs is not saved, and neither is a kind of file the app doesn't know.
+    func testStrippedSupportingFilesAreNotWhole() {
+        func whole(_ path: String, _ text: String) -> Bool { FeedWhole.check(path, Data(text.utf8)) }
+        XCTAssertTrue(whole("local/norfork.json", #"{"river":"norfork","emergency":{},"safety":{}}"#))
+        XCTAssertFalse(whole("local/norfork.json", #"{"river":"norfork"}"#))
+        XCTAssertTrue(whole("fishing/norfork.json", #"{"dam":{"id":"norfork"},"regulations":{"summary":"Rules","sections":[{}]}}"#))
+        XCTAssertFalse(whole("fishing/norfork.json", #"{"dam":{"id":"norfork"},"regulations":{"summary":"Rules","sections":[]}}"#))
+        XCTAssertTrue(whole("guides/norfork.json", #"{"dam_id":"norfork","entries":[{"name":"A guide"}]}"#))
+        XCTAssertFalse(whole("guides/norfork.json", #"{"dam_id":"beaver","entries":[{"name":"A guide"}]}"#))
+        XCTAssertFalse(whole("maps/norfork.json", #"{"id":"norfork","river":"North Fork River"}"#))
+        XCTAssertFalse(whole("unknown/norfork.json", #"{"id":"norfork"}"#))
+    }
+
+    /// USGS gauge values say when they were measured; after 3 hours they are marked and no longer stand for the water now.
+    func testGaugeReadingsShowTheirAge() throws {
+        let now = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z"))
+        func seen(_ minutes: Double) -> GaugeSeen { GaugeSeen(now.addingTimeInterval(-minutes * 60), now: now) }
+        XCTAssertEqual(seen(15).text, "Measured 4:45 PM")
+        XCTAssertFalse(seen(180).late)
+        XCTAssertEqual(seen(181).text, "Data delayed · measured 1:59 PM")
+        XCTAssertEqual(seen(26 * 60).text, "Data delayed · measured Dec 21, 3:00 PM")
+        XCTAssertTrue(seen(-30).late)
+        XCTAssertEqual(GaugeSeen([now, nil, now.addingTimeInterval(-26 * 3600)], now: now)?.late, true)
+        XCTAssertNil(GaugeSeen([nil], now: now))
+    }
+
     /// S-07, S-08: the short "next" on a watch face says when it is a forecast or a schedule that was not rechecked.
     func testWatchFaceNextIsMarked() throws {
         var seen = Set<String>()

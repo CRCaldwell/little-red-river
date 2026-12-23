@@ -222,6 +222,12 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(both.releaseCfs, 852)
         XCTAssertEqual(both.releaseSource, "calculated")
         XCTAssertEqual(try build(spill: [noon: 100], out: [noon: 900]).releaseSource, "reported")
+        // A tailwater level more than 3 hours older than the hour it stands beside is unknown.
+        func tailwater(hoursEarlier h: Double) -> Double? {
+            CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:], elev: [:], tail: [eleven.addingTimeInterval(-h * 3600): 450.78])?.tailwaterFt
+        }
+        XCTAssertEqual(tailwater(hoursEarlier: 3), 450.78)
+        XCTAssertNil(tailwater(hoursEarlier: 4))
         // A lake level alone says nothing about generation, so the feed's block is kept.
         let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:],
                                                 elev: [noon: 651.37], tail: [:]))

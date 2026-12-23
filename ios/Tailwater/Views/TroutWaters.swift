@@ -159,6 +159,7 @@ struct TroutWaterCard: View {
                         Text("Live USGS gauge").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
+                if let seen = GaugeSeen([flow?.0, temp?.0], now: store.now) { GaugeTime(seen: seen).frame(maxWidth: 190, alignment: .leading) }
             }
             .padding(Spacing.l - 4)
         }
@@ -174,6 +175,15 @@ struct TroutWaterCard: View {
 
     private var flow: (Date, Double)? { gauges.first { $0.param == "00060" }?.latest }
     private var temp: (Date, Double)? { gauges.first { $0.param == "00010" }?.latest }
+}
+
+/// When the gauge values above it were measured; marked when they are too old to stand for the water now.
+struct GaugeTime: View {
+    let seen: GaugeSeen
+    var body: some View {
+        Text(seen.text).font(.caption).foregroundStyle(seen.late ? RiverPalette.warnInk : Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 // MARK: - Detail screen
@@ -298,6 +308,8 @@ struct TroutNowView: View {
                                      symbol: "ruler", note: change.map { abs($0) < 0.05 ? "Steady over 48 h" : String(format: "%+.1f ft in 48 h", $0) })
                         }
                     }
+                    let times = lakes.map { g in gauges.first { $0.site == g.usgs && $0.param == "00065" }?.latest?.0 }
+                    if let seen = GaugeSeen(times, now: store.now) { GaugeTime(seen: seen) }
                 }
             }
             if failed {
@@ -352,8 +364,7 @@ struct TroutNowView: View {
         let stage = mine.first { $0.param == "00065" }
         let temp = mine.first { $0.param == "00010" }
         let isLake = g.params?.contains("lake_level_ft") == true
-        let updated = (flow ?? stage ?? temp)?.latest?.0
-        Panel(g.name, subtitle: updated.map { "USGS \(g.usgs) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "USGS \(g.usgs)",
+        Panel(g.name, subtitle: "USGS \(g.usgs)",
               symbol: isLake ? "water.waves" : "gauge.with.dots.needle.33percent") {
             if mine.isEmpty {
                 Text(g.note ?? (gauges.isEmpty && !failed ? "Loading…" : "No recent readings."))
@@ -369,6 +380,7 @@ struct TroutNowView: View {
                         StatCard(label: "Water temp", value: "\(Int((t.1 * 9 / 5 + 32).rounded()))", unit: "°F", symbol: "thermometer.medium")
                     }
                 }
+                if let seen = GaugeSeen([flow, stage, temp].map { $0?.latest?.0 }, now: store.now) { GaugeTime(seen: seen) }
                 if let s = flow ?? stage, s.points.count > 4 {
                     Chart {
                         ForEach(Array(s.points.enumerated()), id: \.offset) { _, p in

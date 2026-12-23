@@ -72,7 +72,7 @@ struct WaterTempPanel: View {
 
     private func siteCard(_ s: WaterTempFile.Site) -> some View {
         let pts = series.first { $0.site == s.usgs && $0.param == "00010" }?.points.map { ($0.0, WaterTemp.f($0.1)) } ?? []
-        let now = pts.last?.1
+        let now = pts.last?.1, seen = GaugeSeen([pts.last?.0], now: store.now)
         let normal = s.normal(on: Date())
         let cal = Calendar.current
         return VStack(alignment: .leading, spacing: 6) {
@@ -87,12 +87,13 @@ struct WaterTempPanel: View {
                 if let n = normal {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("Normal today \(Int(n.lo.rounded()))–\(Int(n.hi.rounded()))°").font(.caption)
-                        Text(verdict(now, n)).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(verdict(seen?.late == true ? nil : now, n)).font(.caption2).foregroundStyle(Theme.muted)
                     }
                 } else {
                     Text("Live reading only. No long-term record here.").font(.caption2).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
                 }
             }
+            if let seen { GaugeTime(seen: seen) }
             if pts.count > 4 {
                 Chart {
                     if s.normalByDoy != nil {

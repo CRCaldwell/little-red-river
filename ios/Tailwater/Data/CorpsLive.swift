@@ -67,6 +67,9 @@ enum CorpsLive {
         let release = FeedCheck.totalRelease(gEnd.flatMap { o[$0] }, turbine: turbine, spill: spill)
         let genMwh = gEnd.flatMap { g[$0] }
         let lake = lakeAt.flatMap { e[$0] }
+        // As in FeedCheck: a level more than 3 hours older than the reading beside it is unknown.
+        let tailwaterAt = t.keys.max(), oldest = gEnd?.addingTimeInterval(-staleAfter) ?? .distantFuture
+        let tailwater = tailwaterAt.flatMap { $0 >= oldest ? t[$0] : nil }
         return Current(
             hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600)) },
             genMwh: genMwh,
@@ -77,7 +80,7 @@ enum CorpsLive {
             releaseSource: release.source,
             lakeFt: lake.map { ($0 * 100).rounded() / 100 },
             lakeAt: lakeAt.map { Dates.iso.string(from: $0) },
-            tailwaterFt: t.keys.max().flatMap { t[$0] }.map { ($0 * 100).rounded() / 100 },
+            tailwaterFt: tailwater.map { ($0 * 100).rounded() / 100 },
             lakeVsTopConservationFt: vsFullPool(lake, dam.topConservationFt),
             liveFromCorps: true)
     }

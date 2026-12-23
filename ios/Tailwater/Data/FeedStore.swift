@@ -255,7 +255,7 @@ final class FeedStore {
         try await fetch(name) { try decoder.decode(T.self, from: $0) }
     }
 
-    /// Saves the file only if it is whole, so a broken download never replaces a good copy. A damaged one counts as a failed
+    /// Saves the file only if it is whole, so a broken download never replaces a good copy, and neither does an older one. A damaged one counts as a failed
     /// update; with nothing saved yet, what it still holds is returned but not saved.
     private func fetch<T>(_ name: String, _ read: (Data) throws -> T) async throws -> T {
         var req = URLRequest(url: Config.feedBase.appendingPathComponent(name))
@@ -271,6 +271,7 @@ final class FeedStore {
             if cachedData(name) != nil { throw URLError(.cannotParseResponse) }
             return value
         }
+        if let saved = cachedData(name), !FeedWhole.replaces(data, saved), let kept = try? read(saved) { return kept }
         try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: dest, options: .atomic)
         return value

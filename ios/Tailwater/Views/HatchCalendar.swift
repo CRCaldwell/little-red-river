@@ -160,6 +160,6 @@ struct HatchCalendar: View {
     private func loadWater() async {
         guard let site = WaterTempFile.load(river)?.sites.first?.usgs else { return }
         let s = try? await Task.detached(operation: { try await USGSClient.series(sites: [site], period: "P1D", params: "00010") }).value
-        if let c = s?.first(where: { $0.param == "00010" })?.latest?.1 { waterNow = WaterTemp.f(c) }
+        if let t = s?.first(where: { $0.param == "00010" })?.latest { waterNow = GaugeSeen(t.0, now: Dates.now()).late ? nil : WaterTemp.f(t.1) }
     }
 }

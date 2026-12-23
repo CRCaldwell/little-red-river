@@ -16,11 +16,48 @@ enum FeedWhole {
         if FeedCheck.identity[id] != nil, path == id + ".json" { return river(f, id) }
         if path.hasPrefix("gauges/") { return gauge(f, id) }
         if path == id + ".json", id.hasSuffix("_history") { return history(f, String(id.dropLast("_history".count))) }
-        // The other files hold no readings: not empty, and for the river or gauge in their name if they name one.
-        guard path.contains("/") else { return true }
-        let own = [f["id"], f["river"], f["dam_id"], f["site"], f["dam"]?.object?["id"], f["water"]?.object?["id"]].compactMap { $0?.string }
-        return own.isEmpty || own.contains(id)
+        if path == "swpa.json" { return written(f, ["generated_at"], time) && f["pages"]?.object?.isEmpty == false }
+        guard path.split(separator: "/").count == 2 else { return false }
+        return other(String(path.prefix { $0 != "/" }), f, id)
     }
+
+    /// Whether a whole file should take the place of the good copy `saved`: not when it was made earlier, as when a server in
+    /// between hands out an old copy. A saved time in the future comes from a wrong clock and holds nothing back.
+    static func replaces(_ data: Data, _ saved: Data?, now: Date = Dates.now()) -> Bool {
+        struct Made: Decodable { let generated_at: String? }
+        func made(_ d: Data) -> Date? { (try? JSONDecoder().decode(Made.self, from: d))?.generated_at.flatMap(Dates.time) }
+        guard let old = saved.flatMap(made), let new = made(data) else { return true }
+        return new >= old || old > now.addingTimeInterval(5 * 60)
+    }
+
+    /// The files without river readings: for the river in their name, and with the parts their screen needs. A kind this doesn't
+    /// know is never saved unchecked.
+    private static func other(_ kind: String, _ f: Object, _ id: String) -> Bool {
+        switch kind {
+        case "maps":
+            func box(_ v: JSON?) -> Bool { v?.array.map { $0.count == 4 && $0.allSatisfy(number) } ?? false }
+            func lines(_ v: JSON?) -> Bool { v?.array?.allSatisfy { $0.array?.allSatisfy(pair) ?? false } ?? false }
+            guard f["id"]?.string == id, text(f["river"]), pair(f["dam"]), box(f["bbox"]), box(f["mapBbox"]), lines(f["lake"]), lines(f["lakeOutline"]),
+                  let line = f["riverLine"]?.array, line.count > 10, line.allSatisfy(pair) else { return false }
+            return some(f["points"]) { text($0["name"]) && pair($0["coord"]) } && absentOr(f["gauges"]) { every($0) { text($0["usgs"]) } }
+        case "weather":
+            func period(_ p: Object) -> Bool { p["startTime"].map(time) ?? false && written(p, ["temperature"], number) && p["shortForecast"]?.string != nil }
+            return f["generated_at"].map(time) ?? false && written(f, ["station"]) { $0.object != nil } && some(f["hourly"], period) && some(f["daily"], period) &&
+                written(f, ["observation"]) { o in o.object.map { absentOr($0["temperature"]) { t in t.object.map { written($0, ["value"], number) } ?? false } } ?? false }
+        case "water_temp":
+            // Normal water temperature: one entry for each day of the year, or null for a gauge without enough years.
+            func normals(_ v: JSON) -> Bool { v.array.map { $0.count >= 365 && $0.allSatisfy { d in d.isNull || (d.array.map { $0.count >= 3 && $0.allSatisfy(number) } ?? false) } } ?? false }
+            return f["river"]?.string == id && some(f["sites"]) { text($0["usgs"]) && text($0["name"]) && written($0, ["normal_by_doy"], normals) }
+        case "fishing": return (f["dam"] ?? f["water"])?.object?["id"]?.string == id && f["regulations"].map(rules) ?? false
+        case "local": return f["river"]?.string == id && f["emergency"]?.object != nil && f["safety"]?.object != nil
+        case "hatches": return f["river"]?.string == id && some(f["hatches"]) { text($0["name"]) && $0["months"]?.array?.allSatisfy(number) ?? false }
+        case "guides": return f["dam_id"]?.string == id && some(f["entries"]) { text($0["name"]) }
+        default: return false
+        }
+    }
+    private static func pair(_ v: JSON?) -> Bool { v?.array.map { $0.count >= 2 && $0.allSatisfy(number) } ?? false }
+    private static func some(_ v: JSON?, _ ok: (Object) -> Bool) -> Bool { every(v, ok) && v?.array?.isEmpty == false }
+    private static func rules(_ v: JSON) -> Bool { v.object.map { text($0["summary"]) && some($0["sections"]) { _ in true } } ?? false }
 
     private static func text(_ v: JSON?) -> Bool { !(v?.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
     private static func time(_ v: JSON) -> Bool { v.string.flatMap(Dates.time) != nil }
@@ -70,6 +107,6 @@ enum FeedWhole {
         // does not stop every update until it is gone.
         guard hourly["columns"]?.array?.map({ $0.string }) == columns,
               rows.allSatisfy({ r in r.array.map { $0.count == columns.count && time($0[0]) && $0.dropFirst().allSatisfy { $0.isNull || number($0) } } ?? false }) else { return false }
-        return written(f, ["regulations", "research", "fly_report", "river_report"]) { $0.object != nil } && f["flies"]?.array != nil && written(f, ["rain_forecast"]) { $0.array != nil }
+        return written(f, ["regulations"], rules) && written(f, ["research", "fly_report", "river_report"]) { $0.object != nil } && f["flies"]?.array != nil && written(f, ["rain_forecast"]) { $0.array != nil }
     }
 }

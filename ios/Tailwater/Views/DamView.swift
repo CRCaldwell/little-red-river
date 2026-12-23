@@ -191,7 +191,7 @@ struct NowView: View {
          StatCard(label: "Lake level", value: c.lakeFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "drop.fill",
                  note: c.vsFullPool.map { String(format: "%+.1f ft vs. full pool", $0) }),
          StatCard(label: "Tailwater", value: c.tailwaterFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "ruler",
-                 note: "Stage below the dam")]
+                 note: c.tailwaterFt == nil ? "No recent reading" : "Stage below the dam")]
     }
 
     private var asOf: String {

@@ -119,26 +119,33 @@ struct WatchRiverPicker: View {
     }
 
     var body: some View {
-        List(ids, id: \.self) { id in
-            Button { choose(id) } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(WatchRiver.title(id)).font(.headline)
-                        if let st = store.feeds[id]?.genStatus(now: store.now) {
-                            Label(st.short, systemImage: st.symbol)
-                                .font(.caption2).foregroundStyle(st.color)
-                        } else {
-                            Text(WatchRiver.damName(id)).font(.caption2).foregroundStyle(.secondary)
-                        }
+        List {
+            ForEach(ids, id: \.self) { id in row(id) }
+            Text(DamFeed.safetyNote).font(.caption2.weight(.semibold)).foregroundStyle(RiverPalette.warnInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .navigationTitle("Rivers")
+    }
+
+    private func row(_ id: String) -> some View {
+        Button { choose(id) } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(WatchRiver.title(id)).font(.headline)
+                    if let f = store.feeds[id] {
+                        let st = f.genStatus(now: store.now), seen = f.observedText(now: store.now)
+                        Label(st.short, systemImage: st.symbol).font(.caption2).foregroundStyle(st.color)
+                        if !seen.isEmpty { Text(seen).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    } else {
+                        Text(WatchRiver.damName(id)).font(.caption2).foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    if id == selected {
-                        Image(systemName: "checkmark").foregroundStyle(WatchTheme.water)
-                    }
+                }
+                Spacer()
+                if id == selected {
+                    Image(systemName: "checkmark").foregroundStyle(WatchTheme.water)
                 }
             }
         }
-        .navigationTitle("Rivers")
     }
 }
 
