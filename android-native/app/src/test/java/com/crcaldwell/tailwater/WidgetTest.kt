@@ -2,6 +2,7 @@ package com.crcaldwell.tailwater
 
 import com.crcaldwell.tailwater.data.*
 import com.crcaldwell.tailwater.widget.Content
+import com.crcaldwell.tailwater.widget.WidgetRiver
 import com.crcaldwell.tailwater.widget.widgetLine
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -44,7 +45,7 @@ class WidgetTest {
         return FeedCheck.parse(c["feed"]!!.jsonPrimitive.content, c["id"]!!.jsonPrimitive.content)
     }
 
-    private fun draws(rivers: List<Pair<DamRef, DamFeed?>>, has: List<String>, never: List<String>) = runGlanceAppWidgetUnitTest {
+    private fun draws(rivers: List<WidgetRiver>, has: List<String>, never: List<String>) = runGlanceAppWidgetUnitTest {
         setAppWidgetSize(DpSize(250.dp, 110.dp))
         provideComposable { Content(rivers, "5:00 PM") }
         has.forEach { onNode(hasText(it)).assertExists() }
@@ -54,12 +55,21 @@ class WidgetTest {
     /** S-10 A: a reading from noon, drawn at 5 PM. Its number is not shown, because it reads as the present. */
     @Test fun oldReadingIsNotCurrent() {
         val f = feed("stale zero")
-        draws(listOf(DamRef("greers_ferry", "Greers Ferry", "Little Red River") to f), listOf("Little Red", "Delayed · 5h old", "As of 5:00 PM"), listOf("No generation", " cfs", "Updated"))
+        draws(listOf(WidgetRiver(GF, f)), listOf("Little Red", "Delayed · 5h old", "As of 5:00 PM"), listOf("No generation", " cfs", "Updated"))
     }
 
     /** S-10 B: nothing saved and no network, for the whole list or for one river. */
     @Test fun nothingSavedIsUnavailable() {
         draws(emptyList(), listOf("unavailable"), listOf(" cfs", "No generation"))
-        draws(listOf(DamRef("greers_ferry", "Greers Ferry", "Little Red River") to null), listOf("Little Red", "Readings unavailable"), listOf(" cfs", "No generation"))
+        draws(listOf(WidgetRiver(GF, null)), listOf("Little Red", "Readings unavailable"), listOf(" cfs", "No generation"))
     }
+
+    /** B4-AND-03: a saved copy says so beside the river it belongs to, and only there. */
+    @Test fun savedCopyIsMarked() {
+        val f = feed("fresh zero")
+        draws(listOf(WidgetRiver(GF, f, saved = true)), listOf("Little Red", "Saved, update failed", "No generation observed · observed 4:00 PM"), emptyList())
+        draws(listOf(WidgetRiver(GF, f)), listOf("No generation observed · observed 4:00 PM"), listOf("Saved"))
+    }
+
+    private companion object { val GF = DamRef("greers_ferry", "Greers Ferry", "Little Red River") }
 }

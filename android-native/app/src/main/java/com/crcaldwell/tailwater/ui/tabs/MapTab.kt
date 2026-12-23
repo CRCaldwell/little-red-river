@@ -204,13 +204,14 @@ private fun PlainHead(t: String, icon: androidx.compose.ui.graphics.vector.Image
 @Composable
 fun MapTab(id: String, regs: JsonObject? = null, feed: DamFeed? = null) {
     val repo = LocalRepo.current
-    val m by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("maps/$id.json", 24 * 3600_000L) }
-    val local by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("local/$id.json") }
+    val m by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<JsonObject>?>(null, id) { value = repo?.jsonFile("maps/$id.json", 24 * 3600_000L) }
+    val local by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<JsonObject>?>(null, id) { value = repo?.jsonFile("local/$id.json") }
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Map", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Tw.ink)
         val map = m
         if (map == null) { if (repo != null) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally)) else Text("Map unavailable right now.", color = Tw.mut); return@Column }
-        RiverMapView(map, id, local, regs, feed)
+        if (map.offline || local?.offline == true) com.crcaldwell.tailwater.ui.OfflineBanner()
+        RiverMapView(map.value, id, local?.value, regs, feed)
     }
 }
 

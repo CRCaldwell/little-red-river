@@ -127,7 +127,7 @@ fun WeatherTab(f: DamFeed) = WeatherTab(f.dam.id, f.dam.lat, f.dam.lon)
 @Composable
 fun WeatherTab(id: String, lat: Double?, lon: Double?) {
     val repo = LocalRepo.current
-    val w by produceState<Weather?>(null, id) { value = repo?.weather(id) }
+    val w by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<Weather>?>(null, id) { value = repo?.weather(id) }
     val m by produceState<RiverMap?>(null, id) { value = repo?.map(id) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AlertsBanner(lat, lon)
@@ -138,7 +138,8 @@ fun WeatherTab(id: String, lat: Double?, lon: Double?) {
             }
             return@Column
         }
-        WeatherBody(wx, id, m)
+        if (wx.offline) com.crcaldwell.tailwater.ui.OfflineBanner()
+        WeatherBody(wx.value, id, m)
     }
 }
 

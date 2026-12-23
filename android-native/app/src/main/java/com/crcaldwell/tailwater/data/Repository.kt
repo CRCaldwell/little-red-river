@@ -21,6 +21,8 @@ class FeedRepository(
     private val cacheDir: File,
     private val fetcher: (String) -> String = ::httpGet,
     private val alertFetcher: (String) -> String = ::httpGet,
+    /** The rivers that a whole list of rivers names (tests use fewer). */
+    private val rivers: Set<String> = FeedWhole.DAMS + FeedWhole.WATERS,
 ) {
 
     companion object {
@@ -69,50 +71,52 @@ class FeedRepository(
         }
     }
 
-    /** Files whose latest update failed or was refused, so that a page opened right after it says so too. */
-    private val failed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-
     /** Result of a read: the data, and whether it is the saved copy because the live update failed. */
     data class Read<T>(val value: T, val offline: Boolean)
 
-    /** One feed file. An answer replaces the saved copy only if it is whole: valid JSON that [read] accepts and [whole]
-     *  finds complete. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
+    /** A file's mark that its latest update failed or was refused. It is on disk beside the saved copy, because the app and the
+     *  widget open that copy without asking the network while it is new, also after a restart. */
+    private fun mark(f: File) = File(cacheDir, f.name + ".failed")
+    private fun failed(f: File) { runCatching { cacheDir.mkdirs(); mark(f).createNewFile() } }
+
+    /** One feed file. An answer replaces the saved copy only if it is whole: valid JSON that [FeedWhole] finds complete and
+     *  [read] accepts. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
      *  make of the answer is shown (missing parts are then unknown) but not saved. */
-    private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, whole: (JsonElement) -> Boolean = { true }, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
         val f = File(cacheDir, path.replace('/', '_'))
         fun saved(): Read<T>? = runCatching { Read(read(f.readText()), true) }.getOrNull()
-        if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() < maxAgeMs) saved()?.let { return@withContext it.copy(offline = path in failed) }
+        if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
         try {
             val t = fetcher(BASE + path)
-            if (runCatching { whole(parse(t)) }.getOrDefault(false)) {
+            if (runCatching { FeedWhole.check(path, parse(t), rivers) }.getOrDefault(false)) {
                 val value = read(t)
-                save(f, t)
-                failed -= path
+                // The mark goes only once the new copy is in place. If it can't be written, the old copy is still there and still marked.
+                if (save(f, t)) mark(f).delete() else failed(f)
                 Read(value, false)
-            } else { failed += path; saved() ?: Read(read(t), false) }
+            } else { failed(f); saved() ?: Read(read(t), false) }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            failed += path
+            failed(f)
             saved() ?: throw e
         }
     }
 
     /** Written beside the old copy and then swapped in, so an app killed halfway through can't leave half a file. */
-    private fun save(f: File, text: String) {
-        runCatching {
-            cacheDir.mkdirs()
-            val t = File.createTempFile("new", ".tmp", cacheDir)
-            t.writeText(text)
-            if (!t.renameTo(f)) t.delete()
-        }
-    }
+    private fun save(f: File, text: String): Boolean = runCatching {
+        cacheDir.mkdirs()
+        val t = File.createTempFile("new", ".tmp", cacheDir)
+        t.writeText(text)
+        t.renameTo(f).also { if (!it) t.delete() }
+    }.getOrDefault(false)
 
-    suspend fun index(preferCache: Boolean = false) = file("index.json", preferCache, whole = { json.decodeFromJsonElement(FeedIndex.serializer(), it).dams.isNotEmpty() }) { json.decodeFromString<FeedIndex>(it) }
-    suspend fun dam(id: String, preferCache: Boolean = false) = file("$id.json", preferCache, whole = FeedCheck::whole) { FeedCheck.parse(it, id) }
+    suspend fun index(preferCache: Boolean = false) = file("index.json", preferCache) { json.decodeFromString<FeedIndex>(it) }
+    suspend fun dam(id: String, preferCache: Boolean = false) = file("$id.json", preferCache) { FeedCheck.parse(it, id) }
+
+    /** The river's outline, for drawing only. The map tab reads the same file with [jsonFile]. */
     suspend fun map(id: String): RiverMap? = runCatching { file("maps/$id.json", true, 24 * 3600_000L) { json.decodeFromString<RiverMap>(it) }.value }.getOrNull()
-    suspend fun weather(id: String): Weather? = runCatching { file("weather/$id.json", true) { json.decodeFromString<Weather>(it) }.value }.getOrNull()
-    suspend fun waterTemp(id: String): WaterTemp? = runCatching { file("water_temp/$id.json", true, 3600_000L) { json.decodeFromString<WaterTemp>(it) }.value }.getOrNull()
-    suspend fun gauge(site: String): GaugeFile? = runCatching { file("gauges/$site.json", true) { json.decodeFromString<GaugeFile>(it) }.value }.getOrNull()
+    suspend fun weather(id: String): Read<Weather>? = runCatching { file("weather/$id.json", true) { json.decodeFromString<Weather>(it) } }.getOrNull()
+    suspend fun waterTemp(id: String): Read<WaterTemp>? = runCatching { file("water_temp/$id.json", true, 3600_000L) { json.decodeFromString<WaterTemp>(it) } }.getOrNull()
+    suspend fun gauge(site: String): Read<GaugeFile>? = runCatching { file("gauges/$site.json", true) { json.decodeFromString<GaugeFile>(it) } }.getOrNull()
 
     /** NWS warnings for a point. Only a complete, readable answer counts as an answer ([Alerts.current]); otherwise these
      *  are the last warnings seen that have not ended, with the time they were seen. */
@@ -134,6 +138,6 @@ class FeedRepository(
         }
     }
 
-    suspend fun jsonFile(path: String, maxAgeMs: Long = 3600_000L): JsonObject? =
-        runCatching { file(path, true, maxAgeMs) { json.parseToJsonElement(it) as JsonObject }.value }.getOrNull()
+    suspend fun jsonFile(path: String, maxAgeMs: Long = 3600_000L): Read<JsonObject>? =
+        runCatching { file(path, true, maxAgeMs) { json.parseToJsonElement(it) as JsonObject } }.getOrNull()
 }

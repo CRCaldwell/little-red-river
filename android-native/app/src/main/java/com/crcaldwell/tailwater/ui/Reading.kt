@@ -76,6 +76,10 @@ fun ObservedLine(f: DamFeed, modifier: Modifier = Modifier) {
 @Composable
 fun UnknownText(text: String, modifier: Modifier = Modifier) = Text(text, fontSize = 12.5.sp, lineHeight = 17.sp, color = Tw.warnInk, modifier = modifier)
 
+/** Under anything read from the feed whose own latest update failed. */
+@Composable
+fun SavedLine(saved: Boolean?, modifier: Modifier = Modifier) { if (saved == true) UnknownText(SAVED, modifier) }
+
 @Composable
 fun CautionLine(f: DamFeed, modifier: Modifier = Modifier) {
     LocalTick.current

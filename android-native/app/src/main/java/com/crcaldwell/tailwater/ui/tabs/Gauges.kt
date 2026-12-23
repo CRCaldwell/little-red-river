@@ -21,6 +21,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.GaugeFile
 import com.crcaldwell.tailwater.data.WaterTemp
 import com.crcaldwell.tailwater.data.c2f
@@ -28,6 +29,7 @@ import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.s
 import com.crcaldwell.tailwater.data.timeLabel
 import com.crcaldwell.tailwater.ui.LocalRepo
+import com.crcaldwell.tailwater.ui.SavedLine
 import com.crcaldwell.tailwater.ui.components.Overline
 import com.crcaldwell.tailwater.ui.components.SectionCard
 import com.crcaldwell.tailwater.ui.components.ValueText
@@ -45,13 +47,13 @@ fun GaugeFile.latest(code: String): Pair<Long, Double>? = series[code]?.lastOrNu
 fun GaugesPanel(gauges: List<JsonObject>) {
     if (gauges.isEmpty()) return
     val repo = LocalRepo.current
-    val files by produceState<List<GaugeFile?>>(emptyList(), gauges) { value = gauges.map { g -> repo?.gauge(g.s("usgs") ?: "") } }
+    val files by produceState<List<FeedRepository.Read<GaugeFile>?>>(emptyList(), gauges) { value = gauges.map { g -> repo?.gauge(g.s("usgs") ?: "") } }
     SectionCard("River gauges", "U.S. Geological Survey") {
         gauges.forEachIndexed { i, g ->
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Tw.line)
             Text(g.s("name") ?: "", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             g.s("note")?.let { NoteText(it) }
-            val f = files.getOrNull(i)
+            val f = files.getOrNull(i)?.value
             val vals = PARAM.keys.mapNotNull { k -> f?.latest(k)?.let { k to it } }
             if (vals.isEmpty()) Text("No recent readings", fontSize = 16.sp, color = Tw.mut)
             else Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -60,6 +62,7 @@ fun GaugesPanel(gauges: List<JsonObject>) {
                     GaugeValue(label, fmt(if (k == "00010") c2f(v.second) else v.second, dg), unit)
                 }
             }
+            if (vals.isNotEmpty()) SavedLine(files.getOrNull(i)?.offline)
             val last = vals.maxOfOrNull { it.second.first }
             if (last != null) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -90,21 +93,23 @@ fun GaugeValue(label: String, value: String, unit: String) {
 @Composable
 fun WaterTempPanel(id: String) {
     val repo = LocalRepo.current
-    val wt by produceState<WaterTemp?>(null, id) { value = repo?.waterTemp(id) }
+    val read by produceState<FeedRepository.Read<WaterTemp>?>(null, id) { value = repo?.waterTemp(id) }
+    val wt = read?.value
     val sites = wt?.sites ?: return
     if (sites.isEmpty()) return
-    val files by produceState<List<GaugeFile?>>(emptyList(), sites) { value = sites.map { repo?.gauge(it.usgs) } }
+    val files by produceState<List<FeedRepository.Read<GaugeFile>?>>(emptyList(), sites) { value = sites.map { repo?.gauge(it.usgs) } }
     val doy = (Clock.today().dayOfYear - 1).coerceIn(0, 364)
     SectionCard("Water temperature") {
         sites.forEachIndexed { i, s ->
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Tw.line)
             Text(s.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            val cur = c2f(files.getOrNull(i)?.latest("00010")?.second)
+            val cur = c2f(files.getOrNull(i)?.value?.latest("00010")?.second)
             val n = s.normalByDoy.getOrNull(doy)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 GaugeValue("Now", cur?.let { fmt(it, 1) } ?: "–", if (cur != null) "°F" else "")
                 if (n != null && n.size >= 3) GaugeValue("Normal today", "${fmt(n[0])}–${fmt(n[2])}", "°F")
             }
+            SavedLine(read?.offline == true || (cur != null && files.getOrNull(i)?.offline == true))
         }
         HorizontalDivider(Modifier.padding(top = 8.dp), color = Tw.line)
         NoteText(wt?.note ?: "Normal range = 10th to 90th percentile for this date${sites[0].years?.let { ", $it" } ?: ""}. ${wt?.source ?: ""}")

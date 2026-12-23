@@ -184,9 +184,11 @@ private const val DRAFT = "Seasonal list reviewed by hand; flies marked \"In rep
 @Composable
 fun ReportTab(f: DamFeed?, id: String) {
     val repo = LocalRepo.current
-    val hatches by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("hatches/$id.json") }
-    val guides by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("guides/$id.json") }
+    val hatchesRead by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<JsonObject>?>(null, id) { value = repo?.jsonFile("hatches/$id.json") }
+    val guides by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<JsonObject>?>(null, id) { value = repo?.jsonFile("guides/$id.json") }
+    val hatches = hatchesRead?.value
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (hatchesRead?.offline == true || guides?.offline == true) com.crcaldwell.tailwater.ui.OfflineBanner()
         if (f == null) {
             hatches?.let { HatchCalendar(it, id) } ?: Text("No hatch calendar yet for this river.", color = Tw.mut)
             return@Column
@@ -223,7 +225,7 @@ fun ReportTab(f: DamFeed?, id: String) {
             }
         } else Text("No fly list in the feed yet.", color = Tw.mut)
         hatches?.let { HatchCalendar(it, id) }
-        GuideList(guides, TITLE[id] ?: "this river")
+        GuideList(guides?.value, TITLE[id] ?: "this river")
     }
 }
 
@@ -319,8 +321,8 @@ private fun HatchCalendar(file: JsonObject, id: String) {
     val repo = LocalRepo.current
     val month = Clock.today().monthValue
     val now = list.filter { month in it.ints("months") }
-    val water by produceState<Double?>(null, id) {
-        value = repo?.waterTemp(id)?.sites?.firstOrNull()?.let { s -> c2f(repo.gauge(s.usgs)?.series?.get("00010")?.lastOrNull()?.getOrNull(1)) }
+    val water by produceState<Pair<Double, Boolean>?>(null, id) {
+        value = repo?.waterTemp(id)?.value?.sites?.firstOrNull()?.let { s -> repo.gauge(s.usgs) }?.let { g -> c2f(g.value.latest("00010")?.second)?.let { it to g.offline } }
     }
     val ctx = LocalContext.current
     SectionCard("Hatch calendar", if (file.s("status")?.startsWith("DRAFT") == true) "Draft · planning guide, not a forecast" else null, icon = Icons.Outlined.BugReport) {
@@ -333,7 +335,8 @@ private fun HatchCalendar(file: JsonObject, id: String) {
         val w = water
         if (w != null) Column(Modifier.padding(bottom = 10.dp)) {
             Text("WATER NOW", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Tw.mut)
-            Text("${Math.round(w)}°F water", fontWeight = FontWeight.Bold)
+            Text("${Math.round(w.first)}°F water", fontWeight = FontWeight.Bold)
+            com.crcaldwell.tailwater.ui.SavedLine(w.second)
         } else file.s("water_temp_note")?.let { Text(it, fontSize = 13.sp, color = Tw.mut, modifier = Modifier.padding(bottom = 10.dp)) }
         // Month header
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {

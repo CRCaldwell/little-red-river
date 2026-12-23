@@ -57,6 +57,7 @@ import com.crcaldwell.tailwater.data.GaugeFile
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.TroutWater
 import com.crcaldwell.tailwater.data.a
+import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.c2f
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
@@ -85,7 +86,7 @@ val WATER_TABS = listOf("now" to "Now", "weather" to "Weather", "report" to "Hat
 
 /** Home card for a no-schedule water: outline, season, live flow and water temperature (web: .card.small). */
 @Composable
-fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (String) -> Unit) {
+fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (String) -> Unit, saved: Boolean = false) {
     fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code)?.second }
     val flow = latest("00060"); val temp = c2f(latest("00010"))
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 170.dp).homeCard(Tw.water.copy(alpha = 0.22f), Tw.water.copy(alpha = 0.3f)).clickable { onOpen(w.id) }) {
@@ -103,6 +104,7 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
                 if (temp != null) BigStat("Water", fmt(temp), "°F")
                 if (flow == null && temp == null) Text("Live USGS gauge", fontSize = 16.sp, color = Tw.mut)
             }
+            SavedLine(saved && (flow != null || temp != null), Modifier.widthIn(max = textMax))
         }
     }
 }
@@ -112,22 +114,23 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
 fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val repo = LocalRepo.current
     var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val fi by produceState<JsonObject?>(null, id, reload) { value = repo?.jsonFile("fishing/$id.json", if (reload > 0) 0L else 3600_000L) }
+    val read by produceState<FeedRepository.Read<JsonObject>?>(null, id, reload) { value = repo?.jsonFile("fishing/$id.json", if (reload > 0) 0L else 3600_000L) }
+    val fi = read?.value
     val m by produceState<RiverMap?>(null, id) { value = repo?.map(id) }
     val sel = WATER_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
     val w = fi.o("water")
     Column(Modifier.fillMaxSize()) {
         RiverHero(w.s("name") ?: "…", w.s("subtitle"), m, onBack, { reload++ }, onMap = { onTab("map") }, pill = w.s("season")?.let { season -> { Pill(season, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } })
         PillTabs(WATER_TABS, sel, onTab)
-        val f = fi
-        if (f == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
+        if (fi == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            if (read?.offline == true) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
             when (WATER_TABS[sel].first) {
-                "now" -> WaterNow(id, f, onTab)
+                "now" -> WaterNow(id, fi, onTab)
                 "weather" -> WeatherTab(id, w.d("lat"), w.d("lon"))
                 "report" -> ReportTab(null, id)
-                "map" -> MapTab(id, f.o("regulations"))
-                "regulations" -> RegulationsTab(f.o("regulations"))
+                "map" -> MapTab(id, fi.o("regulations"))
+                "regulations" -> RegulationsTab(fi.o("regulations"))
             }
             Spacer(Modifier.height(24.dp))
         }

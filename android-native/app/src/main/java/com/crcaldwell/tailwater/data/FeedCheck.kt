@@ -147,16 +147,6 @@ object FeedCheck {
             FeedRepository.json.decodeFromJsonElement(DamFeed.serializer(), JsonObject(f.filterKeys { it in CORE } + mapOf("schedule" to days("schedule"), "forecast" to days("forecast"))))
         }
     }
-    /** Whether a file is complete enough to replace the saved copy: every part the collector always writes is there and has
-     *  the right type. A reading that is null is fine, because the collector says "unknown" that way. */
-    fun whole(e: JsonElement): Boolean {
-        val f = e as? JsonObject ?: return false
-        val current = f["current"] as? JsonObject
-        return time(f["generated_at"].str()) != null && (current != null || f["current"] is JsonNull) &&
-            listOf("schedule", "forecast").all { f[it] is JsonArray || f[it] is JsonNull } && (f["hourly"].let { it == null || it is JsonNull || it is JsonObject }) &&
-            (current == null || (READINGS.all { k -> current[k].let { it == null || it is JsonNull || it.num() != null } } && current["hour_start"].let { it == null || it is JsonNull || time(it.str()) != null }))
-    }
-    private val READINGS = listOf("gen_mwh", "units_equiv", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "tailwater_ft")
 
     /** As in backend/dams.json. */
     private val IDENTITY = mapOf(

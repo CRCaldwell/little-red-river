@@ -79,7 +79,7 @@ val TITLE = mapOf("greers_ferry" to "Little Red River", "bull_shoals" to "White 
 
 data class HomeRiver(val ref: DamRef, val feed: DamFeed?, val map: RiverMap?, val saved: Boolean = false)
 
-data class HomeWater(val water: com.crcaldwell.tailwater.data.TroutWater, val map: RiverMap?, val gauges: List<com.crcaldwell.tailwater.data.GaugeFile?>)
+data class HomeWater(val water: com.crcaldwell.tailwater.data.TroutWater, val map: RiverMap?, val gauges: List<com.crcaldwell.tailwater.data.GaugeFile?>, val saved: Boolean = false)
 
 data class HomeData(val rivers: List<HomeRiver>, val waters: List<HomeWater> = emptyList())
 
@@ -109,7 +109,7 @@ fun HomeScreen(
                     if (allSaved) item { OfflineBanner() }
                     items(v.rivers, key = { it.ref.id }) { RiverCard(it.copy(saved = it.saved && !allSaved), onOpen) }
                     if (v.waters.isNotEmpty()) item { SectionHeading("More trout water", "No generation schedule · live gauges, weather, maps and regulations") }
-                    items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater) }
+                    items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater, it.saved) }
                     item { HomeFooter(onAbout) }
                 }
                 state.error != null -> item { ErrorBox(state.error, onRefresh) }
@@ -175,7 +175,7 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         val c = f.current
         val rel = f.releaseInfo()
         ObservedLine(f, text)
-        if (r.saved) UnknownText(SAVED, text)
+        SavedLine(r.saved, text)
         CautionLine(f, text)
         f.flyPicks(st)?.let { (k, v) ->
             Column(Modifier.widthIn(max = if (wide) textMax else fullW)) { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp)) }

@@ -57,7 +57,7 @@ class RiversWidget : GlanceAppWidget() {
         val repo = FeedRepository.get(context)
         val rivers = runCatching {
             val idx = repo.index(preferCache = true).value
-            idx.dams.map { d -> d to runCatching { repo.dam(d.id, preferCache = true).value }.getOrNull() }
+            idx.dams.map { d -> val f = runCatching { repo.dam(d.id, preferCache = true) }.getOrNull(); WidgetRiver(d, f?.value, f?.offline == true) }
         }.getOrDefault(emptyList())
         val at = Clock.now().atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
         provideContent { GlanceTheme { Content(rivers, at) } }
@@ -67,6 +67,7 @@ class RiversWidget : GlanceAppWidget() {
 private val BG = Color(0xFF1C2024)
 private val FG = Color(0xFFE0E2E8)
 private val MUTED = Color(0xFFC2C7CF)
+private val WARN = Color(0xFFFFE2A0)
 private val GEN = Color(0xFFFFB4A9)
 
 /** The status as of when the widget was last drawn, with the reading's clock time, because a widget can't count minutes. */
@@ -79,20 +80,26 @@ fun widgetLine(f: DamFeed, st: GenStatus): String {
     }
 }
 
+/** One river on the widget. [saved]: its latest update failed, so this is the saved copy. */
+internal data class WidgetRiver(val dam: DamRef, val feed: DamFeed?, val saved: Boolean = false)
+
 @Composable
-internal fun Content(rivers: List<Pair<DamRef, DamFeed?>>, at: String) {
+internal fun Content(rivers: List<WidgetRiver>, at: String) {
     Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(24.dp).padding(14.dp).clickable(actionStartActivity<MainActivity>())) {
         Row(GlanceModifier.fillMaxWidth()) {
             Text("Arkansas Tailwaters", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp), modifier = GlanceModifier.defaultWeight())
             Text("As of $at", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
         }
         if (rivers.isEmpty()) Text("River readings unavailable. Open the app to try again.", style = TextStyle(color = ColorProvider(FG), fontSize = 14.sp), modifier = GlanceModifier.padding(top = 8.dp))
-        rivers.take(4).forEach { (dam, f) ->
+        rivers.take(4).forEach { (dam, f, saved) ->
             val st = f?.genStatus() ?: GenStatus.UNKNOWN
             Spacer(GlanceModifier.height(6.dp))
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight()) {
-                    Text(TITLE[dam.id] ?: dam.river, style = TextStyle(color = ColorProvider(FG), fontSize = 15.sp, fontWeight = FontWeight.Medium))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(TITLE[dam.id] ?: dam.river, style = TextStyle(color = ColorProvider(FG), fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        if (saved) Text(" · Saved, update failed", style = TextStyle(color = ColorProvider(WARN), fontSize = 12.sp), maxLines = 1)
+                    }
                     Text((if (st == GenStatus.ON || st == GenStatus.LOW) "⚡ " else "") + (f?.let { widgetLine(it, st) } ?: "Readings unavailable"),
                         style = TextStyle(color = ColorProvider(if (st == GenStatus.ON || st == GenStatus.LOW || st == GenStatus.RELEASE) GEN else MUTED), fontSize = 12.sp), maxLines = 1)
                 }

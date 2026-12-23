@@ -85,7 +85,8 @@ fun rememberHome(repo: FeedRepository): Holder<HomeData> {
                 idx.value.troutWaters.map { w ->
                     async {
                         val m = repo.map(w.id)
-                        HomeWater(w, m, m?.gauges?.map { g -> repo.gauge(g.usgs) } ?: emptyList())
+                        val gauges = m?.gauges.orEmpty().map { g -> repo.gauge(g.usgs) }
+                        HomeWater(w, m, gauges.map { it?.value }, gauges.any { it?.offline == true })
                     }
                 }.awaitAll()
             }

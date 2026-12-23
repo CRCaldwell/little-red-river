@@ -26,6 +26,9 @@ import com.crcaldwell.tailwater.data.observed
 import com.crcaldwell.tailwater.ui.SAVED
 import com.crcaldwell.tailwater.data.Clock
 import com.crcaldwell.tailwater.data.FeedCheck
+import com.crcaldwell.tailwater.data.FeedWhole
+import com.crcaldwell.tailwater.data.GenStatus
+import com.crcaldwell.tailwater.data.genStatus
 import com.crcaldwell.tailwater.data.scheduleFor
 import com.crcaldwell.tailwater.ui.tabs.DayChart
 import com.crcaldwell.tailwater.ui.tabs.GenBars
@@ -38,6 +41,10 @@ import com.crcaldwell.tailwater.ui.App
 import com.crcaldwell.tailwater.ui.theme.TailwatersTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -73,21 +80,30 @@ class SafetyScreens {
     private val cache = Files.createTempDirectory("feed").toFile()
 
     private fun resource(p: String) = javaClass.classLoader!!.getResource(p)?.readText()
-    private fun case(name: String) = cases[name] ?: error("no test case $name")
+    /** A shared case with the parts the collector always writes and the cases leave out, because no conclusion depends on them. */
+    private fun case(name: String) = (cases[name] ?: error("no test case $name"))
+        .replaceFirst("\"schema\":1,", "\"schema\":1,\"regulations\":null,\"research\":null,\"fly_report\":null,\"river_report\":null,")
+        .replaceFirst("\"current\":{", "\"current\":{\"lake_at\":null,")
+        .replaceFirst("\"hourly\":{\"rows\"", "\"hourly\":{\"columns\":[\"hour_start\",\"gen_mwh\",\"turbine_cfs\",\"spill_cfs\",\"release_cfs\",\"lake_ft\",\"tailwater_ft\"],\"rows\"")
+
+    /** The app's feed reader on this test's files, for a list of just the test's rivers. A second one on the same folder is a restart. */
+    private fun repo(vararg rivers: String = arrayOf("greers_ferry")) =
+        FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)] ?: error("HTTP 404") }, { alerts() }, rivers.toSet())
+    private fun <T> now(f: suspend () -> T): T = kotlinx.coroutines.runBlocking { f() }
 
     @Before fun setUp() {
         Clock.now = { now }
-        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"}]}"""
+        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"}],"trout_waters":[]}"""
     }
 
     @After fun clock() { Clock.now = { Instant.now() } }
 
-    private fun open() {
+    private fun open(rivers: Set<String> = setOf("greers_ferry")) {
         val repo = FeedRepository(cache, { url ->
             val path = url.removePrefix(FeedRepository.BASE)
             if (!online) error("timeout")
             served[path] ?: (if (path.startsWith("maps/")) resource("feed/$path") else null) ?: error("HTTP 404 for $path")
-        }, { alerts() })
+        }, { alerts() }, rivers)
         compose.setContent {
             TailwatersTheme {
                 androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides repo) {
@@ -221,7 +237,7 @@ class SafetyScreens {
 
     @Test fun savedCopyWithoutSignalStillAges() {
         served["greers_ferry.json"] = case("fresh zero")
-        val repo = FeedRepository(cache, { u -> served[u.removePrefix(FeedRepository.BASE)] ?: error("404") })
+        val repo = repo()
         kotlinx.coroutines.runBlocking { repo.index(); repo.dam("greers_ferry") }
         online = false
         cache.listFiles()!!.forEach { assertTrue(it.setLastModified(System.currentTimeMillis() - 3600_000L)) }
@@ -392,7 +408,7 @@ class SafetyScreens {
 
     /** R-04: 670 cfs at 4 PM is saved. A damaged answer leaves the file as it was, byte for byte, and a later good one replaces it. */
     @Test fun damagedFileNeverReplacesTheSavedOne() {
-        val repo = FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)] ?: error("HTTP 404") }, { alerts() })
+        val repo = repo()
         val ask = { kotlinx.coroutines.runBlocking { repo.dam("greers_ferry") } }
         val saved = java.io.File(cache, "greers_ferry.json")
         for ((name, bad) in damaged()) {
@@ -406,25 +422,179 @@ class SafetyScreens {
             assertEquals(name, "2026-12-22T22:00:00Z", r.value.observed()?.end.toString())
             assertEquals(name, good670, saved.readText())
         }
-        served["greers_ferry.json"] = case("every reading null") // whole, and says "unknown": it does replace the old reading
+        served["greers_ferry.json"] = edit(case("every reading null")) { it["schedule"] = json("[]"); it["forecast"] = json("[]") } // whole, and says "unknown": it does replace the old reading
         assertTrue(ask().let { !it.offline && it.value.current?.releaseCfs == null })
         assertEquals("no leftovers", listOf("greers_ferry.json"), cache.list()!!.toList())
         val list = served["index.json"]!!
-        kotlinx.coroutines.runBlocking { repo.index() }
+        now { repo.index() }
         for (bad in listOf("{", "{}", """{"dams":[]}""", """{dams:[{id:x}]}""")) {
             served["index.json"] = bad
-            assertTrue(bad, kotlinx.coroutines.runBlocking { repo.index() }.let { it.offline && it.value.dams.size == 1 })
+            assertTrue(bad, now { repo.index() }.let { it.offline && it.value.dams.size == 1 })
             assertEquals(list, java.io.File(cache, "index.json").readText())
         }
     }
 
     /** Every real feed file in the tests is whole, so none of them would be refused. */
     @Test fun realFeedsAreWhole() {
-        for (id in listOf("greers_ferry", "bull_shoals", "norfork", "beaver")) {
-            served["$id.json"] = resource("feed/$id.json")!!
-            val r = kotlinx.coroutines.runBlocking { FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)]!! }).dam(id) }
-            assertTrue(id, !r.offline && java.io.File(cache, "$id.json").exists())
+        val dir = java.io.File(javaClass.classLoader!!.getResource("feed/index.json")!!.toURI()).parentFile!!
+        val files = dir.walkTopDown().filter { it.extension == "json" }.map { it.relativeTo(dir).path }.toList()
+        assertTrue("${files.size}", files.size > 25)
+        for (path in files) assertTrue(path, FeedWhole.check(path, Json.parseToJsonElement(java.io.File(dir, path).readText())))
+        assertTrue(FeedWhole.check("gauges/07359002.json", Json.parseToJsonElement(gauge)))
+        assertTrue(FeedWhole.check("norfork_history.json", Json.parseToJsonElement(history)))
+    }
+
+    /** As backend/gauges.py and backend/train.py write them. */
+    private val gauge = """{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","source":"USGS","series":{"00060":[[1766440800,812.0],[1766441700,815.0]],"00010":[[1766441700,9.5]]}}"""
+    private val history = """{"dam":"norfork","columns":["date","lake_ft","gen_mwh"],"rows":[["2026-12-20",553.1,null],["2026-12-21",553.0,120.5]],"generated_at":"2026-12-22T09:00:00+00:00"}"""
+
+    private fun edit(text: String, f: (MutableMap<String, JsonElement>) -> Unit) = JsonObject(Json.parseToJsonElement(text).jsonObject.toMutableMap().also(f)).toString()
+    private fun reading(text: String, f: (MutableMap<String, JsonElement>) -> Unit) = edit(text) { it["current"] = JsonObject(it["current"]!!.jsonObject.toMutableMap().also(f)) }
+    private fun json(t: String) = Json.parseToJsonElement(t)
+
+    /** B4-AND-01: right river, valid JSON, but a part is missing or broken inside. Each one used to be saved over the good copy. */
+    @Test fun brokenPartsNeverReplaceTheSavedOne() {
+        val day = Json.parseToJsonElement(good670).jsonObject["schedule"]!!.jsonArray[0].jsonObject
+        val row = Json.parseToJsonElement(good670).jsonObject["hourly"]!!.jsonObject["rows"]!!.jsonArray[0].jsonArray
+        val columns = Json.parseToJsonElement(good670).jsonObject["hourly"]!!.jsonObject["columns"]!!
+        fun rows(r: String) = """{"columns":$columns,"rows":$r}"""
+        val bad = mutableMapOf(
+            "current {}" to edit(good670) { it["current"] = json("{}") },
+            "current null" to edit(good670) { it["current"] = JsonNull },
+            "no turbine, spillway and total" to reading(good670) { it -= setOf("turbine_cfs", "spill_cfs", "release_cfs") },
+            "negative generation" to reading(good670) { it["gen_mwh"] = json("-4") },
+            "hour is not a time" to reading(good670) { it["hour_start"] = json("\"4 PM\"") },
+            "schedule [text]" to edit(good670) { it["schedule"] = json("""["broken"]""") },
+            "schedule null" to edit(good670) { it["schedule"] = JsonNull },
+            "schedule of 23 hours" to edit(good670) { it["schedule"] = JsonArray(listOf(JsonObject(day + ("scheduled_mw" to JsonArray(day["scheduled_mw"]!!.jsonArray.drop(1)))))) },
+            "schedule without a date" to edit(good670) { it["schedule"] = JsonArray(listOf(JsonObject(day - "date"))) },
+            "schedule without actuals" to edit(good670) { it["schedule"] = JsonArray(listOf(JsonObject(day - "actual_mwh"))) },
+            "forecast [text]" to edit(good670) { it["forecast"] = json("""["broken"]""") },
+            "forecast null" to edit(good670) { it["forecast"] = JsonNull },
+            "odds of 1.7" to good670.replaceFirst(Regex("\"p_generate\":[0-9.]+"), "\"p_generate\":1.7"),
+            "history rows is text" to edit(good670) { it["hourly"] = json(rows("\"broken\"")) },
+            "history [text]" to edit(good670) { it["hourly"] = json(rows("[\"broken\"]")) },
+            "history row cut short" to edit(good670) { it["hourly"] = json(rows(JsonArray(listOf(JsonArray(row.take(3)))).toString())) },
+            "history columns moved" to edit(good670) { it["hourly"] = json(rows(JsonArray(listOf(row)).toString()).replaceFirst("\"gen_mwh\",\"turbine_cfs\"", "\"turbine_cfs\",\"gen_mwh\"")) },
+            "regulations is text" to edit(good670) { it["regulations"] = json("\"broken\"") },
+            "unit size is text" to good670.replaceFirst("\"unit_mw\":48", "\"unit_mw\":\"48\""),
+        )
+        for (k in listOf("hour_start", "gen_mwh", "units_equiv", "turbine_cfs", "spill_cfs", "release_cfs", "lake_ft", "lake_at", "tailwater_ft", "lake_vs_top_conservation_ft")) bad["current without $k"] = reading(good670) { it -= k }
+        for (k in Json.parseToJsonElement(good670).jsonObject.keys - setOf("schema")) bad["no $k"] = edit(good670) { it -= k }
+        val repo = repo()
+        for ((name, text) in bad) {
+            assertTrue(name, text != good670)
+            served["greers_ferry.json"] = good670
+            assertTrue(name, now { repo.dam("greers_ferry") }.let { !it.offline && it.value.current?.releaseCfs == 670.0 })
+            served["greers_ferry.json"] = text
+            assertTrue(name, now { repo.dam("greers_ferry") }.let { it.offline && it.value.current?.releaseCfs == 670.0 })
+            assertEquals(name, good670, java.io.File(cache, "greers_ferry.json").readText())
         }
+    }
+
+    /** The worst of them: water released without generation, then a file that has lost the three flow figures. */
+    @Test fun aLostFlowFigureDoesNotEndTheWarning() {
+        val releasing = case("turbine 20, spillway 2000, no total")
+        served["greers_ferry.json"] = releasing
+        assertEquals(GenStatus.RELEASE, now { repo().dam("greers_ferry") }.value.genStatus())
+        served["greers_ferry.json"] = reading(releasing) { it -= setOf("turbine_cfs", "spill_cfs", "release_cfs") }
+        assertTrue(now { repo().dam("greers_ferry") }.let { it.offline && it.value.genStatus() == GenStatus.RELEASE })
+        // The Corps' own way of saying "unknown" is a real answer and is saved.
+        served["greers_ferry.json"] = reading(releasing) { m -> listOf("turbine_cfs", "spill_cfs", "release_cfs").forEach { m[it] = JsonNull } }
+        assertTrue(now { repo().dam("greers_ferry") }.let { !it.offline && it.value.current?.turbineCfs == null })
+    }
+
+    /** B4-AND-02: the list of rivers and the other files, each with answers that lost something. */
+    @Test fun otherFilesNeverLoseTheirSavedCopy() {
+        val repo = repo(*(FeedWhole.DAMS + FeedWhole.WATERS).toTypedArray())
+        val river = { d: JsonObject -> d["id"]!!.jsonPrimitive.content }
+        fun check(path: String, good: String, vararg bad: String, ask: () -> FeedRepository.Read<*>?) {
+            for (b in bad.toList() + listOf("{}", "[]", "null", "")) {
+                served[path] = good
+                assertTrue(path, ask()?.offline == false)
+                served[path] = b
+                java.io.File(cache, path.replace('/', '_')).setLastModified(1) // older than any limit, so the network is asked
+                assertTrue("$path $b", ask()?.offline == true)
+                assertEquals("$path $b", good, java.io.File(cache, path.replace('/', '_')).readText())
+                served[path] = good
+                assertTrue(path, java.io.File(cache, path.replace('/', '_')).setLastModified(1) && ask()?.offline == false)
+            }
+        }
+        val index = resource("feed/index.json")!!
+        check("index.json", index, """{"dams":[{"id":"greers_ferry"}]}""", edit(index) { i -> i["dams"] = JsonArray(i["dams"]!!.jsonArray.filter { river(it.jsonObject) != "norfork" }) },
+            edit(index) { i -> i["dams"] = JsonArray(i["dams"]!!.jsonArray.map { JsonObject(it.jsonObject - "name") }) }, edit(index) { it -= "trout_waters" }) { now { repo.index() } }
+        assertEquals(4, now { repo.index() }.value.dams.size)
+        val map = resource("feed/maps/greers_ferry.json")!!
+        check("maps/greers_ferry.json", map, resource("feed/maps/norfork.json")!!, edit(map) { it -= "riverLine" }, edit(map) { it["riverLine"] = json("[[1,2],[3,4]]") }, edit(map) { it["points"] = json("[]") }, edit(map) { it["bbox"] = json("[1]") }) { now { repo.jsonFile("maps/greers_ferry.json") } }
+        assertEquals(412, now { repo.map("greers_ferry") }!!.riverLine.size)
+        val wx = resource("feed/weather/greers_ferry.json")!!
+        check("weather/greers_ferry.json", wx, edit(wx) { it -= "observation" }, edit(wx) { it["hourly"] = json("[]") }, edit(wx) { it["daily"] = json("""["broken"]""") }) { now { repo.weather("greers_ferry") } }
+        check("gauges/07359002.json", gauge, gauge.replace("07359002", "07076000"), edit(gauge) { it["series"] = json("{}") }, edit(gauge) { it["series"] = json("""{"00060":[["x",1]]}""") }) { now { repo.gauge("07359002") } }
+        val wt = resource("feed/water_temp/greers_ferry.json")!!
+        check("water_temp/greers_ferry.json", wt, edit(wt) { it["sites"] = json("[]") }, resource("feed/water_temp/norfork.json")!!) { now { repo.waterTemp("greers_ferry") } }
+        for ((path, part) in listOf("fishing/ouachita.json" to "regulations", "local/greers_ferry.json" to "emergency", "hatches/greers_ferry.json" to "hatches", "guides/greers_ferry.json" to "entries")) {
+            val good = resource("feed/$path")!!
+            check(path, good, edit(good) { it -= part }, edit(good) { it[part] = json("[]") }) { now { repo.jsonFile(path) } }
+        }
+        check("norfork_history.json", history, edit(history) { it["rows"] = json("[]") }, edit(history) { it["rows"] = json("""["broken"]""") }) { now { repo.jsonFile("norfork_history.json") } }
+    }
+
+    /** B4-AND-03: the failed update is still known after a restart inside the ten minutes in which the saved copy is opened
+     *  without asking the network, which is also how the widget reads. A good answer clears it, for good. */
+    @Test fun aFailedUpdateIsRememberedAfterARestart() {
+        served["greers_ferry.json"] = good670
+        served["gauges/07359002.json"] = gauge
+        now { repo().index(); repo().dam("greers_ferry"); repo().gauge("07359002") }
+        assertTrue(!now { repo().dam("greers_ferry", preferCache = true) }.offline)
+        for (bad in listOf<String?>("{}", null)) {
+            listOf("index.json", "greers_ferry.json").forEach { if (bad == null) served -= it else served[it] = bad }
+            now { repo().index(); repo().dam("greers_ferry") }
+            assertTrue("$bad", now { repo().index(preferCache = true) }.offline)
+            assertTrue("$bad", now { repo().dam("greers_ferry", preferCache = true) }.let { it.offline && it.value.current?.releaseCfs == 670.0 })
+            assertTrue("$bad: another file is not marked", !now { repo().gauge("07359002") }!!.offline)
+        }
+        served["greers_ferry.json"] = good670
+        assertTrue(!now { repo().dam("greers_ferry") }.offline)
+        assertTrue(!now { repo().dam("greers_ferry", preferCache = true) }.offline)
+    }
+
+    /** The same restart on the home screen. */
+    @Test fun restartRightAfterAFailedUpdateSaysSaved() {
+        served["greers_ferry.json"] = good670
+        now { repo().index(); repo().dam("greers_ferry") }
+        val index = served["index.json"]!!
+        served["greers_ferry.json"] = "{}"
+        now { repo().dam("greers_ferry") }
+        served["index.json"] = index
+        open()
+        sees("670")
+        sees(SAVED)
+    }
+
+    /** The other displays with readings: a river gauge and the weather whose own update failed. */
+    @Test fun savedGaugeAndWeatherAreMarked() {
+        served["gauges/07359002.json"] = gauge
+        served["weather/greers_ferry.json"] = resource("feed/weather/greers_ferry.json")!!
+        val r = repo()
+        now { r.gauge("07359002"); r.weather("greers_ferry") }
+        served.keys.removeAll { it.startsWith("gauges/") || it.startsWith("weather/") }
+        cache.listFiles()!!.forEach { it.setLastModified(1) }
+        compose.setContent {
+            TailwatersTheme {
+                androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides r) {
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Column {
+                            com.crcaldwell.tailwater.ui.tabs.GaugesPanel(listOf(Json.parseToJsonElement("""{"usgs":"07359002","name":"Ouachita River at Remmel Dam"}""").jsonObject))
+                            com.crcaldwell.tailwater.ui.tabs.WeatherTab("greers_ferry", null, null)
+                        }
+                    }
+                }
+            }
+        }
+        sees("815")
+        sees("Next 7 days")
+        compose.onAllNodes(hasText(SAVED)).assertCountEquals(2)
+        shot("saved_gauge_and_weather")
     }
 
     /** R-04 on the screens: saved reading with its own time and the label, then an offline restart, then a good answer. */
@@ -451,10 +621,10 @@ class SafetyScreens {
 
     /** One river's answer is damaged and the other's is good: only the damaged one is marked. */
     @Test fun onlyTheDamagedRiverIsMarked() {
-        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"},{"id":"bull_shoals","name":"Bull Shoals","river":"White River"}]}"""
+        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"},{"id":"bull_shoals","name":"Bull Shoals","river":"White River"}],"trout_waters":[]}"""
         served["greers_ferry.json"] = good670
         served["bull_shoals.json"] = good670.replace("greers_ferry", "bull_shoals").replace("Greers Ferry", "Bull Shoals").replace("Little Red River", "White River").replace("670", "890")
-        open()
+        open(setOf("greers_ferry", "bull_shoals"))
         sees("890")
         never(SAVED)
         served["greers_ferry.json"] = "{}"
@@ -466,7 +636,7 @@ class SafetyScreens {
     }
 
     @Test fun savedDataSurvivesAnOfflineRestart() {
-        val before = FeedRepository(cache, { url -> served[url.removePrefix(FeedRepository.BASE)] ?: error("HTTP 404") })
+        val before = repo()
         served["greers_ferry.json"] = good670
         kotlinx.coroutines.runBlocking { before.index(); before.dam("greers_ferry") }
         served["greers_ferry.json"] = "<html>"
