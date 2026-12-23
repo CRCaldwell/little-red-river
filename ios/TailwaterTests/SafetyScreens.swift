@@ -59,6 +59,15 @@ final class SafetyScreens: XCTestCase {
         expect(try now("every reading null"), has: ["Generation status unknown", "No reading available"], never: ["No generation observed"])
     }
 
+    /// The ID and dam name are right, but the file says it is for another river: refused, so none of its readings show.
+    func testFileNamingAnotherRiverIsRefused() throws {
+        for name in ["wrong river", "right id, wrong name", "right id and name, wrong river"] {
+            let (s, id) = try store(name)
+            XCTAssertNil(s.feeds[id], name)
+            expect(try words(RiverCard(id: id, feed: s.feeds[id]), s, "home, \(name)"), has: ["Generation status unknown"], never: ["No generation observed", "20 cfs", "455.2"])
+        }
+    }
+
     func testOldReadingIsDelayed() throws {
         expect(try home("stale zero"), has: ["Data delayed", "observed at", "last readings received"], never: ["No generation observed"])
         expect(try now("stale, was generating"), has: ["Data delayed", "last readings received"])

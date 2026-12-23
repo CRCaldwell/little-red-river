@@ -118,7 +118,11 @@ enum FeedCheck {
         guard var f = raw.object, var dam = f["dam"]?.object else { return nil }
         if let id {
             if dam["id"]?.string != id { return nil }
-            if let want = names[id], let got = dam["name"], !got.isNull, got.string != want { return nil }
+            // The dam and river names must not contradict the ID. A feed that leaves one out is still accepted.
+            for (key, want) in identity[id] ?? [:] {
+                if let got = dam[key], !got.isNull, got.string != want { return nil }
+                dam[key] = .string(want)
+            }
         }
         // Nothing can be measured after the feed was made.
         let latest = f["generated_at"]?.string.flatMap(Dates.time).map { $0.addingTimeInterval(3600) } ?? .distantFuture
@@ -143,7 +147,13 @@ enum FeedCheck {
     private static let core: Set = ["generated_at", "dam", "current", "schedule", "forecast", "hourly", "regulations"]
     private static let dam: Set = ["id", "name", "river", "units", "unit_mw", "unit_cfs", "top_conservation_ft"]
     private static let day: Set = ["date", "scheduled_mw", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh"]
-    private static let names = ["greers_ferry": "Greers Ferry", "bull_shoals": "Bull Shoals", "norfork": "Norfork", "beaver": "Beaver"]
+    /// As in backend/dams.json.
+    private static let identity = [
+        "greers_ferry": ["name": "Greers Ferry", "river": "Little Red River"],
+        "bull_shoals": ["name": "Bull Shoals", "river": "White River"],
+        "norfork": ["name": "Norfork", "river": "North Fork River"],
+        "beaver": ["name": "Beaver", "river": "White River (Beaver tailwater)"],
+    ]
 
     /// One river's feed file, checked. Throws when it isn't JSON or isn't that river. Damage in an optional part (flies,
     /// the forecast's summary) drops the optional parts, never the readings.
