@@ -49,11 +49,14 @@ struct LakeView: View {
             .frame(height: 220)
 
             Text("Generation (\(range == .month ? "hourly" : "daily") MWh)").font(.headline)
-            Chart(pts) { p in
+            Chart(pts.filter { $0.genMwh != nil }) { p in
                 BarMark(x: .value("Date", p.date, unit: range == .month ? .hour : .day), y: .value("MWh", p.genMwh ?? 0))
                     .foregroundStyle(Theme.gen)
             }
             .frame(height: 160)
+
+            let gaps = pts.filter { $0.genMwh == nil }.count
+            if gaps > 0 { WarnText("\(gaps) \(range == .month ? "hour" : "day")\(gaps == 1 ? " has" : "s have") no generation reading. A gap does not mean zero.") }
 
             if range != .month && store.histories[damId] == nil {
                 ProgressView("Loading history…")

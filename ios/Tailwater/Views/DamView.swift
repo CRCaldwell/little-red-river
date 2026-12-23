@@ -80,7 +80,12 @@ struct DamView: View {
                 .refreshable { await store.refresh(dam: damId) }
             } else {
                 Spacer()
-                ProgressView("Loading \(title)…")
+                if store.attempted.contains(damId) {
+                    WarnText("Data unavailable. \(DamFeed.unknownNote)").padding()
+                    Button("Try again") { Task { await store.refresh(dam: damId) } }
+                } else {
+                    ProgressView("Loading \(title)…")
+                }
                 Spacer()
             }
         }
@@ -105,20 +110,18 @@ struct NowView: View {
         let c = feed.current
         VStack(alignment: .leading, spacing: Spacing.m) {
             AlertsBanner(damId: damId)
+            cautionBanner
             // Four across when there's room, then two by two, then one column (folded Duo, split view).
             let cards = statCards(c)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+                HStack(spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }.fixedSize(horizontal: false, vertical: true)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }
                     .frame(minWidth: 352)
                 VStack(spacing: 12) { ForEach(cards.indices, id: \.self) { cards[$0] } }
             }
             Panel("Today and tomorrow", subtitle: asOf, symbol: "calendar.day.timeline.left") {
-                if let w = feed.nextGeneration(liveToday: store.schedule(dam: damId, date: Dates.todayString())) {
-                    Text("Next: \(w.summary())").font(.system(.headline, design: .rounded))
-                }
-                TwoDayStrip(feed: feed, todaySchedule: store.schedule(dam: damId, date: Dates.todayString()),
-                            barHeight: 54, showLabels: true)
+                Text("Next: \(feed.nextGeneration(now: store.now).summary(now: store.now))").font(.system(.headline, design: .rounded))
+                TwoDayStrip(feed: feed, barHeight: 54, showLabels: true)
                 Text("SWPA often adjusts its schedule. The Schedule tab compares recent plans with actual releases.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
@@ -135,7 +138,7 @@ struct NowView: View {
 
     private var lastHours: some View {
         Panel("Last 48 hours", subtitle: "Generation, MWh per hour", symbol: "bolt.fill") {
-            GenChart(hours: Array(feed.hours.suffix(48)), fullLoadMwh: feed.dam.unitMw * Double(feed.dam.units))
+            GenChart(hours: feed.last48, fullLoadMwh: feed.dam.fullLoad)
                 .frame(minHeight: 200)
             Text("Metered hourly by the Corps. Readings usually post about an hour late.")
                 .font(.caption).foregroundStyle(Theme.muted)
@@ -149,18 +152,19 @@ struct NowView: View {
                 HStack(spacing: 10) {
                     Text(dayLabel(d.date)).font(.system(.subheadline, design: .rounded).weight(.semibold)).frame(width: 64, alignment: .leading)
                     Capsule().fill(Theme.risk(d.pGenerate)).frame(width: 8, height: 8)
-                    Text(outlookLine(d)).font(.system(.subheadline, design: .rounded)).lineLimit(1)
+                    Text(feed.outlookLine(d)).font(.system(.subheadline, design: .rounded)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Text("\(Int((d.pGenerate * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text(d.pGenerate.map(Dates.percent) ?? "–").font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
+            if feed.forecast.isEmpty { WarnText("Forecast unavailable.") }
             Text("Chance of generation, from our generation outlook.").font(.caption).foregroundStyle(Theme.muted)
         }
     }
 
     private var fishing: some View {
         Panel("On the water", symbol: "figure.fishing") {
-            if let (heading, flies) = RiverCard(id: damId, feed: feed, schedule: nil).flyPicks(feed, feed.genStatus) {
+            if let (heading, flies) = feed.flyPicks(now: store.now) {
                 Text(heading).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
                 Text(flies).font(.system(.callout, design: .rounded))
             }
@@ -172,36 +176,37 @@ struct NowView: View {
     }
 
     private func dayLabel(_ date: String) -> String {
-        if date == Dates.todayString() { return "Today" }
-        guard let d = Dates.day.date(from: date) else { return date }
-        if Dates.calendar.isDateInTomorrow(d) { return "Tomorrow" }
-        return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-    }
-
-    private func outlookLine(_ d: ForecastDay) -> String {
-        if let w = d.genWindow, (d.unitHours ?? 0) > 0 {
-            return "Likely \(w.maxUnits) unit\(w.maxUnits == 1 ? "" : "s"), \(Dates.hourLabel(w.startHour))–\(Dates.hourLabel(w.endHour % 24))"
-        }
-        if d.likelyUnits != nil { return "Likely no generation" }
-        return d.pGenerate >= 0.5 ? "Generation likely" : d.pGenerate >= 0.2 ? "Possible generation" : "Likely calm"
+        Dates.dayLabel(date, now: store.now)
     }
 
     private func statCards(_ c: Current) -> [StatCard] {
-        [StatCard(label: "Release", value: c.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs", symbol: "water.waves",
-                 note: "Turbine \(c.turbineCfs.map { Int($0).formatted() } ?? "–") · spill \(c.spillCfs.map { Int($0).formatted() } ?? "–")"),
-         StatCard(label: "Units running", value: c.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–", unit: "of \(feed.dam.units)",
-                 symbol: "bolt.fill", note: c.genMwh.map { "\(Int($0.rounded())) MWh this hour" }),
+        let rel = feed.releaseInfo(now: store.now)
+        return [StatCard(label: "Release", value: rel.cfs.map(Dates.whole) ?? "–", unit: "cfs", symbol: "water.waves", note: rel.parts),
+         StatCard(label: "Units running", value: c.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–", unit: feed.dam.unitsText,
+                 symbol: "bolt.fill", note: c.genMwh.map { "\(Dates.whole($0)) MWh in the hour observed" }),
          StatCard(label: "Lake level", value: c.lakeFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "drop.fill",
-                 note: c.lakeVsTopConservationFt.map { String(format: "%+.1f ft vs. full pool", $0) }),
+                 note: c.vsFullPool.map { String(format: "%+.1f ft vs. full pool", $0) }),
          StatCard(label: "Tailwater", value: c.tailwaterFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "ruler",
                  note: "Stage below the dam")]
     }
 
     private var asOf: String {
-        guard let s = feed.current.hourStart, let d = Dates.iso.date(from: s) else { return "" }
-        let end = d.addingTimeInterval(3600)
+        guard let o = feed.observed(now: store.now) else { return "No reading available" }
         let src = feed.current.liveFromCorps == true ? " · read directly from the Corps (our feed is behind)" : ""
-        return "Readings for the hour ending \(end.formatted(date: .abbreviated, time: .shortened))\(src)"
+        return "Readings for the hour ending \(Dates.clock(o.end, now: store.now))\(src)"
+    }
+
+    /// Why the status needs care, at the top of the screen.
+    @ViewBuilder private var cautionBanner: some View {
+        let caution = feed.caution(now: store.now)
+        if !caution.isEmpty {
+            Text("\(feed.genStatus(now: store.now).label). \(caution)")
+                .font(.subheadline).foregroundStyle(RiverPalette.warnInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .cardStyle()
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(RiverPalette.statusSoon.opacity(0.35), lineWidth: 1))
+        }
     }
 }
 
@@ -223,55 +228,15 @@ struct StatCard: View {
                     .minimumScaleFactor(0.6).lineLimit(1)
                 Text(unit).font(.callout).foregroundStyle(Theme.muted)
             }
-            if let note { Text(note).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8) }
+            if let note { Text(note).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(16)
-        .frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 170, idealWidth: 200, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             LinearGradient(colors: [Color(red: 0.11, green: 0.15, blue: 0.20), Color(red: 0.09, green: 0.10, blue: 0.14)],
                            startPoint: .top, endPoint: .bottom),
             in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.06), lineWidth: 1))
-    }
-}
-
-/// The rest of today, hour by hour: SWPA's schedule if posted, otherwise the model's odds.
-struct NextHoursStrip: View {
-    @Environment(FeedStore.self) private var store
-    let feed: DamFeed
-    let damId: String
-
-    var body: some View {
-        let today = Dates.todayString()
-        let now = Dates.currentHour()
-        let sched = store.schedule(dam: damId, date: today)
-        let fc = feed.forecast.first(where: { $0.date == today })
-        VStack(alignment: .leading, spacing: 8) {
-            Text(sched != nil ? "Rest of today (SWPA schedule)" : "Rest of today (forecast odds)").font(.headline)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(now..<24, id: \.self) { h in
-                        VStack(spacing: 4) {
-                            if let s = sched {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(s[h] > 0 ? Theme.gen : Theme.calm.opacity(0.5))
-                                    .frame(width: 30, height: 30)
-                                    .overlay(Text(s[h] > 0 ? "\(s[h])" : "").font(.caption2.bold()))
-                            } else if let p = fc?.hourlyP[h] {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Theme.risk(p))
-                                    .frame(width: 30, height: 30)
-                                    .overlay(Text("\(Int((p * 100).rounded()))").font(.caption2.bold()))
-                            }
-                            Text(Dates.hourLabel(h)).font(.system(size: 9)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-            }
-            Text(sched != nil ? "Figures are scheduled megawatts. SWPA often adjusts its schedule. The Schedule tab compares recent plans with actual releases."
-                              : "Numbers are the % chance of generation in that hour.")
-                .font(.caption).foregroundStyle(Theme.muted)
-        }
     }
 }
 
@@ -287,9 +252,15 @@ struct GenChart: View {
         // About 75 pt per label ("Sat 4 PM"): every 6 h when wide, every 12 h when narrow (folded Duo, split view).
         let stride = width >= 600 ? 6 : 12
         return Chart(hours) { h in
-            BarMark(x: .value("Hour", h.start, unit: .hour), y: .value("MWh", h.genMwh ?? 0))
-                .foregroundStyle(LinearGradient(colors: [Theme.gen, Theme.gen.opacity(0.55)], startPoint: .top, endPoint: .bottom))
-                .cornerRadius(2)
+            if let g = h.genMwh {
+                BarMark(x: .value("Hour", h.start, unit: .hour), y: .value("MWh", g))
+                    .foregroundStyle(LinearGradient(colors: [Theme.gen, Theme.gen.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                    .cornerRadius(2)
+            } else {
+                // No reading: a full-height grey block, so a gap never looks like zero.
+                RectangleMark(xStart: .value("Hour", h.start), xEnd: .value("Hour", h.start.addingTimeInterval(3600)))
+                    .foregroundStyle(RiverPalette.unknown.opacity(0.18))
+            }
         }
         .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(.white.opacity(0.08)); AxisValueLabel() } }
         .chartXAxis {
@@ -300,15 +271,28 @@ struct GenChart: View {
         }
     }
 
+    private var missing: Int { hours.filter { $0.genMwh == nil }.count }
+
     var body: some View {
+        if missing == hours.count {
+            WarnText("No generation readings available. This does not mean the dam was off.")
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                bars
+                if missing > 0 { WarnText("\(missing) hour\(missing == 1 ? " has" : "s have") no reading (shown grey).") }
+            }
+        }
+    }
+
+    private var bars: some View {
         // Keep the auto scale when there's generation; with none, anchor the y-axis at full load so it still has labels.
         Group {
             if anyGeneration { chart } else { chart.chartYScale(domain: 0...max(fullLoadMwh ?? 0, 10)) }
         }
         .overlay {
-            // An empty plot reads as broken; say plainly that the river was calm.
-            if hours.contains(where: { $0.genMwh != nil }) && !anyGeneration {
-                Label("No generation in the last 48 hours", systemImage: "moon.zzz")
+            // An empty plot reads as broken; say plainly that every hour was measured at zero.
+            if missing == 0 && !anyGeneration {
+                Label("No generation in the last 48 hours", systemImage: "gauge.with.dots.needle.0percent")
                     .font(.system(.subheadline, design: .rounded).weight(.medium))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)

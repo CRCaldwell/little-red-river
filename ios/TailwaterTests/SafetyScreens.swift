@@ -1,0 +1,115 @@
+import SwiftUI
+import Vision
+import XCTest
+@testable import Tailwater
+
+/// Draws the real screens from the simulated feeds and reads the words back off the picture, so a screen that ignores
+/// the shared rules fails even when the rules themselves are right. Pictures are kept in the test results.
+@MainActor
+final class SafetyScreens: XCTestCase {
+    override func tearDown() async throws { Dates.now = { Date() } }
+
+    private func store(_ name: String, minutesLater: Double = 0) throws -> (FeedStore, String) {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == name }, name)
+        let now = try XCTUnwrap(Dates.time(c.now)).addingTimeInterval(minutesLater * 60)
+        Dates.now = { now }
+        let s = FeedStore()
+        s.feeds = [:]
+        s.feeds[c.id] = try? FeedCheck.parse(Data(c.feed.utf8), id: c.id)
+        s.tick()
+        return (s, c.id)
+    }
+
+    private func words<V: View>(_ view: V, _ store: FeedStore, _ picture: String, width: CGFloat = 390) throws -> String {
+        let r = ImageRenderer(content: view.environment(store).frame(width: width).padding(12).background(Theme.bg).environment(\.colorScheme, .dark))
+        r.scale = 2
+        let image = try XCTUnwrap(r.cgImage)
+        let shot = XCTAttachment(image: image, name: picture)
+        add(shot)
+        let read = VNRecognizeTextRequest()
+        read.recognitionLevel = .accurate
+        read.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image).perform([read])
+        return (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+    }
+
+    private func home(_ name: String, minutesLater: Double = 0) throws -> String {
+        let (s, id) = try store(name, minutesLater: minutesLater)
+        return try words(RiverCard(id: id, feed: s.feeds[id]), s, "home, \(name), \(Int(minutesLater)) min later")
+    }
+    private func now(_ name: String) throws -> String {
+        let (s, id) = try store(name)
+        let f = try XCTUnwrap(s.feeds[id])
+        return try words(NowView(feed: f, damId: id), s, "now, \(name)")
+    }
+
+    private func expect(_ text: String, has: [String], never: [String] = [], line: UInt = #line) {
+        for h in has { XCTAssertTrue(text.localizedCaseInsensitiveContains(h), "missing \"\(h)\" in: \(text)", line: line) }
+        for n in never + ["Not generating", "Minimum flow only", "safe"] { XCTAssertFalse(text.localizedCaseInsensitiveContains(n), "\"\(n)\" in: \(text)", line: line) }
+    }
+
+    func testMeasuredZero() throws {
+        expect(try home("fresh zero"), has: ["No generation observed", "Observed: 4:00 PM", "60 min ago"])
+    }
+
+    func testMissingReadingsAreUnknown() throws {
+        for name in ["every reading null", "sections missing", "bad types", "generation null, units zero"] {
+            expect(try home(name), has: ["Generation status unknown", "cannot be verified"], never: ["No generation observed", "Observed:"])
+        }
+        expect(try now("every reading null"), has: ["Generation status unknown", "No reading available"], never: ["No generation observed"])
+    }
+
+    func testOldReadingIsDelayed() throws {
+        expect(try home("stale zero"), has: ["Data delayed", "observed at", "last readings received"], never: ["No generation observed"])
+        expect(try now("stale, was generating"), has: ["Data delayed", "last readings received"])
+    }
+
+    /// The same picture, left open: it must stop saying "No generation observed" on its own.
+    func testReadingAgesWhileOpen() throws {
+        expect(try home("fresh zero", minutesLater: 119), has: ["No generation observed"])
+        expect(try home("fresh zero", minutesLater: 121), has: ["Data delayed", "3 hours ago"], never: ["No generation observed"])
+    }
+
+    func testSpillwayReleaseWithoutGeneration() throws {
+        expect(try home("turbine 20, spillway 2000, no total"), has: ["Water is being released without generation", "2,020", "calculated"])
+        expect(try home("no generation: turbine null, spillway 10000, total null"), has: ["Water is being released", "Total release unavailable", "10,000"])
+    }
+
+    func testTotalIsNeverTheTurbinesAlone() throws {
+        expect(try home("turbine 20, spillway null, no total"), has: ["Total release unavailable", "spillway unknown"])
+        expect(try now("newest total missing, last total known"), has: ["Total release unavailable", "Last total: 479 cfs"])
+    }
+
+    func testLowOutputAndSchedule() throws {
+        expect(try home("low output, steady"), has: ["Generating at low output"])
+        expect(try home("idle, scheduled to be running now"), has: ["Scheduled to be running now", "No generation in the last hour observed"])
+        expect(try home("idle, scheduled later today"), has: ["Generation later today"])
+    }
+
+    func testMissingScheduleIsNotNonePlanned() throws {
+        expect(try home("no schedule or forecast"), has: ["Schedule unavailable", "forecast unavailable"], never: ["None planned"])
+        let (s, id) = try store("no schedule or forecast")
+        let f = try XCTUnwrap(s.feeds[id])
+        expect(try words(ScheduleView(feed: f, damId: id), s, "schedule, none"), has: ["Schedule unavailable"])
+        expect(try words(ForecastView(feed: f, damId: id), s, "forecast, none"), has: ["Forecast unavailable"])
+        let (h, hid) = try store("a missing hour in the schedule")
+        expect(try words(ScheduleView(feed: try XCTUnwrap(h.feeds[hid]), damId: hid), h, "schedule, hour missing"), has: ["missing from this schedule"])
+    }
+
+    func testWrongRiverIsRefused() throws {
+        let (s, id) = try store("wrong river")
+        XCTAssertNil(s.feeds[id])
+    }
+}
+
+private extension XCTAttachment {
+    convenience init(image: CGImage, name: String) {
+        #if os(macOS)
+        self.init(image: NSImage(cgImage: image, size: .zero))
+        #else
+        self.init(image: UIImage(cgImage: image))
+        #endif
+        self.name = name
+        lifetime = .keepAlways
+    }
+}

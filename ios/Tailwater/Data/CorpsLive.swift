@@ -6,8 +6,8 @@ import Foundation
 /// Mirrors backend/cwms.py SERIES and the `current` block in backend/collect.py.
 enum CorpsLive {
     /// The feed's newest hour normally runs 1.5–2.5 h behind (the Corps stamps hourly values at the end of the
-    /// hour and posts them late), so only call it stale well past that.
-    static let staleAfter: TimeInterval = 4 * 3600
+    /// hour and posts them late). Counted from the start of the hour, so this is the moment the screens say "Data delayed".
+    static let staleAfter = TimeInterval((FeedCheck.lateMinutes + 60) * 60)
 
     /// cwms_prefix from backend/dams.json. Kept here so the fallback works even when the feed can't be reached.
     static let prefix = [
@@ -20,17 +20,18 @@ enum CorpsLive {
     /// Returns the feed with `current` replaced by live Corps readings when the feed's are stale and the
     /// Corps has something newer. Any failure leaves the feed as it was.
     static func freshen(_ feed: DamFeed) async -> DamFeed {
-        let feedHour = feed.current.hourStart.flatMap { Dates.iso.date(from: $0) }
-        guard (feedHour ?? .distantPast).timeIntervalSinceNow < -staleAfter,
+        let feedHour = feed.current.hourStart.flatMap(Dates.time)
+        guard feed.reading == .unknown || (feedHour ?? .distantPast).timeIntervalSinceNow < -staleAfter,
               let live = try? await current(for: feed.dam) else { return feed }
         return merged(feed, live: live)
     }
 
-    /// Use the live block only if it is newer than the feed's hour and has a release; otherwise keep the feed.
+    /// Use the live block only if it says whether the dam is generating and is newer than what the feed can tell us.
+    /// Its total release may still be unknown: the screens then say so, instead of showing an old total as current.
     static func merged(_ feed: DamFeed, live: Current) -> DamFeed {
-        let feedHour = feed.current.hourStart.flatMap { Dates.iso.date(from: $0) }
-        guard let lh = live.hourStart.flatMap({ Dates.iso.date(from: $0) }), lh > (feedHour ?? .distantPast),
-              live.releaseCfs != nil else { return feed }
+        let feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
+        guard let lh = live.hourStart.flatMap(Dates.time), lh > (feedHour ?? .distantPast),
+              live.genMwh != nil else { return feed }
         var f = feed
         f.current = live
         return f
@@ -60,17 +61,20 @@ enum CorpsLive {
         let gEnd = g.keys.max()
         let lakeAt = e.keys.max()
         guard gEnd != nil || lakeAt != nil else { return nil }
-        // Generation often posts before the release (Res Out) for the same hour: fall back to plant + spill.
-        let release = gEnd.flatMap { h in o[h] ?? pl[h].map { $0 + (sp[h] ?? 0) } }
+        // Generation often posts before the release (Res Out) for the same hour: fall back to plant + spill, but only
+        // when both are posted. A missing spillway figure is not zero.
+        let turbine = gEnd.flatMap { pl[$0] }, spill = gEnd.flatMap { sp[$0] }
+        let release = FeedCheck.totalRelease(gEnd.flatMap { o[$0] }, turbine: turbine, spill: spill)
         let genMwh = gEnd.flatMap { g[$0] }
         let lake = lakeAt.flatMap { e[$0] }
         return Current(
             hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600)) },
             genMwh: genMwh,
-            unitsEquiv: genMwh.map { ($0 / dam.unitMw * 100).rounded() / 100 },
-            turbineCfs: gEnd.flatMap { pl[$0] },
-            spillCfs: gEnd.flatMap { sp[$0] },
-            releaseCfs: release,
+            unitsEquiv: genMwh.flatMap { g in dam.unitMw.map { (g / $0 * 100).rounded() / 100 } },
+            turbineCfs: turbine,
+            spillCfs: spill,
+            releaseCfs: release.cfs,
+            releaseSource: release.source,
             lakeFt: lake.map { ($0 * 100).rounded() / 100 },
             lakeAt: lakeAt.map { Dates.iso.string(from: $0) },
             tailwaterFt: t.keys.max().flatMap { t[$0] }.map { ($0 * 100).rounded() / 100 },
@@ -87,7 +91,7 @@ enum CorpsLive {
         let values: [[Double?]]?
     }
 
-    /// Last 12 hours of one series as [time: value], nulls dropped.
+    /// Last 12 hours of one series as [time: value], with nulls, impossible values and hours not over yet left out.
     static func series(_ name: String) async throws -> [Date: Double] {
         var c = URLComponents(string: "https://cwms-data.usace.army.mil/cwms-data/timeseries")!
         let end = Date(), begin = end.addingTimeInterval(-12 * 3600)
@@ -104,7 +108,7 @@ enum CorpsLive {
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
         var out = [Date: Double]()
         for row in try JSONDecoder().decode(Response.self, from: data).values ?? [] {
-            guard row.count >= 2, let ms = row[0], let v = row[1] else { continue }
+            guard row.count >= 2, let ms = row[0], let v = row[1], v >= 0, ms / 1000 <= end.timeIntervalSince1970 else { continue }
             out[Date(timeIntervalSince1970: ms / 1000)] = v
         }
         return out

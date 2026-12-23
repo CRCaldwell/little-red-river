@@ -10,11 +10,11 @@ struct ForecastView: View {
             Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             if feed.forecast.isEmpty {
-                Text("Forecast unavailable right now.").foregroundStyle(Theme.muted)
+                WarnText("Forecast unavailable. This does not mean the dam will be off.")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: Spacing.m, alignment: .top)], spacing: Spacing.m) {
                 ForEach(feed.forecast) { day in
-                    ForecastDayCard(day: day, rain: feed.rainForecast.first(where: { $0.date == day.date }), maxUnits: feed.dam.units)
+                    ForecastDayCard(feed: feed, day: day, rain: feed.rainForecast?.first(where: { $0.date == day.date }))
                 }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: Spacing.m, alignment: .top)], spacing: Spacing.m) {
@@ -30,53 +30,66 @@ struct ForecastView: View {
 }
 
 struct ForecastDayCard: View {
+    @Environment(FeedStore.self) private var store
+    let feed: DamFeed
     let day: ForecastDay
     let rain: RainDay?
-    var maxUnits: Int = 2
 
     var body: some View {
+        // Worked out from the hourly forecast itself, so a missing summary field can't turn it into "no generation".
+        let units = day.likelyUnits.map { $0.map { Int($0.rounded()) } }
+        let known = units.filter { $0 != nil }.count
+        let on = units.indices.filter { (units[$0] ?? 0) > 0 }
+        let scheduled = feed.dayHours(day.date).contains { ($0.mw ?? 0) > 0 }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.headline)
                 Spacer()
-                Text("\(Int((day.pGenerate * 100).rounded()))%")
+                Text(day.pGenerate.map(Dates.percent) ?? "–")
                     .font(.title2.bold().monospacedDigit())
                     .foregroundStyle(Theme.risk(day.pGenerate))
                 Text("chance").font(.caption).foregroundStyle(Theme.muted)
             }
-            if let lu = day.likelyUnits, lu.count == 24 {
-                UnitBar(units: lu, maxUnits: maxUnits)
-            } else {
+            if known > 0 {
+                UnitBar(units: units, maxUnits: feed.dam.units ?? 2)
+            } else if day.hourlyP.contains(where: { $0 != nil }) {
                 HStack(spacing: 2) {
                     ForEach(0..<24, id: \.self) { h in
                         Rectangle().fill(Theme.risk(day.hourlyP[h])).frame(height: 22)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 4))
+            } else {
+                WarnText("Hourly forecast unavailable.")
             }
             HStack {
                 Text("12a"); Spacer(); Text("6a"); Spacer(); Text("12p"); Spacer(); Text("6p"); Spacer(); Text("12a")
             }
             .font(.system(size: 9)).foregroundStyle(Theme.muted)
             HStack {
-                if let w = calmWindow { Label(w, systemImage: "figure.fishing") }
+                if let c = feed.calmHours(day.date) { Label("Likely calm \(Dates.hourLabel(c.lowerBound))–\(Dates.hourLabel(c.upperBound + 1))", systemImage: "figure.fishing") }
                 Spacer()
                 if let rain {
                     Label(String(format: "%.2f in (%d%%)", rain.rainIn, rain.pop), systemImage: "cloud.rain")
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)
-            if let line = unitsLine {
-                Text(line).font(.subheadline.weight(.semibold))
-                if let levels = day.unitHoursByLevel?.filter({ $0.hours >= 0.5 }), levels.count > 1 {
-                    Text(levels.sorted { $0.units > $1.units }
-                        .map { "\($0.units) unit\($0.units == 1 ? "" : "s"): \(Int($0.hours.rounded())) h" }
-                        .joined(separator: " · "))
+            if scheduled { WarnText("SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.") }
+            if let most = on.compactMap({ units[$0] }).max() {
+                Text("Likely \(most > 1 ? "up to " : "")\(NextGen.units(most)), \(NextGen.stretches(on)) (\(on.count) h)").font(.subheadline.weight(.semibold))
+                let levels = Set(on.compactMap { units[$0] }).sorted(by: >)
+                if levels.count > 1 {
+                    Text(levels.map { n in "\(NextGen.units(n)): \(on.filter { units[$0] == n }.count) h" }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
+            } else if known == 24 && !scheduled {
+                Text("Likely no generation").font(.subheadline.weight(.semibold))
+            }
+            if (1..<24).contains(known) { WarnText("Some hours are missing from this forecast.") }
+            if known > 0 {
                 Text("Based on the recent pattern. It is often off by a few unit-hours.").font(.caption2).foregroundStyle(Theme.muted)
-            } else if day.pGenerate >= 0.3 {
-                Text("If they run: about \(Int(day.expectedMwh.rounded())) MWh expected").font(.caption).foregroundStyle(Theme.muted)
+            } else if let mwh = day.expectedMwh, (day.pGenerate ?? 0) >= 0.3 {
+                Text("If they run: about \(Dates.whole(mwh)) MWh expected").font(.caption).foregroundStyle(Theme.muted)
             }
         }
         .padding()
@@ -84,56 +97,31 @@ struct ForecastDayCard: View {
         .cardStyle()
     }
 
-    /// e.g. "Likely 2 units, 2pm–8pm (6 h)" from the unit forecast.
-    private var unitsLine: String? {
-        guard day.likelyUnits != nil else { return nil }
-        guard let w = day.genWindow, (day.unitHours ?? 0) > 0 else { return "Likely no generation" }
-        let u = "\(w.maxUnits) unit\(w.maxUnits == 1 ? "" : "s")"
-        let span = "\(Dates.hourLabel(w.startHour))–\(Dates.hourLabel(w.endHour % 24))"
-        let hrs = day.genHours ?? (w.endHour - w.startHour)
-        let gaps = w.contiguous == false ? ", on and off" : ""
-        return "Likely \(w.maxUnits > 1 ? "up to " : "")\(u), \(span) (\(hrs) h\(gaps))"
-    }
-
     private var title: String {
         guard let d = Dates.day.date(from: day.date) else { return day.date }
-        if day.date == Dates.todayString() { return "Today" }
+        if day.date == Dates.add(0, to: store.now) { return "Today" }
         return d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
-
-    /// Longest daylight run (5am-8pm) where every hour is under 15%.
-    private var calmWindow: String? {
-        var best: (Int, Int)? = nil
-        var start: Int? = nil
-        for h in 5...20 {
-            if day.hourlyP[h] < 0.15 {
-                if start == nil { start = h }
-                if let s = start, best == nil || (h - s) > (best!.1 - best!.0) { best = (s, h) }
-            } else { start = nil }
-        }
-        guard let b = best, b.1 - b.0 >= 2 else { return nil }
-        return "Likely calm \(Dates.hourLabel(b.0))–\(Dates.hourLabel(b.1 + 1))"
     }
 }
 
-/// 24 hourly cells; taller and brighter with more units.
+/// 24 hourly cells; taller and brighter with more units. An hour we don't know is a full-height grey block.
 struct UnitBar: View {
-    let units: [Int]
-    let maxUnits: Int
+    let units: [Int?]
+    let maxUnits: Double
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(0..<24, id: \.self) { h in
-                let u = units[h]
-                let f = maxUnits > 0 ? min(1, Double(u) / Double(maxUnits)) : 0
+                let u = units[h] ?? 0
+                let f = min(1, Double(u) / max(1, maxUnits))
                 VStack(spacing: 1) {
                     Spacer(minLength: 0)
                     if u > 0 {
                         Text("\(u)").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.gen)
                     }
                     Rectangle()
-                        .fill(u > 0 ? Theme.gen.opacity(0.45 + 0.55 * f) : Theme.muted.opacity(0.18))
-                        .frame(height: u > 0 ? 8 + 22 * f : 4)
+                        .fill(units[h] == nil ? RiverPalette.unknown.opacity(0.22) : u > 0 ? Theme.gen.opacity(0.45 + 0.55 * f) : Theme.muted.opacity(0.18))
+                        .frame(height: units[h] == nil ? 30 : u > 0 ? 8 + 22 * f : 4)
                 }
             }
         }

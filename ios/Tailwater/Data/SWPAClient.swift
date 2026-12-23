@@ -3,7 +3,7 @@ import Foundation
 /// One project's column from an SWPA generation schedule page.
 struct SWPASchedule: Equatable {
     let date: String      // yyyy-MM-dd
-    let mw: [Int]         // 24 values, index h = h:00-(h+1):00
+    let mw: [Int?]        // 24 values, index h = h:00-(h+1):00; nil = that hour could not be read
 }
 
 /// Reads https://www.energy.gov/swpa/<day>.htm directly. Mirrors backend/swpa.py.
@@ -22,15 +22,15 @@ enum SWPAClient {
     /// SWPA reuses one page per weekday and overwrites it when it posts the next one, so until then the
     /// "sun" page still holds LAST Sunday. Keying by the printed date means a stale page lands on its old
     /// date and is never shown as the upcoming day. Pages that fail to load or parse are left out.
-    static func allPages(_ which: [String] = days) async -> [String: [String: [Int]]] {
-        await withTaskGroup(of: (String, [String: [Int]])?.self) { group in
+    static func allPages(_ which: [String] = days) async -> [String: [String: [Int?]]] {
+        await withTaskGroup(of: (String, [String: [Int?]])?.self) { group in
             for d in which {
                 group.addTask {
                     guard let page = try? await fetch(d), let p = try? parseAll(page: page) else { return nil }
                     return (p.date, p.columns)
                 }
             }
-            var out: [String: [String: [Int]]] = [:]
+            var out: [String: [String: [Int?]]] = [:]
             for await r in group { if let r { out[r.0] = r.1 } }
             return out
         }
@@ -53,7 +53,7 @@ enum SWPAClient {
     }
 
     /// The page's own date (yyyy-MM-dd) and every project's 24 hourly MW values.
-    static func parseAll(page: String) throws -> (date: String, columns: [String: [Int]]) {
+    static func parseAll(page: String) throws -> (date: String, columns: [String: [Int?]]) {
         var text = page.replacingOccurrences(of: "(?is)<script.*?</script>", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&nbsp;", with: " ")
@@ -72,7 +72,7 @@ enum SWPAClient {
 
         let rest = ns.substring(from: m.range.location + m.range.length)
         var codes: [String]?
-        var hours = [Int: [Int]]()
+        var hours = [Int: [Int?]]()
         for line in rest.components(separatedBy: .newlines) {
             let tok = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
             guard let first = tok.first else { continue }
@@ -80,13 +80,13 @@ enum SWPAClient {
             guard let cs = codes else { continue }
             if first == "TOT" { break }
             if let h = Int(first), (1...24).contains(h), tok.count == cs.count + 1 {
-                hours[h] = tok.dropFirst().compactMap { Int($0) }
+                hours[h] = tok.dropFirst().map { Int($0) }
             }
         }
         guard let cs = codes else { throw ParseError.noColumn }
         guard hours.count == 24 else { throw ParseError.badRows }
-        var columns: [String: [Int]] = [:]
-        for (i, c) in cs.enumerated() { columns[c] = (1...24).map { h in hours[h].flatMap { i < $0.count ? $0[i] : nil } ?? 0 } }
+        var columns: [String: [Int?]] = [:]
+        for (i, c) in cs.enumerated() { columns[c] = (1...24).map { h in hours[h].flatMap { i < $0.count ? $0[i] : nil } } }
         return (Dates.day.string(from: date), columns)
     }
 }

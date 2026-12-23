@@ -29,38 +29,32 @@ struct WatchHomeView: View {
                             if let map = RiverMap.load(damId) {
                                 RiverOutline(map: map, lineWidth: 1.5).frame(height: 44)
                             }
-                            Label(f.genStatus.label, systemImage: f.genStatus.symbol)
+                            let st = f.genStatus(now: store.now), rel = f.releaseInfo(now: store.now)
+                            let seen = f.observedText(now: store.now), caution = f.caution(now: store.now)
+                            Label(st.label, systemImage: st.symbol)
                                 .font(.headline)
-                                .foregroundStyle(f.genStatus.color)
-                            if let cfs = f.current.releaseCfs {
-                                Text("\(Int(cfs).formatted()) cfs release").font(.title3.monospacedDigit())
+                                .foregroundStyle(st.color)
+                            if !seen.isEmpty { Text(seen).font(.caption2).foregroundStyle(.secondary) }
+                            if !caution.isEmpty { Text(caution).font(.caption).foregroundStyle(RiverPalette.warnInk) }
+                            if let cfs = rel.cfs {
+                                Text("\(Dates.whole(cfs)) cfs release").font(.title3.monospacedDigit())
+                                if !rel.sub.isEmpty { Text(rel.sub).font(.caption2).foregroundStyle(.secondary) }
+                            } else {
+                                Text(rel.parts).font(.caption2).foregroundStyle(.secondary)
                             }
                             if let u = f.current.unitsEquiv {
-                                Text(String(format: "%.1f of %d units", u, f.dam.units)).font(.caption).foregroundStyle(.secondary)
+                                Text("\(String(format: "%.1f", u)) \(f.dam.units == nil ? "units" : f.dam.unitsText + " units")").font(.caption).foregroundStyle(.secondary)
                             }
-                            FreshnessLabel(generatedAt: Dates.iso.date(from: f.generatedAt), compact: true)
+                            FreshnessLabel(generatedAt: f.generatedAt.flatMap(Dates.time), compact: true)
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     } header: { Text(f.dam.river) }
 
                     Section("Next generation") {
-                        let live = store.liveSchedule[damId].flatMap { $0.date == Dates.todayString() ? $0.mw : nil }
-                        if let w = f.nextGeneration(liveToday: live) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(w.dayLabel()) \(w.hoursLabel)").font(.headline)
-                                Text(w.scheduled ? "SWPA schedule"
-                                     : "Likely, \(Int(((w.probability ?? 0) * 100).rounded()))% (forecast)")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        } else {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("None scheduled or likely").font(.headline)
-                                if let best = f.forecast.max(by: { $0.pGenerate < $1.pGenerate }), best.pGenerate > 0 {
-                                    let label = GenWindow(date: best.date, startHour: 0, endHour: 0, scheduled: false, probability: nil).dayLabel()
-                                    Text("Best chance: \(label), \(Int((best.pGenerate * 100).rounded()))%")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                        let next = f.nextGeneration(now: store.now)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(next.summary(now: store.now)).font(.headline)
+                            if let w = next.window { Text(w.scheduled ? "SWPA schedule" : "Our forecast").font(.caption).foregroundStyle(.secondary) }
                         }
                     }
 
@@ -76,8 +70,12 @@ struct WatchHomeView: View {
                         Text("Water can rise fast below the dam. Watch the river, not just your watch.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                } else if case .failed(let msg) = store.state {
-                    Text(msg).font(.footnote)
+                } else if store.attempted.contains(damId) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(GenStatus.unknown.label, systemImage: GenStatus.unknown.symbol).font(.headline)
+                        Text(DamFeed.unknownNote).font(.caption).foregroundStyle(RiverPalette.warnInk)
+                        if case .failed(let msg) = store.state { Text(msg).font(.caption2).foregroundStyle(.secondary) }
+                    }
                 } else {
                     ProgressView("Loading…")
                 }
@@ -114,7 +112,7 @@ struct WatchRiverPicker: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(WatchRiver.title(id)).font(.headline)
-                        if let st = store.feeds[id]?.genStatus {
+                        if let st = store.feeds[id]?.genStatus(now: store.now) {
                             Label(st.short, systemImage: st.symbol)
                                 .font(.caption2).foregroundStyle(st.color)
                         } else {

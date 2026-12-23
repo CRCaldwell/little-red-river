@@ -27,28 +27,48 @@ struct RiverConfigIntent: WidgetConfigurationIntent {
     init(river: RiverChoice) { self.river = river }
 }
 
+/// What the watch face shows from `date` on. `next` is nil when we have no feed at all.
 struct GenEntry: TimelineEntry {
     let date: Date
     var damId = WatchRiver.defaultId
-    let generating: Bool?
-    let releaseCfs: Double?
-    let next: GenWindow?
+    var status = GenStatus.unknown
+    var releaseCfs: Double?
+    var next: String?
+    var nextHours: String?
+
+    /// A river we know nothing about: also the placeholder, so example readings are never shown as real ones.
+    init(date: Date, damId: String = WatchRiver.defaultId) { self.date = date; self.damId = damId }
+
+    init(date: Date, feed f: DamFeed) {
+        self.init(date: date, damId: f.dam.id)
+        status = f.genStatus(now: date)
+        // An old or missing reading's flow is not shown: the face has no room to say how old it is.
+        releaseCfs = f.readingForPin(now: date)?.releaseCfs
+        let n = f.nextGeneration(now: date)
+        next = n.summary(now: date)
+        nextHours = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" }
+    }
 }
 
 struct GenProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> GenEntry {
-        GenEntry(date: .now, generating: false, releaseCfs: 20,
-                 next: GenWindow(date: Dates.todayString(), startHour: 14, endHour: 18, scheduled: true, probability: nil))
-    }
+    func placeholder(in context: Context) -> GenEntry { GenEntry(date: .now) }
 
     func snapshot(for configuration: RiverConfigIntent, in context: Context) async -> GenEntry {
-        await load(configuration.river.rawValue) ?? placeholder(in: context)
+        let id = configuration.river.rawValue
+        return await load(id).map { GenEntry(date: .now, feed: $0) } ?? GenEntry(date: .now, damId: id)
     }
 
     func timeline(for configuration: RiverConfigIntent, in context: Context) async -> Timeline<GenEntry> {
-        let id = configuration.river.rawValue
-        let e = await load(id) ?? GenEntry(date: .now, damId: id, generating: nil, releaseCfs: nil, next: nil)
-        return Timeline(entries: [e], policy: .after(.now.addingTimeInterval(30 * 60)))
+        let id = configuration.river.rawValue, now = Date()
+        guard let f = await load(id) else {
+            return Timeline(entries: [GenEntry(date: now, damId: id)], policy: .after(now.addingTimeInterval(30 * 60)))
+        }
+        // The system may not ask again for hours, so the face is given every change in advance: the moment this reading
+        // becomes too old to trust, and each new hour of the schedule.
+        let nextHour = (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600 + 3600
+        var dates = [now] + (0..<12).map { Date(timeIntervalSince1970: nextHour + Double($0) * 3600) }
+        if let o = f.observed(now: now), !o.late { dates.append(o.end.addingTimeInterval(Double(FeedCheck.lateMinutes) * 60 + 1)) }
+        return Timeline(entries: dates.sorted().map { GenEntry(date: $0, feed: f) }, policy: .after(now.addingTimeInterval(30 * 60)))
     }
 
     /// watchOS lists one complication per river in the face editor.
@@ -58,15 +78,11 @@ struct GenProvider: AppIntentTimelineProvider {
         }
     }
 
-    private func load(_ damId: String) async -> GenEntry? {
+    private func load(_ damId: String) async -> DamFeed? {
         var req = URLRequest(url: Config.feedBase.appendingPathComponent("\(damId).json"))
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
-        let d = JSONDecoder()
-        d.keyDecodingStrategy = .convertFromSnakeCase
-        guard let decoded = try? d.decode(DamFeed.self, from: data) else { return nil }
-        let f = await CorpsLive.freshen(decoded)
-        return GenEntry(date: .now, damId: damId, generating: f.isGenerating, releaseCfs: f.current.releaseCfs, next: f.nextGeneration())
+        guard let (data, _) = try? await URLSession.shared.data(for: req), let f = try? FeedCheck.parse(data, id: damId) else { return nil }
+        return await CorpsLive.freshen(f)
     }
 }
 
@@ -74,31 +90,36 @@ struct ComplicationView: View {
     @Environment(\.widgetFamily) private var family
     let entry: GenEntry
 
-    private var status: String {
-        switch entry.generating { case true?: "ON"; case false?: "OFF"; default: "--" }
-    }
-    private var tint: Color {
-        switch entry.generating {
-        case true?: RiverPalette.statusOn
-        case false?: RiverPalette.statusOff
-        default: .gray
+    /// The one word that fits a round complication. None of them says the river is off or safe.
+    private var word: String {
+        switch entry.status {
+        case .on: "ON"
+        case .low: "LOW"
+        case .release: "FLOW"
+        case .due: "DUE"
+        case .soon: "LATER"
+        case .off: "NONE"
+        case .delayed: "OLD"
+        case .unknown: "?"
         }
     }
+    private var line: String { entry.status == .release ? "Water released" : entry.status.short }
 
     var body: some View {
         switch family {
         case .accessoryCircular:
             VStack(spacing: 0) {
                 Image(systemName: "water.waves").font(.caption)
-                Text(status).font(.headline)
+                Text(word).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
             }
-            .foregroundStyle(tint)
+            .foregroundStyle(entry.status.color)
             .widgetAccentable()
+            .accessibilityLabel(entry.status.label)
         case .accessoryCorner:
-            Image(systemName: "water.waves").foregroundStyle(tint)
-                .widgetLabel(status + (entry.next.map { " · next \($0.hoursLabel)" } ?? ""))
+            Image(systemName: "water.waves").foregroundStyle(entry.status.color)
+                .widgetLabel(line + (entry.nextHours.map { " · next \($0)" } ?? ""))
         case .accessoryInline:
-            Text("\(WatchRiver.title(entry.damId)) \(status)" + (entry.next.map { " · \($0.summary())" } ?? ""))
+            Text("\(WatchRiver.title(entry.damId)): \(line)" + (entry.nextHours.map { " · next \($0)" } ?? ""))
         default:
             VStack(alignment: .leading, spacing: 1) {
                 HStack {
@@ -107,10 +128,9 @@ struct ComplicationView: View {
                     }
                     Text(WatchRiver.title(entry.damId)).font(.headline)
                     Spacer()
-                    Text(status).font(.headline).foregroundStyle(tint)
                 }
-                if let cfs = entry.releaseCfs { Text("\(Int(cfs)) cfs release").font(.caption) }
-                Text(entry.next.map { "Next: \($0.summary())" } ?? "No generation expected").font(.caption)
+                Text(line + (entry.releaseCfs.map { " · \(Dates.whole($0)) cfs" } ?? "")).font(.caption).foregroundStyle(entry.status.color)
+                Text(entry.next.map { "Next: \($0)" } ?? "Schedule unavailable").font(.caption)
             }
         }
     }

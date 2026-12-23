@@ -13,7 +13,9 @@ struct RiverDisplayView: View {
             if let f = store.feeds[damId] {
                 content(f)
             } else if case .failed(let msg) = store.state {
-                Text("Can't load river data.\n\(msg)").font(.title2).foregroundStyle(TVTheme.muted).multilineTextAlignment(.center)
+                Text("Generation status unknown\n\(DamFeed.unknownNote)\n\(msg)").font(.title2).foregroundStyle(TVTheme.muted).multilineTextAlignment(.center)
+            } else if store.attempted.contains(damId) {
+                Text("Generation status unknown\n\(DamFeed.unknownNote)").font(.title2).foregroundStyle(RiverPalette.warnInk).multilineTextAlignment(.center)
             } else {
                 ProgressView("Loading river data…")
             }
@@ -29,8 +31,8 @@ struct RiverDisplayView: View {
 
     private func content(_ f: DamFeed) -> some View {
         let c = f.current
-        let today = Dates.todayString()
-        let tomorrow = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: 1, to: Date())!)
+        let now = store.now, rel = f.releaseInfo(now: now)
+        let today = Dates.add(0, to: now), tomorrow = Dates.add(1, to: now)
         return VStack(alignment: .leading, spacing: 22) {
             // header
             HStack(alignment: .center) {
@@ -58,38 +60,39 @@ struct RiverDisplayView: View {
                     // right now
                     VStack(alignment: .leading, spacing: 24) {
                         Text("Right now").font(.title3).foregroundStyle(TVTheme.muted)
-                        let st = f.genStatus
+                        let st = f.genStatus(now: now), seen = f.observedText(now: now), caution = f.caution(now: now)
                         Label(st.label, systemImage: st.symbol)
                             .font(.system(size: 76, weight: .heavy))
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(st.color)
+                        if !seen.isEmpty { Text(seen).font(.title3).foregroundStyle(TVTheme.muted) }
+                        if !caution.isEmpty { Text(caution).font(.title3).foregroundStyle(RiverPalette.warnInk) }
                         Grid(alignment: .leading, horizontalSpacing: 48, verticalSpacing: 20) {
                             GridRow {
                                 TVStat("Generation", c.genMwh.map { "\(Int($0.rounded()))" }, "MWh")
-                                TVStat("Units", c.unitsEquiv.map { String(format: "%.1f", $0) }, "of \(f.dam.units)")
-                                TVStat("Release", c.releaseCfs.map { Int($0).formatted() }, "cfs")
+                                TVStat("Units", c.unitsEquiv.map { String(format: "%.1f", $0) }, f.dam.unitsText)
+                                TVStat("Release", rel.cfs.map(Dates.whole), rel.cfs == nil ? "unavailable" : rel.sub.isEmpty ? "cfs" : "cfs, \(rel.sub)")
                             }
                             GridRow {
                                 TVStat("Lake", c.lakeFt.map { String(format: "%.2f", $0) }, "ft")
-                                TVStat("vs. full pool", c.lakeVsTopConservationFt.map { String(format: "%+.1f", $0) }, "ft")
+                                TVStat("vs. full pool", c.vsFullPool.map { String(format: "%+.1f", $0) }, "ft")
                                 TVStat("Tailwater", c.tailwaterFt.map { String(format: "%.2f", $0) }, "ft")
                             }
                         }
+                        if rel.cfs == nil && rel.anyKnown { Text(rel.parts).font(.callout).foregroundStyle(TVTheme.muted) }
                     }
                     .padding(36)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(TVTheme.card, in: RoundedRectangle(cornerRadius: 28))
                 // today, hour by hour
                 VStack(alignment: .leading, spacing: 12) {
-                    let sched = store.schedule(dam: damId, date: today)
-                    let day = f.schedule.first(where: { $0.date == today })
-                    let fc = f.forecast.first(where: { $0.date == today })
-                    Text(sched != nil ? "Today · \(sched!.reduce(0, +)) MWh scheduled" : "Today · schedule not posted yet")
-                        .font(.title3).foregroundStyle(TVTheme.muted)
-                    Text(sched != nil ? "Orange = SWPA schedule, white = actually ran" : "Forecast odds by hour")
+                    let hours = f.dayHours(today)
+                    let sched = f.scheduledMw(today)
+                    Text(todayTitle(sched, hours)).font(.title3).foregroundStyle(TVTheme.muted)
+                    Text(sched != nil ? "Orange = SWPA schedule, white = actually ran, tall grey = unknown" : "Forecast odds by hour, tall grey = unknown")
                         .font(.caption).foregroundStyle(TVTheme.muted)
-                    TodayBars(scheduled: sched, actual: day?.actualMwh, odds: fc?.hourlyP,
-                              maxMw: Double(f.dam.units) * f.dam.unitMw, nowHour: Dates.currentHour())
+                    TodayBars(hours: hours, posted: sched != nil, actual: f.schedule.first(where: { $0.date == today })?.actualMwh,
+                              maxMw: max(1, f.dam.fullLoad ?? 0, hours.compactMap(\.mw).max() ?? 0), nowHour: Dates.hour(now))
                         .frame(height: 150)
                 }
                 }
@@ -97,15 +100,12 @@ struct RiverDisplayView: View {
                 // tomorrow + flies
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Tomorrow").font(.title3).foregroundStyle(TVTheme.muted)
-                    if let s = store.schedule(dam: damId, date: tomorrow) {
-                        let runs = s.indices.filter { s[$0] > 0 }
-                        Text(runs.isEmpty ? "No generation scheduled" : "Scheduled: " + runs.map(Dates.hourLabel).joined(separator: ", "))
-                            .font(.system(size: 40, weight: .semibold))
-                    } else if let t = f.forecast.first(where: { $0.date == tomorrow }) {
-                        Text("\(Int((t.pGenerate * 100).rounded()))% chance of generation").font(.system(size: 40, weight: .semibold))
-                        HourStrip(values: t.hourlyP.map { TVTheme.risk($0) })
+                    let fc = f.forecast.first(where: { $0.date == tomorrow })
+                    Text(tomorrowLine(f.scheduledMw(tomorrow), chance: fc?.pGenerate)).font(.system(size: 40, weight: .semibold))
+                    if f.scheduledMw(tomorrow) == nil, let fc {
+                        HourStrip(values: fc.hourlyP.map { TVTheme.risk($0) })
                             .frame(height: 36)
-                        if let rain = f.rainForecast.first(where: { $0.date == tomorrow }) {
+                        if let rain = f.rainForecast?.first(where: { $0.date == tomorrow }) {
                             Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.title3).foregroundStyle(TVTheme.muted)
                         }
                     }
@@ -121,7 +121,7 @@ struct RiverDisplayView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(flies.prefix(4), id: \.self) { fly in
                                 HStack(spacing: 14) {
-                                    Circle().fill(RiverPalette.statusOff).frame(width: 12, height: 12)
+                                    Circle().fill(TVTheme.water).frame(width: 12, height: 12)
                                     Text(fly.name).font(.system(size: 36, weight: .semibold))
                                         .lineLimit(1).minimumScaleFactor(0.8)
                                 }
@@ -140,7 +140,7 @@ struct RiverDisplayView: View {
             }
 
             HStack {
-                FreshnessLabel(generatedAt: Dates.iso.date(from: f.generatedAt))
+                FreshnessLabel(generatedAt: f.generatedAt.flatMap(Dates.time))
                 Spacer()
                 Text("SWPA · U.S. Army Corps of Engineers · NWS. Not an official product. Water rises fast below the dam.")
             }
@@ -149,6 +149,23 @@ struct RiverDisplayView: View {
         .padding(.horizontal, 80)
         .padding(.vertical, 32)
     }
+}
+
+/// "Today: 384 MWh scheduled", or exactly what is missing.
+private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell]) -> String {
+    if let mw {
+        let total = Dates.whole(mw.compactMap { $0 }.reduce(0, +))
+        return mw.contains { $0 == nil } ? "Today: at least \(total) MWh scheduled (some hours missing)" : "Today: \(total) MWh scheduled"
+    }
+    return hours.contains { $0.p != nil } ? "Today: schedule unavailable (bars show forecast odds)" : "Today: schedule and forecast unavailable"
+}
+
+private func tomorrowLine(_ mw: [Double?]?, chance: Double?) -> String {
+    let odds = chance.map { "\(Dates.percent($0)) chance of generation" }
+    guard let mw else { return odds ?? "Schedule and forecast unavailable" }
+    let holes = mw.contains { $0 == nil }, runs = mw.indices.filter { (mw[$0] ?? 0) > 0 }
+    if !runs.isEmpty { return "Scheduled: \(NextGen.stretches(runs))\(holes ? " (some hours missing)" : "")" }
+    return holes ? "Schedule incomplete" + (odds.map { " · \($0)" } ?? "") : "No generation scheduled"
 }
 
 private struct TVStat: View {
@@ -174,20 +191,26 @@ private struct HourStrip: View {
 }
 
 private struct TodayBars: View {
-    let scheduled: [Int]?
+    let hours: [HourCell]
+    /// True when SWPA has posted any hour of today; otherwise the bars are forecast odds.
+    let posted: Bool
     let actual: [Double?]?
-    let odds: [Double]?
     let maxMw: Double
     let nowHour: Int
+
+    /// Height (0 to 1) and colour of one hour. Unknown is a tall grey block, so it can't be read as "off".
+    private func bar(_ c: HourCell) -> (Double, Color) {
+        if let mw = c.mw { return (max(0.03, mw / maxMw), mw > 0 ? TVTheme.gen : .white.opacity(0.12)) }
+        if !posted, let p = c.p { return (max(0.03, p), TVTheme.risk(p)) }
+        return (1, RiverPalette.unknown.opacity(0.22))
+    }
 
     var body: some View {
         VStack(spacing: 6) {
             GeometryReader { geo in
                 HStack(alignment: .bottom, spacing: 6) {
                     ForEach(0..<24, id: \.self) { h in
-                        let s = scheduled?[h]
-                        let frac: Double = s.map { max(0.03, Double($0) / maxMw) } ?? (odds?[h] ?? 0.03)
-                        let color: Color = s.map { $0 > 0 ? TVTheme.gen : Color.white.opacity(0.12) } ?? TVTheme.risk(odds?[h] ?? 0)
+                        let (frac, color) = bar(hours[h])
                         ZStack(alignment: .bottom) {
                             RoundedRectangle(cornerRadius: 4).fill(color)
                                 .frame(height: geo.size.height * min(1, frac))

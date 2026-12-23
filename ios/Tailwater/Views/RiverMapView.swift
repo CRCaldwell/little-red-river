@@ -131,7 +131,7 @@ struct RiverMapView: View {
 
     private func newPin(_ map: RiverMap, at c: [Double]) {
         let spot = map.locate(c)
-        let cur = store.feeds[river]?.current
+        let cur = store.feeds[river]?.readingForPin(now: Dates.now())
         editingIsNew = true
         editing = FishingPin(river: river, coord: c, name: "", notes: "", created: Date(),
                              mile: spot.flatMap { $0.meters < 1500 ? $0.mile : nil },

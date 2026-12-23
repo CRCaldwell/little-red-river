@@ -30,7 +30,7 @@ struct DamListView: View {
                         let cardH: CGFloat = wide ? max(compact ? 320 : 280, (geo.size.height - 430) / 2) : (compact ? 330 : 300)
                         CardGrid(ids: Rivers.fishingIds, columns: cols) { id in
                             NavigationLink(value: route(id)) {
-                                RiverCard(id: id, feed: store.feeds[id], schedule: todaySchedule(id), compact: compact, artInHeader: cols == 1)
+                                RiverCard(id: id, feed: store.feeds[id], compact: compact, artInHeader: cols == 1)
                                     .frame(minHeight: cardH, maxHeight: .infinity, alignment: .top)
                             }
                             .buttonStyle(.plain)
@@ -60,8 +60,6 @@ struct DamListView: View {
             .sheet(isPresented: $showAbout) { AboutView() }
         }
     }
-
-    private func todaySchedule(_ id: String) -> [Int]? { store.schedule(dam: id, date: Dates.todayString()) }
 
     private func route(_ id: String) -> RiverRoute {
         if let d = store.index?.dams.first(where: { $0.id == id }) { return .dam(d) }
@@ -192,7 +190,7 @@ struct ContourTexture: View {
 }
 
 private struct HomeFooter: View {
-    private let statuses: [GenStatus] = [.off, .minimum, .soon, .on]
+    private let statuses: [GenStatus] = [.off, .low, .soon, .on, .unknown]
     private let sources = "Schedules: SWPA · Flows & lakes: U.S. Army Corps of Engineers, USGS · Weather: NWS · Radar: NOAA MRMS"
 
     var body: some View {
@@ -209,6 +207,7 @@ private struct HomeFooter: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: Spacing.m) { item(statuses[0]); item(statuses[1]) }
                         HStack(spacing: Spacing.m) { item(statuses[2]); item(statuses[3]) }
+                        item(statuses[4])
                     }
                 }
                 Text(sources).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -228,9 +227,9 @@ private struct HomeFooter: View {
 
 /// Home card: the river's own outline (lake + tailwater) as art, live status, and today's run of the dam.
 struct RiverCard: View {
+    @Environment(FeedStore.self) private var store
     let id: String
     let feed: DamFeed?
-    let schedule: [Int]?
     var compact = false
     /// Kept for callers; the layout is now chosen from the card's own width (see `headerArt`).
     var artInHeader = false
@@ -243,7 +242,9 @@ struct RiverCard: View {
 
     var body: some View {
         let map = RiverMap.load(id)
-        let status = feed?.genStatus
+        let now = store.now
+        // Nothing to show after trying is "unknown", never a blank that could be read as "off".
+        let status = feed?.genStatus(now: now) ?? (store.attempted.contains(id) ? .unknown : nil)
         let tint = status?.color ?? Theme.water
         ZStack(alignment: .topLeading) {
             // Backdrop: deep water gradient with a glow in the status colour.
@@ -275,15 +276,17 @@ struct RiverCard: View {
                             .accessibilityHidden(true)
                     }
                 }
-                if let feed, let status {
-                    Label(status.label, systemImage: status.symbol)
-                        .font(.system(.caption, design: .rounded).bold())
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(status.color.opacity(0.2), in: Capsule())
-                        .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
-                        .foregroundStyle(status.color)
-                        .frame(maxWidth: textMax, alignment: .leading)
-                    if let (heading, flies) = flyPicks(feed, status) {
+                if let status {
+                    VStack(alignment: .leading, spacing: 5) {
+                        StatusChip(status: status)
+                        if let feed { ReadingLines(feed: feed, now: now) }
+                        else { WarnText("\(DamFeed.unknownNote) Release and schedule unavailable.") }
+                    }
+                    .frame(maxWidth: textMax, alignment: .leading)
+                }
+                if let feed {
+                    let rel = feed.releaseInfo(now: now)
+                    if let (heading, flies) = feed.flyPicks(now: now) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(heading)
                                 .font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Theme.muted)
@@ -294,18 +297,17 @@ struct RiverCard: View {
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: compact ? 14 : 22) {
-                        BigStat(label: "Release", value: feed.current.releaseCfs.map { Int($0).formatted() } ?? "–", unit: "cfs")
+                        BigStat(label: "Release", value: rel.cfs.map(Dates.whole) ?? "–", unit: "cfs", note: rel.sub.isEmpty ? nil : rel.sub)
                         BigStat(label: "Units", value: feed.current.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–",
-                                unit: "of \(feed.dam.units)")
+                                unit: feed.dam.unitsText)
                         BigStat(label: "Lake", value: feed.current.lakeFt.map { String(format: "%.1f", $0) } ?? "–", unit: "ft",
-                                note: feed.current.lakeVsTopConservationFt.map { String(format: "%+.1f vs full", $0) })
+                                note: feed.current.vsFullPool.map { String(format: "%+.1f vs full", $0) })
                     }
-                    if let w = feed.nextGeneration(liveToday: schedule) {
-                        Label("Next: \(w.summary())", systemImage: "clock")
-                            .font(.system(.callout, design: .rounded).weight(.medium))
-                    }
-                    TwoDayStrip(feed: feed, todaySchedule: schedule)
-                } else {
+                    if rel.cfs == nil && rel.anyKnown { Text(rel.parts).font(.caption).foregroundStyle(Theme.muted) }
+                    Label("Next: \(feed.nextGeneration(now: now).summary(now: now))", systemImage: "clock")
+                        .font(.system(.callout, design: .rounded).weight(.medium))
+                    TwoDayStrip(feed: feed)
+                } else if status == nil {
                     // Skeleton while the feed loads.
                     Capsule().fill(.white.opacity(0.08)).frame(width: 140, height: 22)
                     Spacer(minLength: 0)
@@ -334,6 +336,41 @@ private struct CardWidthKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+/// The generation status in a capsule: the same words, symbol and colour everywhere.
+struct StatusChip: View {
+    let status: GenStatus
+    var body: some View {
+        Label(status.label, systemImage: status.symbol)
+            .font(.system(.caption, design: .rounded).bold())
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(status.color.opacity(0.2), in: Capsule())
+            .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
+            .foregroundStyle(status.color)
+    }
+}
+
+/// Something the reader must know, or that we don't know.
+struct WarnText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.caption).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Under every status: when it was measured, and what it does not tell you.
+struct ReadingLines: View {
+    let feed: DamFeed
+    let now: Date
+    var showCaution = true
+
+    var body: some View {
+        let seen = feed.observedText(now: now), caution = feed.caution(now: now)
+        if !seen.isEmpty { Text(seen).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+        if showCaution && !caution.isEmpty { WarnText(caution) }
+    }
+}
+
 extension RiverCard {
     /// Card title; the two White River dams are told apart.
     static func title(_ id: String, _ river: String?) -> String {
@@ -342,19 +379,21 @@ extension RiverCard {
         default: return river ?? "River"
         }
     }
+}
 
-    /// Up to three fly names suited to the current water.
-    func flyPicks(_ feed: DamFeed, _ status: GenStatus) -> (String, String)? {
-        if let hot = feed.flyReport?.hotFly {
+extension DamFeed {
+    /// Up to three fly names suited to the current water. When we can't tell what the water is doing, neither list is used.
+    func flyPicks(now: Date) -> (String, String)? {
+        if let hot = flyReport?.hotFly {
             let head = (hot.label ?? "Hot fly").uppercased() + (hot.date.map { " · " + shortDate($0) } ?? "")
             return (head, ([hot.title] + (hot.also ?? []).prefix(2)).joined(separator: " · "))
         }
-        let low = status == .off || status == .minimum
-        let list = low ? feed.flyReport?.lowWater : feed.flyReport?.generation
+        let low = lowWater(now: now)
+        let list = low.flatMap { $0 ? flyReport?.lowWater : flyReport?.generation }
         let names = (list ?? []).prefix(3).map(\.name)
-        if !names.isEmpty { return (low ? "FLIES TO TRY · LOW WATER" : "FLIES TO TRY · GENERATION", names.joined(separator: " · ")) }
+        if let low, !names.isEmpty { return (low ? "FLIES TO TRY · LOW WATER" : "FLIES TO TRY · GENERATION", names.joined(separator: " · ")) }
         // Otherwise, what the latest published reports say is working.
-        let items = feed.riverReport?.items ?? []
+        let items = riverReport?.items ?? []
         var picked: [String] = []
         for i in items { picked += (i.flies ?? []).map(\.name) }
         for i in items { for e in i.entries ?? [] { picked += e.fliesAndLures ?? [] } }
@@ -362,7 +401,7 @@ extension RiverCard {
         let top = picked.filter { seen.insert($0.lowercased()).inserted }.prefix(3)
             .map { $0 == $0.lowercased() ? $0.prefix(1).uppercased() + $0.dropFirst() : $0 }
         if !top.isEmpty { return ("WORKING IN RECENT REPORTS", top.joined(separator: " · ")) }
-        let f = (feed.flies ?? []).prefix(3).map(\.name)
+        let f = (flies ?? []).prefix(3).map(\.name)
         return f.isEmpty ? nil : ("FLIES TO TRY", f.joined(separator: " · "))
     }
 }
@@ -386,27 +425,25 @@ struct BigStat: View {
 }
 
 /// Today and tomorrow, hour by hour: SWPA's schedule where posted (solid), otherwise our likely units (faded).
+/// Unknown hours are full-height grey blocks, and hours with only odds are grey bars as high as the odds: neither looks "off".
 struct TwoDayStrip: View {
+    @Environment(FeedStore.self) private var store
     let feed: DamFeed
-    let todaySchedule: [Int]?
     var barHeight: CGFloat = 22
     var showLabels = false
 
     var body: some View {
-        let today = Dates.todayString()
-        let tomorrow = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date())
-        let a = hours(for: today, schedule: todaySchedule)
-        let b = hours(for: tomorrow, schedule: nil)
-        let now = Dates.currentHour()
-        let top = max(1, feed.dam.units)
+        let cells = feed.dayHours(Dates.add(0, to: store.now)) + feed.dayHours(Dates.add(1, to: store.now))
+        let now = Dates.hour(store.now)
+        let top = max(1, feed.dam.units ?? 0, Double(cells.compactMap(\.units).max() ?? 0))
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .bottom, spacing: 1.5) {
                 ForEach(0..<48, id: \.self) { i in
-                    let cell = i < 24 ? a[i] : b[i - 24]
-                    let u = cell.units
+                    let cell = cells[i]
+                    let u = cell.units ?? 0
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(u > 0 ? Theme.gen.opacity(cell.scheduled ? 1 : 0.5) : .white.opacity(0.10))
-                        .frame(height: u > 0 ? 6 + barHeight * min(1, Double(u) / Double(top)) : 3)
+                        .fill(fill(cell))
+                        .frame(height: height(cell, top: top))
                         .overlay(alignment: .top) {
                             if showLabels && u > 0 { Text("\(u)").font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.black.opacity(0.7)).padding(.top, 2) }
                         }
@@ -455,20 +492,19 @@ struct TwoDayStrip: View {
                 .lineLimit(1)
                 .font(.system(size: 10, design: .rounded))
             }
+            ForEach(feed.stripNotes(now: store.now), id: \.self) { WarnText($0) }
         }
     }
 
-    private struct Cell { let units: Int; let scheduled: Bool }
+    private func fill(_ c: HourCell) -> Color {
+        if c.unknown || c.chance { return RiverPalette.unknown.opacity(0.22) }
+        return c.on ? Theme.gen.opacity(c.scheduled ? 1 : 0.5) : .white.opacity(0.10)
+    }
 
-    private func hours(for date: String, schedule live: [Int]?) -> [Cell] {
-        let sched = live ?? feed.schedule.first(where: { $0.date == date })?.scheduledMw
-        if let s = sched, s.count == 24 {
-            return s.map { Cell(units: Double($0) >= feed.dam.unitMw / 2 ? max(1, Int((Double($0) / feed.dam.unitMw).rounded())) : 0, scheduled: true) }
-        }
-        if let lu = feed.forecast.first(where: { $0.date == date })?.likelyUnits, lu.count == 24 {
-            return lu.map { Cell(units: $0, scheduled: false) }
-        }
-        return Array(repeating: Cell(units: 0, scheduled: false), count: 24)
+    private func height(_ c: HourCell, top: Double) -> CGFloat {
+        if c.unknown { return barHeight + 6 }
+        if c.chance { return 3 + (barHeight + 3) * (c.p ?? 0) }
+        return c.on ? 6 + barHeight * min(1, Double(c.units ?? 1) / top) : 3
     }
 }
 
@@ -529,13 +565,14 @@ struct Panel<Content: View>: View {
 
 /// Header for a river screen: name, dam, live status and the river's outline.
 struct RiverHero: View {
+    @Environment(FeedStore.self) private var store
     let damId: String
     let feed: DamFeed?
     var openMap: () -> Void = {}
 
     var body: some View {
         let map = RiverMap.load(damId)
-        let status = feed?.genStatus
+        let status = feed?.genStatus(now: store.now) ?? (store.attempted.contains(damId) ? .unknown : nil)
         let tint = status?.color ?? Theme.water
         let title = RiverCard.title(damId, map?.river)
         let damName = Text("\(map?.name ?? "") Dam").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
@@ -546,6 +583,7 @@ struct RiverHero: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.system(size: 30, weight: .bold, design: .serif))
                     HStack(spacing: 10) { damName; pill(status) }
+                    if let feed { ReadingLines(feed: feed, now: store.now, showCaution: false) }
                 }
                 Spacer()
                 if let map { outline(map, width: 190, height: 76) }
@@ -569,6 +607,7 @@ struct RiverHero: View {
                     HStack(spacing: 10) { damName.fixedSize(); pill(status) }
                     VStack(alignment: .leading, spacing: 6) { damName.lineLimit(2).minimumScaleFactor(0.8); pill(status) }
                 }
+                if let feed { ReadingLines(feed: feed, now: store.now, showCaution: false) }
             }
             .padding(.horizontal, Spacing.m)
         }
@@ -587,15 +626,7 @@ struct RiverHero: View {
 
 extension RiverHero {
     @ViewBuilder fileprivate func pill(_ status: GenStatus?) -> some View {
-        if let status {
-            Label(status.label, systemImage: status.symbol)
-                .font(.system(.caption, design: .rounded).bold())
-                .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(status.color.opacity(0.2), in: Capsule())
-                .overlay(Capsule().stroke(status.color.opacity(0.45), lineWidth: 0.8))
-                .foregroundStyle(status.color)
-                .fixedSize()
-        }
+        if let status { StatusChip(status: status).fixedSize() }
     }
 
     fileprivate func outline(_ map: RiverMap, width: CGFloat, height: CGFloat) -> some View {
@@ -607,49 +638,5 @@ extension RiverHero {
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .help("Open the river map")
-    }
-}
-
-/// Wide river strip for the top of a dam screen.
-struct RiverStrip: View {
-    let map: RiverMap
-    let status: GenStatus
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            RiverMapCanvas(map: map, labels: false, markerSize: 7)
-                .frame(height: 170)
-            HStack {
-                Text(map.river).font(.caption.bold())
-                Spacer()
-                Label("Open map", systemImage: "arrow.up.left.and.arrow.down.right").font(.caption).foregroundStyle(Theme.muted)
-            }
-            .padding(10)
-        }
-        .background(Color(red: 0.05, green: 0.07, blue: 0.10), in: RoundedRectangle(cornerRadius: 16))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-struct StatusPill: View {
-    let generating: Bool
-    var body: some View {
-        let s: GenStatus = generating ? .on : .off
-        Label(s.label, systemImage: s.symbol)
-            .font(.caption.bold())
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(s.color.opacity(0.22), in: Capsule())
-            .foregroundStyle(s.color)
-    }
-}
-
-struct MiniStat: View {
-    let label: String
-    let value: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Theme.muted)
-            Text(value).font(.subheadline.monospacedDigit().bold())
-        }
     }
 }

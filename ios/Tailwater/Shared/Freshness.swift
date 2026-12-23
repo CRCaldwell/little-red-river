@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// "Updated 12 min ago" from the feed's generated_at, ticking every minute. Past 90 minutes it turns
-/// into a gentle amber "Data may be delayed" note.
+/// "Feed updated 12 min ago" from the feed's generated_at, ticking every minute. Past 90 minutes it turns amber.
+/// It says when our server last published, never when the river was measured (that is DamFeed.observedText).
 struct FreshnessLabel: View {
     let generatedAt: Date?
     var compact = false
@@ -16,13 +16,13 @@ struct FreshnessLabel: View {
             if let g = generatedAt {
                 let mins = max(0, Int(ctx.date.timeIntervalSince(g) / 60))
                 if mins > 90 {
-                    Label(compact ? "Delayed · \(Self.ago(mins))" : "Data may be delayed · updated \(Self.ago(mins))",
+                    Label(compact ? "Feed delayed · \(Self.ago(mins))" : "Feed may be delayed · updated \(Self.ago(mins))",
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Self.amber)
                 } else if let c = checkedAt, ctx.date.timeIntervalSince(c) < 120, mins >= 1 {
-                    Text("Updated \(Self.ago(mins)) · checked just now")
+                    Text("Feed updated \(Self.ago(mins)) · checked just now")
                 } else {
-                    Text("Updated \(Self.ago(mins))")
+                    Text("Feed updated \(Self.ago(mins))")
                 }
             }
         }

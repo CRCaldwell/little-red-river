@@ -12,7 +12,7 @@ enum Config {
 /// swpa.json: every SWPA page the server holds, {date: {project code: [24 MW]}}.
 struct SWPAFeed: Decodable {
     let generatedAt: String
-    let pages: [String: [String: [Int]]]
+    let pages: [String: [String: [Int?]]]
 }
 
 enum LoadState: Equatable {
@@ -23,13 +23,18 @@ enum LoadState: Equatable {
 @Observable
 final class FeedStore {
     var index: FeedIndex?
+    /// Checked feeds (FeedCheck), with any newer SWPA pages and Corps readings already in them.
     var feeds: [String: DamFeed] = [:]
+    /// Rivers we have tried to load, so a screen can tell "still loading" from "unavailable".
+    private(set) var attempted: Set<String> = []
+    /// The time every screen shows ages and "next" for. Moves on each minute, with or without a signal, so a reading
+    /// keeps getting older while the app stays open.
+    private(set) var now = Dates.now()
+    func tick() { now = Dates.now() }
     var histories: [String: History] = [:]
-    /// Today's schedule fetched straight from SWPA, used when it is newer than the feed's copy.
-    var liveSchedule: [String: SWPASchedule] = [:]
     /// All seven SWPA weekday pages read on the device, keyed by the date printed on each page, then project code.
     /// Lets the Schedule tab show tomorrow (and the weekend) as soon as SWPA posts it, even before our feed catches up.
-    var livePages: [String: [String: [Int]]] = [:]
+    var livePages: [String: [String: [Int?]]] = [:]
     private var livePagesAt: Date?
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
     var guides: [String: GuideDirectory] = [:]
@@ -47,8 +52,19 @@ final class FeedStore {
     /// When the server last built the feed (index.json generated_at).
     var feedGeneratedAt: Date? { index.flatMap { Dates.iso.date(from: $0.generatedAt) } }
 
+    private func startClock() {
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self else { return }
+                self.tick()
+            }
+        }
+    }
+
     /// Refresh only if the last successful refresh is older than `maxAge` seconds.
     func refreshIfStale(_ maxAge: TimeInterval) async {
+        tick()
         if (lastRefresh ?? .distantPast).timeIntervalSinceNow < -maxAge { await refreshAll() }
     }
 
@@ -65,10 +81,11 @@ final class FeedStore {
     init() {
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         if let i: FeedIndex = loadCached("index.json") { index = i }
+        startClock()
     }
 
     func refreshAll() async {
-        defer { refreshCount += 1 }
+        defer { refreshCount += 1; tick() }
         state = .loading
         do {
             let i: FeedIndex = try await fetch("index.json")
@@ -84,21 +101,27 @@ final class FeedStore {
                 for d in i.dams { await refresh(dam: d.id) }
                 state = .failed("Showing saved data. \(error.localizedDescription)")
             } else {
+                attempted.formUnion(Rivers.fishingIds)
                 state = .failed(error.localizedDescription)
             }
         }
     }
 
     func refresh(dam id: String) async {
-        if feeds[id] == nil, let cached: DamFeed = loadCached("\(id).json") { feeds[id] = cached }
-        if let f: DamFeed = try? await fetch("\(id).json") { feeds[id] = f }
-        // If our feed's readings are over 2 hours old, read current conditions straight from the Corps.
+        defer { attempted.insert(id); tick() }
+        let name = "\(id).json"
+        if feeds[id] == nil, let data = cachedData(name), let f = try? FeedCheck.parse(data, id: id) { feeds[id] = withPages(f) }
+        if let f = try? await fetch(name, { try FeedCheck.parse($0, id: id) }) { feeds[id] = withPages(f) }
+        // If our feed's reading is missing or over 3 hours old, read current conditions straight from the Corps.
         if let f = feeds[id] { feeds[id] = await CorpsLive.freshen(f) }
-        if let f = feeds[id] {
-            await refreshLivePages()
-            let today = Dates.todayString()
-            if let mw = livePages[today]?[f.dam.swpaCode] { liveSchedule[id] = SWPASchedule(date: today, mw: mw) }
-        }
+        if feeds[id] != nil { await refreshLivePages() }
+        if let f = feeds[id] { feeds[id] = withPages(f) }
+    }
+
+    /// The feed with the newest SWPA pages in its schedule, so every screen and every rule reads the same one.
+    private func withPages(_ f: DamFeed) -> DamFeed {
+        guard let code = f.dam.swpaCode else { return f }
+        return f.withSchedule(livePages.compactMapValues { $0[code] })
     }
 
     /// Reads SWPA's seven pages at most once every few minutes, shared by every river (one page holds all dams).
@@ -192,17 +215,14 @@ final class FeedStore {
         if let h: History = try? await fetch("\(id)_history.json") { histories[id] = h }
     }
 
-    /// Schedule for a date, preferring a live SWPA copy fetched by the phone.
-    /// Only ever returns a schedule whose SWPA page is dated for `date`; nil means SWPA has not posted that day.
-    func schedule(dam id: String, date: String) -> [Int]? {
-        if let live = liveSchedule[id], live.date == date { return live.mw }
-        if let code = feeds[id]?.dam.swpaCode, let mw = livePages[date]?[code] { return mw }
-        return feeds[id]?.schedule.first(where: { $0.date == date })?.scheduledMw
-    }
-
     // MARK: - networking + cache
 
     private func fetch<T: Decodable>(_ name: String) async throws -> T {
+        try await fetch(name) { try decoder.decode(T.self, from: $0) }
+    }
+
+    /// Saves the file only once it has been read successfully, so a broken download never replaces a good copy.
+    private func fetch<T>(_ name: String, _ read: (Data) throws -> T) async throws -> T {
         var req = URLRequest(url: Config.feedBase.appendingPathComponent(name))
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
@@ -210,7 +230,7 @@ final class FeedStore {
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
             throw URLError(.badServerResponse)
         }
-        let value = try decoder.decode(T.self, from: data)
+        let value = try read(data)
         let dest = cacheDir.appendingPathComponent(name)
         try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: dest)
@@ -218,7 +238,8 @@ final class FeedStore {
     }
 
     private func loadCached<T: Decodable>(_ name: String) -> T? {
-        guard let data = try? Data(contentsOf: cacheDir.appendingPathComponent(name)) else { return nil }
-        return try? decoder.decode(T.self, from: data)
+        cachedData(name).flatMap { try? decoder.decode(T.self, from: $0) }
     }
+
+    private func cachedData(_ name: String) -> Data? { try? Data(contentsOf: cacheDir.appendingPathComponent(name)) }
 }
