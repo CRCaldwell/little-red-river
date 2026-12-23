@@ -7,7 +7,6 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Generation wording, ported line for line from the web app (gen.js). Every feed has been through FeedCheck first. */
@@ -22,13 +21,20 @@ object Clock {
     fun hour(): Int = central().hour
 }
 
+/** Our forecast's chance of generation for a day: [p] = its daily figure, [top] = the highest of its hourly figures. They
+ *  come from separate models and are never mixed: the hourly one is always named as such. */
+data class Odds(val p: Double?, val top: Double?, val part: Boolean)
+
+/** A day without a complete, verified schedule: [why] in words, and what our forecast says. */
+data class OpenDay(val date: LocalDate, val why: String, val odds: Odds?)
+
 /** The next stretch of generation, or why there is none to name. [noData] = days ahead nobody has told us about;
- *  [partial] = days with some hours missing; [odds] = the likeliest day we only have odds for. */
+ *  [partial] = days with some hours missing; [open] = days without a complete, verified schedule (a forecast never closes
+ *  such a day); [low] = the first day with only low output scheduled. */
 data class NextGen(
-    val date: LocalDate? = null, val start: Int = 0, val end: Int = 0, val scheduled: Boolean = false,
-    val units: Int? = null, val p: Double? = null,
-    val low: Boolean = false, val odds: Pair<LocalDate, Double>? = null,
-    val noData: List<LocalDate> = emptyList(), val partial: List<LocalDate> = emptyList(),
+    val date: LocalDate? = null, val start: Int = 0, val end: Int = 0, val scheduled: Boolean = false, val old: Boolean = false,
+    val units: Int? = null, val p: Double? = null, val low: LocalDate? = null,
+    val noData: List<LocalDate> = emptyList(), val partial: List<LocalDate> = emptyList(), val open: List<OpenDay> = emptyList(),
 )
 
 fun DamFeed.scheduleFor(date: LocalDate): ScheduleDay? = schedule.firstOrNull { it.date == date.toString() }
@@ -39,33 +45,75 @@ fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
     val today = Clock.today()
     val noData = mutableListOf<LocalDate>()
     val partial = mutableListOf<LocalDate>()
-    var odds: Pair<LocalDate, Double>? = null
-    var low = false
+    val open = mutableListOf<OpenDay>()
+    var low: LocalDate? = null
     for (off in 0 until 7) {
         val date = today.plusDays(off.toLong())
         val first = if (off == 0) Clock.hour() else 0
         val cells = dayHours(date, threshold)
         val ahead = cells.drop(first)
-        if (ahead.all { it.unknown }) { noData += date; continue }
-        if (ahead.any { it.unknown }) partial += date
-        if (ahead.any { it.low }) low = true
+        if (ahead.all { it.unknown } && dayOdds(date, first) == null) noData += date
+        else if (ahead.any { it.unknown }) partial += date
+        if (low == null && ahead.any { it.low }) low = date
         val s = (first until 24).firstOrNull { cells[it].on }
-        if (s == null) {
-            if (ahead.any { it.chance }) {
-                // Today's daily chance includes hours already gone, so today only the hours left count.
-                val day = if (off > 0) forecastFor(date)?.pGenerate ?: 0.0 else 0.0
-                val p = max(day, ahead.maxOf { if (it.chance) it.p ?: 0.0 else 0.0 })
-                if (p >= 0.2 && (odds == null || p > odds.second)) odds = date to p // 20% = "Possible generation" in the outlook
-            }
-            continue
+        if (s != null) {
+            var e: Int = s
+            while (e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled) e++
+            val run = cells.subList(s, e + 1)
+            return NextGen(date, s, e, run[0].scheduled, run[0].old, units = run.maxOf { it.units ?: 0 }.takeIf { it > 0 },
+                p = if (run[0].scheduled) null else run.mapNotNull { it.p }.maxOrNull(), noData = noData, partial = partial, open = open)
         }
-        var e = s
-        while (e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled) e++
-        val run = cells.subList(s, e + 1)
-        return NextGen(date, s, e, run[0].scheduled, units = run.maxOf { it.units ?: 0 }.takeIf { it > 0 },
-            p = if (run[0].scheduled) null else run.mapNotNull { it.p }.maxOrNull(), noData = noData, partial = partial)
+        if (ahead.any { !it.scheduled || it.old }) open += OpenDay(date, scheduleGap(ahead), dayOdds(date, first))
     }
-    return NextGen(low = low, odds = odds, noData = noData, partial = partial)
+    return NextGen(low = low, noData = noData, partial = partial, open = open)
+}
+
+private fun scheduleGap(cells: List<HourCell>) =
+    if (cells.none { it.scheduled }) "schedule unavailable" else if (cells.any { it.old }) "schedule not verified" else "schedule incomplete"
+
+/** Today's daily figure includes hours already gone, so today only the hours left count. */
+private fun DamFeed.dayOdds(date: LocalDate, first: Int): Odds? {
+    val fc = forecastFor(date)
+    val ps = fc?.hourlyP.orEmpty().drop(first).filterNotNull()
+    val day = if (date == Clock.today()) null else fc?.pGenerate
+    return if (day == null && ps.isEmpty()) null else Odds(day, ps.maxOrNull(), ps.isNotEmpty() && ps.size < 24 - first)
+}
+
+private fun odds100(p: Double) = if (p > 0 && p < 0.005) "under 1%" else pct(p)
+
+/** "highest hour 83%" when one hour is likelier than the figure for the whole day, which would otherwise hide it. */
+fun topHour(p: Double, top: Double?): String = if (top != null && (top * 100).roundToInt() > (p * 100).roundToInt()) "highest hour ${odds100(top)}" else ""
+
+private fun oddsText(o: Odds?): String {
+    if (o == null) return "forecast unavailable"
+    val high = o.p?.let { topHour(it, o.top) }.orEmpty()
+    return (if (o.p == null) "highest hourly forecast probability ${odds100(o.top!!)}" else "forecast generation probability ${odds100(o.p)}${if (high.isEmpty()) "" else " ($high)"}") +
+        if (o.part) " (hourly forecast incomplete)" else ""
+}
+
+/** "Tomorrow: schedule unavailable; forecast generation probability 20%", or empty when that day has a complete, verified schedule. */
+fun DamFeed.dayGap(date: LocalDate): String {
+    val first = if (date == Clock.today()) Clock.hour() else 0
+    val ahead = dayHours(date).drop(first)
+    return if (ahead.any { !it.scheduled || it.old }) "${dayLabel(date)}: ${scheduleGap(ahead)}; ${oddsText(dayOdds(date, first))}" else ""
+}
+
+const val OLD_SCHEDULE = "Previously published schedule — verification unavailable"
+
+data class ScheduleCheck(val old: Boolean, val text: String)
+
+/** When SWPA's schedule for a day was last checked, or null when no schedule is posted for that day. */
+fun DamFeed.scheduleCheck(date: LocalDate): ScheduleCheck? {
+    val d = scheduleFor(date)?.takeIf { s -> s.scheduledMw.any { it != null } } ?: return null
+    val at = FeedCheck.time(d.checked)?.let { clock(it) } ?: "unknown"
+    return if (d.verified()) ScheduleCheck(false, "Checked with SWPA: $at") else ScheduleCheck(true, "$OLD_SCHEDULE. Last verified: $at.")
+}
+
+/** The warning for today's and tomorrow's schedule when SWPA could not be rechecked, or empty. */
+fun DamFeed.oldScheduleNote(): String {
+    val t = Clock.today()
+    val old = listOf(t, t.plusDays(1)).mapNotNull { d -> scheduleCheck(d)?.takeIf { it.old }?.let { d to it.text } }
+    return if (old.size == 2 && old[0].second == old[1].second) old[0].second else old.joinToString(" ") { (d, text) -> "${dayLabel(d)}: $text" }
 }
 
 fun hourLabel(h0: Int): String {
@@ -85,24 +133,31 @@ fun dayLabel(date: LocalDate, long: Boolean = false): String {
 
 private fun units(n: Int) = "$n unit${if (n == 1) "" else "s"}"
 
-/** Text for nextGeneration(). "None planned" is only said when every hour of the 7 days has a schedule or a forecast. */
+/** Text for nextGeneration(). "No generation scheduled" only covers days with a complete, verified SWPA schedule. */
 fun windowSummary(w: NextGen): String {
     val days = { a: List<LocalDate> -> a.joinToString(", ") { dayLabel(it) } }
+    val today = Clock.today()
     if (w.date == null) {
-        w.odds?.let { return "Hours not known · ${pct(it.second)} chance of generation ${dayLabel(it.first)}" }
         if (w.noData.size == 7) return "Schedule unavailable · forecast unavailable"
-        val gaps = listOfNotNull(w.noData.takeIf { it.isNotEmpty() }?.let { "no schedule or forecast for ${days(it)}" }, w.partial.takeIf { it.isNotEmpty() }?.let { "incomplete schedule or forecast for ${days(it)}" })
-        if (gaps.isNotEmpty()) return "Unknown · ${gaps.joinToString(" · ")}"
-        return if (w.low) "Only low output (under half a unit) scheduled in the next 7 days" else "None planned or likely in the next 7 days"
+        val none = { d: LocalDate -> if (w.low != null && w.low <= d) "Only low output (under half a unit) scheduled" else "No generation scheduled" }
+        val gap = w.open.firstOrNull() ?: return "${none(today.plusDays(6))} in the next 7 days"
+        val mid = { d: LocalDate -> dayLabel(d).replaceFirst(Regex("^To"), "to") } // "today", "tomorrow" inside a sentence
+        val last = gap.date.minusDays(1)
+        val top = w.open.maxBy { it.odds?.p ?: 0.0 } // the first of the likeliest
+        val p = top.odds?.p ?: 0.0
+        return (if (gap.date == today) "" else "${none(last)} ${if (last == today) "today" else "through ${mid(last)}"}. ") +
+            "${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}" +
+            (if (top != gap && p >= 0.2) ". Highest day: ${pct(p)} ${mid(top.date)}" else "") +
+            if (w.low != null && w.low >= gap.date) ". Low output scheduled ${mid(w.low)}" else ""
     }
-    val running = w.scheduled && w.date == Clock.today() && w.start <= Clock.hour()
+    val running = w.scheduled && w.date == today && w.start <= Clock.hour()
     val base = if (running) "Scheduled until ${hourLabel(w.end + 1)}" else "${dayLabel(w.date)} ${hourLabel(w.start)}–${hourLabel(w.end + 1)}"
     val gap = (if (w.noData.isNotEmpty()) " · no data for ${days(w.noData)}" else "") + (if (w.partial.isNotEmpty()) " · some hours missing for ${days(w.partial)}" else "")
-    return when {
-        w.scheduled -> base + (w.units?.let { " · ${units(it)}" } ?: "") + gap
-        w.units != null -> "$base · likely ${units(w.units)}$gap"
-        else -> base + (w.p?.let { " (${pct(it)})" } ?: "") + gap
+    if (w.scheduled) {
+        val unsure = w.open.map { it.date } - w.noData.toSet() - w.partial.toSet()
+        return base + (w.units?.let { " · ${units(it)}" } ?: "") + (if (w.old) " · schedule not verified" else if (unsure.isNotEmpty()) " · no confirmed schedule for ${days(unsure)}" else "") + gap
     }
+    return base + (w.units?.let { " · likely ${units(it)}" } ?: w.p?.let { " (${pct(it)})" } ?: "") + " · no confirmed schedule" + gap
 }
 
 const val UNKNOWN_NOTE = "Current water conditions cannot be verified."
@@ -126,7 +181,10 @@ fun DamFeed.caution(): String = when (genStatus()) {
     GenStatus.UNKNOWN -> UNKNOWN_NOTE
     GenStatus.DELAYED -> "These are the last readings received. $UNKNOWN_NOTE"
     GenStatus.RELEASE -> "Water is being released without generation."
-    GenStatus.DUE, GenStatus.SOON -> "No generation in the last hour observed."
+    GenStatus.DUE, GenStatus.SOON -> {
+        val next = dayHours(Clock.today()).drop(Clock.hour()).firstOrNull { it.on }
+        "No generation in the last hour observed." + if (next?.scheduled != true) " Later today is our forecast, not a confirmed schedule." else if (next.old) " The schedule has not been verified." else ""
+    }
     else -> ""
 }
 
@@ -158,19 +216,24 @@ fun DamFeed.lowWater(st: GenStatus = genStatus()): Boolean? {
 
 fun DamFeed.twoDayCells(): List<HourCell> = dayHours(Clock.today()) + dayHours(Clock.today().plusDays(1))
 
-/** What the two-day strip can't show as bars: missing hours, and hours we only have odds for. */
+/** What the two-day strip can't show as bars: missing hours, days without a confirmed schedule, and an old schedule. */
 fun DamFeed.stripNotes(): List<String> {
+    val t = Clock.today()
     val cells = twoDayCells()
-    val days = listOf("today" to cells.take(24), "tomorrow" to cells.drop(24))
-    val none = days.filter { (_, c) -> c.all { it.unknown } }.map { it.first }
-    val some = days.filter { (_, c) -> c.any { it.unknown } && !c.all { it.unknown } }.map { it.first }
+    val days = listOf(Triple("today", t, cells.take(24)), Triple("tomorrow", t.plusDays(1), cells.drop(24)))
+    val odds = days.associate { (name, d, _) -> name to dayGap(d).takeIf { "probability" in it } }
+    val none = days.filter { (name, _, c) -> odds[name] == null && c.all { it.unknown } }.map { it.first }
+    val some = days.filter { (_, _, c) -> c.any { it.unknown } && !c.all { it.unknown } }.map { it.first }
+    val w = nextGeneration()
+    val said = if (w.date == null) w.open.firstOrNull()?.date else null // the "Next" line beside this chart already says it
     return buildList {
         if (none.isNotEmpty()) add("Schedule and forecast unavailable for ${none.joinToString(" or ")}.")
         if (some.isNotEmpty()) add("Some hours of the schedule or forecast are missing for ${some.joinToString(" or ")}.")
-        days.forEach { (name, c) ->
+        days.forEach { (name, d, c) ->
             val ahead = if (name == "today") c.drop(Clock.hour()) else c
-            if (ahead.any { it.chance }) add("Only the odds are known for $name: up to ${pct(ahead.mapNotNull { it.p }.max())} in ${if (name == "today") "any remaining" else "any"} hour.")
+            odds[name]?.takeIf { d != said && ahead.any { it.chance || it.unknown } }?.let { add("$it.") }
         }
+        oldScheduleNote().takeIf { it.isNotEmpty() }?.let { add(it) }
     }
 }
 
@@ -181,21 +244,57 @@ fun stretches(hrs: List<Int>): String {
     return runs.joinToString(", ") { "${hourLabel(it.first)}–${hourLabel(it.second)}" }
 }
 
-/** One line for a forecast day (web: outlookLine). The posted schedule outranks our forecast, and a missing summary
- *  field never turns the hourly units into "no generation". */
+/** One line for a forecast day (web: outlookLine). The posted schedule outranks our forecast, and low odds, or no hour
+ *  picked out by the forecast, never read as a quiet day. */
 fun DamFeed.outlookLine(d: ForecastDay): String {
     val cells = dayHours(d.localDate())
     fun say(list: List<Int>) = list.max().let { n -> if (n == 0) "" else " ${if (list.any { it != n }) "up to " else ""}${units(n)}" }
     val run = (0..23).filter { cells[it].scheduled && cells[it].on }
-    if (run.isNotEmpty()) return "Scheduled${say(run.map { cells[it].units ?: 0 })}, ${stretches(run)}"
-    if (cells.any { it.low }) return "Low output scheduled"
+    val unsure = if (cells.any { it.old }) " (not verified)" else ""
+    if (run.isNotEmpty()) return "Scheduled${say(run.map { cells[it].units ?: 0 })}, ${stretches(run)}$unsure"
+    if (cells.any { it.low }) return "Low output scheduled$unsure"
+    if (unsure.isEmpty() && cells.all { it.scheduled }) return "No generation scheduled"
     val on = d.likelyUnits.indices.filter { (d.likelyUnits[it] ?: 0.0) > 0 }
     if (on.isNotEmpty()) return "Likely${say(on.map { d.likelyUnits[it]!!.roundToInt() })}, ${stretches(on)}"
-    if (d.likelyUnits.count { it != null } == 24) return "Likely no generation"
-    val day = d.pGenerate ?: return "Forecast unavailable"
-    val p = max(day, d.hourlyP.maxOfOrNull { it ?: 0.0 } ?: 0.0)
-    if (p < 0.2 && d.hourlyP.count { it != null } < 24) return "Low chance, but hourly forecast is incomplete"
-    return if (p >= 0.5) "Generation likely" else if (p >= 0.2) "Possible generation" else "Likely calm"
+    val p = d.pGenerate ?: return "Forecast unavailable"
+    val high = topHour(p, d.hourlyP.filterNotNull().maxOrNull())
+    return "${if (p >= 0.5) "Generation likely · no" else if (p >= 0.2) "Possible generation · no" else "No"} confirmed schedule" +
+        (if (high.isEmpty()) "" else " · $high") + if (d.hourlyP.count { it != null } < 24) " · hourly forecast incomplete" else ""
+}
+
+/** Hours or days in a row without a generation reading, from [start] up to [end] (milliseconds). */
+data class GenGap(val start: Long, val end: Long, val count: Int)
+
+private const val HOUR_MS = 3_600_000L
+private const val DAY_MS = 24 * HOUR_MS
+
+/** Gaps in a history of (time, generation) points, whether the reading is blank or the hour is absent. */
+fun genGaps(points: List<Pair<Long, Double?>>, hourly: Boolean): List<GenGap> {
+    val step = if (hourly) HOUR_MS else DAY_MS
+    val out = mutableListOf<GenGap>()
+    fun add(t: Long) { val l = out.lastOrNull(); if (l?.end == t) out[out.size - 1] = l.copy(end = t + step, count = l.count + 1) else out += GenGap(t, t + step, 1) }
+    var due = points.firstOrNull()?.first ?: return out
+    for ((t, gen) in points) {
+        while (due < t) { add(due); due += step }
+        if (gen == null) add(t)
+        due = t + step
+    }
+    return out
+}
+
+/** Says which hours or days are missing: the newest three stretches by name, the rest by number. */
+fun gapText(gaps: List<GenGap>, hourly: Boolean): String {
+    fun date(t: Long) = Instant.ofEpochMilli(t).atZone(if (hourly) CENTRAL else java.time.ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
+    fun hour(t: Long) = hourLabel(Instant.ofEpochMilli(t).atZone(CENTRAL).hour)
+    fun name(g: GenGap) = when {
+        !hourly -> if (g.count == 1) date(g.start) else "${date(g.start)} to ${date(g.end - DAY_MS)}"
+        date(g.start) == date(g.end) -> "${date(g.start)} ${hour(g.start)}–${hour(g.end)}"
+        else -> "${date(g.start)} ${hour(g.start)} to ${date(g.end)} ${hour(g.end)}"
+    }
+    val n = gaps.sumOf { it.count }
+    val more = gaps.size - 3
+    return "$n ${if (hourly) "hour" else "day"}${if (n == 1) " is" else "s are"} missing a generation reading (shown grey): ${gaps.takeLast(3).reversed().joinToString(", ") { name(it) }}" +
+        "${if (more > 0) " and $more earlier gap${if (more == 1) "" else "s"}" else ""}. That does not mean zero."
 }
 
 fun ForecastDay.localDate(): LocalDate = LocalDate.parse(date)

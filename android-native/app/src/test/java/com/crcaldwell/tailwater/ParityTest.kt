@@ -21,7 +21,7 @@ class ParityTest {
     private fun cells(e: JsonElement) = e.jsonArray.map { h -> h.jsonArray.joinToString(",") { it.jsonPrimitive.content } }
 
     @Test fun sameConclusionsAsTheWeb() {
-        assertTrue(cases.size > 45)
+        assertTrue(cases.size > 70)
         val wrong = cases.mapNotNull { c -> runCatching { check(c) }.exceptionOrNull()?.let { "${c.text("name")}: ${it.message}" } }
         assertEquals("", wrong.joinToString("\n"))
     }
@@ -48,6 +48,12 @@ class ParityTest {
         assertEquals("tomorrow", cells(e.getValue("tomorrow")), cells(f.dayHours(today.plusDays(1))))
         assertEquals("calm", e.getValue("calm").jsonArray.map { (it as? JsonArray)?.map { h -> h.jsonPrimitive.int } }, listOf(0L, 1L).map { n -> f.calmHours(today.plusDays(n))?.toList() })
         assertEquals(e.getValue("outlook").jsonArray.map { it.jsonPrimitive.content }, f.forecast.take(4).map { f.outlookLine(it) })
+        fun list(k: String) = e.getValue(k).jsonArray.map { it.jsonPrimitive.contentOrNull }
+        assertEquals(list("gaps"), listOf(0L, 1L).map { f.dayGap(today.plusDays(it)) })
+        assertEquals(list("check"), listOf(0L, 1L).map { f.scheduleCheck(today.plusDays(it))?.text })
+        assertEquals(e.text("oldSchedule"), f.oldScheduleNote())
+        assertEquals(list("strip"), f.stripNotes())
+        assertEquals(e.text("missing"), genGaps(f.hours().map { it.start.toInstant().toEpochMilli() to it.gen }, true).let { if (it.isEmpty()) "" else gapText(it, true) })
         assertEquals("history", e.text("historyHours") + "/" + e.text("historyKnown"), "${f.hours().size}/${f.hours().count { it.gen != null }}")
     }
 }

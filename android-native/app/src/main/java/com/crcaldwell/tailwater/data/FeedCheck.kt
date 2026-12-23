@@ -90,6 +90,12 @@ object FeedCheck {
             at[hour] = at[hour]?.let { old -> v.mapIndexed { i, x -> x ?: old[i] } } ?: v
         }
         if (at.isEmpty()) return JsonArray(emptyList())
+        // An hour never says where its total came from. One that only repeats the turbine flow, with no spillway figure, is
+        // no proof of the total. Two rows for the same hour can each hold half of it, so this looks at the finished hour.
+        for ((h, v) in at) { // generation, turbine, spillway, total, lake, tailwater
+            val turbine = v[1]; val total = v[3]
+            if (total != null && turbine != null && v[2] == null && abs(total - turbine) <= 1) at[h] = v.mapIndexed { i, x -> if (i == 3) null else x }
+        }
         val newest = at.lastKey()
         return JsonArray((max(at.firstKey(), newest - 45 * 24)..newest).map { h ->
             JsonArray(listOf(JsonPrimitive(Instant.ofEpochSecond(h * 3600).toString())) + (at[h] ?: List(6) { null }).map { js(it) })
@@ -105,7 +111,8 @@ object FeedCheck {
         if (id != null && dam["id"].str() != id) return null
         // The dam and river names must not contradict the ID. A feed that leaves one out is still accepted.
         for ((key, want) in IDENTITY[id].orEmpty()) if (dam[key].let { it != null && it !is JsonNull && it.str() != want }) return null
-        val latest = time(f["generated_at"].str())?.plus(1, ChronoUnit.HOURS) ?: Instant.MAX // nothing can be measured after the feed was made
+        val made = time(f["generated_at"].str())
+        val latest = made?.plus(1, ChronoUnit.HOURS) ?: Instant.MAX // nothing can be measured after the feed was made
         val unitMw = above0(dam["unit_mw"])
         val hourly = f["hourly"] as? JsonObject
         return JsonObject(f + mapOf(
@@ -114,7 +121,10 @@ object FeedCheck {
             "current" to current(f["current"] as? JsonObject, unitMw, latest),
             "schedule" to JsonArray(f["schedule"].objects().filter { day(it["date"]) != null }.map { d ->
                 val mw = hours24(d["scheduled_mw"], ::atLeast0)
-                JsonObject(d + mapOf("scheduled_mw" to arr(mw), "scheduled_mwh" to js(if (mw.all { it != null }) mw.sumOf { it!! } else null), "actual_mwh" to arr(hours24(d["actual_mwh"], ::atLeast0))))
+                // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first
+                // seen. A check that is later than the feed itself never happened, so an earlier one counts instead.
+                val checked = listOf("checked_at", "fetched_at").mapNotNull { time(d[it].str()) }.filter { it <= (made ?: Clock.now()) }.maxOrNull()
+                JsonObject(d + mapOf("checked" to js(checked?.toString()), "scheduled_mw" to arr(mw), "scheduled_mwh" to js(if (mw.all { it != null }) mw.sumOf { it!! } else null), "actual_mwh" to arr(hours24(d["actual_mwh"], ::atLeast0))))
             }),
             "forecast" to JsonArray(f["forecast"].objects().filter { day(it["date"]) != null }.map { d ->
                 JsonObject(d + mapOf("p_generate" to js(chance(d["p_generate"])), "hourly_p" to arr(hours24(d["hourly_p"], ::chance)),
@@ -126,7 +136,7 @@ object FeedCheck {
     }
 
     private val CORE = setOf("generated_at", "dam", "current", "schedule", "forecast", "hourly", "regulations")
-    private val DAY = setOf("date", "scheduled_mw", "scheduled_mwh", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh")
+    private val DAY = setOf("date", "scheduled_mw", "scheduled_mwh", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh", "checked")
 
     /** One river's feed file, checked. Throws when it isn't JSON or isn't that river. Damage in an optional part (flies,
      *  the forecast's summary) drops the optional parts, never the readings. */
@@ -210,9 +220,17 @@ fun DamFeed.genStatus(): GenStatus {
     return if (cells.drop(hour).any { it.on }) GenStatus.SOON else GenStatus.OFF
 }
 
-/** One hour of a day. [units] is null when unknown; [scheduled] = SWPA's schedule; [unknown] = nobody has told us;
- *  [chance] = we only have the odds [p] for this hour (low odds are not "off"); [low] = scheduled under half a unit. */
-data class HourCell(val on: Boolean, val low: Boolean, val units: Int?, val mw: Double?, val p: Double?, val scheduled: Boolean, val unknown: Boolean, val chance: Boolean)
+/** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that
+ *  lies in this phone's future proves nothing (5 minutes are allowed for a slow clock, as for readings). */
+fun ScheduleDay.verified(now: Instant = Clock.now()): Boolean {
+    val age = now.toEpochMilli() - (FeedCheck.time(checked) ?: return false).toEpochMilli()
+    return age >= -5 * 60_000L && age <= FeedCheck.LATE_MIN * 60_000L
+}
+
+/** One hour of a day. [units] is null when unknown; [scheduled] = SWPA's schedule; [old] = that schedule was not rechecked
+ *  in the last 3 hours; [unknown] = nobody has told us; [chance] = only our forecast covers this hour, and it doesn't
+ *  expect a run (a forecast is never "off"); [low] = scheduled under half a unit. */
+data class HourCell(val on: Boolean, val low: Boolean, val units: Int?, val mw: Double?, val p: Double?, val scheduled: Boolean, val old: Boolean, val unknown: Boolean, val chance: Boolean)
 
 /** SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast, but a
  *  forecast of "off" does not fill the hole: that hour stays unknown. */
@@ -220,6 +238,7 @@ fun DamFeed.dayHours(date: LocalDate, threshold: Double = 0.5): List<HourCell> {
     val s = scheduleFor(date)
     val fc = forecastFor(date)
     val posted = s?.scheduledMw.orEmpty().any { it != null }
+    val old = posted && !s!!.verified()
     val unit = dam.unitMw
     return List(24) { h ->
         val mw = s?.scheduledMw?.getOrNull(h)
@@ -228,16 +247,17 @@ fun DamFeed.dayHours(date: LocalDate, threshold: Double = 0.5): List<HourCell> {
         if (mw != null) {
             // Without the size of one unit we can't tell a small run from a large one, so any output counts.
             val on = if (unit != null) mw >= unit * FeedCheck.HALF_UNIT else mw > 0
-            HourCell(on, mw > 0 && !on, if (!on) 0 else unit?.let { max(1, Math.round(mw / it).toInt()) }, mw, p, scheduled = true, unknown = false, chance = false)
+            HourCell(on, mw > 0 && !on, if (!on) 0 else unit?.let { max(1, Math.round(mw / it).toInt()) }, mw, p, scheduled = true, old = old, unknown = false, chance = false)
         } else {
             val likely = if (lu != null) lu > 0 else p != null && p >= threshold
-            HourCell(likely, false, if (likely) lu?.let { Math.round(it).toInt() } else 0, null, p, scheduled = false,
-                unknown = !likely && (posted || (lu == null && p == null)), chance = !likely && !posted && lu == null && p != null)
+            HourCell(likely, false, if (likely) lu?.let { Math.round(it).toInt() } else 0, null, p, scheduled = false, old = false,
+                unknown = !likely && (posted || (lu == null && p == null)), chance = !likely && !posted && (lu != null || p != null))
         }
     }
 }
 
-/** Longest daylight run (5am to 8pm) that both the schedule and the forecast call quiet: first and last hour, or null. */
+/** Longest daylight run (5am to 8pm) with nothing on a verified SWPA schedule, where our forecast agrees: first and last
+ *  hour, or null. A forecast alone never makes such a run. */
 fun DamFeed.calmHours(date: LocalDate): Pair<Int, Int>? {
     val fc = forecastFor(date) ?: return null
     if (fc.hourlyP.count { it != null } < 24) return null // a missing hour is not a calm hour
@@ -245,7 +265,7 @@ fun DamFeed.calmHours(date: LocalDate): Pair<Int, Int>? {
     var start: Int? = null
     dayHours(date).forEachIndexed { h, c ->
         if (h !in 5..20) return@forEachIndexed
-        if (c.p!! < 0.15 && !c.on && !c.low && !c.unknown && (fc.likelyUnits.getOrNull(h) ?: 0.0) <= 0) {
+        if (c.scheduled && !c.old && c.mw == 0.0 && c.p!! < 0.15 && (fc.likelyUnits.getOrNull(h) ?: 0.0) <= 0) {
             val s = start ?: h.also { start = it }
             if (best == null || h - s > best!!.second - best!!.first) best = s to h
         } else start = null

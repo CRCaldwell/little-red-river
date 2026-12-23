@@ -39,6 +39,8 @@ object Tw {
     /** No generation observed: a plain grey-blue. Never green, because it does not mean the river is safe. */
     val off = Color(0xFFB9CBE0)
     val unknown = Color(0xFFDFE5EE)
+    /** An hour without a reading. Solid, so it still shows when drawn over an orange scheduled bar. */
+    val missing = Color(0xFF545B68)
     /** Text for a warning or something we don't know. */
     val warnInk = Color(0xFFFFE2A0)
 
@@ -108,9 +110,9 @@ fun statusColor(st: GenStatus): Color = when (st) {
 @Composable
 fun statusColors(st: GenStatus): Pair<Color, Color> = statusColor(st).let { it.copy(alpha = 0.2f) to it }
 
-/** Green (calm) to orange (generating) for a probability, the same ramp as the Apple apps (web: risk()). */
+/** Blue-grey to orange for a probability (web: risk()). Never green: low odds don't make a river safe. */
 fun riskColor(p: Double?): Color {
     if (p == null) return Tw.unknown.copy(alpha = 0.4f)
     val x = p.coerceIn(0.0, 1.0).toFloat()
-    return Color(0.35f + 0.61f * x, 0.75f - 0.20f * x, 0.50f - 0.30f * x)
+    return Color((125 + 120 * x) / 255, (150 - 10 * x) / 255, (180 - 129 * x) / 255)
 }
