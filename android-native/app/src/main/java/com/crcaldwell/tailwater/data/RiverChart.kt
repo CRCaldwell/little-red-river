@@ -148,15 +148,23 @@ object RiverChart {
     // ---------- seasons ----------
     /** Today as "MM-DD" on the river, in Central time, wherever the reader is. */
     fun riverDay(now: java.time.Instant = java.time.Instant.now()): String = java.time.format.DateTimeFormatter.ofPattern("MM-dd", java.util.Locale.US).format(now.atZone(java.time.ZoneId.of("America/Chicago")))
-    private val DAY = Regex("(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])")
+    private val DAYS = intArrayOf(31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    private fun isDay(d: String) = Regex("[0-9]{2}-[0-9]{2}").matches(d) && d.drop(3).toInt() in 1..(DAYS.getOrNull(d.take(2).toInt() - 1) ?: 0)
     /** Dates that can't be read count as none, so the rule shows all year instead of vanishing. */
-    fun seasonOf(a: JsonObject): Pair<String, String>? { val l = a.a("season").mapNotNull { (it as? JsonPrimitive)?.content }; return if (l.size == 2 && a.a("season").size == 2 && l.all { DAY.matches(it) }) l[0] to l[1] else null }
+    fun seasonOf(a: JsonObject): Pair<String, String>? { val l = a.a("season").mapNotNull { (it as? JsonPrimitive)?.content }; return if (l.size == 2 && a.a("season").size == 2 && l.all { isDay(it) }) l[0] to l[1] else null }
+    /** The feed gives dates for this rule, but they can't be read. */
+    fun undated(a: Area) = a.season == null && "season" in a.json
     /** Water closed for a season, today: it is announced above the map, since from far out its band is only a speck. */
-    fun closedNow(scene: Scene, day: String) = scene.areas.filter { it.kind == "closed" && it.season != null && inSeason(it.season, day) }
+    fun closedNow(scene: Scene, day: String) = scene.areas.filter { it.kind == "closed" && (undated(it) || (it.season != null && inSeason(it.season, day))) }
     /** Is this place's coordinate our own reading off the river line, rather than a published one? */
     fun estimated(p: Place) = p.json["approx"]?.toString() == "true" || p.json["fromMile"]?.toString() == "true"
     /** "35.51110, -91.99590", the way phones, GPS units and map searches take it. */
     fun gps(lon: Double, lat: Double): String = String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon)
+    /** Milliseconds until the date changes on the river. Never more than an hour, so a clock change in between can't make it late. */
+    fun untilMidnight(now: java.time.Instant): Long {
+        val at = now.atZone(java.time.ZoneId.of("America/Chicago"))
+        return java.time.Duration.between(now, at.toLocalDate().plusDays(1).atStartOfDay(at.zone)).toMillis().coerceIn(1L, 3_600_000L)
+    }
     /** Is this area's rule in force on that day? Both dates count, and a season may run past New Year. No season = all year. */
     fun inSeason(season: Pair<String, String>?, day: String): Boolean {
         val (from, to) = season ?: return true
@@ -164,6 +172,11 @@ object RiverChart {
     }
     /** Areas that share water with this one in another season. */
     fun otherSeasons(scene: Scene, a: Area) = scene.areas.filter { o -> o !== a && o.season != null && a.season != null && o.fromMile < a.toMile - 0.05 && o.toMile > a.fromMile + 0.05 }
+    /** Areas in force that day that begin where this one ends, or overlap it: a tap near the line between them must lead to both. */
+    fun nextTo(scene: Scene, a: Area, day: String): List<Area> {
+        val other = otherSeasons(scene, a)
+        return scene.areas.filter { o -> o !== a && "toMile" in o.json && "toMile" in a.json && inSeason(o.season, day) && o !in other && o.fromMile <= a.toMile + 0.05 && o.toMile >= a.fromMile - 0.05 }
+    }
     /** The bands to draw that day: where two seasons share the water, only the one in force. */
     fun areasOn(scene: Scene, day: String) = scene.areas.filter { a -> inSeason(a.season, day) || otherSeasons(scene, a).none { inSeason(it.season, day) } }
 
@@ -430,7 +443,12 @@ object RiverChart {
         }
         if (place != null) return place
         val p = P((x - w / 2) / view.s + view.x, (y - h / 2) / view.s + view.y)
-        for (a in lay.areas) if (a.pts.size > 1 && nearestOn(a.pts, p).d * view.s < max(13.0, lay.half + 5)) return Selected(area = a.name)
+        // The nearest band; where two are about as near, the stricter one: closed all year, closed for a season, then the rest.
+        val bands = lay.areas.filter { it.pts.size > 1 }.map { it to nearestOn(it.pts, p).d * view.s }.filter { it.second < max(13.0, lay.half + 5) }
+        if (bands.isNotEmpty()) {
+            val closest = bands.minOf { it.second }
+            return Selected(area = bands.filter { it.second <= closest + 6 }.minWith(compareBy({ if (it.first.kind != "closed") 2 else if (it.first.season != null) 1 else 0 }, { it.second })).first.name)
+        }
         var near: String? = null; var nd = 13.0
         for (c in scene.creeks) { val d = nearestOn(c.pts, p).d * view.s; if (d < nd) { nd = d; near = c.name } }
         return near?.let { Selected(creek = it) }

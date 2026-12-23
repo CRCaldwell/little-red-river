@@ -36,16 +36,18 @@ import java.time.Instant
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-notnight-xhdpi")
 class RiverMapScreens {
     @get:Rule val compose = createComposeRule()
-    private val repo = FeedRepository(Files.createTempDirectory("feed").toFile(), { url -> javaClass.classLoader!!.getResource("feed/${url.removePrefix(FeedRepository.BASE)}")?.readText() ?: error("no fixture") }, { "{\"features\":[]}" })
+    private var change: (String, String) -> String = { _, t -> t }
+    private val repo = FeedRepository(Files.createTempDirectory("feed").toFile(), { url -> change(url, load(url)) }, { "{\"features\":[]}" })
+    private fun load(url: String) = javaClass.classLoader!!.getResource("feed/${url.removePrefix(FeedRepository.BASE)}")?.readText() ?: error("no fixture")
     @After fun clock() { Clock.now = { Instant.now() } }
 
     private var tick by mutableLongStateOf(0L)
     private val restore = StateRestorationTester(compose)
-    private fun open(id: String = "bull_shoals", now: String = "2026-12-23T18:00:00Z") {
+    private fun open(id: String = "bull_shoals", now: String = "2026-12-23T18:00:00Z", map: Boolean = true) {
         Clock.now = { Instant.parse(now) }
         val d = runBlocking { RiverData(repo.dam(id).value, repo.map(id)) }
         restore.setContent { TailwatersTheme { CompositionLocalProvider(LocalRepo provides repo, LocalTick provides tick) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, "map", Loadable(d), {}, {}, {}) } } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("map. The places", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        if (map) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("map. The places", substring = true).fetchSemanticsNodes().isNotEmpty() }
         settle()
     }
     private fun settle() { compose.mainClock.advanceTimeBy(1000); compose.waitForIdle() }
@@ -98,5 +100,28 @@ class RiverMapScreens {
         compose.onNodeWithText("Copy").performScrollTo().performClick(); settle(); assert(has("Copied"))
         restore.emulateSavedInstanceStateRestore()
         compose.waitUntil(10_000) { has("36.16070, -92.25510") }
+    }
+    @Test fun theYearRoundClosureHasItsOwnCard() {
+        open(); row("No fishing within 100 yards of the dam"); shot("year")
+        assert(has("Closed all year")); assert(has("Right next to it, in force today"))
+    }
+    @Test @Config(qualifiers = "w820dp-h1180dp-notnight-xhdpi") fun closuresAtTheOtherDams() { open("greers_ferry"); row("No fishing within 100 yards of the dam"); shot("year_greers") }
+    @Test @Config(qualifiers = "w820dp-h1180dp-notnight-xhdpi") fun closureAtNorfork() { open("norfork"); row("No fishing within 100 yards of the dam"); shot("year_norfork") }
+    @Test fun directionsOnlyToAPublishedPlaceYouCanDriveTo() {
+        open(); row("State Park Trout Dock")
+        assert(!has("Directions")); assert(has("No driving directions: this position is our estimate")); assert(has("· approximate"))
+        compose.onNodeWithContentDescription("Close").performClick(); settle(); row("Red's Landing Access"); assert(has("Directions"))
+    }
+    @Test fun anotherRiversFileIsNoMap() {
+        change = { url, t -> if (url.endsWith("maps/bull_shoals.json")) load(url.replace("bull_shoals", "norfork")) else t }
+        open(map = false); compose.waitUntil(10_000) { has("Map unavailable right now.") }
+    }
+    @Test fun aClosureWithUnreadableDatesIsShownAsClosed() {
+        change = { url, t -> if (url.endsWith("maps/bull_shoals.json")) t.replace(Regex("\"season\":\\s*\\[\\s*\"11-01\",\\s*\"01-31\"\\s*]"), "\"season\":[\"02-30\",\"02-31\"]") else t }
+        open(now = "2026-06-15T18:00:00Z"); assert(has("We could not read its dates, so treat it as closed."))
+    }
+    @Test fun theClosureEndsAtMidnightItself() {
+        open(now = "2027-02-01T05:59:58Z"); assert(has("Closed today"))
+        Clock.now = { Instant.parse("2027-02-01T06:00:00Z") }; compose.mainClock.advanceTimeBy(3000); compose.waitForIdle(); assert(!has("Closed today"))
     }
 }

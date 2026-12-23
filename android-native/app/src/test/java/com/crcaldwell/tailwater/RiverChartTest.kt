@@ -63,10 +63,33 @@ class RiverChartTest {
 
     @Test fun aSeasonThatCannotBeReadShowsItsRuleAllYearAndAnAreaWithoutALineIsStillListed() {
         fun area(season: String) = Json.parseToJsonElement("""{"name":"x","kind":"closed"$season}""").jsonObject
-        for (bad in listOf("", ""","season":null""", ""","season":["11-01"]""", ""","season":["11-01","13-01"]""", ""","season":["Nov 1","Jan 31"]""", ""","season":"11-01"""")) assertEquals(bad, null, RiverChart.seasonOf(area(bad)))
+        for (bad in listOf("", ""","season":null""", ""","season":["11-01"]""", ""","season":["11-01","13-01"]""", ""","season":["Nov 1","Jan 31"]""", ""","season":["02-30","02-31"]""", ""","season":["04-31","11-01"]""", ""","season":["00-10","11-01"]""", ""","season":"11-01"""")) assertEquals(bad, null, RiverChart.seasonOf(area(bad)))
         assertEquals("11-01" to "01-31", RiverChart.seasonOf(area(""","season":["11-01","01-31"]""")))
         val m = JsonObject(feed("norfork") + ("closures" to Json.parseToJsonElement("""[{"name":"x","kind":"closed"}]""")))
         assertTrue(RiverChart.scene(m, setting("norfork"))!!.areas.any { it.name == "x" })
+    }
+
+    @Test fun aClosureWithImpossibleDatesStaysInForce() {
+        val m = JsonObject(feed("norfork") + ("closures" to Json.parseToJsonElement("""[{"name":"x","kind":"closed","fromMile":0,"toMile":1,"season":["02-30","02-31"]}]""")))
+        val s = RiverChart.scene(m, setting("norfork"))!!; val a = s.areas.first { it.name == "x" }
+        assertTrue(RiverChart.undated(a)); assertTrue(RiverChart.closedNow(s, "06-15").contains(a))
+    }
+
+    @Test fun aTapOnTheYearRoundClosureNeverOpensTheSeasonalOne() {
+        for (id in listOf("bull_shoals", "norfork", "greers_ferry", "beaver")) {
+            val s = RiverChart.scene(feed(id), setting(id))!!; val a = s.areas.first { it.kind == "closed" && it.season == null }; val p = a.pts[a.pts.size / 2]
+            for (scale in listOf(0.02, 0.07, 0.2, 0.4)) {
+                val v = RiverChart.View(p.x, p.y, scale); val l = RiverChart.layout(s, v, 400.0, 500.0, RiverChart.Selected(), emptyList(), "12-25") { t, f -> t.length * f.size * 0.52 }
+                RiverChart.hit(s, v, 400.0, 500.0, l, 200.0, 250.0)?.area?.let { assertEquals("$id $scale", a.name, it) }
+            }
+        }
+        val s = RiverChart.scene(feed("bull_shoals"), setting("bull_shoals"))!!; val year = s.areas.first { it.kind == "closed" && it.season == null }
+        assertTrue(RiverChart.nextTo(s, year, "12-25").any { it.season != null && it.kind == "closed" })
+    }
+
+    @Test fun midnightOnTheRiver() {
+        fun ms(t: String) = RiverChart.untilMidnight(Instant.parse(t))
+        assertEquals(1000L, ms("2027-02-01T05:59:59Z")); assertEquals(3_600_000L, ms("2027-02-01T06:00:00Z")); assertEquals(1000L, ms("2026-07-02T04:59:59Z"))
     }
 
     @Test fun everyPlaceHasAMileAndCoordinates() {
