@@ -157,7 +157,7 @@ export function wireLake(el, f, id) {
     const top = f.dam.top_conservation_ft;
     root.innerHTML = `<div class="seg">${RANGES.map(([k, l]) => `<button data-k="${k}" class="${k === range ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="charts">${panel(`${f.dam.name} Lake level`, lineChart(pts.filter((p) => p.lake != null), top), '', 'ruler')}
-      ${panel(`Generation (${range === 'month' ? 'hourly' : 'daily'} MWh)`, barChart(pts), '', 'bolt')}
+      ${panel(`Generation (${range === 'month' ? 'hourly' : 'daily'} MWh)`, barChart(pts, range === 'month'), '', 'bolt')}
       ${note('Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.')}</div>`;
     root.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => { if (b.dataset.k !== range) { range = b.dataset.k; draw(); } }; });
   }
@@ -190,17 +190,41 @@ function lineChart(pts, top) {
   const fp = top != null ? `<line class="full" x1="${L}" x2="${W}" y1="${y(top)}" y2="${y(top)}"/><text x="${L + 4}" y="${y(top) - 4}">Full pool ${fmt(top, 2)} ft</text>` : '';
   return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${fp}<polyline class="lk" points="${line}"/>${xTicks(t0, t1, L, cw, H)}</svg>`;
 }
-function barChart(pts) {
+/** Stretches of hours or days in a row without a generation reading, whether the reading is blank or the hour is absent. */
+export function genGaps(pts, hourly) {
+  const step = hourly ? 36e5 : 864e5, out = [];
+  const add = (t) => { const l = out[out.length - 1]; if (l && l.end === t) { l.end += step; l.count++; } else out.push({ start: t, end: t + step, count: 1 }); };
+  let due = pts[0]?.t;
+  for (const p of pts) {
+    for (; due < p.t; due += step) add(due);
+    if (p.gen == null) add(p.t);
+    due = p.t + step;
+  }
+  return out;
+}
+/** Says which hours or days are missing: the newest three stretches by name, the rest by number. */
+export function gapText(gaps, hourly) {
+  const date = (t) => new Date(t).toLocaleDateString('en-US', { timeZone: hourly ? 'America/Chicago' : 'UTC', month: 'short', day: 'numeric' });
+  const hour = (t) => hourLabel(central(new Date(t)).hour);
+  const name = (g) => !hourly ? (g.count === 1 ? date(g.start) : `${date(g.start)} to ${date(g.end - 864e5)}`)
+    : date(g.start) === date(g.end) ? `${date(g.start)} ${hour(g.start)}–${hour(g.end)}` : `${date(g.start)} ${hour(g.start)} to ${date(g.end)} ${hour(g.end)}`;
+  const n = gaps.reduce((a, g) => a + g.count, 0), more = gaps.length - 3;
+  return `${n} ${hourly ? 'hour' : 'day'}${n === 1 ? ' is' : 's are'} missing a generation reading (shown grey): ${gaps.slice(-3).reverse().map(name).join(', ')}${more > 0 ? ` and ${more} earlier gap${more === 1 ? '' : 's'}` : ''}. That does not mean zero.`;
+}
+/** Generation over time. Hours or days without a reading are full-height grey blocks, so a gap never looks like zero. */
+export function barChart(pts, hourly) {
   if (!pts.length) return '';
   const H = 160, L = 40, B = 18, cw = W - L;
   const max = Math.max(1, ...pts.map((p) => p.gen || 0));
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-  const bw = Math.max(0.6, cw / pts.length);
+  const step = hourly ? 36e5 : 864e5, bw = Math.max(0.6, cw / ((t1 - t0) / step + 1));
   const y = (v) => 6 + (1 - v / max) * (H - B - 6);
-  const bars = pts.filter((p) => p.gen > 0).map((p) => `<rect class="sw" x="${(L + ((p.t - t0) / (t1 - t0 || 1)) * (cw - bw)).toFixed(1)}" width="${bw.toFixed(2)}" y="${y(p.gen).toFixed(1)}" height="${(y(0) - y(p.gen)).toFixed(1)}"/>`).join('');
+  const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (cw - bw), gaps = genGaps(pts, hourly);
+  const missing = gaps.map((s) => `<rect class="na" x="${x(s.start).toFixed(1)}" width="${(x(s.end - step) - x(s.start) + bw).toFixed(2)}" y="${y(max)}" height="${y(0) - y(max)}"/>`).join('');
+  const bars = missing + pts.filter((p) => p.gen > 0).map((p) => `<rect class="sw" x="${x(p.t).toFixed(1)}" width="${bw.toFixed(2)}" y="${y(p.gen).toFixed(1)}" height="${(y(0) - y(p.gen)).toFixed(1)}"/>`).join('');
   let g = '';
   for (let i = 0; i <= 2; i++) { const v = (max * i) / 2; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
-  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${bars}${xTicks(t0, t1, L, cw, H)}</svg>`;
+  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${bars}${xTicks(t0, t1, L, cw, H)}</svg>${gaps.length ? `<p class="unk">${esc(gapText(gaps, hourly))}</p>` : ''}`;
 }
 
 // ---------- Data: the raw hourly table, with CSV export ----------

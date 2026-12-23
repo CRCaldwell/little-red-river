@@ -77,6 +77,12 @@
     });
     var out = [];
     if (newest === null) return out;
+    // An hour never says where its total came from. One that only repeats the turbine flow, with no spillway figure, is
+    // no proof of the total. Two rows for the same hour can each hold half of it, so this looks at the finished hour.
+    Object.keys(at).forEach(function (t) {
+      var v = at[t]; // [generation, turbine, spillway, total, lake, tailwater]
+      if (v[3] !== null && v[1] !== null && v[2] === null && Math.abs(v[3] - v[1]) <= 1) v[3] = null;
+    });
     for (var t = Math.max(oldest, newest - 45 * 24 * HOUR); t <= newest; t += HOUR) out.push([new Date(t).toISOString()].concat(at[t] || [null, null, null, null, null, null]));
     return out;
   }

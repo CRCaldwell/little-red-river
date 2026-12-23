@@ -209,6 +209,21 @@ srv.listen(0, async () => {
   assert.match(s3[2], /Weather alerts unavailable\./); assert.doesNotMatch(s3[2], /No active warnings/);
   assert.match(s3[5], /No active warnings reported\./); assert.match(s3[9], /Flood Warning/); assert.doesNotMatch(s3[9], /unavailable\. There|not currently verified/);
   assert.match(s3[10], /Weather alerts unavailable\.[\s\S]*Flood Warning[\s\S]*not currently verified/);
-  console.log('all', s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  // S-01 in the charts: today's 4 AM to 6 AM, and six hours of yesterday, have no reading; the hours around them are zeros and a run.
+  const spotty = { bull_shoals: (d) => d, greers_ferry: (d) => {
+    const f = good(later, now.toISOString())(d), t0 = Math.floor(now / 3600e3) * 3600e3;
+    const run = (h) => (h === 7 ? 96 : 0);
+    f.schedule[0].scheduled_mw = Array(24).fill(0).map((v, h) => (h === 7 ? 96 : h === 20 ? null : 0));
+    f.schedule[0].actual_mwh = Array(24).fill(0).map((v, h) => (h >= hourNow || [4, 5, 6].includes(h) ? null : run(h)));
+    f.hourly = { rows: Array.from({ length: 96 }, (_, i) => [new Date(t0 - (97 - i) * 3600e3).toISOString(), i >= 50 && i < 56 ? null : i % 24 === 9 ? 96 : 0, null, null, null, 455, 266]) };
+    return f;
+  } };
+  const gaps = await Promise.all([
+    open('gaps-schedule', '/app/#/r/greers_ferry/schedule', 375, 1100, spotty), open('gaps-lake', '/app/#/r/greers_ferry/lake', 375, 1100, spotty),
+    open('gaps-schedule-wide', '/app/#/r/greers_ferry/schedule', 1200, 1100, spotty), open('gaps-tv', '/display/?dam=greers_ferry', 1280, 720, spotty),
+  ]);
+  for (const i of [0, 2]) { assert.match(gaps[i], /3 hours have no metered reading \(narrow grey bars\)\. That does not mean zero\./); assert.match(gaps[i], /1 hour is missing from this schedule/); }
+  assert.match(gaps[1], /6 hours are missing a generation reading \(shown grey\): .*That does not mean zero\./);
+  console.log('all', gaps.length + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

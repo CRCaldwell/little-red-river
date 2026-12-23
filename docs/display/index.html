@@ -30,7 +30,9 @@ h1{margin:0;font-size:5.2vh;line-height:1.05}
 .big small{font-size:2vh;color:var(--mut);font-weight:400;margin-left:.4vw}
 .bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.3vw;align-items:end;height:16vh;position:relative}
 .bar{background:#2a3644;border-radius:.4vh .4vh 0 0;position:relative;min-height:.6vh}
-.bar.s{background:var(--gen)}.bar .a{position:absolute;left:25%;right:25%;bottom:0;background:#fff;opacity:.85;border-radius:.3vh}
+.bar.s{background:var(--gen)}
+.hour{position:relative;height:100%;display:flex;align-items:flex-end}.hour .bar{width:100%}
+.hour .a{position:absolute;left:25%;right:25%;bottom:0;background:#fff;opacity:.85;border-radius:.3vh;min-height:.6vh}.hour .a.na{background:#8d98a3;opacity:.6}
 .bar.na,.strip.na,.strip .na{background:repeating-linear-gradient(135deg,#3a4757 0 .4vh,transparent .4vh 1vh)}
 .bar.now{outline:.35vh solid var(--water);outline-offset:.2vh}
 .hrs{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.3vw;color:var(--mut);font-size:1.5vh;text-align:center}
@@ -82,7 +84,7 @@ body.awake .chg{opacity:1;pointer-events:auto}
     <div class="label" id="todayLabel" style="margin-top:1vh">Today</div>
     <div class="bars" id="bars"></div>
     <div class="hrs" id="hrs"></div>
-    <div class="legend"><span><i style="background:var(--gen)"></i>Scheduled by SWPA</span><span><i style="background:#fff"></i>Actually ran</span><span><i style="outline:.3vh solid var(--water)"></i>Now</span></div>
+    <div class="legend"><span><i style="background:var(--gen)"></i>Scheduled by SWPA</span><span><i style="background:#fff"></i>Metered</span><span><i style="background:#8d98a3;opacity:.6"></i>Unknown</span><span><i style="outline:.3vh solid var(--water)"></i>Now</span></div>
   </section>
 
   <section class="card">
@@ -204,8 +206,9 @@ function render(f){
   $('bars').innerHTML = today.map((x,h)=>{
     const odds = !posted && x.p != null, na = x.mw == null && !odds, a = act[h];
     const ht = na ? 100 : odds ? 100*x.p : Math.max(4, 100*x.mw/maxMw);
-    const ah = a!=null && a>=1 ? `<div class="a" style="height:${Math.min(100,100*a/maxMw)}%"></div>` : '';
-    return `<div class="bar${x.mw>0?' s':''}${na?' na':''}${h===now.hour?' now':''}" style="height:${ht}%${odds?`;background:${risk(x.p)}`:''}">${ah}</div>`;
+    // Metered: a white bar, a white tick for a measured zero, and tall grey for an hour that has ended without a reading.
+    const ah = a!=null ? `<div class="a" style="height:${Math.min(100,100*a/maxMw)}%"></div>` : row && h<now.hour ? '<div class="a na" style="height:100%"></div>' : '';
+    return `<div class="hour"><div class="bar${x.mw>0?' s':''}${na?' na':''}${h===now.hour?' now':''}" style="height:${ht}%${odds?`;background:${risk(x.p)}`:''}"></div>${ah}</div>`;
   }).join('');
 
   const date = addDay(now.date,1), tmr = dayHours(f, date), fc = f.forecast.find(x=>x.date===date);

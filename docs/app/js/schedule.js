@@ -93,7 +93,10 @@ function noSchedule(sel, f) {
   return `<p class="muted">No SWPA schedule saved for this day. SWPA overwrites each day's page a week later, and this app only has the days it saved.</p>`;
 }
 
-/** Scheduled MW (wide, orange) with the Corps' metered value (narrow, blue) over it. */
+const flatHours = (n) => Array.from({ length: n }, (_, h) => h);
+
+/** Scheduled MW (wide, orange) with the Corps' metered value (narrow, blue) over it. An hour nobody has reported is a
+ *  full-height grey block, wide for the schedule and narrow for the meter, so it can't be read as zero. */
 function chartPanel(m, day) {
   const act = day?.actual_mwh || [];
   const max = Math.max(1, ...m.filter((v) => v != null), ...act.filter((v) => v != null));
@@ -104,6 +107,12 @@ function chartPanel(m, day) {
   let s = '';
   for (let g = 0; g <= 4; g++) { const v = (nice / 4) * g; s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
   for (let h = 0; h < 24; h += 3) s += `<text x="${L + cw * (h + 0.5)}" y="${H - 4}" text-anchor="middle">${hourLabel(h)}</text>`;
+  // Only an hour that has ended can lack a metered reading.
+  const over = isToday ? central().hour : day && day.date < todayStr() ? 24 : 0;
+  const unread = flatHours(over).filter((h) => act[h] == null);
+  const gap = (h, at, w, what) => `<rect class="na" x="${L + cw * (h + at)}" width="${cw * w}" y="${y(nice)}" height="${y(0) - y(nice)}"><title>${hourLabel(h)}: ${what}</title></rect>`;
+  m.forEach((v, h) => { if (v == null) s += gap(h, 0.08, 0.84, 'schedule missing'); });
+  unread.forEach((h) => { s += gap(h, 0.34, 0.32, 'no metered reading'); });
   m.forEach((v, h) => { if (v > 0) s += `<rect class="sw" x="${L + cw * (h + 0.08)}" width="${cw * 0.84}" y="${y(v)}" height="${y(0) - y(v)}"><title>${hourLabel(h)}: ${v} MW scheduled</title></rect>`; });
   act.forEach((v, h) => { if (v != null && v > 0) s += `<rect class="ac" x="${L + cw * (h + 0.34)}" width="${cw * 0.32}" y="${y(v)}" height="${y(0) - y(v)}"><title>${hourLabel(h)}: ${fmt(v)} MWh metered</title></rect>`; });
   if (isToday) { const h = central().hour; s += `<line class="nowl" x1="${L + cw * (h + 0.5)}" x2="${L + cw * (h + 0.5)}" y1="4" y2="${H - B}"/>`; }
@@ -111,9 +120,10 @@ function chartPanel(m, day) {
   const missing = 24 - known(m);
   const sel = day?.date || todayStr();
   return panel(longDate(sel), `<svg class="schart" viewBox="0 0 ${W} ${H}">${s}</svg>
-    <div class="legend"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq ac"></i>Actual (Corps)</span></div>
-    <div class="row"><b>Total</b><span></span><em>${missing ? 'at least ' : ''}${fmt(sum(m))} MWh scheduled${metered.length ? ` · ${fmt(sum(metered))} actual` : ''}</em></div>
+    <div class="legend"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq ac"></i>Actual (Corps)</span><span><i class="sq na"></i>Missing</span></div>
+    <div class="row"><b>Total</b><span></span><em>${missing ? 'at least ' : ''}${fmt(sum(m))} MWh scheduled${metered.length ? ` · ${fmt(sum(metered))} actual${unread.length ? ` (${unread.length} h missing)` : ''}` : ''}</em></div>
     ${missing ? `<p class="unk">${missing} hour${missing === 1 ? ' is' : 's are'} missing from this schedule. That does not mean the dam will be off.</p>` : ''}
+    ${unread.length ? `<p class="unk">${unread.length} hour${unread.length === 1 ? ' has' : 's have'} no metered reading (narrow grey bars). That does not mean zero.</p>` : ''}
     ${day?.versions > 1 ? note(`SWPA revised this schedule ${day.versions - 1} time(s); showing the latest.`) : ''}`,
     sel > todayStr() ? 'SWPA schedule, MW per hour' : 'Scheduled vs. metered, MW per hour', 'calendar');
 }
