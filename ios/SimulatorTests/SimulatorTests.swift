@@ -211,7 +211,8 @@ final class SimulatorTests: XCTestCase {
     func testReadingAgesWhileOpen() throws {
         try clock("2026-12-23T00:59:00Z")
         launch()
-        expect(greers, "open, 2 h 59 min old", has: ["No generation observed"], never: ["Data delayed"])
+        // The lake level has its own time, from the start of that hour, so it is "Data delayed" already. The generation reading is not.
+        expect(greers, "open, 2 h 59 min old", has: ["No generation observed"], never: ["3 hours ago", "last readings received"])
         try clock("2026-12-23T01:01:00Z")
         expect(greers, "same screen, 3 h 1 min old", within: 100, has: ["Data delayed", "3 hours ago"], never: ["No generation observed"])
     }

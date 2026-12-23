@@ -40,7 +40,9 @@ struct HatchCalendar: View {
     @Environment(FeedStore.self) private var store
     let river: String
     @State private var open: String?
-    @State private var waterNow: Double?
+    @State private var water: (Date, Double)?
+    /// Only a reading that still stands for the water now.
+    private var waterNow: Double? { water.flatMap { GaugeSeen($0.0, now: store.now).late ? nil : WaterTemp.f($0.1) } }
 
     private static let letters = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
 
@@ -160,6 +162,6 @@ struct HatchCalendar: View {
     private func loadWater() async {
         guard let site = WaterTempFile.load(river)?.sites.first?.usgs else { return }
         let s = try? await Task.detached(operation: { try await USGSClient.series(sites: [site], period: "P1D", params: "00010") }).value
-        if let t = s?.first(where: { $0.param == "00010" })?.latest { waterNow = GaugeSeen(t.0, now: Dates.now()).late ? nil : WaterTemp.f(t.1) }
+        if let t = s?.first(where: { $0.param == "00010" })?.latest { water = t }
     }
 }

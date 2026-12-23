@@ -60,7 +60,7 @@ struct GenProvider: AppIntentTimelineProvider {
         let req = URLRequest(url: Config.feedBase.appendingPathComponent("\(damId).json"), cachePolicy: .reloadIgnoringLocalCacheData)
         let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         guard let f = await WatchFace.feed(damId, folder: saved, download: { try await URLSession.shared.data(for: req).0 }) else { return nil }
-        return await CorpsLive.freshen(f)
+        return await CorpsLive.fresher(than: f).map { CorpsLive.merged(f, live: $0) } ?? f
     }
 }
 

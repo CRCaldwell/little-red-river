@@ -226,6 +226,25 @@ extension DamFeed {
         return (0..<(48 - got.count)).map { HourObs(start: first.addingTimeInterval(Double(got.count - 48 + $0) * 3600)) } + got
     }
 
+    /// The lake and tailwater level as far as they may be shown now. `lakeNote` says when a late lake level was measured.
+    struct Levels { var lake, vsFull, tailwater: Double?, lakeNote = "" }
+
+    /// Each level's age is measured against the clock, on its own, whatever the age of the generation reading beside it. A tailwater
+    /// level more than 3 hours old, or one that nothing dates, is unknown. The lake moves slowly: after 3 hours it is only shown
+    /// with its time, and after a day it is unknown too. Same rule as `levels` in check.js.
+    func levels(now: Date = Dates.now()) -> Levels {
+        func at(_ s: String?, hours: Double) -> Date? { s.flatMap(Dates.time).flatMap { (-300...hours * 3600).contains(now.timeIntervalSince($0)) ? $0 : nil } }
+        var v = Levels()
+        if let lake = current.lastLake, let t = at(current.lakeAt, hours: 24) {
+            let seen = GaugeSeen(t, now: now)
+            v.lake = lake
+            v.vsFull = current.lastLakeVsFull
+            if seen.late { v.lakeNote = seen.text }
+        }
+        if at(current.tailwaterAt, hours: Double(FeedCheck.lateMinutes) / 60) != nil { v.tailwater = current.lastTailwater }
+        return v
+    }
+
     /// The reading to save with a pin: none when it is unknown or old.
     func readingForPin(now: Date = Dates.now()) -> Current? {
         let st = genStatus(now: now)

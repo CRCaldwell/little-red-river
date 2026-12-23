@@ -7,6 +7,15 @@ struct RegulationsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Regulations").font(.headline)
+            if regs.whole { rules } else {
+                Text("These regulations could not be read completely, so they are not shown. Use AGFC's official regulations.").font(.subheadline)
+                Link("AGFC regulations", destination: URL(string: "https://www.agfc.com/regulations/")!).font(.footnote.weight(.semibold))
+            }
+        }
+    }
+
+    @ViewBuilder private var rules: some View {
+        VStack(alignment: .leading, spacing: 10) {
             verifiedBanner
             if let s = regs.summary { Text(s).font(.subheadline) }
             ForEach(regs.sections ?? []) { sec in

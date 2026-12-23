@@ -222,12 +222,25 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(both.releaseCfs, 852)
         XCTAssertEqual(both.releaseSource, "calculated")
         XCTAssertEqual(try build(spill: [noon: 100], out: [noon: 900]).releaseSource, "reported")
-        // A tailwater level more than 3 hours older than the hour it stands beside is unknown.
-        func tailwater(hoursEarlier h: Double) -> Double? {
-            CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:], elev: [:], tail: [eleven.addingTimeInterval(-h * 3600): 450.78])?.tailwaterFt
+        // Each level's age is judged by the clock, not by the reading beside it: 3 hours for the tailwater, a day for the lake.
+        func levels(hoursLater h: Double) throws -> DamFeed.Levels {
+            var f = feed
+            f.current = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:], elev: [eleven: 460.1], tail: [eleven: 450.78]))
+            return f.levels(now: eleven.addingTimeInterval(h * 3600))
         }
-        XCTAssertEqual(tailwater(hoursEarlier: 3), 450.78)
-        XCTAssertNil(tailwater(hoursEarlier: 4))
+        XCTAssertEqual(try levels(hoursLater: 3).tailwater, 450.78)
+        XCTAssertEqual(try levels(hoursLater: 3).lakeNote, "")
+        XCTAssertNil(try levels(hoursLater: 3.1).tailwater)
+        XCTAssertTrue(try levels(hoursLater: 3.1).lakeNote.hasPrefix("Data delayed · measured"))
+        XCTAssertEqual(try levels(hoursLater: 24).lake, 460.1)
+        XCTAssertNil(try levels(hoursLater: 24.1).lake)
+        XCTAssertNil(try levels(hoursLater: 24.1).vsFull)
+        // A newer Corps reading doesn't bring an older level with it.
+        var newer = feed
+        newer.current.lastLake = 470; newer.current.lakeAt = Dates.iso.string(from: noon.addingTimeInterval(3600))
+        newer.current.lastTailwater = 260; newer.current.tailwaterAt = Dates.iso.string(from: eleven)
+        let mixed = CorpsLive.merged(newer, live: c).current
+        XCTAssertEqual([mixed.genMwh, mixed.lastLake, mixed.lastTailwater], [8.5, 470, 450.78])
         // A lake level alone says nothing about generation, so the feed's block is kept.
         let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:],
                                                 elev: [noon: 651.37], tail: [:]))
@@ -236,7 +249,7 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(CorpsLive.merged(feed, live: c).current.liveFromCorps, true)
         // Not newer than the feed's hour: kept.
         let old = Current(hourStart: "2000-01-01T00:00:00Z", genMwh: 1, unitsEquiv: 0.1, turbineCfs: 1, spillCfs: 0, releaseCfs: 1,
-                      lakeFt: nil, lakeAt: nil, tailwaterFt: nil, lakeVsTopConservationFt: nil, liveFromCorps: true)
+                      lastLake: nil, lakeAt: nil, lastTailwater: nil, tailwaterAt: nil, lastLakeVsFull: nil, liveFromCorps: true)
         XCTAssertNil(CorpsLive.merged(feed, live: old).current.liveFromCorps)
     }
 }

@@ -17,23 +17,26 @@ enum CorpsLive {
         "beaver": "Beaver_Dam",
     ]
 
-    /// Returns the feed with `current` replaced by live Corps readings when the feed's are stale and the
-    /// Corps has something newer. Any failure leaves the feed as it was.
-    static func freshen(_ feed: DamFeed) async -> DamFeed {
+    /// The Corps' own readings, asked for only when the feed's are missing or stale. Nil when they aren't needed or can't be had.
+    static func fresher(than feed: DamFeed) async -> Current? {
         let feedHour = feed.current.hourStart.flatMap(Dates.time)
-        guard feed.reading == .unknown || (feedHour ?? .distantPast).timeIntervalSinceNow < -staleAfter,
-              let live = try? await current(for: feed.dam) else { return feed }
-        return merged(feed, live: live)
+        guard feed.reading == .unknown || Dates.now().timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
+        return try? await current(for: feed.dam)
     }
 
     /// Use the live block only if it says whether the dam is generating and is newer than what the feed can tell us.
-    /// Its total release may still be unknown: the screens then say so, instead of showing an old total as current.
+    /// Its total release may still be unknown: the screens then say so, instead of showing an old total as current. Each level is
+    /// the one measured last, wherever it came from.
     static func merged(_ feed: DamFeed, live: Current) -> DamFeed {
         let feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
         guard let lh = live.hourStart.flatMap(Dates.time), lh > (feedHour ?? .distantPast),
               live.genMwh != nil else { return feed }
         var f = feed
         f.current = live
+        func at(_ s: String?) -> Date { s.flatMap(Dates.time) ?? .distantPast }
+        let c = feed.current
+        if at(c.lakeAt) > at(live.lakeAt) { f.current.lastLake = c.lastLake; f.current.lakeAt = c.lakeAt; f.current.lastLakeVsFull = c.lastLakeVsFull }
+        if at(c.tailwaterAt) > at(live.tailwaterAt) { f.current.lastTailwater = c.lastTailwater; f.current.tailwaterAt = c.tailwaterAt }
         return f
     }
 
@@ -67,9 +70,8 @@ enum CorpsLive {
         let release = FeedCheck.totalRelease(gEnd.flatMap { o[$0] }, turbine: turbine, spill: spill)
         let genMwh = gEnd.flatMap { g[$0] }
         let lake = lakeAt.flatMap { e[$0] }
-        // As in FeedCheck: a level more than 3 hours older than the reading beside it is unknown.
-        let tailwaterAt = t.keys.max(), oldest = gEnd?.addingTimeInterval(-staleAfter) ?? .distantFuture
-        let tailwater = tailwaterAt.flatMap { $0 >= oldest ? t[$0] : nil }
+        // Each level keeps the time it was measured, and DamFeed.levels() judges its age.
+        let tailwaterAt = t.keys.max()
         return Current(
             hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600)) },
             genMwh: genMwh,
@@ -78,10 +80,11 @@ enum CorpsLive {
             spillCfs: spill,
             releaseCfs: release.cfs,
             releaseSource: release.source,
-            lakeFt: lake.map { ($0 * 100).rounded() / 100 },
+            lastLake: lake.map { ($0 * 100).rounded() / 100 },
             lakeAt: lakeAt.map { Dates.iso.string(from: $0) },
-            tailwaterFt: tailwater.map { ($0 * 100).rounded() / 100 },
-            lakeVsTopConservationFt: vsFullPool(lake, dam.topConservationFt),
+            lastTailwater: tailwaterAt.flatMap { t[$0] }.map { ($0 * 100).rounded() / 100 },
+            tailwaterAt: tailwaterAt.map { Dates.iso.string(from: $0) },
+            lastLakeVsFull: vsFullPool(lake, dam.topConservationFt),
             liveFromCorps: true)
     }
 
@@ -97,7 +100,7 @@ enum CorpsLive {
     /// Last 12 hours of one series as [time: value], with nulls, impossible values and hours not over yet left out.
     static func series(_ name: String) async throws -> [Date: Double] {
         var c = URLComponents(string: "https://cwms-data.usace.army.mil/cwms-data/timeseries")!
-        let end = Date(), begin = end.addingTimeInterval(-12 * 3600)
+        let end = Dates.now(), begin = end.addingTimeInterval(-12 * 3600)
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
         c.queryItems = [

@@ -16,6 +16,12 @@ struct Regulations: Codable {
     let verifiedAgainst: String?
     /// True when every rule is AGFC's own wording, quoted word for word.
     let quoted: Bool?
+
+    /// Rules with a part missing are not shown at all: what is left could read as all there is. Same as `rules` in check.js.
+    var whole: Bool {
+        func text(_ s: String?) -> Bool { !(s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return text(summary) && !(sections ?? []).isEmpty && (sections ?? []).allSatisfy { text($0.name) && !($0.rules ?? []).isEmpty && ($0.rules ?? []).allSatisfy(text) }
+    }
 }
 
 struct LinkRef: Codable, Hashable {

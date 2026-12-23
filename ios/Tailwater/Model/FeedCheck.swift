@@ -94,22 +94,17 @@ enum FeedCheck {
             "hour_start": JSON(start), "gen_mwh": JSON(gen), "units_equiv": JSON(units), "turbine_cfs": JSON(turbine), "spill_cfs": JSON(spill),
             "release_cfs": JSON(total.cfs), "release_source": JSON(source), "lake_ft": JSON(above0(raw["lake_ft"])),
             "tailwater_ft": JSON(above0(raw["tailwater_ft"])), "lake_vs_top_conservation_ft": JSON(raw["lake_vs_top_conservation_ft"]?.number),
-            "lake_at": JSON(raw["lake_at"]?.string), "live_from_corps": .null,
+            "live_from_corps": .null,
         ]) { _, new in new }
     }
 
-    /// The feed gives the last known lake and tailwater level without its time, so the history has to show how old each one is.
-    /// A tailwater level more than 3 hours older than the reading it stands beside, or one that nothing dates, is unknown. The
-    /// lake moves slowly and gets a day.
-    private static func dropOldLevels(_ c: inout [String: JSON], _ rows: JSON, made: Date?) {
-        let start = c["hour_start"]?.string.flatMap(Dates.time)
-        func seen(_ column: Int) -> Date? { rows.array?.last { $0.array?[column].number != nil }?.array?[0].string.flatMap(Dates.time) }
-        func old(_ ref: Date?, _ at: Date?, hours: Double) -> Bool {
-            guard let ref, let at else { return true }
-            return ref.timeIntervalSince(at) > hours * 3600
+    /// When the lake and the tailwater level were measured, for DamFeed.levels() to judge. The history says when each was last there,
+    /// and a time in the feed itself counts too: the older of the two is believed.
+    private static func dateLevels(_ c: inout [String: JSON], _ rows: JSON, latest: Date) {
+        for (key, column) in [("lake_at", 5), ("tailwater_at", 6)] {
+            let row = rows.array?.last { $0.array?[column].number != nil }?.array?[0].string.flatMap(Dates.time)
+            c[key] = JSON([row, c[key]?.string.flatMap(Dates.time)].compactMap { $0 }.filter { $0 <= latest }.min().map(Dates.iso.string(from:)))
         }
-        if old(start ?? made, seen(5), hours: 24) { c["lake_ft"] = .null; c["lake_vs_top_conservation_ft"] = .null }
-        if old(start, seen(6), hours: Double(lateMinutes) / 60) { c["tailwater_ft"] = .null }
     }
 
     /// Hour-by-hour history with every missing hour put back as a row of nulls.
@@ -152,7 +147,7 @@ enum FeedCheck {
         f["dam"] = .object(dam)
         let history = rows(f["hourly"]?.object?["rows"], latest: latest)
         var now = current(f["current"]?.object ?? [:], unitMw: unitMw, latest: latest)
-        dropOldLevels(&now, history, made: made)
+        dateLevels(&now, history, latest: latest)
         f["current"] = .object(now)
         f["schedule"] = .array(objects(f["schedule"]).filter(hasDay).map { d in
             let mw = hours24(d["scheduled_mw"], atLeast0)
@@ -201,7 +196,7 @@ enum FeedCheck {
     }
 }
 
-/// When a USGS gauge reading was measured, and whether it is too old (or too far ahead) to stand for the water now.
+/// When a USGS gauge reading or a lake level was measured, and whether it is too old (or too far ahead) to stand for the water now.
 struct GaugeSeen {
     let late: Bool, text: String
 

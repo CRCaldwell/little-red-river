@@ -35,7 +35,7 @@ struct RiverMapView: View {
                 mapCard(map)
                 locationLine(map)
                 if let info = store.local[river] { KnowBeforeYouGoSection(info: info) }
-                if let p = selected { PointDetail(point: p, regs: store.fishing[river]?.regulations, below: map.damTitle) }
+                if let p = selected { PointDetail(point: p, regs: store.fishing[river]?.regulations.flatMap { $0.whole ? $0 : nil }, below: map.damTitle) }
                 RiverMapLegend(map: map)
                 mySpots(map)
                 officialMaps(map)
@@ -131,11 +131,11 @@ struct RiverMapView: View {
 
     private func newPin(_ map: RiverMap, at c: [Double]) {
         let spot = map.locate(c)
-        let cur = store.feeds[river]?.readingForPin(now: Dates.now())
+        let now = Dates.now(), feed = store.feeds[river], cur = feed?.readingForPin(now: now), lv = feed?.levels(now: now)
         editingIsNew = true
         editing = FishingPin(river: river, coord: c, name: "", notes: "", created: Date(),
                              mile: spot.flatMap { $0.meters < 1500 ? $0.mile : nil },
-                             releaseCfs: cur?.releaseCfs, units: cur?.unitsEquiv, lakeFt: cur?.lakeFt)
+                             releaseCfs: cur?.releaseCfs, units: cur?.unitsEquiv, lakeFt: lv?.lakeNote.isEmpty == true ? lv?.lake : nil)
     }
 
     @ViewBuilder private func locationLine(_ map: RiverMap) -> some View {

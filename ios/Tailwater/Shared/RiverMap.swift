@@ -46,7 +46,7 @@ struct RiverMap: Codable, Identifiable {
 
     static func load(_ id: String) -> RiverMap? {
         if let m = cache[id] { return m }
-        if let data = try? Data(contentsOf: downloadedURL(id)), let m = decodeChecked(data, id: id) {
+        if let data = try? Data(contentsOf: downloadedURL(id)), FeedWhole.complete("maps/\(id).json", data), let m = decodeChecked(data, id: id) {
             cache[id] = m
             return m
         }
@@ -58,7 +58,7 @@ struct RiverMap: Codable, Identifiable {
         return m
     }
 
-    /// A downloaded map is used only if it decodes, is for this river and still has its river line and points,
+    /// A downloaded map is used only if it is complete (FeedWhole), decodes, is for this river and still has its river line and points,
     /// so a broken server file can never blank the map.
     static func decodeChecked(_ data: Data, id: String) -> RiverMap? {
         guard let m = try? JSONDecoder().decode(RiverMap.self, from: data),
@@ -68,12 +68,8 @@ struct RiverMap: Codable, Identifiable {
 
     /// Saves a newer server copy and drops the in-memory one so the next screen shows it.
     static func storeDownloaded(_ data: Data, id: String) {
-        guard FeedWhole.check("maps/\(id).json", data), decodeChecked(data, id: id) != nil else { return }
-        let dest = downloadedURL(id)
-        if (try? Data(contentsOf: dest)) == data { return }
-        try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: dest, options: .atomic)
-        cache[id] = nil
+        guard decodeChecked(data, id: id) != nil else { return }
+        if FeedWhole.save("maps/\(id).json", data, to: downloadedURL(id)) == data { cache[id] = nil }
     }
 }
 

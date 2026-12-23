@@ -4,8 +4,8 @@ import XCTest
 /// The shared cases (tests/parity/generate.mjs): one simulated feed after another, with what the web app concludes from it.
 struct ParityCase: Decodable {
     struct Expect: Decodable {
-        let status, text, observed, caution, releaseSub, releaseParts, next: String
-        let release, gen, units, lake, tailwater: Double?
+        let status, text, observed, caution, releaseSub, releaseParts, next, lakeNote: String
+        let release, gen, units, lake, vsFull, tailwater: Double?
         let lowWater: Bool?
         let today, tomorrow: [[FeedCheck.JSON]]
         let calm: [[Int]?]
@@ -36,7 +36,7 @@ struct ParityCase: Decodable {
             switch v { case .bool(let b): return "\(b)"; case .number(let n): return "\(Int(n))"; default: return "nil" }
         }
         func cells(_ d: String) -> [String] { f.dayHours(d).map { "\($0.on),\($0.low),\($0.units.map(String.init) ?? "nil"),\($0.scheduled),\($0.unknown),\($0.chance)" } }
-        let st = f.genStatus(), rel = f.releaseInfo(), days = ["2026-12-22", "2026-12-23"]
+        let st = f.genStatus(), rel = f.releaseInfo(), levels = f.levels(), days = ["2026-12-22", "2026-12-23"]
         same("status", e.status, st.rawValue)
         same("words", e.text, st.label)
         same("observed", e.observed, f.observedText())
@@ -46,8 +46,10 @@ struct ParityCase: Decodable {
         same("release parts", e.releaseParts, rel.parts)
         same("generation", e.gen, f.current.genMwh)
         same("units", e.units, f.current.unitsEquiv)
-        same("lake", e.lake, f.current.lakeFt)
-        same("tailwater", e.tailwater, f.current.tailwaterFt)
+        same("lake", e.lake, levels.lake)
+        same("lake against full pool", e.vsFull, levels.vsFull)
+        same("lake time", e.lakeNote, levels.lakeNote)
+        same("tailwater", e.tailwater, levels.tailwater)
         same("next", e.next, f.nextGeneration().summary())
         same("low water", e.lowWater, f.lowWater())
         same("today", e.today.map { $0.map(text).joined(separator: ",") }, cells(days[0]))
@@ -74,7 +76,7 @@ final class ParityTests: XCTestCase {
     /// Every simulated feed leads to the same conclusions here as in the web app.
     func testSameConclusionsAsTheWeb() throws {
         let cases = try Self.cases()
-        XCTAssertGreaterThan(cases.count, 70)
+        XCTAssertGreaterThan(cases.count, 90)
         for c in cases { for d in c.differences() { XCTFail(d) } }
     }
 }

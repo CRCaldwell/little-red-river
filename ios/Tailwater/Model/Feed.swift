@@ -60,15 +60,19 @@ struct Current: Codable {
     let releaseCfs: Double?
     /// "reported" (the Corps' own total), "calculated" (turbine + spillway), or nil when there is no total or an older feed didn't say.
     var releaseSource: String? = nil
-    let lakeFt: Double?
-    let lakeAt: String?
-    let tailwaterFt: Double?
-    let lakeVsTopConservationFt: Double?
+    // The last levels known and when each was measured. Screens never show these: they ask DamFeed.levels(), which looks at the clock.
+    var lastLake: Double?
+    var lakeAt: String?
+    var lastTailwater: Double?
+    var tailwaterAt: String?
+    var lastLakeVsFull: Double?
     /// true when these readings came straight from the Corps because our feed was behind (never in the feed).
     var liveFromCorps: Bool? = nil
 
-    /// Feet above or below full pool; only when the lake level itself is known.
-    var vsFullPool: Double? { lakeFt == nil ? nil : lakeVsTopConservationFt }
+    enum CodingKeys: String, CodingKey {
+        case hourStart, genMwh, unitsEquiv, turbineCfs, spillCfs, releaseCfs, releaseSource, lakeAt, tailwaterAt, liveFromCorps
+        case lastLake = "lakeFt", lastTailwater = "tailwaterFt", lastLakeVsFull = "lakeVsTopConservationFt"
+    }
 }
 
 struct ScheduleDay: Codable, Identifiable {

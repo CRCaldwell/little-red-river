@@ -134,11 +134,21 @@ final class FeedStore {
         defer { attempted.insert(id); tick() }
         let name = "\(id).json"
         if feeds[id] == nil, let data = cachedData(name), let f = try? FeedCheck.parse(data, id: id) { feeds[id] = withPages(f) }
-        if let f = try? await fetch(name, { try FeedCheck.parse($0, id: id) }) { feeds[id] = withPages(f) }
-        // If our feed's reading is missing or over 3 hours old, read current conditions straight from the Corps.
-        if let f = feeds[id] { feeds[id] = await CorpsLive.freshen(f) }
+        if let f = try? await fetch(name, { try FeedCheck.parse($0, id: id) }) { show(f, id) }
+        // If our feed's reading is missing or over 3 hours old, read current conditions straight from the Corps. Another refresh may
+        // have finished meanwhile, so they are put into the feed that is here when they arrive.
+        if let f = feeds[id], let live = await CorpsLive.fresher(than: f), let f = feeds[id] { feeds[id] = CorpsLive.merged(f, live: live) }
         if feeds[id] != nil { await refreshLivePages() }
         if let f = feeds[id] { feeds[id] = withPages(f) }
+    }
+
+    /// Puts a downloaded feed on the screens, unless a newer one is there already. Readings that came straight from the Corps stay
+    /// until the feed has caught up with them.
+    private func show(_ f: DamFeed, _ id: String) {
+        let old = feeds[id]
+        let made = f.generatedAt.flatMap { Dates.time($0) }
+        if let was = old?.generatedAt.flatMap({ Dates.time($0) }), was <= Dates.now().addingTimeInterval(300), made.map({ $0 < was }) ?? true { return }
+        feeds[id] = withPages(old?.current.liveFromCorps == true ? CorpsLive.merged(f, live: old!.current) : f)
     }
 
     /// The feed with the newest SWPA pages in its schedule, so every screen and every rule reads the same one.
@@ -255,8 +265,9 @@ final class FeedStore {
         try await fetch(name) { try decoder.decode(T.self, from: $0) }
     }
 
-    /// Saves the file only if it is whole, so a broken download never replaces a good copy, and neither does an older one. A damaged one counts as a failed
-    /// update; with nothing saved yet, what it still holds is returned but not saved.
+    /// Saves the file only if it is whole, so a broken download never replaces a good copy, and neither does an older one: the newer
+    /// saved copy is returned instead. A damaged one counts as a failed update; with nothing saved yet, what it still holds is
+    /// returned but not saved.
     private func fetch<T>(_ name: String, _ read: (Data) throws -> T) async throws -> T {
         var req = URLRequest(url: Config.feedBase.appendingPathComponent(name))
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -266,15 +277,11 @@ final class FeedStore {
             throw URLError(.badServerResponse)
         }
         let value = try read(data)
-        let dest = cacheDir.appendingPathComponent(name)
-        guard FeedWhole.check(name, data) else {
+        guard let kept = FeedWhole.save(name, data, to: cacheDir.appendingPathComponent(name)) else {
             if cachedData(name) != nil { throw URLError(.cannotParseResponse) }
             return value
         }
-        if let saved = cachedData(name), !FeedWhole.replaces(data, saved), let kept = try? read(saved) { return kept }
-        try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: dest, options: .atomic)
-        return value
+        return (try? read(kept)) ?? value
     }
 
     private func loadCached<T: Decodable>(_ name: String) -> T? {

@@ -84,7 +84,7 @@ struct RiverDisplayView: View {
 
     private func content(_ f: DamFeed) -> some View {
         let c = f.current
-        let now = store.now, rel = f.releaseInfo(now: now)
+        let now = store.now, rel = f.releaseInfo(now: now), lv = f.levels(now: now)
         let today = Dates.add(0, to: now), tomorrow = Dates.add(1, to: now)
         return VStack(alignment: .leading, spacing: 18) {
             header
@@ -109,12 +109,13 @@ struct RiverDisplayView: View {
                                 TVStat("Release", rel.cfs.map(Dates.whole), rel.cfs == nil ? "unavailable" : rel.sub.isEmpty ? "cfs" : "cfs, \(rel.sub)")
                             }
                             GridRow {
-                                TVStat("Lake", c.lakeFt.map { String(format: "%.2f", $0) }, "ft")
-                                TVStat("vs. full pool", c.vsFullPool.map { String(format: "%+.1f", $0) }, "ft")
-                                TVStat("Tailwater", c.tailwaterFt.map { String(format: "%.2f", $0) }, "ft")
+                                TVStat("Lake", lv.lake.map { String(format: "%.2f", $0) }, lv.lake == nil ? "unavailable" : "ft")
+                                TVStat("vs. full pool", lv.vsFull.map { String(format: "%+.1f", $0) }, lv.vsFull == nil ? "unavailable" : "ft")
+                                TVStat("Tailwater", lv.tailwater.map { String(format: "%.2f", $0) }, lv.tailwater == nil ? "unavailable" : "ft")
                             }
                         }
-                        if rel.cfs == nil && rel.anyKnown { Text(rel.parts).font(.tvNote).foregroundStyle(TVTheme.muted) }
+                        let notes = [rel.cfs == nil && rel.anyKnown ? rel.parts : nil, lv.lakeNote.isEmpty ? nil : "Lake level: \(lv.lakeNote.prefix(1).lowercased() + lv.lakeNote.dropFirst())"].compactMap { $0 }
+                        if !notes.isEmpty { Text(notes.joined(separator: " · ")).font(.tvNote).foregroundStyle(TVTheme.muted).fixedSize(horizontal: false, vertical: true) }
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -286,7 +286,7 @@ struct RiverCard: View {
                     .frame(maxWidth: textMax, alignment: .leading)
                 }
                 if let feed {
-                    let rel = feed.releaseInfo(now: now)
+                    let rel = feed.releaseInfo(now: now), lv = feed.levels(now: now)
                     if let (heading, flies) = feed.flyPicks(now: now) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(heading)
@@ -301,8 +301,8 @@ struct RiverCard: View {
                         BigStat(label: "Release", value: rel.cfs.map(Dates.whole) ?? "–", unit: "cfs", note: rel.sub.isEmpty ? nil : rel.sub)
                         BigStat(label: "Units", value: feed.current.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–",
                                 unit: feed.dam.unitsText)
-                        BigStat(label: "Lake", value: feed.current.lakeFt.map { String(format: "%.1f", $0) } ?? "–", unit: "ft",
-                                note: feed.current.vsFullPool.map { String(format: "%+.1f vs full", $0) })
+                        BigStat(label: "Lake", value: lv.lake.map { String(format: "%.1f", $0) } ?? "–", unit: "ft",
+                                note: lv.lakeNote.isEmpty ? lv.vsFull.map { String(format: "%+.1f vs full", $0) } : lv.lakeNote)
                     }
                     if rel.cfs == nil && rel.anyKnown { Text(rel.parts).font(.caption).foregroundStyle(Theme.muted) }
                     Label("Next: \(feed.nextGeneration(now: now).summary(now: now))", systemImage: "clock")

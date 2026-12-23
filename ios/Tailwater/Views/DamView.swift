@@ -184,14 +184,15 @@ struct NowView: View {
     }
 
     private func statCards(_ c: Current) -> [StatCard] {
-        let rel = feed.releaseInfo(now: store.now)
+        let rel = feed.releaseInfo(now: store.now), lv = feed.levels(now: store.now)
+        let lake = [lv.vsFull.map { String(format: "%+.1f ft vs. full pool", $0) }, lv.lakeNote.isEmpty ? nil : lv.lakeNote].compactMap { $0 }
         return [StatCard(label: "Release", value: rel.cfs.map(Dates.whole) ?? "–", unit: "cfs", symbol: "water.waves", note: rel.parts),
          StatCard(label: "Units running", value: c.unitsEquiv.map { String(format: "%.1f", $0) } ?? "–", unit: feed.dam.unitsText,
                  symbol: "bolt.fill", note: c.genMwh.map { "\(Dates.whole($0)) MWh in the hour observed" }),
-         StatCard(label: "Lake level", value: c.lakeFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "drop.fill",
-                 note: c.vsFullPool.map { String(format: "%+.1f ft vs. full pool", $0) }),
-         StatCard(label: "Tailwater", value: c.tailwaterFt.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "ruler",
-                 note: c.tailwaterFt == nil ? "No recent reading" : "Stage below the dam")]
+         StatCard(label: "Lake level", value: lv.lake.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "drop.fill",
+                 note: lv.lake == nil ? "No recent reading" : lake.isEmpty ? nil : lake.joined(separator: " · ")),
+         StatCard(label: "Tailwater", value: lv.tailwater.map { String(format: "%.2f", $0) } ?? "–", unit: "ft", symbol: "ruler",
+                 note: lv.tailwater == nil ? "No recent reading" : "Stage below the dam")]
     }
 
     private var asOf: String {
