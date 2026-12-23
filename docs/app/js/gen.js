@@ -32,7 +32,7 @@ export function nextGeneration(raw, threshold = 0.5) {
     if (w) {
       const run = cells.slice(w[0], w[1] + 1);
       const ps = run.map((c) => c.p).filter(num);
-      return { date, start: w[0], end: w[1], scheduled: run[0].sched, old: run[0].old, units: Math.max(...run.map((c) => c.units ?? 0)) || null,
+      return { date, start: w[0], end: w[1], scheduled: run[0].sched, old: run[0].old, from: delayedFrom(f), units: Math.max(...run.map((c) => c.units ?? 0)) || null,
                p: !run[0].sched && ps.length ? Math.max(...ps) : null, noData, partial, open };
     }
     if (ahead.some((c) => !c.sched || c.old)) open.push({ date, why: scheduleGap(ahead), odds: dayOdds(f, date, first) });
@@ -49,15 +49,17 @@ function dayOdds(f, date, first = 0) {
   const ps = (fc?.hourly_p ?? []).slice(first).filter(num);
   const day = date === central().date ? null : fc?.p_generate ?? null;
   if (day === null && !ps.length) return null;
-  return { p: day, top: ps.length ? Math.max(...ps) : null, part: ps.length > 0 && ps.length < 24 - first };
+  return { p: day, top: ps.length ? Math.max(...ps) : null, part: ps.length > 0 && ps.length < 24 - first, from: delayedFrom(f) };
 }
+/** When a forecast more than 3 hours old was made ("noon"), or ''. It stands beside every figure and time taken from that forecast. */
+const delayedFrom = (f) => { const a = forecastAge(f.generated_at); return a.text ? clock(a.made) : ''; };
 const odds100 = (p) => (p > 0 && p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`);
 /** " (highest hour 83%)" when one hour is likelier than the figure for the whole day, which would otherwise hide it. */
 export const topHour = (p, top) => (top !== null && Math.round(top * 100) > Math.round(p * 100) ? `highest hour ${odds100(top)}` : '');
 function oddsText(o) {
   if (o === null) return 'forecast unavailable';
   const high = o.p === null ? '' : topHour(o.p, o.top);
-  return (o.p === null ? `highest hourly forecast probability ${odds100(o.top)}` : `forecast generation probability ${odds100(o.p)}${high && ` (${high})`}`) + (o.part ? ' (hourly forecast incomplete)' : '');
+  return (o.p === null ? `highest hourly forecast probability ${odds100(o.top)}` : `forecast generation probability ${odds100(o.p)}${high && ` (${high})`}`) + (o.part ? ' (hourly forecast incomplete)' : '') + (o.from ? ` (delayed forecast from ${o.from})` : '');
 }
 
 /** "Tomorrow: schedule unavailable; forecast generation probability 20%", or '' when that day has a complete, verified schedule. */
@@ -113,7 +115,7 @@ export function windowSummary(w) {
     const unsure = w.open.map((d) => d.date).filter((d) => !w.noData.includes(d) && !w.partial.includes(d));
     return `${base}${u ? ' · ' + u : ''}${w.old ? ' · schedule not verified' : unsure.length ? ` · no confirmed schedule for ${days(unsure)}` : ''}${gap}`;
   }
-  return `${base}${w.units ? ` · likely ${u}` : w.p != null ? ` (${Math.round(w.p * 100)}%)` : ''} · no confirmed schedule${gap}`;
+  return `${base}${w.units ? ` · likely ${u}` : w.p != null ? ` (${Math.round(w.p * 100)}%)` : ''} · no confirmed schedule${w.from ? ` · delayed forecast from ${w.from}` : ''}${gap}`;
 }
 
 /** The shared status (see check.js). A feed that failed its checks is unknown. */
@@ -150,7 +152,7 @@ export function gaugeSeen(sec) {
 /** How old a forecast is, in words: '' while it is fresh, and when it is `gone` and not shown any more (check.js `forecastAge`). */
 export function forecastAge(made) {
   const a = globalThis.feedCheck.forecastAge(made, Date.now());
-  return { gone: a.gone, late: a.late, text: a.late && !a.gone ? `Data delayed · forecast from ${clock(a.made)}` : '' };
+  return { gone: a.gone, late: a.late, made: a.made, text: a.late && !a.gone ? `Data delayed · forecast from ${clock(a.made)}` : '' };
 }
 export const forecastNote = (made) => { const t = forecastAge(made).text; return t ? `<p class="unk">${t}</p>` : ''; };
 /** The days of our generation forecast, the Corps' or the rain forecast that are not over, as long as the file they came in may still be used. */

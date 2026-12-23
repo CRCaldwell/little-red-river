@@ -92,6 +92,12 @@ test('our generation and rain forecast has an age of its own: when the feed was 
   }
   assert.match(text(forecastTab(feed(5))), /70%[\s\S]*4,321/);
   const tvAt = async (h) => { const f = feed(h); return tv('?dam=greers_ferry', { greers_ferry: f }); };
+  // The home card, "Today and tomorrow" and the TV page take figures and times from it too.
+  for (const [h, want] of [[1, ''], [5, 'noon']]) {
+    const next = gen.windowSummary(gen.nextGeneration(feed(h))), gap = gen.dayGap(feed(h), '2026-12-23'), t = await tvAt(h);
+    assert.equal(next, `Today 7pm–8pm · likely 1 unit · no confirmed schedule${want && ' · delayed forecast from noon'}`);
+    for (const x of [gap, t.text('todayLabel'), t.text('tomorrow')]) assert.equal(/\(delayed forecast from noon\)$/.test(x), !!want, x);
+  }
   assert.match((await tvAt(1)).text('updated'), /Feed updated 4:00 PM/);
   assert.match((await tvAt(25)).text('updated'), /Feed updated Dec 21, 4:00 PM.*feed is late/);
   assert.match((await tvAt(null)).text('updated'), /Feed time unknown/);

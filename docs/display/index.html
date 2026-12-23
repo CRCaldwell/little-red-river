@@ -203,9 +203,10 @@ function render(f){
   const old = d => { const s = f.schedule.find(x=>x.date===d); return s && known(s.scheduled_mw) && !verified(s, Date.now()) ? ` ${OLD_SCHEDULE}. Last verified: ${s.checked==null ? 'unknown' : at(s.checked)}.` : ''; },
     today = dayHours(f, now.date), mw = today.map(x=>x.mw), posted = known(mw);
   const maxMw = Math.max(1, (f.dam.units||0) * (f.dam.unit_mw||0), ...mw.map(v=>v||0));
+  const fcAge = window.feedCheck.forecastAge(f.generated_at, Date.now()), from = fcAge.late && !fcAge.gone ? ` (delayed forecast from ${at(fcAge.made)})` : '';
   $('todayLabel').textContent = posted === 24 ? `Today: ${fmt(sum(mw))} MWh scheduled`
     : posted ? `Today: at least ${fmt(sum(mw))} MWh scheduled (some hours missing)`
-    : today.some(x=>x.p!=null) ? 'Today: schedule unavailable (bars show forecast odds)' : 'Today: schedule and forecast unavailable';
+    : today.some(x=>x.p!=null) ? 'Today: schedule unavailable (bars show forecast odds)' + from : 'Today: schedule and forecast unavailable';
   if (old(now.date)) $('todayLabel').innerHTML += `.<div class="unk">${esc(old(now.date).trim())}</div>`;
   $('bars').innerHTML = today.map((x,h)=>{
     const odds = !posted && x.p != null, na = x.mw == null && !odds, a = act[h];
@@ -215,12 +216,12 @@ function render(f){
     return `<div class="hour"><div class="bar${x.mw>0?' s':''}${na?' na':''}${h===now.hour?' now':''}" style="height:${ht}%${odds?`;background:${risk(x.p)}`:''}"></div>${ah}</div>`;
   }).join('');
 
-  const date = addDay(now.date,1), tmr = dayHours(f, date), fcAge = window.feedCheck.forecastAge(f.generated_at, Date.now()), fc = window.feedCheck.outlook(f, Date.now()).find(x=>x.date===date);
+  const date = addDay(now.date,1), tmr = dayHours(f, date), fc = window.feedCheck.outlook(f, Date.now()).find(x=>x.date===date);
   const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.mw>0?h:-1).filter(h=>h>=0);
   // The day's own figure and the highest hour are different things, so the hourly one is always named (see gen.js).
   const ps = fc ? fc.hourly_p.filter(p=>p!=null) : [], pr = fc ? fc.p_generate : null, top = ps.length ? Math.max(...ps) : null, pc = p => p>0 && p<.005 ? 'under 1%' : `${Math.round(p*100)}%`;
-  const odds = pr != null ? `forecast generation probability ${pc(pr)}` + (top!=null && Math.round(top*100) > Math.round(pr*100) ? ` (highest hour ${pc(top)})` : '')
-    : top != null ? `highest hourly forecast probability ${pc(top)}` : 'forecast unavailable';
+  const odds = (pr != null ? `forecast generation probability ${pc(pr)}` + (top!=null && Math.round(top*100) > Math.round(pr*100) ? ` (highest hour ${pc(top)})` : '')
+    : top != null ? `highest hourly forecast probability ${pc(top)}` : 'forecast unavailable') + (fc ? from : '');
   $('tomorrow').textContent = runs.length ? `Scheduled: ${runs.map(h=>hl(h)).join(', ')}${got<24?' (some hours missing)':''}`
     : got === 24 && !old(date) ? 'No generation scheduled'
     : got === 24 ? `Schedule not verified; ${odds}`
