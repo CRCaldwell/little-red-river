@@ -122,8 +122,10 @@ final class SimulatorTests: XCTestCase {
         return c.exists ? c.label.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "\n", with: " ") : ""
         #elseif os(watchOS)
         var all = visible()
-        for _ in 0..<2 { app.swipeUp(); all += " | " + visible() }
-        for _ in 0..<3 { app.swipeDown() }
+        // Half a screen at a time, so that nothing is scrolled past unread.
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for _ in 0..<7 { low.press(forDuration: 0.05, thenDragTo: high); all += " | " + visible() }
+        for _ in 0..<4 { app.swipeDown() }
         return all
         #else
         return visible()
@@ -246,7 +248,7 @@ final class SimulatorTests: XCTestCase {
         try save(f, "\(greers.id).json")
         refresh()
         sleep(5)
-        expect(greers, "after a damaged refresh", has: said, never: ["No generation observed"])
+        expect(greers, "after a damaged refresh", has: said, never: ["Total release unavailable"])
     }
 
     /// S-01 on a river's own tabs: hours nobody has reported are named as missing, not left to look like zero.

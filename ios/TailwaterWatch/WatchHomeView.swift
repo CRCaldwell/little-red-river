@@ -7,6 +7,12 @@ struct WatchHomeView: View {
     @AppStorage(WatchRiver.key) private var damId = WatchRiver.defaultId
     @State private var picking = false
 
+    /// Between the status and the flow, in every state.
+    private var safety: some View {
+        Text(DamFeed.safetyNote).font(.caption2.weight(.semibold)).foregroundStyle(RiverPalette.warnInk)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -23,8 +29,6 @@ struct WatchHomeView: View {
                         }
                     }
                 }
-                // First, so it is on the screen with the reading and in every state.
-                Section { Text(DamFeed.safetyNote).font(.caption2.weight(.semibold)).foregroundStyle(RiverPalette.warnInk) }
                 if let f = store.feeds[damId] {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
@@ -36,8 +40,10 @@ struct WatchHomeView: View {
                             Label(st.label, systemImage: st.symbol)
                                 .font(.headline)
                                 .foregroundStyle(st.color)
+                                .fixedSize(horizontal: false, vertical: true)
                             if !seen.isEmpty { Text(seen).font(.caption2).foregroundStyle(.secondary) }
                             if !caution.isEmpty { Text(caution).font(st.unsure ? .footnote.bold() : .caption).foregroundStyle(RiverPalette.warnInk) }
+                            safety
                             if let cfs = rel.cfs {
                                 Text("\(Dates.whole(cfs)) cfs release").font(.title3.monospacedDigit())
                                 if !rel.sub.isEmpty { Text(rel.sub).font(.caption2).foregroundStyle(.secondary) }
@@ -75,11 +81,14 @@ struct WatchHomeView: View {
                 } else if store.attempted.contains(damId) {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(GenStatus.unknown.label, systemImage: GenStatus.unknown.symbol).font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(DamFeed.unknownNote).font(.footnote.bold()).foregroundStyle(RiverPalette.warnInk)
+                        safety
                         if case .failed(let msg) = store.state { Text(msg).font(.caption2).foregroundStyle(.secondary) }
                     }
                 } else {
                     ProgressView("Loading…")
+                    safety
                 }
             }
             .navigationTitle(WatchRiver.title(damId))

@@ -50,7 +50,9 @@ struct GenProvider: AppIntentTimelineProvider {
     /// watchOS lists one complication per river in the face editor.
     func recommendations() -> [AppIntentRecommendation<RiverConfigIntent>] {
         RiverChoice.allCases.map {
-            AppIntentRecommendation(intent: RiverConfigIntent(river: $0), description: "\(WatchRiver.title($0.rawValue)) generation")
+            // A plain string: WidgetKit stops the app on a text with a value filled in.
+            let name: String = WatchRiver.title($0.rawValue) + " generation"
+            return AppIntentRecommendation(intent: RiverConfigIntent(river: $0), description: name)
         }
     }
 

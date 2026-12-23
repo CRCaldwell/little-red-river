@@ -134,7 +134,8 @@ struct RiverDisplayView: View {
                     Text("Tomorrow").font(.title3).foregroundStyle(TVTheme.muted)
                     let fc = f.forecast.first(where: { $0.date == tomorrow })
                     Text(tomorrowLine(f.scheduledMw(tomorrow), old: f.scheduleCheck(tomorrow, now: now)?.old == true, f.dayOdds(tomorrow, now: now)))
-                        .font(.system(size: 40, weight: .semibold))
+                        .font(.system(size: 36, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
                     oldSchedule(f, tomorrow)
                     if f.scheduledMw(tomorrow) == nil, let fc {
                         HourStrip(values: fc.hourlyP.map { RiverPalette.risk($0) })
@@ -153,7 +154,8 @@ struct RiverDisplayView: View {
                         // Fly names only (sizes included): notes were cut off mid-word across the room.
                         // The phone app shows the full notes.
                         VStack(alignment: .leading, spacing: 10) {
-                            ForEach(flies.prefix(4), id: \.self) { fly in
+                            // Fewer when tomorrow needs more words: those must never be cut off.
+                            ForEach(flies.prefix(f.scheduleCheck(tomorrow, now: now)?.old == false ? 4 : 2), id: \.self) { fly in
                                 HStack(spacing: 14) {
                                     Circle().fill(TVTheme.water).frame(width: 12, height: 12)
                                     Text(fly.name).font(.system(size: 36, weight: .semibold))
