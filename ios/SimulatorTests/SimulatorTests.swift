@@ -107,6 +107,12 @@ final class SimulatorTests: XCTestCase {
 
     #if os(iOS)
     private func card(_ r: River) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "\(r.dam) Dam")).firstMatch }
+
+    private func refresh() {
+        let b = app.buttons.matching(NSPredicate(format: "label IN {'Refresh', 'Arrow Clockwise Circle'} OR identifier == 'arrow.clockwise.circle.fill'")).firstMatch
+        for _ in 0..<6 where !b.isHittable { app.swipeDown() }
+        b.tap()
+    }
     #endif
 
     /// What the app says about a river: the whole screen on the Apple TV and Watch, the river's own card on the iPhone.
@@ -151,7 +157,8 @@ final class SimulatorTests: XCTestCase {
 
     // MARK: - tests
 
-    /// S-01, S-05 and S-06: a missing reading, a total that isn't known, spillway water and low output.
+    /// S-01, S-05 to S-08: a missing reading, a total that isn't known, spillway water, low output, a schedule that was not
+    /// rechecked, and a day with only our forecast.
     func testReadings() throws {
         let unknown = "Generation status unknown", none = "No generation observed"
         for (name, has, never) in [
@@ -163,6 +170,8 @@ final class SimulatorTests: XCTestCase {
             ("low output, steady", ["Generating at low output"], [none]),
             ("stale zero", ["Data delayed", "5 hours ago"], [none]),
             ("no schedule or forecast", ["Schedule unavailable|schedule and forecast unavailable"], ["None planned", "No generation scheduled"]),
+            ("schedule last checked yesterday", ["schedule not verified|verification unavailable"], []),
+            ("20% for the day, no hour likelier", ["schedule unavailable; forecast generation probability 20%"], ["None planned", "likely calm"]),
         ] as [(String, [String], [String])] {
             try serve(greers, name)
             launch()
@@ -181,9 +190,7 @@ final class SimulatorTests: XCTestCase {
                never: ["Greers Ferry", "Little Red", release(20), "No generation observed", "Observed:"])
         try serve(bullShoals, "fresh zero", ["turbine_cfs": 670, "spill_cfs": 0, "release_cfs": 670, "release_source": "reported"])
         #if os(iOS)
-        let refresh = app.buttons.matching(NSPredicate(format: "label IN {'Refresh', 'Arrow Clockwise Circle'} OR identifier == 'arrow.clockwise.circle.fill'")).firstMatch
-        for _ in 0..<6 where !refresh.isHittable { app.swipeDown() }
-        refresh.tap()
+        refresh()
         open(bullShoals)
         #elseif os(watchOS)
         // The Watch loads again when it is raised after five minutes.
@@ -226,6 +233,22 @@ final class SimulatorTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// A refresh that brings a damaged file (its three flow figures are gone) doesn't take away the warning on the screen.
+    func testDamagedRefreshKeepsTheWarning() throws {
+        let name = "turbine 20, spillway 2000, no total", said = ["Water is being released without generation", release(2020)]
+        try serve(greers, name)
+        launch()
+        expect(greers, "before a damaged refresh", has: said)
+        var f = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("\(greers.id).json"))) as? [String: Any])
+        var now = try XCTUnwrap(f["current"] as? [String: Any])
+        for k in ["turbine_cfs", "spill_cfs", "release_cfs"] { now[k] = nil }
+        f["current"] = now
+        try save(f, "\(greers.id).json")
+        refresh()
+        sleep(5)
+        expect(greers, "after a damaged refresh", has: said, never: ["No generation observed"])
+    }
+
     /// S-01 on a river's own tabs: hours nobody has reported are named as missing, not left to look like zero.
     func testMissingHoursOnTheTabs() throws {
         try serve(greers, "missing and broken history rows")
