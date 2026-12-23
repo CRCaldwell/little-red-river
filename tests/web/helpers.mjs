@@ -75,20 +75,22 @@ export async function tv(query, feeds) {
   return { text: (id) => els[id].textContent, cls: (id) => els[id].className, html: (id) => els[id].innerHTML, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, minute: () => every(60000), timeouts, settle };
 }
 
-/** Runs the home page's own script. `minute()` fires its one-minute timer. */
+/** Runs the home page's own script. `minute()` and `refresh()` fire its one-minute and ten-minute timers. Change `feeds` in between; undefined = a failed request, a string = the raw answer, `index: null` = the river list fails. */
 export async function landing(feeds) {
   const script = readFileSync(new URL('index.html', root), 'utf8').match(/<script type="module">([\s\S]*)<\/script>/)[1].replaceAll("import('/app/js/", "load('/app/js/");
   const els = {}, timers = [];
-  const doc = { hidden: false, addEventListener() {}, getElementById: (id) => (els[id] ??= { innerHTML: '', textContent: '', hidden: true }) };
+  const doc = { hidden: false, addEventListener: (_, f) => { doc.shown = f; }, getElementById: (id) => (els[id] ??= { innerHTML: '', textContent: '', hidden: true }) };
   const get = async (u) => {
     const id = u.match(/data\/(\w+)\.json/)?.[1];
-    const f = id === 'index' ? { generated_at: '2026-12-22T22:50:00+00:00', dams: Object.keys(feeds).map((k) => DAMS[k]) } : feeds[id];
-    return { ok: !id || f !== undefined, json: async () => structuredClone(f) };
+    const f = id === 'index' ? feeds.index === null ? undefined : { generated_at: '2026-12-22T22:50:00+00:00', dams: Object.keys(feeds).filter((k) => DAMS[k]).map((k) => DAMS[k]) } : feeds[id];
+    return { ok: !id || f !== undefined, json: async () => (typeof f === 'string' ? JSON.parse(f) : structuredClone(f)) };
   };
   const AsyncFunction = (async () => {}).constructor;
   await new AsyncFunction('load', 'document', 'fetch', 'matchMedia', 'setInterval', script)(
     (p) => import(new URL(p.slice(1), root)), doc, get, () => ({ matches: false }), (f, ms) => timers.push({ f, ms }));
-  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  await settle();
+  const every = (ms) => timers.filter((t) => t.ms === ms).forEach((t) => t.f());
   const text = () => (els.rivers?.innerHTML ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-  return { text, minute: () => timers.filter((t) => t.ms === 60e3).forEach((t) => t.f()) };
+  return { text, head: () => els.liveAge?.textContent, visible: () => els.live?.hidden === false, minute: () => every(60e3), refresh: async () => { every(600e3); await settle(); }, comeBack: async () => { doc.shown?.(); await settle(); } };
 }

@@ -233,6 +233,40 @@ srv.listen(0, async () => {
   ]);
   for (const i of [0, 2]) { assert.match(gaps[i], /3 hours have no metered reading \(narrow grey bars\)\. That does not mean zero\./); assert.match(gaps[i], /1 hour is missing from this schedule/); }
   assert.match(gaps[1], /6 hours are missing a generation reading \(shown grey\): .*That does not mean zero\./);
-  console.log('all', gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  // R1 Batch 5. W-02: the safety warning is on screen, not only in the page, for a valid zero, a stale and a missing reading.
+  const SAFETY = 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.';
+  const states = { zero: fresh, stale: { ...fresh, greers_ferry: (d) => cur(d, { hour_start: iso(6), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: 0, release_cfs: 20 }) }, missing: { ...fresh, greers_ferry: () => null } };
+  const says = { zero: /No generation observed/, stale: /Data delayed/, missing: /unknown|cannot be verified/ };
+  const views = [['landing', '/', 1200, 1000], ['landing-phone', '/', 375, 800], ['home', '/app/', 375, 900], ['home-wide', '/app/', 1200, 900], ['now', '/app/#/r/greers_ferry/now', 375, 900], ['schedule', '/app/#/r/greers_ferry/schedule', 375, 900], ['schedule-wide', '/app/#/r/greers_ferry/schedule', 1200, 900],
+    ['generation', '/app/#/r/greers_ferry/generation', 375, 900], ['lake', '/app/#/r/greers_ferry/lake', 375, 900], ['tv', '/display/?dam=greers_ferry', 1280, 720], ['tv-tall', '/display/?dam=greers_ferry', 720, 1280]];
+  let b5 = 0;
+  for (const [state, feeds] of Object.entries(states)) for (const [name, url, w, h] of views) {
+    const t = await open(`b5-${state}-${name}`, url, w, h, feeds, async (p) => {
+      const line = p.locator('.safety');
+      assert.equal(await line.innerText(), SAFETY, name);
+      if (name.startsWith('landing')) await p.locator('#live').scrollIntoViewIfNeeded();
+      if (name.startsWith('landing')) await p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop));
+      const box = await line.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= h, `${state} ${name}: the warning is off screen`);
+      if (name === 'tv') assert.ok(await p.evaluate(() => [...document.querySelectorAll('.card,footer')].every((c) => c.scrollHeight <= c.clientHeight + 1 && c.getBoundingClientRect().bottom <= innerHeight)), state + ' TV: something is cut off');
+    });
+    assert.match(t, says[state], `${state} ${name}`); b5++;
+  }
+  // W-01: the website left open takes a new reading at the ten-minute mark, keeps it when the next update fails, and later calls it delayed.
+  await open('b5-w01', '/', 1200, 1000, fresh, async (p) => {
+    const card = () => p.evaluate(() => document.querySelector('.river').innerText), head = () => p.evaluate(() => document.querySelector('#liveAge').textContent);
+    assert.match(await card(), /No generation observed/);
+    const next = cur({ ...greers, generated_at: new Date(now.getTime() + 8 * 60e3).toISOString() }, { hour_start: iso(1), gen_mwh: 48, units_equiv: 1, turbine_cfs: 3400, spill_cfs: 0, release_cfs: 3400 });
+    await p.route(/\/data\/greers_ferry\.json/, (r) => r.fulfill({ json: next }));
+    await p.clock.fastForward('10:01'); await p.waitForTimeout(400);
+    assert.match(await card(), /Generating · 1\.0 units/); assert.doesNotMatch(await head(), /failed/);
+    await p.route(/\/data\//, (r) => r.abort());
+    await p.clock.fastForward('10:01'); await p.waitForTimeout(400);
+    assert.match(await card(), /Generating · 1\.0 units/); assert.match(await head(), /Latest update failed/);
+    await p.clock.fastForward('04:00:00'); await p.waitForTimeout(400);
+    assert.match(await card(), /Data delayed · observed at/); assert.doesNotMatch(await card(), /Generating/);
+    await p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop));
+  });
+  console.log('all', b5 + 1 + gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });

@@ -68,8 +68,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:-.01em;line-hei
 .live{padding:18px 0 8px}
 .live-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .live-head h2{font-size:22px;margin:0}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--off);box-shadow:0 0 0 0 #46c37b88;animation:pulse 2s infinite}
-@keyframes pulse{70%{box-shadow:0 0 0 8px #46c37b00}100%{box-shadow:0 0 0 0 #46c37b00}}
+.safety{margin:0 0 12px;padding:12px 14px;border:1px solid #fabd4059;border-left:4px solid #fabd40;border-radius:12px;background:#fabd401f;color:#ffe2a0;font-size:15px;font-weight:600;line-height:1.4}
 .rivers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .river{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-decoration:none;color:var(--ink);display:block}
 .river:hover{border-color:#7cc4d855}
@@ -81,6 +80,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;letter-spacing:-.01em;line-hei
 .st-soon .pill,.st-due .pill{color:var(--soon);background:#f2b84b22}.st-off .pill{color:#b9cbe0;background:#96b4d722}
 .st-delayed .nums b{opacity:.55}.river .seen{font-size:12.5px;color:var(--mut);margin:8px 0 0}.river .parts{margin:0 0 6px}
 .st-unknown .pill,.st-delayed .pill{color:#dfe5ee;background:#dfe5ee22}.river .unk{font-size:12.5px;color:#ffe2a0;margin:8px 0 0}
+.river .unk.big{font-size:14.5px;font-weight:600;line-height:1.35;padding:8px 10px;border-radius:9px;background:#fabd401f}
 .river .nums{display:flex;gap:18px;margin:10px 0 6px;font-size:13px;color:var(--mut)}
 .river .nums b{display:block;font:600 19px var(--sans);color:var(--ink)}
 .river .next{font-size:13px;color:#c7d5da;margin:0}
@@ -165,7 +165,7 @@ footer a{color:var(--mut)}
     </div>
     <p class="fine">App Store release is coming. Until then, the TestFlight beta is the way in on Apple devices.</p>
     <ul class="checks">
-      <li>Fresh data every 30 minutes, around the clock</li>
+      <li>Every river reading shows when it was measured</li>
       <li>Little Red, White, North Fork and Upper White, plus the Ouachita and Spring River</li>
       <li>No ads, no account, no tracking</li>
     </ul>
@@ -177,9 +177,10 @@ footer a{color:var(--mut)}
 </div></div>
 
 <div class="live" id="live" hidden><div class="wrap">
-  <div class="live-head"><span class="dot" aria-hidden="true"></span><h2>On the water right now</h2><span class="mut" id="liveAge"></span></div>
+  <div class="live-head"><h2>Latest river readings</h2><span class="mut" id="liveAge"></span></div>
+  <p class="safety">Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.</p>
   <div class="rivers" id="rivers"></div>
-  <p class="fine">Live from the same feed the app uses: Southwestern Power Administration schedules and U.S. Army Corps of Engineers readings. Schedules change; always watch for rising water.</p>
+  <p class="fine">From the same feed the app uses: Southwestern Power Administration schedules and U.S. Army Corps of Engineers readings. Schedules change.</p>
 </div></div>
 
 <section id="features"><div class="wrap">
@@ -253,7 +254,7 @@ footer a{color:var(--mut)}
 </div></footer>
 
 <script type="module">
-// The web app ships separately; show its buttons, the live phone demo and the "right now" strip only once it is online.
+// The web app ships separately; show its buttons, the live phone demo and the river readings only once it is online.
 const TITLE = { greers_ferry: 'Little Red River', bull_shoals: 'White River', norfork: 'North Fork River', beaver: 'Upper White River' };
 const SUB = { greers_ferry: 'Greers Ferry Dam', bull_shoals: 'Bull Shoals Dam', norfork: 'Norfork Dam', beaver: 'Beaver Dam' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -266,28 +267,39 @@ async function webAppOnline() {
 async function liveStrip() {
   const gen = await import('/app/js/gen.js');
   const { ago } = await import('/app/js/util.js');
-  const idx = await (await fetch('/data/index.json', { cache: 'no-cache' })).json();
-  const feeds = await Promise.all(idx.dams.map((d) => fetch(`/data/${d.id}.json`, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)));
+  let dams = Object.entries(globalThis.feedCheck.RIVERS).map(([id, d]) => ({ id, ...d })), made = null, loaded = 0, failed = false;
+  const feeds = {};
+  const get = async (id) => { const r = await fetch(`/data/${id}.json`, { cache: 'no-cache', signal: AbortSignal.timeout?.(20e3) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+  // An update that fails, is damaged, is for another river or is older than the one shown never replaces the last good reading, which keeps its own age.
+  const update = async () => {
+    loaded = Date.now();
+    let bad = false;
+    try { const idx = await get('index'); if (!idx.dams.length) throw new Error('no rivers'); dams = idx.dams; made = idx.generated_at; } catch { bad = true; }
+    await Promise.all(dams.map(async (d) => { try { const f = gen.checkFeed(await get(d.id), d); if (!f || Date.parse(f.generated_at) < Date.parse(feeds[d.id]?.generated_at)) throw new Error('not usable'); feeds[d.id] = f; } catch { bad = true; } }));
+    failed = bad;
+    draw();
+  };
   const draw = () => {
-  const cards = idx.dams.map((d, i) => {
+  const cards = dams.map((d) => {
     // A river that fails to load stays on the page as unknown; it is never dropped or filled from another river.
-    const f = gen.checkFeed(feeds[i], d) || gen.checkFeed({ dam: d });
+    const f = gen.checkFeed(feeds[d.id], d) || gen.checkFeed({ dam: d });
     const c = f.current, rel = gen.releaseInfo(f), seen = gen.observedText(f), warn = gen.caution(f), old = gen.oldScheduleNote(f);
     const st = gen.genStatus(f);
     return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
-      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' && c.units_equiv != null ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${seen ? `<p class="seen">${esc(seen)}</p>` : ''}${warn ? `<p class="unk">${esc(warn)}</p>` : ''}
+      <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' && c.units_equiv != null ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${seen ? `<p class="seen">${esc(seen)}</p>` : ''}${warn ? `<p class="unk${st === 'unknown' || st === 'delayed' ? ' big' : ''}">${esc(warn)}</p>` : ''}
       <div class="nums"><span>${rel.cfs == null ? 'Total release' : rel.sub ? 'Release, ' + rel.sub : 'Release'}<b>${rel.cfs == null ? 'unavailable' : num(rel.cfs) + ' cfs'}</b></span><span>Lake<b>${c.lake_ft == null ? 'unavailable' : num(c.lake_ft, 1) + ' ft'}</b></span></div>${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
       <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p>${old ? `<p class="unk">${esc(old)}</p>` : ''}</a>`;
   }).join('');
-  if (!cards) return;
   document.getElementById('rivers').innerHTML = cards;
-  if (idx.generated_at) document.getElementById('liveAge').textContent = `Feed updated ${ago(idx.generated_at)}`;
+  document.getElementById('liveAge').textContent = [failed ? 'Latest update failed' : '', made ? `Feed updated ${ago(made)}` : ''].filter(Boolean).join(' · ');
   document.getElementById('live').hidden = false;
   };
-  draw();
+  await update();
   // A reading keeps ageing while the page stays open, and turns into "Data delayed" without a reload.
   setInterval(draw, 60e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });
+  // New readings arrive without a reload too: every 10 minutes, and on coming back to a page that was hidden for longer (as in the web app).
+  setInterval(() => { if (!document.hidden) update(); }, 10 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; draw(); if (Date.now() - loaded >= 10 * 60e3) update(); });
 }
 
 if (await webAppOnline()) {

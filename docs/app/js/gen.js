@@ -121,7 +121,7 @@ export function genStatus(raw) {
   const f = checkFeed(raw), now = central();
   return f ? globalThis.feedCheck.status(f, Date.now(), now.date, now.hour) : 'unknown';
 }
-export const { statusText } = globalThis.feedCheck;
+export const { statusText, SAFETY } = globalThis.feedCheck;
 export const UNKNOWN_NOTE = 'Current water conditions cannot be verified.';
 export const statusShort = { off: 'None observed', low: 'Low output', soon: 'Later today', on: 'Generating', unknown: 'Unknown or delayed' };
 export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };

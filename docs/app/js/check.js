@@ -213,5 +213,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);
