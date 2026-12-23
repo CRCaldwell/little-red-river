@@ -54,7 +54,14 @@ jobs:
           set -o pipefail
           xcodebuild build -project Tailwater.xcodeproj -scheme ${{ matrix.app }} -configuration Release -destination "${{ matrix.destination }}" \
             -derivedDataPath build/release $UNSIGNED | grep -E "error:|BUILD"
-          app() { find "build/$1/Build/Products" -name "*.app" -maxdepth 2 | grep -v Runner; }
-          app dd | grep . && grep -rqa SIMULATED_FEED $(app dd | tr '\n' ' ')
-          app release | grep .
-          if grep -rla SIMULATED_FEED $(app release | tr '\n' ' '); then echo "::error::the release app contains the simulated feed"; exit 1; fi
+          # The Mac app's name has a space in it, so the paths are kept in lists.
+          apps() { find "build/$1/Build/Products" -name "*.app" -maxdepth 2 | grep -v Runner; }
+          list() { found=(); while IFS= read -r a; do found+=("$a"); done; }
+          list < <(apps dd)
+          test ${#found[@]} -gt 0
+          printf '%s\n' "${found[@]}"
+          grep -rqa SIMULATED_FEED "${found[@]}"
+          list < <(apps release)
+          test ${#found[@]} -gt 0
+          printf '%s\n' "${found[@]}"
+          if grep -rla SIMULATED_FEED "${found[@]}"; then echo "::error::the release app contains the simulated feed"; exit 1; fi
