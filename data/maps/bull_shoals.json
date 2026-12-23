@@ -15,7 +15,7 @@
    "type": "walkin",
    "source": "AGFC tailwater map (page 33 inset); position placed on our river line, approximate",
    "mile": 0.4,
-   "note": "Just below the dam, on the state park side. AGFC's map shows boat, walk-in and handicap access here.",
+   "note": "Just below the dam, on the state park side. AGFC's map shows boat, walk-in and handicap access here. From November 1 to January 31 the river here is closed to fishing and wading.",
    "access_source": "AGFC tailwater map (access type and amenities)",
    "approx": true
   },
@@ -183,7 +183,8 @@
    "type": "ramp",
    "source": "AGFC tailwater map (page 33 inset); position placed on our river line, approximate",
    "mile": 0.6,
-   "approx": true
+   "approx": true,
+   "note": "From November 1 to January 31 the river here is closed to fishing and wading."
   },
   {
    "name": "Cane Island",
