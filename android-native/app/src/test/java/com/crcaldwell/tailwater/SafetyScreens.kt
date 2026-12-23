@@ -448,7 +448,7 @@ class SafetyScreens {
     }
 
     /** As backend/gauges.py and backend/train.py write them. */
-    private val gauge = """{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","source":"USGS","series":{"00060":[[1766440800,812.0],[1766441700,815.0]],"00010":[[1766441700,9.5]]}}"""
+    private val gauge = """{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","source":"USGS","series":{"00060":[[1797976800,812.0],[1797977700,815.0]],"00010":[[1797977700,9.5]]}}"""
     private val history = """{"dam":"norfork","columns":["date","lake_ft","gen_mwh"],"rows":[["2026-12-20",553.1,null],["2026-12-21",553.0,120.5]],"generated_at":"2026-12-22T09:00:00+00:00"}"""
 
     private fun edit(text: String, f: (MutableMap<String, JsonElement>) -> Unit) = JsonObject(Json.parseToJsonElement(text).jsonObject.toMutableMap().also(f)).toString()
@@ -598,6 +598,53 @@ class SafetyScreens {
         sees("Next 7 days")
         compose.onAllNodes(hasText(SAVED)).assertCountEquals(2)
         shot("saved_gauge_and_weather")
+    }
+
+    /** Home card and panels of the waters without a schedule: every gauge value shows when it was measured, and an old one is marked. */
+    private fun waters(newest: Long) {
+        val file = com.crcaldwell.tailwater.data.GaugeFile(mapOf("00060" to listOf(listOf(newest.toDouble(), 815.0)), "00010" to listOf(listOf(newest.toDouble(), 9.5))))
+        served["gauges/07359002.json"] = gauge.replace("1797977700", "$newest").replace("1797976800", "${newest - 900}")
+        served["water_temp/ouachita.json"] = resource("feed/water_temp/ouachita.json")!!.replace(Regex("\"usgs\": ?\"[0-9]+\""), "\"usgs\":\"07359002\"")
+        val r = repo()
+        compose.setContent {
+            TailwatersTheme {
+                androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.LocalRepo provides r) {
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        Column {
+                            com.crcaldwell.tailwater.ui.TroutCard(com.crcaldwell.tailwater.data.TroutWater("ouachita", "Ouachita River", "Remmel Dam tailwater"), null, listOf(file), {})
+                            com.crcaldwell.tailwater.ui.tabs.GaugesPanel(listOf(Json.parseToJsonElement("""{"usgs":"07359002","name":"Ouachita River at Remmel Dam"}""").jsonObject))
+                            com.crcaldwell.tailwater.ui.tabs.WaterTempPanel("ouachita")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    @Test fun gaugeReadingsShowTheirTime() {
+        waters(1797977700)
+        sees("Measured 4:15 PM"); sees("Now"); never("Data delayed")
+        shot("gauges_fresh")
+    }
+    @Test fun oldGaugeReadingsAreDelayed() {
+        waters(1797977700 - 26 * 3600)
+        sees("Data delayed · measured Dec 21, 2:15 PM"); sees("Last reading"); never("Now")
+        assertTrue(compose.onAllNodes(hasText("Data delayed", substring = true)).fetchSemanticsNodes().size >= 3)
+        shot("gauges_old")
+    }
+
+    /** A server in between can hand out an older copy; it never replaces a newer one. A saved time in the future holds nothing back. */
+    @Test fun anOlderAnswerDoesNotReplaceANewerOne() {
+        val repo = repo()
+        fun made(t: String) = edit(good670) { it["generated_at"] = json("\"$t\"") }
+        served["greers_ferry.json"] = good670
+        now { repo.dam("greers_ferry") }
+        served["greers_ferry.json"] = made("2026-12-22T22:20:00+00:00").replace("670", "9670")
+        assertTrue(now { repo.dam("greers_ferry") }.let { it.offline && it.value.current?.releaseCfs == 670.0 })
+        served["greers_ferry.json"] = made("2027-12-22T22:20:00+00:00")
+        now { repo.dam("greers_ferry") }
+        served["greers_ferry.json"] = good670
+        assertTrue(!now { repo.dam("greers_ferry") }.offline)
+        assertEquals(good670, java.io.File(cache, "greers_ferry.json").readText())
     }
 
     /** R-04 on the screens: saved reading with its own time and the label, then an offline restart, then a good answer. */

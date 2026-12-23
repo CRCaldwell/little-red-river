@@ -79,6 +79,30 @@ object FeedCheck {
         ))
     }
 
+    /** The feed gives the last known lake and tailwater level without its time, so the history has to show how old each one is.
+     *  A tailwater level more than 3 hours older than the reading it stands beside, or one that nothing dates, is unknown. The
+     *  lake moves slowly and gets a day. */
+    private fun dropOldLevels(c: JsonObject, rows: JsonArray, made: Instant?): JsonObject {
+        val start = time(c["hour_start"].str())
+        fun seen(col: Int) = rows.lastOrNull { (it as JsonArray)[col].num() != null }?.let { time((it as JsonArray)[0].str()) }
+        fun old(ref: Instant?, at: Instant?, hours: Long) = ref == null || at == null || at.plus(hours, ChronoUnit.HOURS) < ref
+        val out = c.toMutableMap()
+        if (old(start ?: made, seen(5), 24)) listOf("lake_ft", "lake_vs_top_conservation_ft").forEach { out[it] = JsonNull }
+        if (old(start, seen(6), LATE_MIN / 60)) out["tailwater_ft"] = JsonNull
+        return JsonObject(out)
+    }
+
+    /** Whether a whole file should take the place of the good copy [saved]: not when it was made earlier, as when a server in
+     *  between hands out an old copy. A saved time in the future comes from a wrong clock and holds nothing back. */
+    fun replaces(answer: JsonElement, saved: JsonElement?): Boolean {
+        fun made(e: JsonElement?) = time((e as? JsonObject)?.get("generated_at").str())
+        val a = made(answer); val b = made(saved)
+        return a == null || b == null || a >= b || b > Clock.now().plusSeconds(300)
+    }
+
+    /** Whether a gauge reading is too old, or too far ahead, to stand for the water now. */
+    fun gaugeLate(t: Instant): Boolean = (Clock.now().toEpochMilli() - t.toEpochMilli()).let { it > LATE_MIN * 60_000L || it < -5 * 60_000L }
+
     /** Hour-by-hour history with every missing hour put back as a row of nulls. */
     private fun rows(raw: JsonElement?, latest: Instant): JsonArray {
         val at = sortedMapOf<Long, List<Double?>>()
@@ -115,10 +139,11 @@ object FeedCheck {
         val latest = made?.plus(1, ChronoUnit.HOURS) ?: Instant.MAX // nothing can be measured after the feed was made
         val unitMw = above0(dam["unit_mw"])
         val hourly = f["hourly"] as? JsonObject
+        val rows = rows(hourly?.get("rows"), latest)
         return JsonObject(f + mapOf(
             "generated_at" to js(f["generated_at"].str()),
             "dam" to JsonObject(dam + mapOf("units" to js(above0(dam["units"])), "unit_mw" to js(unitMw), "unit_cfs" to js(above0(dam["unit_cfs"])), "top_conservation_ft" to js(above0(dam["top_conservation_ft"])))),
-            "current" to current(f["current"] as? JsonObject, unitMw, latest),
+            "current" to dropOldLevels(current(f["current"] as? JsonObject, unitMw, latest), rows, made),
             "schedule" to JsonArray(f["schedule"].objects().filter { day(it["date"]) != null }.map { d ->
                 val mw = hours24(d["scheduled_mw"], ::atLeast0)
                 // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first
@@ -131,7 +156,7 @@ object FeedCheck {
                     "likely_units" to arr(hours24(d["likely_units"], ::atLeast0)), "expected_mwh" to js(atLeast0(d["expected_mwh"]))))
             }),
             "rain_forecast" to JsonArray(f["rain_forecast"].objects().filter { it["rain_in"].num() != null && it["pop"].num() != null }),
-            "hourly" to JsonObject(hourly.orEmpty() + ("rows" to rows(hourly?.get("rows"), latest))),
+            "hourly" to JsonObject(hourly.orEmpty() + ("rows" to rows)),
         ))
     }
 

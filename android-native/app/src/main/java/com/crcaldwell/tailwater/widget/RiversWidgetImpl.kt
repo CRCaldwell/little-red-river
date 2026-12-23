@@ -59,7 +59,7 @@ class RiversWidget : GlanceAppWidget() {
             val idx = repo.index(preferCache = true).value
             idx.dams.map { d -> val f = runCatching { repo.dam(d.id, preferCache = true) }.getOrNull(); WidgetRiver(d, f?.value, f?.offline == true) }
         }.getOrDefault(emptyList())
-        val at = Clock.now().atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+        val at = Clock.now().atZone(CENTRAL).format(DateTimeFormatter.ofPattern("EEE h:mm a", Locale.US))
         provideContent { GlanceTheme { Content(rivers, at) } }
     }
 }
@@ -70,13 +70,16 @@ private val MUTED = Color(0xFFC2C7CF)
 private val WARN = Color(0xFFFFE2A0)
 private val GEN = Color(0xFFFFB4A9)
 
-/** The status as of when the widget was last drawn, with the reading's clock time, because a widget can't count minutes. */
+/** A reading's time with its weekday: a widget the system hasn't redrawn since yesterday must not look like today's. */
+private fun dayAndTime(t: java.time.Instant) = t.atZone(CENTRAL).let { "${it.format(DateTimeFormatter.ofPattern("EEE", Locale.US))} ${clock(t).substringAfter(", ")}" }
+
+/** The status as of when the widget was last drawn, with the reading's day and clock time, because a widget can't count minutes. */
 fun widgetLine(f: DamFeed, st: GenStatus): String {
     val o = f.observed() ?: return st.text
     return when (st) {
-        GenStatus.DELAYED -> "Delayed · ${(o.minutes / 60).let { if (it < 48) "${it}h" else "${it / 24}d" }} old · last reading ${clock(o.end)}"
-        GenStatus.RELEASE -> "Water being released · observed ${clock(o.end)}" // the app adds this as a warning; the widget has one line
-        else -> "${st.text} · observed ${clock(o.end)}"
+        GenStatus.DELAYED -> "Delayed · ${(o.minutes / 60).let { if (it < 48) "${it}h" else "${it / 24}d" }} old · last reading ${dayAndTime(o.end)}"
+        GenStatus.RELEASE -> "Water being released · observed ${dayAndTime(o.end)}" // the app adds this as a warning; the widget has one line
+        else -> "${st.text} · observed ${dayAndTime(o.end)}"
     }
 }
 

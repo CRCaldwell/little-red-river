@@ -26,15 +26,15 @@ import com.crcaldwell.tailwater.data.GaugeFile
 import com.crcaldwell.tailwater.data.WaterTemp
 import com.crcaldwell.tailwater.data.c2f
 import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.gaugeSeen
 import com.crcaldwell.tailwater.data.s
-import com.crcaldwell.tailwater.data.timeLabel
 import com.crcaldwell.tailwater.ui.LocalRepo
+import com.crcaldwell.tailwater.ui.LocalTick
 import com.crcaldwell.tailwater.ui.SavedLine
 import com.crcaldwell.tailwater.ui.components.Overline
 import com.crcaldwell.tailwater.ui.components.SectionCard
 import com.crcaldwell.tailwater.ui.components.ValueText
 import kotlinx.serialization.json.JsonObject
-import java.time.Instant
 
 /** USGS parameter codes the apps show: label, unit, decimals. */
 val PARAM = mapOf("00060" to Triple("Flow", "cfs", 0), "00065" to Triple("Stage", "ft", 2), "00010" to Triple("Water temp", "°F", 1),
@@ -47,6 +47,7 @@ fun GaugeFile.latest(code: String): Pair<Long, Double>? = series[code]?.lastOrNu
 fun GaugesPanel(gauges: List<JsonObject>) {
     if (gauges.isEmpty()) return
     val repo = LocalRepo.current
+    LocalTick.current // a reading keeps ageing while the screen is open
     val files by produceState<List<FeedRepository.Read<GaugeFile>?>>(emptyList(), gauges) { value = gauges.map { g -> repo?.gauge(g.s("usgs") ?: "") } }
     SectionCard("River gauges", "U.S. Geological Survey") {
         gauges.forEachIndexed { i, g ->
@@ -63,11 +64,11 @@ fun GaugesPanel(gauges: List<JsonObject>) {
                 }
             }
             if (vals.isNotEmpty()) SavedLine(files.getOrNull(i)?.offline)
-            val last = vals.maxOfOrNull { it.second.first }
+            val last = vals.minOfOrNull { it.second.first } // the oldest of the values shown
             if (last != null) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 Text(buildAnnotatedString {
-                    append("${timeLabel(Instant.ofEpochSecond(last).toString())} · ")
+                    gaugeSeen(last).let { withStyle(SpanStyle(color = if (it.late) Tw.warnInk else Tw.mut)) { append("${it.text} · ") } }
                     withStyle(SpanStyle(color = Tw.lakeEdge)) { append("USGS ${g.s("usgs")}") }
                 }, fontSize = 13.sp, color = Tw.mut, modifier = Modifier.padding(top = 8.dp).clickable {
                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://waterdata.usgs.gov/monitoring-location/USGS-${g.s("usgs")}/")))
@@ -94,6 +95,7 @@ fun GaugeValue(label: String, value: String, unit: String) {
 fun WaterTempPanel(id: String) {
     val repo = LocalRepo.current
     val read by produceState<FeedRepository.Read<WaterTemp>?>(null, id) { value = repo?.waterTemp(id) }
+    LocalTick.current
     val wt = read?.value
     val sites = wt?.sites ?: return
     if (sites.isEmpty()) return
@@ -103,12 +105,15 @@ fun WaterTempPanel(id: String) {
         sites.forEachIndexed { i, s ->
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Tw.line)
             Text(s.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            val cur = c2f(files.getOrNull(i)?.value?.latest("00010")?.second)
+            val reading = files.getOrNull(i)?.value?.latest("00010")
+            val cur = c2f(reading?.second)
+            val seen = reading?.first?.let(::gaugeSeen)
             val n = s.normalByDoy.getOrNull(doy)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                GaugeValue("Now", cur?.let { fmt(it, 1) } ?: "–", if (cur != null) "°F" else "")
+                GaugeValue(if (seen?.late == true) "Last reading" else "Now", cur?.let { fmt(it, 1) } ?: "–", if (cur != null) "°F" else "")
                 if (n != null && n.size >= 3) GaugeValue("Normal today", "${fmt(n[0])}–${fmt(n[2])}", "°F")
             }
+            seen?.let { Text(it.text, fontSize = 13.sp, color = if (it.late) Tw.warnInk else Tw.mut, modifier = Modifier.padding(top = 6.dp)) }
             SavedLine(read?.offline == true || (cur != null && files.getOrNull(i)?.offline == true))
         }
         HorizontalDivider(Modifier.padding(top = 8.dp), color = Tw.line)

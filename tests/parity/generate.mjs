@@ -114,6 +114,15 @@ add('our forecast names a run later today', makeFeed({ schedule: [], forecast: a
 const last = (...rows) => { const f = makeFeed({ dam: 'norfork', gens: [36, 36, 36], turbine: 2900, spill: null, release: null }), t = f.hourly.rows.at(-2)[0]; f.hourly.rows.splice(-2, 1, ...rows.map((r) => [t, ...r])); return f; };
 add('history total that is only the turbines', last([36, 2903, null, 2903, 552, 370]), { want: river_.norfork });
 add('the same total split over two rows of one hour', last([36, 2903, null, null, 552, 370], [36, null, null, 2903, 552, 370]), { want: river_.norfork });
+// S-04: a tailwater or lake level that is older than the reading beside it, and a time without a time zone
+const blank = (col, n) => { const f = makeFeed(); f.hourly.rows.slice(-n).forEach((r) => { r[col] = null; }); return f; };
+add('tailwater last known 3 hours before the reading', blank(6, 3));
+add('tailwater last known 4 hours before the reading', blank(6, 4));
+add('lake last known 24 hours before the reading', blank(5, 24));
+add('lake last known 25 hours before the reading', blank(5, 25));
+add('levels that nothing dates', { ...makeFeed(), hourly: undefined });
+add('generation time unknown, levels known', cur({ hour_start: null }));
+add('reading time without a time zone', cur({ hour_start: '2026-12-22T15:00:00' }));
 // S-02: another river's file
 add('wrong river', makeFeed({ dam: 'bull_shoals' }));
 { const f = makeFeed(); f.dam.name = 'Bull Shoals'; add('right id, wrong name', f); }

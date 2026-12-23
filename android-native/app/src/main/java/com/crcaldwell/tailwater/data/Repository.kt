@@ -79,7 +79,7 @@ class FeedRepository(
     private fun mark(f: File) = File(cacheDir, f.name + ".failed")
     private fun failed(f: File) { runCatching { cacheDir.mkdirs(); mark(f).createNewFile() } }
 
-    /** One feed file. An answer replaces the saved copy only if it is whole: valid JSON that [FeedWhole] finds complete and
+    /** One feed file. An answer replaces the saved copy only if it is not older and it is whole: valid JSON that [FeedWhole] finds complete and
      *  [read] accepts. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
      *  make of the answer is shown (missing parts are then unknown) but not saved. */
     private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
@@ -88,7 +88,9 @@ class FeedRepository(
         if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
         try {
             val t = fetcher(BASE + path)
-            if (runCatching { FeedWhole.check(path, parse(t), rivers) }.getOrDefault(false)) {
+            val good = runCatching { parse(t).takeIf { FeedWhole.check(path, it, rivers) } }.getOrNull()
+            // An answer older than the saved copy is no update either.
+            if (good != null && FeedCheck.replaces(good, runCatching { parse(f.readText()) }.getOrNull())) {
                 val value = read(t)
                 // The mark goes only once the new copy is in place. If it can't be written, the old copy is still there and still marked.
                 if (save(f, t)) mark(f).delete() else failed(f)

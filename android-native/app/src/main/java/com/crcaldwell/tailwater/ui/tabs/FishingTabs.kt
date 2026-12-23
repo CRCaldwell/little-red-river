@@ -65,6 +65,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.FeedCheck
 import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.a
 import com.crcaldwell.tailwater.data.b
@@ -322,7 +323,8 @@ private fun HatchCalendar(file: JsonObject, id: String) {
     val month = Clock.today().monthValue
     val now = list.filter { month in it.ints("months") }
     val water by produceState<Pair<Double, Boolean>?>(null, id) {
-        value = repo?.waterTemp(id)?.value?.sites?.firstOrNull()?.let { s -> repo.gauge(s.usgs) }?.let { g -> c2f(g.value.latest("00010")?.second)?.let { it to g.offline } }
+        value = repo?.waterTemp(id)?.value?.sites?.firstOrNull()?.let { s -> repo.gauge(s.usgs) }
+            ?.let { g -> g.value.latest("00010")?.takeIf { !FeedCheck.gaugeLate(java.time.Instant.ofEpochSecond(it.first)) }?.let { c2f(it.second) }?.let { it to g.offline } }
     }
     val ctx = LocalContext.current
     SectionCard("Hatch calendar", if (file.s("status")?.startsWith("DRAFT") == true) "Draft · planning guide, not a forecast" else null, icon = Icons.Outlined.BugReport) {

@@ -61,6 +61,7 @@ import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.c2f
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.gaugeSeen
 import com.crcaldwell.tailwater.data.o
 import com.crcaldwell.tailwater.data.objs
 import com.crcaldwell.tailwater.data.s
@@ -87,8 +88,10 @@ val WATER_TABS = listOf("now" to "Now", "weather" to "Weather", "report" to "Hat
 /** Home card for a no-schedule water: outline, season, live flow and water temperature (web: .card.small). */
 @Composable
 fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (String) -> Unit, saved: Boolean = false) {
-    fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code)?.second }
-    val flow = latest("00060"); val temp = c2f(latest("00010"))
+    fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code) }
+    val flow = latest("00060"); val temp = latest("00010")
+    LocalTick.current // the reading keeps ageing while the screen is open
+    val seen = listOfNotNull(flow, temp).minOfOrNull { it.first }?.let(::gaugeSeen) // the older of the two
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 170.dp).homeCard(Tw.water.copy(alpha = 0.22f), Tw.water.copy(alpha = 0.3f)).clickable { onOpen(w.id) }) {
         // Outline art never shares space with text (web .card.small rule): its own box bottom-right, text held to 64% - 34dp.
         val textMax = maxWidth * 0.64f - 34.dp
@@ -100,10 +103,11 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
             }
             w.season?.let { Box(Modifier.widthIn(max = textMax)) { Pill(it, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } }
             Row(Modifier.padding(top = 6.dp).widthIn(max = textMax), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                if (flow != null) BigStat("Flow", fmt(flow), "cfs")
-                if (temp != null) BigStat("Water", fmt(temp), "°F")
+                if (flow != null) BigStat("Flow", fmt(flow.second), "cfs")
+                if (temp != null) BigStat("Water", fmt(c2f(temp.second)), "°F")
                 if (flow == null && temp == null) Text("Live USGS gauge", fontSize = 16.sp, color = Tw.mut)
             }
+            if (seen != null) Text(seen.text, fontSize = 13.sp, color = if (seen.late) Tw.warnInk else Tw.mut, modifier = Modifier.widthIn(max = textMax))
             SavedLine(saved && (flow != null || temp != null), Modifier.widthIn(max = textMax))
         }
     }
@@ -145,7 +149,7 @@ private fun WaterNow(id: String, fi: JsonObject, onTab: (String) -> Unit) {
     val map = fi.o("map")
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AlertsBanner(w.d("lat"), w.d("lon"))
-        Text(if (w.s("kind") == "spring_fed") "Spring-fed river: flows are steady and there is no generation schedule."
+        Text(if (w.s("kind") == "spring_fed") "Spring-fed river with no generation schedule. Heavy rain can still raise the river fast: watch the water, not just your phone."
             else "No public generation schedule here. Call the generation line before you wade, and watch the water.",
             fontSize = 14.sp, color = Color(0xFFCFE8FB),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.min.copy(alpha = 0.10f))

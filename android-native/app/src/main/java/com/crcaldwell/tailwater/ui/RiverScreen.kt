@@ -156,7 +156,7 @@ fun StatGrid(f: DamFeed) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile(Icons.Filled.Straighten, "Lake", fmt(c?.lakeFt, 2), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" } ?: "", Modifier.weight(1f))
-            StatTile(Icons.Filled.Speed, "Tailwater", fmt(c?.tailwaterFt, 2), "ft", "Stage below the dam", Modifier.weight(1f))
+            StatTile(Icons.Filled.Speed, "Tailwater", fmt(c?.tailwaterFt, 2), "ft", if (c?.tailwaterFt != null) "Stage below the dam" else "No recent reading", Modifier.weight(1f))
         }
     }
 }

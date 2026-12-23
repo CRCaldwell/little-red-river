@@ -172,6 +172,13 @@ fun clock(t: Instant): String {
     return if (d.toLocalDate() == Clock.today()) at else "${d.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))}, $at"
 }
 
+/** When a USGS gauge reading was measured, and whether it is too old to stand for the water now. */
+data class GaugeSeen(val late: Boolean, val text: String)
+fun gaugeSeen(epochSeconds: Long): GaugeSeen {
+    val t = Instant.ofEpochSecond(epochSeconds)
+    return FeedCheck.gaugeLate(t).let { GaugeSeen(it, "${if (it) "Data delayed · measured" else "Measured"} ${clock(t)}") }
+}
+
 /** When the readings were measured. This is never the time the feed was published. Empty when there is no reading. */
 fun DamFeed.observedText(): String {
     val o = observed() ?: return ""
