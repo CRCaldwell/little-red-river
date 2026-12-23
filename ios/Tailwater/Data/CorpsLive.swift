@@ -104,7 +104,7 @@ enum CorpsLive {
         var req = URLRequest(url: c.url!, timeoutInterval: 20)
         req.setValue("application/json;version=2", forHTTPHeaderField: "Accept")
         req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await Download.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
         var out = [Date: Double]()
         for row in try JSONDecoder().decode(Response.self, from: data).values ?? [] {

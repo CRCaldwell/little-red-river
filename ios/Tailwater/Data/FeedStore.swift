@@ -9,6 +9,17 @@ enum Config {
     static let userAgent = "Tailwater-iOS (github.com/CRCaldwell/little-red-river)"
 }
 
+/// Downloads of the feed, the Corps and SWPA. The same as URLSession.shared, except in the simulator tests: watchOS doesn't
+/// allow the URLProtocol that answers for the other apps there, so the simulated answer is given here.
+enum Download {
+    static func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        #if DEBUG
+        if let url = request.url, let answer = SimulatedFeed.answer(url) { return answer }
+        #endif
+        return try await URLSession.shared.data(for: request)
+    }
+}
+
 /// swpa.json: every SWPA page the server holds, {date: {project code: [24 MW]}}.
 struct SWPAFeed: Decodable {
     let generatedAt: String
@@ -199,7 +210,7 @@ final class FeedStore {
             var req = URLRequest(url: Config.feedBase.appendingPathComponent("maps/\(id).json"))
             req.cachePolicy = .reloadIgnoringLocalCacheData
             req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
-            guard let result = try? await URLSession.shared.data(for: req),
+            guard let result = try? await Download.data(for: req),
                   (result.1 as? HTTPURLResponse)?.statusCode == 200 else { continue }
             RiverMap.storeDownloaded(result.0, id: id)
         }
@@ -232,7 +243,7 @@ final class FeedStore {
         var req = URLRequest(url: Config.feedBase.appendingPathComponent(name))
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await Download.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
             throw URLError(.badServerResponse)
         }

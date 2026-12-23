@@ -40,7 +40,7 @@ enum SWPAClient {
         var req = URLRequest(url: url(day))
         req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, _) = try await URLSession.shared.data(for: req)
+        let (data, _) = try await Download.data(for: req)
         return String(decoding: data, as: UTF8.self)
     }
 

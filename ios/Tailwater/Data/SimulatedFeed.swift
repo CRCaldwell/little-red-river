@@ -18,25 +18,35 @@ enum SimulatedFeed {
         Dates.now = {
             (try? String(contentsOf: folder.appendingPathComponent("now.txt"), encoding: .utf8)).flatMap(Dates.time) ?? .distantFuture
         }
-        Server.folder = folder
+        Self.folder = folder
+        #if !os(watchOS)
         URLProtocol.registerClass(Server.self)
+        #endif
     }
 
-    private final class Server: URLProtocol {
-        nonisolated(unsafe) static var folder: URL?
+    nonisolated(unsafe) private static var folder: URL?
 
+    /// The simulated answer to a request, or nil when the app isn't running on a simulated feed.
+    static func answer(_ url: URL) -> (Data, URLResponse)? {
+        guard let folder else { return nil }
+        // Only the feed's own files are in the folder; the Corps, SWPA and every other site are out of reach.
+        let base = Config.feedBase.absoluteString
+        let data = url.absoluteString.hasPrefix(base) ? try? Data(contentsOf: folder.appendingPathComponent(String(url.absoluteString.dropFirst(base.count)))) : nil
+        return (data ?? Data(), HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    #if !os(watchOS)
+    private final class Server: URLProtocol {
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func startLoading() {
-            let url = request.url!, base = Config.feedBase.absoluteString
-            // Only the feed's own files are in the folder; the Corps, SWPA and every other site are out of reach.
-            let name = url.absoluteString.hasPrefix(base) ? String(url.absoluteString.dropFirst(base.count)) : nil
-            let data = name.flatMap { n in Self.folder.flatMap { try? Data(contentsOf: $0.appendingPathComponent(n)) } }
-            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: data ?? Data())
+            guard let (data, response) = SimulatedFeed.answer(request.url!) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)
         }
         override func stopLoading() {}
     }
+    #endif
 }
 #endif
