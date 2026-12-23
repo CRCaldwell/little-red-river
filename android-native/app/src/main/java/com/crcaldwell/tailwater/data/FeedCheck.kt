@@ -99,11 +99,12 @@ object FeedCheck {
     private fun JsonElement?.objects() = (this as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
     /** A checked copy of one river's feed file, or null when the file isn't for the river that was asked for. */
-    fun check(raw: JsonElement?, id: String? = null, name: String? = null): JsonObject? {
+    fun check(raw: JsonElement?, id: String? = null): JsonObject? {
         val f = raw as? JsonObject ?: return null
         val dam = f["dam"] as? JsonObject ?: return null
         if (id != null && dam["id"].str() != id) return null
-        if (name != null && dam["name"].let { it != null && it !is JsonNull && it.str() != name }) return null
+        // The dam and river names must not contradict the ID. A feed that leaves one out is still accepted.
+        for ((key, want) in IDENTITY[id].orEmpty()) if (dam[key].let { it != null && it !is JsonNull && it.str() != want }) return null
         val latest = time(f["generated_at"].str())?.plus(1, ChronoUnit.HOURS) ?: Instant.MAX // nothing can be measured after the feed was made
         val unitMw = above0(dam["unit_mw"])
         val hourly = f["hourly"] as? JsonObject
@@ -130,13 +131,19 @@ object FeedCheck {
     /** One river's feed file, checked. Throws when it isn't JSON or isn't that river. Damage in an optional part (flies,
      *  the forecast's summary) drops the optional parts, never the readings. */
     fun parse(text: String, id: String? = null): DamFeed {
-        val f = check(FeedRepository.json.parseToJsonElement(text), id, NAMES[id]) ?: error("The feed returned the wrong river.")
+        val f = check(FeedRepository.json.parseToJsonElement(text), id) ?: error("The feed returned the wrong river.")
         return runCatching { FeedRepository.json.decodeFromJsonElement(DamFeed.serializer(), f) }.getOrElse {
             val days = { k: String -> JsonArray(f[k].objects().map { d -> JsonObject(d.filterKeys { it in DAY }) }) }
             FeedRepository.json.decodeFromJsonElement(DamFeed.serializer(), JsonObject(f.filterKeys { it in CORE } + mapOf("schedule" to days("schedule"), "forecast" to days("forecast"))))
         }
     }
-    private val NAMES = mapOf("greers_ferry" to "Greers Ferry", "bull_shoals" to "Bull Shoals", "norfork" to "Norfork", "beaver" to "Beaver")
+    /** As in backend/dams.json. */
+    private val IDENTITY = mapOf(
+        "greers_ferry" to mapOf("name" to "Greers Ferry", "river" to "Little Red River"),
+        "bull_shoals" to mapOf("name" to "Bull Shoals", "river" to "White River"),
+        "norfork" to mapOf("name" to "Norfork", "river" to "North Fork River"),
+        "beaver" to mapOf("name" to "Beaver", "river" to "White River (Beaver tailwater)"),
+    )
 }
 
 enum class Reading { RUNNING, ZERO, UNKNOWN }

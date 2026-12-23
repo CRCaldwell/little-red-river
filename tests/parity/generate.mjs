@@ -11,7 +11,7 @@ const { feedCheck } = globalThis;
 const HOUR = 3600e3, iso = (t) => new Date(t).toISOString().replace('.000Z', 'Z');
 const cases = [];
 
-function add(name, feed, { now = NOW, want = { id: 'greers_ferry', name: 'Greers Ferry' } } = {}) {
+function add(name, feed, { now = NOW, want = { id: 'greers_ferry', name: 'Greers Ferry', river: 'Little Red River' } } = {}) {
   mock.timers.setTime(now);
   const raw = typeof feed === 'string' ? feed : JSON.stringify(feed);
   const f = gen.checkFeed(JSON.parse(raw), want);
@@ -29,7 +29,7 @@ function add(name, feed, { now = NOW, want = { id: 'greers_ferry', name: 'Greers
   }
   cases.push({ name, now: iso(now), id: want.id, damName: want.name, feed: raw, expect });
 }
-const river_ = { norfork: { id: 'norfork', name: 'Norfork' }, beaver: { id: 'beaver', name: 'Beaver' }, bull_shoals: { id: 'bull_shoals', name: 'Bull Shoals' } };
+const river_ = { norfork: { id: 'norfork', name: 'Norfork', river: 'North Fork River' }, beaver: { id: 'beaver', name: 'Beaver', river: 'White River (Beaver tailwater)' }, bull_shoals: { id: 'bull_shoals', name: 'Bull Shoals', river: 'White River' } };
 const at = (o, extra) => add(o.name, makeFeed({ dam: o.dam, ...o.feed }), { want: river_[o.dam], ...extra });
 const cur = (c, o = {}) => { const f = makeFeed(o); f.current = { ...f.current, ...c }; return f; };
 const NOON = '2026-12-22T11:00:00-06:00';
@@ -81,6 +81,8 @@ add('odds outside 0 to 1, bad date', makeFeed({ schedule: [{ date: 'soon', sched
 // S-02: another river's file
 add('wrong river', makeFeed({ dam: 'bull_shoals' }));
 { const f = makeFeed(); f.dam.name = 'Bull Shoals'; add('right id, wrong name', f); }
+{ const f = makeFeed(); f.dam.river = 'White River'; add('right id and name, wrong river', f); }
+{ const f = makeFeed(); delete f.dam.river; add('no river name', f); }
 add('no dam block', {});
 add('empty JSON', 'null');
 

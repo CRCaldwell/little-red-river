@@ -115,6 +115,15 @@ class SafetyScreens {
         shot("wrong_river_home")
     }
 
+    /** B2-AND-01: the ID and dam name are right, but the file says it is for another river. */
+    @Test fun aFileThatNamesAnotherRiverIsRefused() {
+        served["greers_ferry.json"] = case("right id and name, wrong river")
+        open()
+        sees("Generation status unknown")
+        never(*calm, "20 cfs", "455.2")
+        shot("wrong_river_name_home")
+    }
+
     @Test fun missingFileIsUnknown() {
         open()
         sees("Generation status unknown")
