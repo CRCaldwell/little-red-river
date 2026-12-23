@@ -74,7 +74,7 @@ test('B1-04 B: two units forecast without the summary fields still reads as two 
 });
 test('B1-04: some forecast hours missing is said, not called "no generation"', () => {
   const f = makeFeed({ schedule: [], forecast: week(() => ({ ...off(), likely_units: at(flat(0), 9, null), hourly_p: at(flat(0.05), 9, null) })) });
-  assert.match(next(f), /^Unknown · incomplete schedule or forecast for Today|^Unknown · incomplete/);
+  assert.match(next(f), /^Today: schedule unavailable; highest hourly forecast probability 5%/);
   assert.doesNotMatch(river.nowTab(f, 'greers_ferry').split('Next few days')[1] + schedule.forecastTab(f), /Likely no generation|Likely calm/);
 });
 
@@ -88,13 +88,13 @@ test('B1-05: one missing hour does not hide the generation that is scheduled', a
 });
 test('B1-05: a schedule with a hole and zeros elsewhere is incomplete, not "none planned"', async () => {
   const f = makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0) }, { date: day(1), scheduled_mw: at(flat(0), 3, null) }], forecast: week(off) });
-  assert.equal(next(f), 'Unknown · incomplete schedule or forecast for Tomorrow');
+  assert.equal(next(f), 'No generation scheduled today. Tomorrow: schedule incomplete; forecast generation probability 5%');
   assert.match((await show(f)).text('tomorrow'), /^Schedule incomplete/);
 });
 test('the forecast does not call hours calm, or a day quiet, when SWPA has generation scheduled then', async () => {
   const f = makeFeed({ schedule: [{ date: day(1), scheduled_mw: at(flat(0), 12, 48) }], forecast: week(off) });
   const t = await show(f);
-  assert.match(t.text('calm'), /Likely calm 1p–9p/);
+  assert.match(t.text('calm'), /No generation scheduled 1p–9p/);
   assert.match(river.nowTab(f, 'greers_ferry'), /Scheduled 1 unit, noon–1pm/);
   assert.match(schedule.forecastTab(f), /SWPA has generation scheduled this day/);
 });
@@ -179,27 +179,27 @@ test('B1-R01: forecast periods are kept apart too, on the Now and Generation tab
 test('B1-R02: hours with only a chance are never "off", and the chance is shown', () => {
   const f = makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: flat(0.4) })) });
   const now = river.nowTab(f, 'greers_ferry');
-  assert.equal((now.match(/(Today|Tomorrow) [^":]*: 40% chance of generation"/g) || []).length, 48);
+  assert.equal((now.match(/(Today|Tomorrow) [^":]*: no schedule, 40% chance of generation"/g) || []).length, 48);
   assert.doesNotMatch(now, /(Today|Tomorrow) [^":]*: off"/);
-  assert.match(now, /Only the odds are known for tomorrow: up to 40% in any hour/);
+  assert.match(now, /Tomorrow: schedule unavailable; forecast generation probability 90%/);
   assert.match(now, /Generation likely/);
-  assert.equal(next(f), 'Hours not known · 90% chance of generation Tomorrow');
+  assert.equal(next(f), 'Today: schedule unavailable; highest hourly forecast probability 40%. Highest day: 90% tomorrow');
 });
-test('B1-R02 controls: a scheduled zero is still "off", and a likely hour is still "likely"', () => {
-  assert.match(river.nowTab(makeFeed(), 'greers_ferry'), /Tomorrow noon: off"/);
+test('B1-R02 controls: a scheduled zero still says so, and a likely hour is still "likely"', () => {
+  assert.match(river.nowTab(makeFeed(), 'greers_ferry'), /Tomorrow noon: none scheduled"/);
   const f = makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: at(flat(0.1), 12, 0.8) })) });
   assert.match(river.nowTab(f, 'greers_ferry'), /Tomorrow noon: generation likely"/);
-  assert.equal(next(f), 'Tomorrow noon–1pm (80%)');
-  assert.match(river.nowTab(f, 'greers_ferry'), /Only the odds are known for tomorrow: up to 80% in any hour/); // B1-R04
+  assert.equal(next(f), 'Tomorrow noon–1pm (80%) · no confirmed schedule');
+  assert.match(river.nowTab(f, 'greers_ferry'), /Tomorrow: schedule unavailable; forecast generation probability 90%/); // B1-R04
 });
-test('B1-R04: the "up to" figure is the day\'s highest hourly chance; today it covers only the hours left', () => {
+test('B1-R04: an hour likelier than its day is always shown, named as an hour; today only the hours left count', () => {
   const mixed = (h, p) => makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, hourly_p: at(flat(0.1), h, p) })) });
   const now = (f) => river.nowTab(f, 'greers_ferry');
-  assert.match(now(mixed(20, 0.5)), /known for today: up to 50% in any remaining hour[\s\S]*known for tomorrow: up to 50% in any hour/);
-  assert.match(now(mixed(9, 0.83)), /known for today: up to 10% in any remaining hour[\s\S]*known for tomorrow: up to 83% in any hour/); // 9 AM has passed today
+  assert.match(now(mixed(20, 0.5)), /Today: schedule unavailable; highest hourly forecast probability 50%[\s\S]*Tomorrow: schedule unavailable; forecast generation probability 90%/);
+  assert.match(now(mixed(9, 0.83)), /Today: schedule unavailable; highest hourly forecast probability 10%[\s\S]*Tomorrow: schedule unavailable; forecast generation probability 90%/); // 9 AM has passed today
   // Units known for one hour only: that hour's chance still counts.
-  const part = makeFeed({ schedule: [], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: at(flat(0.1), 12, 0.7), likely_units: at(flat(null), 12, 1) }] });
-  assert.match(now(part), /known for tomorrow: up to 70% in any hour/);
+  const part = makeFeed({ schedule: [], forecast: [{ date: day(1), p_generate: 0.3, hourly_p: at(flat(0.1), 12, 0.7), likely_units: at(flat(null), 12, 1) }] });
+  assert.match(now(part), /Some hours of the schedule or forecast are missing for tomorrow|Tomorrow: schedule unavailable; forecast generation probability 30% \(highest hour 70%\)/);
 });
 
 test('B1-R03: the estimate is added to the "SWPA has generation scheduled" warning, not put in its place', () => {
@@ -209,4 +209,15 @@ test('B1-R03: the estimate is added to the "SWPA has generation scheduled" warni
   const alone = schedule.forecastTab(makeFeed({ schedule: [], forecast: fc }));
   assert.match(alone, /about 120 MWh expected/);
   assert.doesNotMatch(alone, /SWPA has generation scheduled/);
+});
+
+test('B2-AND-01: right ID and dam name but another river: refused, also by a page that only knows the ID', async () => {
+  const f = makeFeed(); f.dam.river = 'White River';
+  for (const want of [{ id: 'greers_ferry' }, { id: 'greers_ferry', name: 'Greers Ferry' }, { id: 'greers_ferry', name: 'Greers Ferry', river: 'Little Red River' }]) assert.equal(gen.checkFeed(f, want), null);
+  assert.equal((await show(f)).text('status'), 'Generation status unknown');
+  assert.ok(gen.checkFeed(makeFeed(), { id: 'greers_ferry' }));
+});
+test('the names the pages check are the ones the feed is made with', async () => {
+  const { dams } = JSON.parse((await import('node:fs')).readFileSync(new URL('../../backend/dams.json', import.meta.url)));
+  assert.deepEqual({ ...globalThis.feedCheck.RIVERS }, Object.fromEntries(dams.filter((d) => d.enabled).map((d) => [d.id, { name: d.name, river: d.river }])));
 });

@@ -56,7 +56,7 @@ test('control: a real observed zero says "No generation observed"', async () => 
   const t = await tv('?dam=greers_ferry', { greers_ferry: f });
   assert.equal(t.text('status'), 'No generation observed');
   assert.match(t.text('rel'), /^20 cfs/);
-  assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'None planned or likely in the next 7 days');
+  assert.equal(gen.windowSummary(gen.nextGeneration(f)), 'No generation scheduled through tomorrow. Thu, Dec 24: schedule unavailable; forecast generation probability 10%. Highest day: 20% Fri, Dec 25');
 });
 
 test('any positive generation is never "No generation observed" (TV used to ignore anything under 10 MWh)', async () => {
@@ -72,9 +72,9 @@ test('control: generating', async () => {
 
 test('partial coverage never claims nothing is planned', () => {
   const only = makeFeed({ forecast: [] }); // schedule covers today and tomorrow only
-  assert.match(gen.windowSummary(gen.nextGeneration(only)), /^Unknown · no schedule or forecast for Thu/);
+  assert.match(gen.windowSummary(gen.nextGeneration(only)), /^No generation scheduled through tomorrow\. Thu, Dec 24: schedule unavailable; forecast unavailable$/);
   const later = makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) }] });
-  assert.match(gen.windowSummary(gen.nextGeneration(later)), /likely 1 unit · no data for Today, Tomorrow$/);
+  assert.match(gen.windowSummary(gen.nextGeneration(later)), /likely 1 unit · no confirmed schedule · no data for Today, Tomorrow$/);
 });
 
 test('48-hour chart tells missing hours from zero hours', () => {

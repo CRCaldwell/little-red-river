@@ -272,12 +272,12 @@ async function liveStrip() {
   const cards = idx.dams.map((d, i) => {
     // A river that fails to load stays on the page as unknown; it is never dropped or filled from another river.
     const f = gen.checkFeed(feeds[i], d) || gen.checkFeed({ dam: d });
-    const c = f.current, rel = gen.releaseInfo(f), seen = gen.observedText(f), warn = gen.caution(f);
+    const c = f.current, rel = gen.releaseInfo(f), seen = gen.observedText(f), warn = gen.caution(f), old = gen.oldScheduleNote(f);
     const st = gen.genStatus(f);
     return `<a class="river st-${st}" href="/app/#/r/${encodeURIComponent(d.id)}/now"><h3>${esc(TITLE[d.id] || d.river)}</h3><p class="dam">${esc(SUB[d.id] || d.name + ' Dam')}</p>
       <span class="pill"><i></i>${esc(gen.statusText?.[st] || st)}${st === 'on' && c.units_equiv != null ? ` · ${num(c.units_equiv, 1)} units` : ''}</span>${seen ? `<p class="seen">${esc(seen)}</p>` : ''}${warn ? `<p class="unk">${esc(warn)}</p>` : ''}
       <div class="nums"><span>${rel.cfs == null ? 'Total release' : rel.sub ? 'Release, ' + rel.sub : 'Release'}<b>${rel.cfs == null ? 'unavailable' : num(rel.cfs) + ' cfs'}</b></span><span>Lake<b>${c.lake_ft == null ? 'unavailable' : num(c.lake_ft, 1) + ' ft'}</b></span></div>${rel.cfs == null && (c.turbine_cfs != null || c.spill_cfs != null || rel.last) ? `<p class="seen parts">${esc(rel.parts)}</p>` : ''}
-      <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p></a>`;
+      <p class="next">Next: ${esc(gen.windowSummary(gen.nextGeneration(f)))}</p>${old ? `<p class="unk">${esc(old)}</p>` : ''}</a>`;
   }).join('');
   if (!cards) return;
   document.getElementById('rivers').innerHTML = cards;

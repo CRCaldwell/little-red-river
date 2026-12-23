@@ -7,6 +7,11 @@
   var LATE_MIN = 180; // a reading more than 3 hours old is "delayed" (owner's decision, 12/22/2026)
   var HALF_UNIT = 0.5; // a "unit running" starts at half a unit, as in the Apple apps
 
+  // As in backend/dams.json (a test keeps the two the same).
+  var RIVERS = {
+    greers_ferry: { name: 'Greers Ferry', river: 'Little Red River' }, bull_shoals: { name: 'Bull Shoals', river: 'White River' },
+    norfork: { name: 'Norfork', river: 'North Fork River' }, beaver: { name: 'Beaver', river: 'White River (Beaver tailwater)' }
+  };
   var done = new WeakSet(); // feeds that already went through checkFeed()
 
   function num(v) { return typeof v === 'number' && isFinite(v); }
@@ -72,16 +77,24 @@
     });
     var out = [];
     if (newest === null) return out;
+    // An hour never says where its total came from. One that only repeats the turbine flow, with no spillway figure, is
+    // no proof of the total. Two rows for the same hour can each hold half of it, so this looks at the finished hour.
+    Object.keys(at).forEach(function (t) {
+      var v = at[t]; // [generation, turbine, spillway, total, lake, tailwater]
+      if (v[3] !== null && v[1] !== null && v[2] === null && Math.abs(v[3] - v[1]) <= 1) v[3] = null;
+    });
     for (var t = Math.max(oldest, newest - 45 * 24 * HOUR); t <= newest; t += HOUR) out.push([new Date(t).toISOString()].concat(at[t] || [null, null, null, null, null, null]));
     return out;
   }
 
   /**
    * A checked copy of one river's feed file, or null when the file isn't for the river that was asked for.
-   * `want` = {id, name, river} of the selected river; names that contradict it reject the file.
+   * `want` = {id, name, river} of the selected river; names that contradict it reject the file. A page that only knows
+   * the ID still has the names checked, from RIVERS.
    */
   function checkFeed(f, want) {
     if (!f || typeof f !== 'object' || !f.dam || typeof f.dam !== 'object') return null;
+    if (want) want = Object.assign({}, RIVERS[want.id], want);
     if (want) for (var k of ['id', 'name', 'river']) if (want[k] && (k === 'id' || f.dam[k] != null) && f.dam[k] !== want[k]) return null;
     if (done.has(f)) return f;
     var made = time(f.generated_at), latest = made === null ? Infinity : made + HOUR; // nothing can be measured after the feed was made
@@ -90,7 +103,10 @@
     out.current = cleanCurrent(f.current, out.dam.unit_mw, latest);
     out.schedule = list(f.schedule).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
       var mw = hours24(d.scheduled_mw, atLeast0);
-      return Object.assign({}, d, { scheduled_mw: mw, scheduled_mwh: known(mw) === 24 ? sum(mw) : null, actual_mwh: hours24(d.actual_mwh, atLeast0) });
+      // When SWPA's page was last read successfully. A feed from before R1 Batch 3 only says when this version was first seen.
+      // A check that is later than the feed itself never happened, so an earlier one counts instead.
+      var seen = [time(d.checked_at), time(d.fetched_at)].filter(function (t) { return t !== null && t <= (made === null ? Date.now() : made); });
+      return Object.assign({}, d, { checked: seen.length ? Math.max.apply(null, seen) : null, scheduled_mw: mw, scheduled_mwh: known(mw) === 24 ? sum(mw) : null, actual_mwh: hours24(d.actual_mwh, atLeast0) });
     });
     out.forecast = list(f.forecast).filter(function (d) { return d && dateOk(d.date); }).map(function (d) {
       return Object.assign({}, d, { p_generate: chance(d.p_generate), hourly_p: hours24(d.hourly_p, chance), likely_units: hours24(d.likely_units, atLeast0), expected_mwh: atLeast0(d.expected_mwh) });
@@ -152,38 +168,44 @@
   }
   var statusText = { on: 'Generating', low: 'Generating at low output', release: 'No generation observed', due: 'Scheduled to be running now', soon: 'Generation later today', off: 'No generation observed', delayed: 'Data delayed', unknown: 'Generation status unknown' };
 
+  /** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that
+   *  lies in this device's future proves nothing (5 minutes are allowed for a slow clock, as for readings). */
+  function verified(d, now) { return d.checked !== null && now - d.checked >= -5 * 60e3 && now - d.checked <= LATE_MIN * 60e3; }
+
   /**
    * One day as 24 hours, from a checked feed. Each hour: `on` (at least half a unit), `units` (null if unknown),
-   * `mw` and `sched` (true = SWPA's schedule), `na` (true = nobody has told us),
-   * `chance` (true = we only have the odds, `p`, for this hour: low odds are not "off").
+   * `mw` and `sched` (true = SWPA's schedule), `old` (true = that schedule was not rechecked in the last 3 hours),
+   * `na` (true = nobody has told us), `chance` (true = only our forecast covers this hour, and it doesn't expect a run:
+   * a forecast is never "off").
    * SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast,
    * but a forecast of "off" does not fill the hole: that hour stays unknown.
    */
   function dayHours(f, date, threshold) {
     var s = f.schedule.filter(function (d) { return d.date === date; })[0], fc = f.forecast.filter(function (d) { return d.date === date; })[0];
-    var posted = !!s && known(s.scheduled_mw) > 0, unit = f.dam.unit_mw, out = [];
+    var posted = !!s && known(s.scheduled_mw) > 0, unit = f.dam.unit_mw, out = [], old = posted && !verified(s, Date.now());
     for (var h = 0; h < 24; h++) {
       var mw = s ? s.scheduled_mw[h] : null, lu = fc ? fc.likely_units[h] : null, p = fc ? fc.hourly_p[h] : null;
       if (mw !== null) {
         // Without the size of one unit we can't tell a small run from a large one, so any output counts.
         var on = unit ? mw >= unit * HALF_UNIT : mw > 0;
-        out.push({ on: on, low: mw > 0 && !on, units: on ? (unit ? Math.max(1, Math.round(mw / unit)) : null) : 0, mw: mw, p: p, sched: true, na: false, chance: false });
+        out.push({ on: on, low: mw > 0 && !on, units: on ? (unit ? Math.max(1, Math.round(mw / unit)) : null) : 0, mw: mw, p: p, sched: true, old: old, na: false, chance: false });
       } else {
         var likely = lu !== null ? lu > 0 : p !== null && p >= (threshold || 0.5);
-        out.push({ on: likely, low: false, units: likely ? lu : 0, mw: null, p: p, sched: false, na: !likely && (posted || (lu === null && p === null)), chance: !likely && !posted && lu === null && p !== null });
+        out.push({ on: likely, low: false, units: likely ? lu : 0, mw: null, p: p, sched: false, old: false, na: !likely && (posted || (lu === null && p === null)), chance: !likely && !posted && (lu !== null || p !== null) });
       }
     }
     return out;
   }
 
-  /** Longest daylight run (5am to 8pm) that both the schedule and the forecast call quiet: [first hour, last hour], or null. */
+  /** Longest daylight run (5am to 8pm) with nothing on a verified SWPA schedule, where our forecast agrees:
+   *  [first hour, last hour], or null. A forecast alone never makes such a run. */
   function calmHours(f, date) {
     var fc = f.forecast.filter(function (d) { return d.date === date; })[0];
     if (!fc || known(fc.hourly_p) < 24) return null; // a missing hour is not a calm hour
     var best = null, start = null;
     dayHours(f, date).forEach(function (c, h) {
       if (h < 5 || h > 20) return;
-      if (c.p < 0.15 && !c.on && !c.low && !c.na && !(fc.likely_units[h] > 0)) {
+      if (c.sched && !c.old && c.mw === 0 && c.p < 0.15 && !(fc.likely_units[h] > 0)) {
         if (start === null) start = h;
         if (!best || h - start > best[1] - best[0]) best = [start, h];
       } else start = null;
@@ -191,5 +213,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);

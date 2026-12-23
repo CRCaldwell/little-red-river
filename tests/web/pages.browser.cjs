@@ -65,6 +65,10 @@ srv.listen(0, async () => {
     await c.close();
   };
   await Promise.all([switchRiver(true), switchRiver(false)]);
+  // B2-AND-01: right ID and dam name, but the file names another river. No page may show its readings.
+  const misnamed = { greers_ferry: (d) => ({ ...d, dam: { ...d.dam, river: 'White River' }, current: { ...d.current, release_cfs: 4321 } }), bull_shoals: (d) => d };
+  for (const [i, u] of ['/app/', '/app/#/r/greers_ferry/now', '/', '/display/?dam=greers_ferry'].entries())
+    { const t = await open('misnamed-' + i, u, i > 1 ? 1200 : 375, 900, misnamed); assert.doesNotMatch(t, /4,321/, u); assert.match(t, /cannot be verified|wrong river/, u); }
   // Every other tab of a river whose sections are all null still opens and says nothing reassuring.
   await Promise.all(['schedule', 'generation', 'data', 'lake'].map(async (t) => {
     const text = await open('tab-' + t, `/app/#/r/greers_ferry/${t}`, 375, 900, failures);
@@ -114,7 +118,7 @@ srv.listen(0, async () => {
     open('rereview-two-periods', '/app/#/r/bull_shoals/now', 375, 1700, rereview),
     open('rereview-warning', '/app/#/r/bull_shoals/generation', 375, 900, rereview),
   ]);
-  assert.match(rr[0], /Only the odds are known for tomorrow: up to 40%/); assert.match(rr[0], /90% chance of generation/);
+  assert.match(rr[0], /Tomorrow: schedule unavailable; forecast generation probability 90%/);
   assert.match(rr[2], /Scheduled 1 unit, 6am–8am, 4pm–8pm/);
   assert.match(rr[3], /SWPA has generation scheduled this day[\s\S]*about 120 MWh expected/);
   // R1 Batch 2: a delayed river, water without generation, a missing total and low output, on every page.
@@ -181,6 +185,54 @@ srv.listen(0, async () => {
   ]);
   for (const i of [0, 1]) assert.match(aged[i], /Data delayed · observed at/, 'left open ' + i);
   for (const i of [8, 9]) assert.match(m[i], /Total release unavailable\. Turbine 20 cfs · spillway unknown/, 'b2 ' + i); // B2-R02
-  console.log('all', out.length + bad.length + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  // R1 Batch 3. S-07: SWPA last answered yesterday, with a run later today. S-08: tomorrow has no schedule, a 20.4% chance and no hours.
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), plus = (n) => new Date(Date.parse(today + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const hourNow = +now.toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' });
+  const later = Array(24).fill(0).map((v, h) => (h === Math.min(23, hourNow + 1) ? 48 : 0)), zeros = Array(24).fill(0), stamp = new Date(now.getTime() - 24 * 3600e3).toISOString();
+  const quiet = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: plus(n), p_generate: 0.204, hourly_p: Array(24).fill(0.03), likely_units: zeros }));
+  const good = (mw, checked_at) => (d) => cur({ ...d, forecast: quiet, schedule: [{ date: today, scheduled_mw: mw, actual_mwh: [], fetched_at: stamp, checked_at }] }, { hour_start: iso(2), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: 0, release_cfs: 20 });
+  const made = greers.generated_at; // a check can't be later than the feed that reports it
+  const b3 = { greers_ferry: good(later, stamp), bull_shoals: good(zeros, made) };
+  const warning = { features: [{ properties: { event: 'Flood Warning', headline: 'TEST: simulated flood warning', description: 'Simulated.', ends: new Date(now.getTime() + 864e5).toISOString() } }] };
+  const nws = (f) => (p) => p.route('https://api.weather.gov/**', f).then(() => p.click('#refresh')).then(() => p.waitForTimeout(500));
+  const s3 = await Promise.all([
+    open('b3-home', '/app/', 375, 1100, b3), open('b3-landing', '/', 1200, 1500, b3),
+    open('b3-old-now', '/app/#/r/greers_ferry/now', 375, 1100, b3), open('b3-old-schedule', '/app/#/r/greers_ferry/schedule', 375, 900, b3), open('b3-old-tv', '/display/?dam=greers_ferry', 1280, 720, b3),
+    open('b3-odds-now', '/app/#/r/bull_shoals/now', 375, 1700, b3, nws((r) => r.fulfill({ json: { features: [] } }))), open('b3-odds-generation', '/app/#/r/bull_shoals/generation', 375, 900, b3), open('b3-odds-tv', '/display/?dam=bull_shoals', 1280, 720, b3),
+    open('b3-checked-schedule', '/app/#/r/bull_shoals/schedule', 375, 900, b3),
+    open('b3-alert', '/app/#/r/bull_shoals/now', 375, 900, b3, nws((r) => r.fulfill({ json: warning }))),
+    open('b3-alert-saved', '/app/#/r/bull_shoals/now', 375, 900, b3, async (p) => { await nws((r) => r.fulfill({ json: warning }))(p); await nws((r) => r.fulfill({ status: 503 }))(p); }),
+  ]);
+  for (const i of [0, 1, 2, 3, 4]) { assert.match(s3[i], /Previously published schedule — verification unavailable/, 'b3 ' + i); assert.match(s3[i], /Last verified: /, 'b3 ' + i); }
+  for (const i of [0, 1, 5, 6]) assert.match(s3[i], /Tomorrow: schedule unavailable; forecast generation probability 20%/, 'b3 ' + i);
+  assert.match(s3[7], /Schedule unavailable; forecast generation probability 20%/); assert.match(s3[8], /Checked with SWPA: /);
+  for (const [i, t] of s3.entries()) assert.doesNotMatch(t, /none planned|nothing planned|likely calm|likely no generation|safe window/i, 'b3 ' + i);
+  assert.match(s3[2], /Weather alerts unavailable\./); assert.doesNotMatch(s3[2], /No active warnings/);
+  assert.match(s3[5], /No active warnings reported\./); assert.match(s3[9], /Flood Warning/); assert.doesNotMatch(s3[9], /unavailable\. There|not currently verified/);
+  assert.match(s3[10], /Weather alerts unavailable\.[\s\S]*Flood Warning[\s\S]*not currently verified/);
+  // An open page whose schedule passes 3 hours since its last check says so within a minute, without a reload.
+  const ageing = { bull_shoals: (d) => d, greers_ferry: good(zeros, new Date(now.getTime() - 179.5 * 60e3).toISOString()) };
+  for (const t of ['now', 'schedule']) await open('b3-ageing-' + t, '/app/#/r/greers_ferry/' + t, 375, 900, ageing, async (p) => {
+    const text = () => p.evaluate(() => document.body.innerText);
+    assert.doesNotMatch(await text(), /verification unavailable/, t);
+    await p.clock.fastForward('02:00'); await p.waitForTimeout(400);
+    assert.match(await text(), /Previously published schedule — verification unavailable/, t);
+  });
+  // S-01 in the charts: today's 4 AM to 6 AM, and six hours of yesterday, have no reading; the hours around them are zeros and a run.
+  const spotty = { bull_shoals: (d) => d, greers_ferry: (d) => {
+    const f = good(later, made)(d), t0 = Math.floor(now / 3600e3) * 3600e3;
+    const run = (h) => (h === 7 ? 96 : 0);
+    f.schedule[0].scheduled_mw = Array(24).fill(0).map((v, h) => (h === 7 || h === 6 ? 96 : h === 20 ? null : 0));
+    f.schedule[0].actual_mwh = Array(24).fill(0).map((v, h) => (h >= hourNow || [4, 5, 6].includes(h) ? null : run(h)));
+    f.hourly = { rows: Array.from({ length: 96 }, (_, i) => [new Date(t0 - (97 - i) * 3600e3).toISOString(), i >= 50 && i < 56 ? null : i % 24 === 9 ? 96 : 0, null, null, null, 455, 266]) };
+    return f;
+  } };
+  const gaps = await Promise.all([
+    open('gaps-schedule', '/app/#/r/greers_ferry/schedule', 375, 1100, spotty), open('gaps-lake', '/app/#/r/greers_ferry/lake', 375, 1100, spotty),
+    open('gaps-schedule-wide', '/app/#/r/greers_ferry/schedule', 1200, 1100, spotty), open('gaps-tv', '/display/?dam=greers_ferry', 1280, 720, spotty),
+  ]);
+  for (const i of [0, 2]) { assert.match(gaps[i], /3 hours have no metered reading \(narrow grey bars\)\. That does not mean zero\./); assert.match(gaps[i], /1 hour is missing from this schedule/); }
+  assert.match(gaps[1], /6 hours are missing a generation reading \(shown grey\): .*That does not mean zero\./);
+  console.log('all', gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });
