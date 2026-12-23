@@ -87,3 +87,10 @@ def test_summary_gives_the_white_river_minimum_lengths():
 def test_unsettled_minimums_and_dates_say_so():
     assert "release cutthroats under 16 inches and brooks under 14" in section(load("spring_river"), "Spring River trout")["notes"]
     assert "names only brown trout" in section(load("bull_shoals"), "Seasonal Brown")["notes"]
+
+
+@pytest.mark.parametrize("river,name", [("bull_shoals", "Dam to Norfork Access"), ("norfork", "Norfork Tailwater")])
+def test_only_rainbows_may_be_kept_where_the_code_says_so(river, name):
+    d = load(river)
+    assert any(r.startswith("All other trout species must be immediately released") for r in section(d, name)["rules"])
+    assert "all other trout species" in d["summary"]
