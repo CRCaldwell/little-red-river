@@ -90,6 +90,7 @@ import com.crcaldwell.tailwater.ui.UnknownText
 import com.crcaldwell.tailwater.data.hours
 import com.crcaldwell.tailwater.data.o
 import com.crcaldwell.tailwater.data.objs
+import com.crcaldwell.tailwater.data.outlookDays
 import com.crcaldwell.tailwater.data.pct
 import com.crcaldwell.tailwater.data.rain
 import com.crcaldwell.tailwater.data.s
@@ -346,8 +347,10 @@ fun GenerationTab(f: DamFeed) {
             Text("Generation outlook · next 7 days", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp)
             NoteText("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
         }
-        if (f.forecast.isEmpty()) Text("Forecast unavailable right now.", color = Tw.mut)
-        f.forecast.forEach { DayCard(f, it, rain[it.date]) }
+        ForecastNote(f.generatedAt)
+        val days = f.outlookDays()
+        if (days.isEmpty()) Text("Forecast unavailable right now.", color = Tw.mut)
+        days.forEach { DayCard(f, it, rain[it.date]) }
         if (corps.isNotEmpty()) CorpsCard(corps)
         if (bt != null) AccuracyCard(bt, meta.s("trained_through") ?: bt.s("trained_through") ?: "")
     }

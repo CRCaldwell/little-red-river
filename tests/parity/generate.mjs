@@ -136,6 +136,13 @@ add('levels from this device\'s future', makeFeed(), { now: NOW - 130 * 60e3 });
 add('levels that nothing dates', { ...makeFeed(), hourly: undefined });
 add('generation time unknown, levels known', cur({ hour_start: null }));
 add('reading time without a time zone', cur({ hour_start: '2026-12-22T15:00:00' }));
+// The forecast's own age: by when the feed was made, whatever the readings say.
+const madeAt = (t, o) => { const f = makeFeed(o); if (t) f.generated_at = t; else delete f.generated_at; return f; };
+const noSchedule = { schedule: [], forecast: ahead({ p_generate: 0.8, likely_units: flat(0).map((v, h) => (h === 19 ? 1 : 0)) }) };
+add('forecast made 4 hours ago', madeAt('2026-12-22T19:00:00Z', noSchedule));
+add('forecast made 24 hours ago', madeAt('2026-12-21T23:00:00Z', noSchedule));
+add('forecast made 25 hours ago', madeAt('2026-12-21T22:00:00Z', noSchedule));
+add('forecast that nothing dates', madeAt(null, noSchedule));
 // S-02: another river's file
 add('wrong river', makeFeed({ dam: 'bull_shoals' }));
 { const f = makeFeed(); f.dam.name = 'Bull Shoals'; add('right id, wrong name', f); }

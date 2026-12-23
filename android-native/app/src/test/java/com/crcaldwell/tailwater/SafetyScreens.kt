@@ -18,6 +18,8 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import com.crcaldwell.tailwater.data.Alerts
 import com.crcaldwell.tailwater.data.observed
+import com.crcaldwell.tailwater.data.outlookDays
 import com.crcaldwell.tailwater.data.SAFETY
 import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
 import com.crcaldwell.tailwater.ui.SAVED
@@ -694,6 +697,26 @@ class SafetyScreens {
         sees("Right now"); sees("Coming hour"); compose.onAllNodesWithText("Data delayed · forecast from noon", substring = true).assertCountEquals(3)
         shot("forecast_old")
         for (made in listOf(25L, null)) { shown = wx(1, made); sees("50°"); sees("Forecast unavailable"); never("Coming hour", "Tonight", "Data delayed") }
+    }
+
+    /** Our generation and rain forecast has an age of its own: when the feed was made. Days that are over are gone. */
+    @Test fun theGenerationForecastSaysHowOldItIs() {
+        val day = { d: String -> "{\"date\":\"$d\",\"p_generate\":0.8,\"likely_units\":[${(0..23).joinToString(",") { if (it == 19) "1" else "0" }}],\"p_on\":[${(0..23).joinToString(",") { "0.1" }}]}" }
+        val dates = listOf("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24")
+        fun feed(hours: Long?) = edit(case("forecast made 4 hours ago")) {
+            it["forecast"] = json(dates.map(day).toString())
+            it["rain_forecast"] = json(dates.map { d -> "{\"date\":\"$d\",\"pop\":70,\"rain_in\":0.5}" }.toString())
+            it["usace_release_forecast"] = json(dates.map { d -> "{\"date\":\"$d\",\"release_cfs\":4321,\"approx_unit_hours\":5}" }.toString())
+            if (hours == null) it.remove("generated_at") else it["generated_at"] = json("\"${now.minusSeconds(hours * 3600)}\"")
+        }.let { FeedCheck.parse(it, "greers_ferry") }
+        var shown by androidx.compose.runtime.mutableStateOf(feed(1))
+        compose.setContent { TailwatersTheme { Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) { com.crcaldwell.tailwater.ui.tabs.GenerationTab(shown) } } }
+        fun has(t: String) = compose.onAllNodes(hasText(t, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(has("70%")); assertTrue(has("4,321")); assertTrue(!has("Dec 21")); assertTrue(!has("Data delayed · forecast"))
+        shown = feed(5); compose.waitForIdle()
+        assertTrue(has("Data delayed · forecast from noon")); assertTrue(has("70%"))
+        shot("generation_forecast_old")
+        for (h in listOf(25L, null)) { shown = feed(h); compose.waitForIdle(); assertTrue(!has("70%") && !has("4,321") && !has("forecast from")); assertTrue(shown.outlookDays().isEmpty()) }
     }
 
     /** Two loads overlap (the timer and the refresh button): the one that started first and ends last does not change the screen. */

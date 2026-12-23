@@ -47,7 +47,22 @@ object FeedWhole {
         }
     }
 
-    /** The river a file of fishing rules is for. */
+    /** Whether a file is for the river or gauge in its name. One that isn't, or that isn't an object, is no answer at all. */
+    fun ours(path: String, e: JsonElement?): Boolean {
+        val f = e as? JsonObject ?: return false
+        val id = path.substringAfterLast('/').removeSuffix(".json")
+        return when (path.substringBefore('/', "")) {
+            "" -> when { id in DAMS -> fishingId(f) == id; id.endsWith("_history") -> f.text("dam") == id.removeSuffix("_history"); else -> true }
+            "maps" -> f.text("id") == id
+            "gauges" -> f.text("site") == id
+            "fishing" -> fishingId(f) == id
+            "guides" -> f.text("dam_id") == id
+            "local", "hatches", "water_temp" -> f.text("river") == id
+            else -> true
+        }
+    }
+
+    /** The river a file of readings or fishing rules is for. */
     fun fishingId(f: JsonObject): String? = ((f["dam"] ?: f["water"]) as? JsonObject)?.text("id")
 
     private fun JsonElement?.num(): Double? =

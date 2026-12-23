@@ -19,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -162,6 +163,33 @@ class NewestFileTest {
         assertEquals(whole["water"], f["water"]); assertNull(f["regulations"])
         next = json("feed/fishing/spring_river.json").toString()
         assertNull("another river's file", FeedRepository(java.io.File(cache, "b"), { next }).jsonFile("fishing/ouachita.json"))
+    }
+
+    /** Nothing whole is saved, so the damaged file on screen is the newest there is: an older damaged one or a lost network keeps it. */
+    @Test fun aDamagedFileOnScreenIsNotReplacedByAnOlderOne() = runBlocking {
+        val whole = json("feed/fishing/ouachita.json")
+        val rules = JsonObject(whole.getValue("regulations").jsonObject - "sections")
+        fun damaged(minute: Int) = JsonObject(whole + mapOf("regulations" to rules, "generated_at" to JsonPrimitive("2026-12-22T22:$minute:00+00:00"))).toString()
+        var next: String? = damaged(50)
+        val repo = FeedRepository(File(cache, "c"), { next ?: throw java.io.IOException("offline") })
+        suspend fun made() = repo.jsonFile("fishing/ouachita.json")!!.let { assertNull(it.value["regulations"]); (it.value.getValue("generated_at") as JsonPrimitive).content.substring(14, 16) to it.offline }
+        assertEquals("50" to false, made())
+        for (n in listOf(damaged(40), "<html>", null, json("feed/fishing/spring_river.json").toString())) { next = n; assertEquals("50" to true, made()) }
+        next = damaged(55)
+        assertEquals("55" to false, made())
+    }
+
+    /** A file for another river or gauge is no answer, whatever kind it is. */
+    @Test fun anotherRiversFileIsNoAnswer() {
+        val good = mapOf("greers_ferry.json" to "{'dam':{'id':'greers_ferry'}}", "greers_ferry_history.json" to "{'dam':'greers_ferry'}", "maps/ouachita.json" to "{'id':'ouachita'}", "gauges/07076000.json" to "{'site':'07076000'}",
+            "fishing/greers_ferry.json" to "{'dam':{'id':'greers_ferry'}}", "fishing/ouachita.json" to "{'water':{'id':'ouachita'}}", "guides/norfork.json" to "{'dam_id':'norfork'}",
+            "local/norfork.json" to "{'river':'norfork'}", "hatches/norfork.json" to "{'river':'norfork'}", "water_temp/norfork.json" to "{'river':'norfork'}")
+        fun ours(path: String, t: String) = FeedWhole.ours(path, Json.parseToJsonElement(t.replace('\'', '"')))
+        for ((path, t) in good) {
+            assertTrue(path, ours(path, t))
+            for (bad in listOf(t.replace(Regex(":'(greers_ferry|ouachita|norfork|07076000)'"), ":'beaver'"), "{}", "null", "[]")) assertFalse("$path $bad", ours(path, bad))
+        }
+        assertTrue(ours("index.json", "{'dams':[]}")); assertFalse(ours("index.json", "null"))
     }
 
     /** The collector says how many areas and closures it wrote, so losing one of several shows. */

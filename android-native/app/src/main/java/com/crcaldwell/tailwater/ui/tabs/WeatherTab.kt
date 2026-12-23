@@ -208,6 +208,14 @@ fun wxIcon(t0: String, day: Boolean): ImageVector {
 }
 private fun wxTint(i: ImageVector) = when (i) { Icons.Outlined.WbSunny -> Tw.soon; Icons.Outlined.FilterDrama -> Tw.soon; Icons.Outlined.Umbrella, Icons.Outlined.Thunderstorm -> Tw.min; else -> Tw.ink }
 
+/** Stands on every forecast whose file is more than 3 hours old. */
+@Composable
+fun ForecastNote(made: String?) {
+    com.crcaldwell.tailwater.ui.LocalTick.current
+    val text = com.crcaldwell.tailwater.data.forecastAge(made).text
+    if (text.isNotEmpty()) Text(text, fontSize = 13.sp, color = Tw.warnInk, modifier = Modifier.padding(bottom = 8.dp))
+}
+
 @Composable
 fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
     // A saved report can be hours or days old, so everything here is judged by the clock: an observation more than 3 hours old says
@@ -218,7 +226,7 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
     val seen = seenAt?.let { gaugeSeen(it.epochSecond) }
     val age = com.crcaldwell.tailwater.data.forecastAge(w.generatedAt)
     val hourly = if (age.gone) emptyList() else w.hourly.ahead(1)
-    val old: @Composable () -> Unit = { if (!age.gone && age.text.isNotEmpty()) Text(age.text, fontSize = 13.sp, color = Tw.warnInk, modifier = Modifier.padding(bottom = 8.dp)) }
+    val old: @Composable () -> Unit = { ForecastNote(w.generatedAt) }
     val ctx = LocalContext.current
     val t = c2f(o?.temperature?.value)
     val ws = o?.windSpeed?.value?.div(1.609)

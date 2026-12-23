@@ -48,7 +48,7 @@ class ParityTest {
         assertEquals("today", cells(e.getValue("today")), cells(f.dayHours(today)))
         assertEquals("tomorrow", cells(e.getValue("tomorrow")), cells(f.dayHours(today.plusDays(1))))
         assertEquals("calm", e.getValue("calm").jsonArray.map { (it as? JsonArray)?.map { h -> h.jsonPrimitive.int } }, listOf(0L, 1L).map { n -> f.calmHours(today.plusDays(n))?.toList() })
-        assertEquals(e.getValue("outlook").jsonArray.map { it.jsonPrimitive.content }, f.forecast.take(4).map { f.outlookLine(it) })
+        assertEquals(e.getValue("outlook").jsonArray.map { it.jsonPrimitive.content }, f.outlookDays().take(4).map { f.outlookLine(it) })
         fun list(k: String) = e.getValue(k).jsonArray.map { it.jsonPrimitive.contentOrNull }
         assertEquals(list("gaps"), listOf(0L, 1L).map { f.dayGap(today.plusDays(it)) })
         assertEquals(list("check"), listOf(0L, 1L).map { f.scheduleCheck(today.plusDays(it))?.text })

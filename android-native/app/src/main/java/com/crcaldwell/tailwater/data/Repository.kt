@@ -91,10 +91,10 @@ class FeedRepository(
         val strict = path.startsWith("maps/") || path.startsWith("fishing/")
         fun json(t: String) = runCatching { parse(t) }.getOrNull()
         fun complete(t: String) = !strict || json(t)?.let { FeedWhole.complete(path, it, rivers) } == true
-        /** The copy to use when an answer brings nothing better. */
-        fun saved(): Read<T>? = runCatching { (turn.unsaved ?: f.readText()).takeIf(::complete)?.let { Read(read(it), true) } }.getOrNull()
         /** What a damaged answer can still show. Of incomplete fishing rules, only the rest of the file. */
-        fun rest(t: String): String? = if (complete(t)) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") && FeedWhole.fishingId(it) == f.name.removePrefix("fishing_").removeSuffix(".json") }?.let { JsonObject(it - "regulations").toString() }
+        fun rest(t: String): String? = if (complete(t)) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") }?.let { JsonObject(it - "regulations").toString() }
+        /** The copy to use when an answer brings nothing better. */
+        fun saved(): Read<T>? = runCatching { (turn.unsaved?.let(::rest) ?: f.readText().takeIf(::complete))?.let { Read(read(it), true) } }.getOrNull()
         if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
         val before = turn.saves
         /** The saved copy, for when this request brought nothing better. It is marked as such, unless another request saved it
@@ -102,6 +102,7 @@ class FeedRepository(
         fun keep(): Read<T>? { if (turn.saves == before) failed(f); return saved()?.copy(offline = mark(f).exists()) }
         try {
             val t = fetcher(BASE + path)
+            if (!FeedWhole.ours(path, json(t))) error("not the file asked for")
             val good = runCatching { parse(t).takeIf { FeedWhole.check(path, it, rivers) } }.getOrNull()
             // The app and the widget can ask for the same file at once. From reading the saved copy to replacing it, one goes at a time.
             synchronized(turn) {
@@ -117,7 +118,7 @@ class FeedRepository(
                     val shown = turn.unsaved
                     val none = held == null || (shown != null && !FeedWhole.check(path, held, rivers))
                     val part = if (good == null && none && FeedCheck.notOlder(json(t), held)) rest(t) else null
-                    if (part != null) Read(read(part), false).also { if (complete(t)) turn.unsaved = t } else keep() ?: error("incomplete file")
+                    if (part != null) Read(read(part), false).also { turn.unsaved = t } else keep() ?: error("incomplete file")
                 }
             }
         } catch (e: Exception) {

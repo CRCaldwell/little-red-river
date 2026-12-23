@@ -38,7 +38,7 @@ data class NextGen(
 )
 
 fun DamFeed.scheduleFor(date: LocalDate): ScheduleDay? = schedule.firstOrNull { it.date == date.toString() }
-fun DamFeed.forecastFor(date: LocalDate): ForecastDay? = forecast.firstOrNull { it.date == date.toString() }
+fun DamFeed.forecastFor(date: LocalDate): ForecastDay? = outlook().firstOrNull { it.date == date.toString() }
 
 /** Next stretch of generation: SWPA's schedule when posted, otherwise our forecast (web: nextGeneration). */
 fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
@@ -196,12 +196,19 @@ fun DamFeed.levels(): Levels {
     )
 }
 
-/** How old a weather forecast is, by when its report was made. After 3 hours it says so; after a day it is [gone]: not shown any more. */
-data class ForecastAge(val gone: Boolean, val text: String)
+/** How old a forecast is, by when its file was made. After 3 hours it is [late] and says so; after a day, or when nothing says how
+ *  old it is, it is [gone]: not shown any more. */
+data class ForecastAge(val gone: Boolean, val text: String) { val late get() = gone || text.isNotEmpty() }
 fun forecastAge(made: String?): ForecastAge {
     val t = FeedCheck.time(made) ?: return ForecastAge(true, "")
-    return ForecastAge(t.plusSeconds(86_400) < Clock.now(), if (FeedCheck.gaugeLate(t)) "Data delayed · forecast from ${clock(t)}" else "")
+    val gone = t.plusSeconds(86_400) < Clock.now()
+    return ForecastAge(gone, if (!gone && FeedCheck.gaugeLate(t)) "Data delayed · forecast from ${clock(t)}" else "")
 }
+
+/** Our generation forecast, as long as it may still be used. */
+fun DamFeed.outlook(): List<ForecastDay> = if (forecastAge(generatedAt).gone) emptyList() else forecast
+/** Its days that are not over. */
+fun DamFeed.outlookDays(): List<ForecastDay> = outlook().filter { it.date >= Clock.today().toString() }
 
 /** The hours or days of a forecast that aren't over yet. A saved forecast can be old. The next entry's start is one's end; the last lasts [hours]. */
 fun List<Period>.ahead(hours: Long): List<Period> = filterIndexed { i, p ->
@@ -377,7 +384,9 @@ fun ago(iso: String?): String {
 }
 
 fun DamFeed.usace(): List<UsaceDay> = runCatching { FeedRepository.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(UsaceDay.serializer()), usaceReleaseForecast!!) }.getOrDefault(emptyList())
+    .filter { !forecastAge(generatedAt).gone && it.date >= Clock.today().toString() }
 fun DamFeed.rain(): List<RainDay> = runCatching { FeedRepository.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(RainDay.serializer()), rainForecast!!) }.getOrDefault(emptyList())
+    .filter { !forecastAge(generatedAt).gone && it.date >= Clock.today().toString() }
 fun DamFeed.meta(): ForecastMeta = runCatching { FeedRepository.json.decodeFromJsonElement(ForecastMeta.serializer(), forecastMeta!!) }.getOrDefault(ForecastMeta())
 
 fun timeLabel(iso: String?): String {
