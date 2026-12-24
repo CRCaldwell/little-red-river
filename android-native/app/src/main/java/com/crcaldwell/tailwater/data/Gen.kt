@@ -32,10 +32,18 @@ data class OpenDay(val date: LocalDate, val why: String, val odds: Odds?)
 /** The next stretch of generation, or why there is none to name. [noData] = days ahead nobody has told us about;
  *  [partial] = days with some hours missing; [open] = days without a complete, verified schedule (a forecast never closes
  *  such a day); [low] = the first day with only low output scheduled. */
+/** The day and the hour (1-24) a run stops. */
+data class RunEnd(val date: LocalDate, val hour: Int)
+
+/** Where a run that is still on at midnight ends (web: pastMidnight). [last] = null when it stops the same day. [more] = the
+ *  schedule itself stops there, so nobody has said whether the water does. [most] = the most units after midnight. */
+data class PastMidnight(val last: RunEnd? = null, val more: Boolean = false, val most: Int = 0, val old: Boolean = false)
+
 data class NextGen(
     val date: LocalDate? = null, val start: Int = 0, val end: Int = 0, val scheduled: Boolean = false, val old: Boolean = false,
     val units: Int? = null, val p: Double? = null, val from: String = "", val low: LocalDate? = null,
     val noData: List<LocalDate> = emptyList(), val partial: List<LocalDate> = emptyList(), val open: List<OpenDay> = emptyList(),
+    val later: PastMidnight = PastMidnight(),
 )
 
 fun DamFeed.scheduleFor(date: LocalDate): ScheduleDay? = schedule.firstOrNull { it.date == date.toString() }
@@ -61,12 +69,26 @@ fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
             var e: Int = s
             while (e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled) e++
             val run = cells.subList(s, e + 1)
-            return NextGen(date, s, e, run[0].scheduled, run[0].old, units = run.maxOf { it.units ?: 0 }.takeIf { it > 0 },
-                p = if (run[0].scheduled) null else run.mapNotNull { it.p }.maxOrNull(), from = forecastAge(generatedAt).from, noData = noData, partial = partial, open = open)
+            val later = pastMidnight(date, e, run[0].scheduled, threshold)
+            return NextGen(date, s, e, run[0].scheduled, run[0].old || later.old, units = run.maxOf { it.units ?: 0 }.takeIf { it > 0 },
+                p = if (run[0].scheduled) null else run.mapNotNull { it.p }.maxOrNull(), from = forecastAge(generatedAt).from, noData = noData, partial = partial, open = open, later = later)
         }
         if (ahead.any { !it.scheduled || it.old }) open += OpenDay(date, scheduleGap(ahead), dayOdds(date, first))
     }
     return NextGen(low = low, noData = noData, partial = partial, open = open)
+}
+
+private fun DamFeed.pastMidnight(day: LocalDate, end: Int, scheduled: Boolean, threshold: Double): PastMidnight {
+    var out = PastMidnight()
+    if (end != 23) return out
+    var date = day.plusDays(1)
+    while (true) {
+        val cells = dayHours(date, threshold)
+        val on = cells.takeWhile { it.on && it.scheduled == scheduled }
+        if (on.isNotEmpty()) out = out.copy(last = RunEnd(date, on.size), most = maxOf(out.most, on.maxOf { it.units ?: 0 }), old = out.old || on.any { it.old })
+        if (on.size < cells.size) return out.copy(more = scheduled && !cells[on.size].scheduled)
+        date = date.plusDays(1)
+    }
 }
 
 private fun scheduleGap(cells: List<HourCell>) =
@@ -137,12 +159,12 @@ private fun units(n: Int) = "$n unit${if (n == 1) "" else "s"}"
 /** Text for nextGeneration(). "No generation scheduled" only covers days with a complete, verified SWPA schedule. */
 fun windowSummary(w: NextGen): String {
     val days = { a: List<LocalDate> -> a.joinToString(", ") { dayLabel(it) } }
+    val mid = { d: LocalDate -> dayLabel(d).replaceFirst(Regex("^To"), "to") } // "today", "tomorrow" inside a sentence
     val today = Clock.today()
     if (w.date == null) {
         if (w.noData.size == 7) return "Schedule unavailable · forecast unavailable"
         val none = { d: LocalDate -> if (w.low != null && w.low <= d) "Only low output (under half a unit) scheduled" else "No generation scheduled" }
         val gap = w.open.firstOrNull() ?: return "${none(today.plusDays(6))} in the next 7 days"
-        val mid = { d: LocalDate -> dayLabel(d).replaceFirst(Regex("^To"), "to") } // "today", "tomorrow" inside a sentence
         val last = gap.date.minusDays(1)
         val top = w.open.maxBy { it.odds?.p ?: 0.0 } // the first of the likeliest
         val p = top.odds?.p ?: 0.0
@@ -152,13 +174,17 @@ fun windowSummary(w: NextGen): String {
             if (w.low != null && w.low >= gap.date) ". Low output scheduled ${mid(w.low)}" else ""
     }
     val running = w.scheduled && w.date == today && w.start <= Clock.hour()
-    val base = if (running) "Scheduled until ${hourLabel(w.end + 1)}" else "${dayLabel(w.date)} ${hourLabel(w.start)}–${hourLabel(w.end + 1)}"
+    // "3am", "tomorrow 3am", "Sat, Dec 26 12am": a run can go on past midnight. A full day ends at 12am of the next one.
+    val to = w.later.last?.let { if (it.hour == 24) RunEnd(it.date.plusDays(1), 0) else it }
+    val stop = if (to == null) hourLabel(w.end + 1) else "${mid(to.date)} ${hourLabel(to.hour)}"
+    val base = if (running) "Scheduled until ${if (w.later.more) "at least " else ""}$stop" else "${dayLabel(w.date)} ${hourLabel(w.start)}–$stop${if (w.later.more) " or later" else ""}"
+    val unitText = w.units?.let { (if (w.later.most > it) "up to " else "") + units(maxOf(it, w.later.most)) }
     val gap = (if (w.noData.isNotEmpty()) " · no data for ${days(w.noData)}" else "") + (if (w.partial.isNotEmpty()) " · some hours missing for ${days(w.partial)}" else "")
     if (w.scheduled) {
         val unsure = w.open.map { it.date } - w.noData.toSet() - w.partial.toSet()
-        return base + (w.units?.let { " · ${units(it)}" } ?: "") + (if (w.old) " · schedule not verified" else if (unsure.isNotEmpty()) " · no confirmed schedule for ${days(unsure)}" else "") + gap
+        return base + (unitText?.let { " · $it" } ?: "") + (if (w.old) " · schedule not verified" else if (unsure.isNotEmpty()) " · no confirmed schedule for ${days(unsure)}" else "") + gap
     }
-    return base + (w.units?.let { " · likely ${units(it)}" } ?: w.p?.let { " (${pct(it)})" } ?: "") + " · no confirmed schedule" + (if (w.from.isEmpty()) "" else " · delayed forecast from ${w.from}") + gap
+    return base + (unitText?.let { " · likely $it" } ?: w.p?.let { " (${pct(it)})" } ?: "") + " · no confirmed schedule" + (if (w.from.isEmpty()) "" else " · delayed forecast from ${w.from}") + gap
 }
 
 /** Stands beside flow and generation in every state (R1 W-02). */

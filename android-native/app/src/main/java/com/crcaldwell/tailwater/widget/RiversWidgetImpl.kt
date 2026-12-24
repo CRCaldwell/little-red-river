@@ -73,15 +73,19 @@ private val GEN = Color(0xFFFFB4A9)
 /** A reading's time with its weekday: a widget the system hasn't redrawn since yesterday must not look like today's. */
 private fun dayAndTime(t: java.time.Instant) = t.atZone(CENTRAL).let { "${it.format(DateTimeFormatter.ofPattern("EEE", Locale.US))} ${clock(t).substringAfter(", ")}" }
 
-/** The status as of when the widget was last drawn, with the reading's day and clock time, because a widget can't count minutes. */
+/** The status as of when the widget was last drawn. */
 fun widgetLine(f: DamFeed, st: GenStatus): String {
     val o = f.observed() ?: return st.text
     return when (st) {
-        GenStatus.DELAYED -> "Delayed · ${(o.minutes / 60).let { if (it < 48) "${it}h" else "${it / 24}d" }} old · last reading ${dayAndTime(o.end)}"
-        GenStatus.RELEASE -> "Water being released · observed ${dayAndTime(o.end)}" // the app adds this as a warning; the widget has one line
-        else -> "${st.text} · observed ${dayAndTime(o.end)}"
+        GenStatus.DELAYED -> "Delayed · ${(o.minutes / 60).let { if (it < 48) "${it}h" else "${it / 24}d" }} old"
+        GenStatus.RELEASE -> "Water being released" // the app adds this as a warning; the widget has one line
+        else -> st.text
     }
 }
+
+/** The reading's day and clock time, because a widget can't count minutes. It has its own place under the flow: behind the
+ *  status it was cut off on a widget of normal width. */
+fun widgetTime(f: DamFeed): String? = f.observed()?.let { "at ${dayAndTime(it.end)}" }
 
 /** One river on the widget. [saved]: its latest update failed, so this is the saved copy. */
 internal data class WidgetRiver(val dam: DamRef, val feed: DamFeed?, val saved: Boolean = false)
@@ -104,10 +108,13 @@ internal fun Content(rivers: List<WidgetRiver>, at: String) {
                         if (saved) Text(" · Saved, update failed", style = TextStyle(color = ColorProvider(WARN), fontSize = 12.sp), maxLines = 1)
                     }
                     Text((if (st == GenStatus.ON || st == GenStatus.LOW) "⚡ " else "") + (f?.let { widgetLine(it, st) } ?: "Readings unavailable"),
-                        style = TextStyle(color = ColorProvider(if (st == GenStatus.ON || st == GenStatus.LOW || st == GenStatus.RELEASE) GEN else MUTED), fontSize = 12.sp), maxLines = 1)
+                        style = TextStyle(color = ColorProvider(if (st == GenStatus.ON || st == GenStatus.LOW || st == GenStatus.RELEASE) GEN else MUTED), fontSize = 12.sp), maxLines = 2)
                 }
                 Spacer(GlanceModifier.width(8.dp))
-                Text(if (st == GenStatus.UNKNOWN || st == GenStatus.DELAYED) "–" else "${fmt(f?.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(if (st == GenStatus.UNKNOWN || st == GenStatus.DELAYED) "–" else "${fmt(f?.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp), maxLines = 1)
+                    f?.let(::widgetTime)?.let { Text(it, style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp), maxLines = 1) }
+                }
             }
         }
     }

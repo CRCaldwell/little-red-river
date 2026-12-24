@@ -94,6 +94,18 @@ add('no unit size', { ...makeFeed({ gens: [0, 20], schedule: [{ date: day(0), sc
 // Bars from an old forecast beside a "Next" line that comes from the schedule.
 for (const h of [0, 4, 26]) add(`scheduled today, only a forecast for tomorrow, ${h} hours old`, makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(48), checked_at: iso(NOW + h * HOUR - 600e3) }], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) }] }), { now: NOW + h * HOUR });
 for (const h of [0, 4]) add(`odds only for a later day, ${h} hours old`, makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.4, hourly_p: flat(0.3), likely_units: flat(0) }] }), { now: NOW + h * HOUR });
+// A run that is still on at midnight: where it ends, and whether anyone has said so.
+{ const mw = (on, v = 41) => flat(0).map((_, h) => (on(h) ? v : 0)), evening = mw((h) => h >= 17), late = mw((h) => h >= 20), morning = mw((h) => h < 3);
+  const plan = (name, days, forecast = []) => at({ name: `past midnight: ${name}`, dam: 'norfork', feed: { forecast, schedule: days.map((d, n) => ({ date: day(n), scheduled_mw: d })) } });
+  plan('until 3 AM', [evening, morning]);
+  plan('stops at midnight', [evening, flat(0)]);
+  plan('next day not posted', [evening]);
+  plan('all of the next day', [evening, flat(41)]);
+  plan('into the day after', [evening, flat(41), morning]);
+  plan('more units after midnight', [evening, mw((h) => h < 3, 82)]);
+  plan('starts tonight', [late, morning]);
+  plan('starts tonight, next day not posted', [late]);
+  plan('forecast only', [], [0, 1].map((n) => ({ date: day(n), p_generate: 0.8, hourly_p: flat(0.1), likely_units: (n ? morning : late).map((v) => (v ? 1 : 0)) }))); }
 add('a missing hour in the schedule', makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 19 ? null : v)) }, { date: day(1), scheduled_mw: flat(0).map((v, h) => (h === 12 ? 48 : h === 3 ? null : v)) }] }));
 add('a schedule of 23 hours', makeFeed({ schedule: [{ date: day(0), scheduled_mw: Array(23).fill(0) }], forecast: [] }));
 add('scheduled under half a unit', makeFeed({ schedule: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), scheduled_mw: flat(n === 2 ? 10 : 0) })) }));

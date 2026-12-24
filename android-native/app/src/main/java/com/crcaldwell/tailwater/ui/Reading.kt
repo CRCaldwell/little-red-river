@@ -54,6 +54,9 @@ fun rememberMinuteTick(): Long {
     return tick
 }
 
+/** Counts the taps on a page's refresh button, for the panels that load their own readings. */
+val LocalRefresh = compositionLocalOf { 0 }
+
 /** Loads at once, then every 10 minutes while the app is open, and straight away when it comes back after longer. */
 @Composable
 fun RefreshLoop(key: Any, load: suspend (preferCache: Boolean) -> Unit) {

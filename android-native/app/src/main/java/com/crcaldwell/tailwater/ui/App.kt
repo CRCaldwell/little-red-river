@@ -48,10 +48,11 @@ fun App(repo: FeedRepository, modifier: Modifier = Modifier) {
             val id = e.arguments?.getString("id") ?: return@composable
             var tab by rememberSaveable { mutableStateOf(e.arguments?.getString("tab") ?: "now") }
             val river = rememberRiver(repo, id)
+            var refreshes by remember(id) { androidx.compose.runtime.mutableIntStateOf(0) }
             androidx.compose.runtime.CompositionLocalProvider(com.crcaldwell.tailwater.ui.tabs.LocalOpenRiver provides { rid, t ->
                 nav.navigate("river/$rid/$t") { popUpTo("river/{id}/{tab}") { inclusive = true } }
-            }) {
-                RiverScreen(id, tab, river.state, onTab = { tab = it }, onBack = { nav.popBackStack() }, onRefresh = river.refresh)
+            }, LocalRefresh provides refreshes) {
+                RiverScreen(id, tab, river.state, onTab = { tab = it }, onBack = { nav.popBackStack() }, onRefresh = { refreshes++; river.refresh() })
             }
         }
         composable("water/{id}/{tab}") { e ->

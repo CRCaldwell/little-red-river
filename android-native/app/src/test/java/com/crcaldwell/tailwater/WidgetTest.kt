@@ -4,6 +4,7 @@ import com.crcaldwell.tailwater.data.*
 import com.crcaldwell.tailwater.widget.Content
 import com.crcaldwell.tailwater.widget.WidgetRiver
 import com.crcaldwell.tailwater.widget.widgetLine
+import com.crcaldwell.tailwater.widget.widgetTime
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
@@ -28,14 +29,14 @@ class WidgetTest {
             .map { it.jsonObject }.first { it["name"]!!.jsonPrimitive.content == name }
         Clock.now = { Instant.parse(c["now"]!!.jsonPrimitive.content) }
         val f = FeedCheck.parse(c["feed"]!!.jsonPrimitive.content, c["id"]!!.jsonPrimitive.content)
-        return widgetLine(f, f.genStatus())
+        return widgetLine(f, f.genStatus()) + (widgetTime(f)?.let { " | $it" } ?: "")
     }
 
     @Test fun lines() {
-        assertEquals("No generation observed · observed Tue 4:00 PM", line("fresh zero"))
-        assertEquals("Delayed · 5h old · last reading Tue noon", line("stale zero"))
+        assertEquals("No generation observed | at Tue 4:00 PM", line("fresh zero"))
+        assertEquals("Delayed · 5h old | at Tue noon", line("stale zero"))
         assertEquals("Generation status unknown", line("every reading null"))
-        assertEquals("Water being released · observed Tue 4:00 PM", line("turbine 20, spillway 2000, no total"))
+        assertEquals("Water being released | at Tue 4:00 PM", line("turbine 20, spillway 2000, no total"))
     }
 
     private fun feed(name: String): DamFeed {
@@ -67,8 +68,8 @@ class WidgetTest {
     /** B4-AND-03: a saved copy says so beside the river it belongs to, and only there. */
     @Test fun savedCopyIsMarked() {
         val f = feed("fresh zero")
-        draws(listOf(WidgetRiver(GF, f, saved = true)), listOf("Little Red", "Saved, update failed", "No generation observed · observed Tue 4:00 PM"), emptyList())
-        draws(listOf(WidgetRiver(GF, f)), listOf("No generation observed · observed Tue 4:00 PM"), listOf("Saved"))
+        draws(listOf(WidgetRiver(GF, f, saved = true)), listOf("Little Red", "Saved, update failed", "No generation observed", "at Tue 4:00 PM"), emptyList())
+        draws(listOf(WidgetRiver(GF, f)), listOf("No generation observed", "at Tue 4:00 PM"), listOf("Saved"))
     }
 
     private companion object { val GF = DamRef("greers_ferry", "Greers Ferry", "Little Red River") }

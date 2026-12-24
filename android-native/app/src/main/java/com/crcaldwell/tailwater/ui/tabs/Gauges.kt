@@ -14,10 +14,15 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
+import com.crcaldwell.tailwater.ui.LocalRefresh
+import com.crcaldwell.tailwater.ui.RefreshLoop
 import com.crcaldwell.tailwater.ui.components.NoteText
 import com.crcaldwell.tailwater.ui.theme.Tw
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.crcaldwell.tailwater.data.Clock
@@ -48,7 +53,9 @@ fun GaugesPanel(gauges: List<JsonObject>) {
     if (gauges.isEmpty()) return
     val repo = LocalRepo.current
     LocalTick.current // a reading keeps ageing while the screen is open
-    val files by produceState<List<FeedRepository.Read<GaugeFile>?>>(emptyList(), gauges) { value = gauges.map { g -> repo?.gauge(g.s("usgs") ?: "") } }
+    val refresh = LocalRefresh.current
+    var files by remember(gauges) { mutableStateOf<List<FeedRepository.Read<GaugeFile>?>>(emptyList()) }
+    RefreshLoop(gauges to refresh) { first -> files = gauges.map { repo?.gauge(it.s("usgs") ?: "", fresh = !first || refresh > 0) } }
     SectionCard("River gauges", "U.S. Geological Survey") {
         gauges.forEachIndexed { i, g ->
             if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Tw.line)
@@ -99,7 +106,9 @@ fun WaterTempPanel(id: String) {
     val wt = read?.value
     val sites = wt?.sites ?: return
     if (sites.isEmpty()) return
-    val files by produceState<List<FeedRepository.Read<GaugeFile>?>>(emptyList(), sites) { value = sites.map { repo?.gauge(it.usgs) } }
+    val refresh = LocalRefresh.current
+    var files by remember(sites) { mutableStateOf<List<FeedRepository.Read<GaugeFile>?>>(emptyList()) }
+    RefreshLoop(sites to refresh) { first -> files = sites.map { repo?.gauge(it.usgs, fresh = !first || refresh > 0) } }
     val doy = (Clock.today().dayOfYear - 1).coerceIn(0, 364)
     SectionCard("Water temperature") {
         sites.forEachIndexed { i, s ->

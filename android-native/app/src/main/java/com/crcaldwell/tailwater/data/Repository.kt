@@ -151,7 +151,8 @@ class FeedRepository(
     suspend fun map(id: String): RiverMap? = runCatching { file("maps/$id.json", true, 24 * 3600_000L) { json.decodeFromString<RiverMap>(it) }.value }.getOrNull()?.takeIf { it.id == id }   // never another river's map
     suspend fun weather(id: String): Read<Weather>? = runCatching { file("weather/$id.json", true) { json.decodeFromString<Weather>(it) } }.getOrNull()
     suspend fun waterTemp(id: String): Read<WaterTemp>? = runCatching { file("water_temp/$id.json", true, 3600_000L) { json.decodeFromString<WaterTemp>(it) } }.getOrNull()
-    suspend fun gauge(site: String): Read<GaugeFile>? = runCatching { file("gauges/$site.json", true) { json.decodeFromString<GaugeFile>(it) } }.getOrNull()
+    /** [fresh]: ask the network even if the saved copy is new, as when somebody taps refresh. */
+    suspend fun gauge(site: String, fresh: Boolean = false): Read<GaugeFile>? = runCatching { file("gauges/$site.json", !fresh) { json.decodeFromString<GaugeFile>(it) } }.getOrNull()
 
     /** NWS warnings for a point. Only a complete, readable answer counts as an answer ([Alerts.current]); otherwise these
      *  are the last warnings seen that have not ended, with the time they were seen. */
