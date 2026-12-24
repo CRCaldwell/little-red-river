@@ -27,6 +27,7 @@ struct NWSValue: Decodable { let value: Double? }
 
 struct NWSObservation: Decodable {
     struct Props: Decodable {
+        let station: String?
         let timestamp: String
         let textDescription: String?
         let temperature: NWSValue
@@ -161,12 +162,15 @@ enum WeatherClient {
         var chosen: (NWSStations.Feature, NWSObservation)?
         for f in ranked.prefix(4) {
             if let o: NWSObservation = try? await get("https://api.weather.gov/stations/\(f.properties.stationIdentifier)/observations/latest"),
+               o.properties.station.map({ $0.hasSuffix("/" + f.properties.stationIdentifier) }) ?? true,
                let t = Dates.iso.date(from: o.properties.timestamp) ?? ISO8601DateFormatter().date(from: o.properties.timestamp),
                t.timeIntervalSinceNow > -7200, o.properties.temperature.value != nil {
                 chosen = (f, o); break
             }
         }
         let h = try await hourly, d = try await daily
+        // A report without a forecast is no answer: the last good one stays.
+        guard !h.properties.periods.isEmpty, !d.properties.periods.isEmpty else { throw URLError(.zeroByteResource) }
         let o = chosen?.1.properties
         let w = DamWeather(
             stationName: chosen?.0.properties.name ?? "No nearby station reporting",

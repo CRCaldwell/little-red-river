@@ -336,7 +336,7 @@ final class SafetyScreens: XCTestCase {
         }
         XCTAssertFalse(FeedWhole.check("index.json", Data(#"{"dams":[{"id":"greers_ferry"}]}"#.utf8)))
         XCTAssertFalse(FeedWhole.check("gauges/07359002.json", Data("{}".utf8)))
-        let gauge = #"{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","series":{"00060":[[1766440800,310]]}}"#
+        let gauge = seal(#"{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","series":{"00060":[[1766440800,310]]}}"#)
         XCTAssertTrue(FeedWhole.check("gauges/07359002.json", Data(gauge.utf8)))
         for bad in [("310", "null"), ("310", "\"x\""), ("[[1766440800,310]]", "[]"), ("series", "lost"), ("07359002", "07076000")] {
             XCTAssertFalse(FeedWhole.check("gauges/07359002.json", Data(gauge.replacingOccurrences(of: bad.0, with: bad.1).utf8)), bad.1)
@@ -437,7 +437,7 @@ final class SafetyScreens: XCTestCase {
         defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; try? FileManager.default.removeItem(at: file) }
         func flow(_ made: String, _ cfs: Int, gone: String = "") async -> Double? {
             let at = Int(Dates.time(made)!.timeIntervalSince1970) - 600
-            let text = #"{"site":"\#(site)","generated_at":"\#(made)","series":{"00060":[[\#(at),\#(cfs)]]}}"#
+            let text = seal(#"{"site":"\#(site)","generated_at":"\#(made)","series":{"00060":[[\#(at),\#(cfs)]]}}"#)
             SimulatedServer.files = ["\(site).json": Data(text.replacingOccurrences(of: gone.isEmpty ? "?" : "\"\(gone)\"", with: "\"lost\"").utf8)]
             return await USGSClient.fromFeed(sites: [site], period: "P2D", params: "00060")?.0.first?.latest?.1
         }
@@ -457,26 +457,31 @@ final class SafetyScreens: XCTestCase {
     /// A supporting file that lost a part its screen needs, or the time it was published, is not saved, and neither is a kind of
     /// file the app doesn't know.
     func testStrippedSupportingFilesAreNotWhole() throws {
-        func whole(_ path: String, _ text: String) -> Bool { FeedWhole.check(path, Data(text.utf8)) }
+        func whole(_ path: String, _ text: String) -> Bool { FeedWhole.check(path, Data(seal(text).utf8)) }
         let good = [("local/norfork.json", #""river":"norfork","emergency":{"call_first":"911"},"safety":{"tips":["Watch the water"]}"#),
                     ("fishing/norfork.json", #""dam":{"id":"norfork"},"regulations":{"summary":"Rules","sections":[{"name":"Trout","rules":["Five a day"]}]}"#),
                     ("guides/norfork.json", #""dam_id":"norfork","entries":[{"name":"A guide"}]"#),
+                    ("weather/norfork.json", #""river":"norfork","station":null,"observation":null,"hourly":[{"startTime":"2026-12-22T17:00:00-06:00","temperature":50,"shortForecast":"Clear"}],"daily":[{"startTime":"2026-12-22T18:00:00-06:00","temperature":40,"shortForecast":"Clear"}]"#),
+                    ("swpa.json", #""pages":{"2026-12-22":{"NFD":[\#([String](repeating: "0", count: 23).joined(separator: ",")),null]}}"#),
                     ("norfork_history.json", #""dam":"norfork","rows":[["2026-12-21",553.0,null]]"#)]
         for (path, parts) in good {
             XCTAssertTrue(whole(path, "{\(parts),\"generated_at\":\"2026-12-22T22:50:00+00:00\"}"), path)
             XCTAssertFalse(whole(path, "{\(parts)}"), path)
+            XCTAssertFalse(FeedWhole.check(path, Data("{\(parts),\"generated_at\":\"2026-12-22T22:50:00+00:00\"}".utf8)), "\(path) without its number of parts")
             for bad in ["", "yesterday", "2026-12-22T22:50:00"] { XCTAssertFalse(whole(path, "{\(parts),\"generated_at\":\"\(bad)\"}"), "\(path) \(bad)") }
         }
         let time = #","generated_at":"2026-12-22T22:50:00+00:00"}"#
         for (path, parts) in [("local/norfork.json", #""river":"norfork","emergency":{},"safety":{"tips":["Watch"]}"#), ("local/norfork.json", #""river":"norfork","emergency":{"call_first":"911"},"safety":{"tips":[]}"#),
                               ("guides/norfork.json", #""dam_id":"beaver","entries":[{"name":"A guide"}]"#), ("maps/norfork.json", #""id":"norfork","river":"North Fork River""#),
+                              ("weather/norfork.json", good[4].1.replacingOccurrences(of: "norfork", with: "beaver")), ("weather/norfork.json", good[4].1.replacingOccurrences(of: #""river":"norfork","#, with: "")),
+                              ("swpa.json", #""pages":{"2026-12-22":{"NFD":[0,0]}}"#), ("swpa.json", #""pages":{"2026-12-22":{}}"#),
                               ("norfork_history.json", #""dam":"norfork","rows":[["yesterday",553.0,null]]"#), ("unknown/norfork.json", #""id":"norfork""#)] {
             XCTAssertFalse(whole(path, "{" + parts + time), parts)
         }
         for sections in ["[]", "[{}]", #"[{"name":"Trout"}]"#, #"[{"name":"Trout","rules":[]}]"#, #"[{"rules":["Five a day"]}]"#, #"[{"name":"Trout","rules":[" "]}]"#] {
             let rules = #"{"summary":"Rules","sections":\#(sections)}"#
             XCTAssertFalse(whole("fishing/norfork.json", #"{"dam":{"id":"norfork"},"regulations":\#(rules)"# + time), sections)
-            XCTAssertFalse(try JSONDecoder().decode(Regulations.self, from: Data(rules.utf8)).whole, sections)
+            XCTAssertFalse(try JSONDecoder().decode(Regulations.self, from: Data(seal(rules).utf8)).whole, sections)
         }
     }
 
@@ -489,7 +494,7 @@ final class SafetyScreens: XCTestCase {
         var map = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: bundled)) as? [String: Any])
         let area: [String: Any] = ["name": "Closed", "kind": "closed", "fromMile": 0, "toMile": 0.06, "line": [[-92.57, 36.36], [-92.571, 36.361]]]
         map["areas"] = [area]; map["closures"] = [area]; map["generated_at"] = "2026-12-22T22:50:00+00:00"; map["lakeOutline"] = map["lakeOutline"] ?? map["lake"]
-        func data(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> Data { var m = map; change(&m); return try JSONSerialization.data(withJSONObject: m) }
+        func data(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> Data { var m = map; change(&m); return try seal(m) }
         let good = try data()
         XCTAssertTrue(FeedWhole.check("maps/bull_shoals.json", good))
         RiverMap.storeDownloaded(good, id: "bull_shoals")
@@ -505,8 +510,15 @@ final class SafetyScreens: XCTestCase {
         RiverMap.storeDownloaded(try data { $0["generated_at"] = "2026-12-22T22:20:00+00:00" }, id: "bull_shoals")
         XCTAssertEqual(try Data(contentsOf: file), good, "an older map")
         XCTAssertFalse(FeedWhole.complete("maps/bull_shoals.json", try data { $0["closures"] = nil }))
-        // The collector says how many it wrote, so losing one of several shows.
-        for (n, ok) in [(1, true), (2, false)] { XCTAssertEqual(FeedWhole.check("maps/bull_shoals.json", try data { $0["counts"] = ["areas": 1, "closures": n] }), ok) }
+        // The collector says how many parts it wrote, so losing one of two closures shows, and so does losing that number.
+        let two = try JSONSerialization.jsonObject(with: data { $0["closures"] = [area, area] }) as! [String: Any]
+        for closures in [[area], [area, area]] {
+            var m = two
+            m["closures"] = closures
+            XCTAssertEqual(FeedWhole.check("maps/bull_shoals.json", try JSONSerialization.data(withJSONObject: m)), closures.count == 2)
+            m["parts"] = nil
+            XCTAssertFalse(FeedWhole.check("maps/bull_shoals.json", try JSONSerialization.data(withJSONObject: m)))
+        }
         // A river without closed water says so with an empty list.
         func other(_ closures: Any?) throws -> Bool { FeedWhole.check("maps/ouachita.json", try data { $0["id"] = "ouachita"; $0["closures"] = closures }) }
         XCTAssertTrue(try other([Any]()))
@@ -516,11 +528,18 @@ final class SafetyScreens: XCTestCase {
     /// Rules with a part missing could read as all there is, so they are not shown.
     func testIncompleteRulesAreNotShown() throws {
         let s = FeedStore()
-        func page(_ sections: String) throws -> String {
-            try words(RegulationsSection(regs: JSONDecoder().decode(Regulations.self, from: Data(#"{"summary":"Trout rules","sections":\#(sections)}"#.utf8))), s, "rules \(sections.count)")
+        func page(_ sections: String, _ change: (String) -> String = { $0 }) throws -> String {
+            let rules = change(seal(#"{"summary":"Trout rules","sections":\#(sections)}"#))
+            return try words(RegulationsSection(regs: JSONDecoder().decode(Regulations.self, from: Data(rules.utf8))), s, "rules \(rules.count)")
         }
         expect(try page(#"[{"name":"Trout limits","rules":["Five a day"]}]"#), has: ["Trout rules", "Five a day"], never: ["could not be read"])
         expect(try page(#"[{"name":"Trout limits","rules":["Five a day"]},{"name":"Seasons"}]"#), has: ["could not be read completely", "AGFC"], never: ["Five a day"])
+        // A whole section that is gone leaves nothing else amiss: only the number of parts tells. Rules without the number may lack one too.
+        let closed = #",{"name":"Closed in winter","rules":["No fishing"]}"#
+        let both = #"[{"name":"Trout limits","rules":["Five a day"]}\#(closed)]"#
+        expect(try page(both), has: ["Five a day", "No fishing"], never: ["could not be read"])
+        expect(try page(both) { $0.replacingOccurrences(of: closed, with: "") }, has: ["could not be read completely", "AGFC"], never: ["Five a day"])
+        expect(try page(both) { $0.replacingOccurrences(of: #""parts":\d+,"#, with: "", options: .regularExpression) }, has: ["could not be read completely"], never: ["Five a day"])
     }
 
     /// USGS gauge values say when they were measured; after 3 hours they are marked and no longer stand for the water now.
@@ -641,17 +660,88 @@ final class SafetyScreens: XCTestCase {
             XCTAssertEqual(s.fishing[id]?.regulations?.summary, want)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a damaged file is never saved")
+        // A damaged file that doesn't say when it was made may be shown while there is nothing else, but it never replaces one that is shown.
+        let t = FeedStore()
+        for (made, want) in [("", ""), ("yesterday", ""), ("2026-12-22T22:50:00Z", "2026-12-22T22:50:00Z"), ("", "2026-12-22T22:50:00Z")] {
+            SimulatedServer.files = ["\(id).json": rules(made)]
+            await t.loadFishing()
+            XCTAssertEqual(t.fishing[id]?.regulations?.summary, want, made)
+        }
+    }
+
+    /// The same for a river's readings, in the app and on a watch face.
+    func testUndatedReadingsReplaceNothing() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" }), now = try XCTUnwrap(Dates.time(c.now))
+        Dates.now = { now }
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(c.id).json"), before = try? Data(contentsOf: file)
+        try? FileManager.default.removeItem(at: file)
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; try? FileManager.default.removeItem(at: file); try? before?.write(to: file) }
+        func answer(_ made: String, _ code: String) -> Data { // the SWPA code tells the answers apart; no number of parts: damaged
+            var f = try! JSONSerialization.jsonObject(with: Data(c.feed.utf8)) as! [String: Any], dam = f["dam"] as! [String: Any]
+            f["parts"] = nil; f["generated_at"] = made; dam["swpa_code"] = code; f["dam"] = dam
+            return try! JSONSerialization.data(withJSONObject: f)
+        }
+        let s = FeedStore(), folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        for (made, name, want) in [("", "one", "one"), ("", "two", "one"), ("2026-12-22T22:50:00Z", "three", "three"), ("?", "four", "three"), ("2026-12-22T22:40:00Z", "five", "three")] {
+            SimulatedServer.files = ["\(c.id).json": answer(made, name)]
+            await s.refresh(dam: c.id)
+            XCTAssertEqual(s.feeds[c.id]?.dam.swpaCode, want)
+            let face = await WatchFace.feed(c.id, folder: folder) { answer(made, name) }
+            XCTAssertEqual(face?.dam.swpaCode, want)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a damaged file is never saved")
+    }
+
+    /// Answers straight from USGS and the Corps. What they don't hold, or hold for another gauge, takes nothing away.
+    func testDirectReadingsMustBeWhatWasAsked() async throws {
+        let start = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z")), sites = ["07359002", "07359610"]
+        var now = start
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:] }
+        func list(_ site: String, _ param: String, _ value: String?, minutes: Double) -> String {
+            let point = value.map { #"{"value":"\#($0)","dateTime":"\#(Dates.iso.string(from: start.addingTimeInterval(minutes * 60)))"}"# } ?? ""
+            return #"{"sourceInfo":{"siteName":"A gauge","siteCode":[{"value":"\#(site)"}]},"variable":{"variableCode":[{"value":"\#(param)"}],"noDataValue":-999999},"values":[{"value":[\#(point)]}]}"#
+        }
+        /// The answer six minutes after the last one, as "site param value".
+        func ask(_ lists: [String]) async -> [String]? {
+            now.addTimeInterval(360)
+            let at = now
+            Dates.now = { at }
+            SimulatedServer.files = ["iv": Data(#"{"value":{"timeSeries":[\#(lists.joined(separator: ","))]}}"#.utf8)]
+            return try? await USGSClient.series(sites: sites, params: "00060,00065").map { "\($0.site) \($0.param) \($0.latest!.1)" }.sorted()
+        }
+        let a = sites[0], b = sites[1]
+        let nothing = await ask([list("07076000", "00060", "5", minutes: 0)])
+        XCTAssertNil(nothing, "another gauge is no answer")
+        let first = await ask([list(a, "00060", "300", minutes: 0), list(a, "00065", "2.5", minutes: 0), list(b, "00060", "40", minutes: 0)])
+        XCTAssertEqual(first, ["\(a) 00060 300.0", "\(a) 00065 2.5", "\(b) 00060 40.0"])
+        for lists in [[], [list("07076000", "00060", "9999", minutes: 5)], [list(a, "00010", "9", minutes: 5)], [list(a, "00060", nil, minutes: 5)], [list(a, "00060", "250", minutes: -30)]] {
+            let kept = await ask(lists)
+            XCTAssertEqual(kept, first, lists.first ?? "empty")
+        }
+        let part = await ask([list(a, "00060", "9000", minutes: 20)])
+        XCTAssertEqual(part, ["\(a) 00060 9000.0", "\(a) 00065 2.5", "\(b) 00060 40.0"], "the rest keeps its own time")
+
+        Dates.now = { start }
+        let series = "Norfork_Dam.Flow-Plant.Ave.1Hour.1Hour.CCP-Comp"
+        for (name, count) in [(series, 1), ("Beaver_Dam.Flow-Plant.Ave.1Hour.1Hour.CCP-Comp", nil)] as [(String, Int?)] {
+            SimulatedServer.files = ["timeseries": Data(#"{"name":"\#(name)","values":[[\#(Int(start.timeIntervalSince1970 - 3600) * 1000),3000,0]]}"#.utf8)]
+            let got = try? await CorpsLive.series(series)
+            XCTAssertEqual(got?.count, count, name)
+        }
     }
 
     /// A file for another river or gauge is no answer, whatever kind it is.
     func testAnotherRiversFileIsNoAnswer() {
         let good = ["greers_ferry.json": "{'dam':{'id':'greers_ferry'}}", "greers_ferry_history.json": "{'dam':'greers_ferry'}", "maps/ouachita.json": "{'id':'ouachita'}", "gauges/07076000.json": "{'site':'07076000'}",
                     "fishing/greers_ferry.json": "{'dam':{'id':'greers_ferry'}}", "fishing/ouachita.json": "{'water':{'id':'ouachita'}}", "guides/norfork.json": "{'dam_id':'norfork'}",
-                    "local/norfork.json": "{'river':'norfork'}", "hatches/norfork.json": "{'river':'norfork'}", "water_temp/norfork.json": "{'river':'norfork'}"]
+                    "local/norfork.json": "{'river':'norfork'}", "weather/norfork.json": "{'river':'norfork'}", "hatches/norfork.json": "{'river':'norfork'}", "water_temp/norfork.json": "{'river':'norfork'}"]
         func ours(_ path: String, _ t: String) -> Bool { FeedWhole.ours(path, Data(t.replacingOccurrences(of: "'", with: "\"").utf8)) }
         for (path, t) in good {
             XCTAssertTrue(ours(path, t), path)
-            for bad in [t.replacingOccurrences(of: ":'[a-z_0-9]+'", with: ":'beaver'", options: .regularExpression), "{}", "null", "[]"] { XCTAssertFalse(ours(path, bad), "\(path) \(bad)") }
+            for bad in [t.replacingOccurrences(of: ":'[a-z_0-9]+'", with: ":'beaver'", options: .regularExpression), "{}", "null", "[]"] where path != "weather/norfork.json" || bad != "{}" { // older weather files don't name it
+                 XCTAssertFalse(ours(path, bad), "\(path) \(bad)") }
         }
         XCTAssertTrue(ours("index.json", "{'dams':[]}"))
         XCTAssertFalse(ours("index.json", "null"))

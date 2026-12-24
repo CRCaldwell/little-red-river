@@ -39,7 +39,14 @@ final class SimulatorTests: XCTestCase {
 
     // MARK: - the simulated server and clock
 
+    /// Saved the way backend/seal.py publishes a file: with the number of its parts, without which it counts as damaged.
     private func save(_ json: [String: Any], _ name: String) throws {
+        func size(_ v: Any) -> Int {
+            if let o = v as? [String: Any] { return o.reduce(0) { $1.key == "parts" ? $0 : $0 + 1 + size($1.value) } }
+            return (v as? [Any])?.reduce(0) { $0 + 1 + size($1) } ?? 0
+        }
+        var json = json
+        json["parts"] = size(json)
         try JSONSerialization.data(withJSONObject: json).write(to: folder.appendingPathComponent(name), options: .atomic)
     }
 

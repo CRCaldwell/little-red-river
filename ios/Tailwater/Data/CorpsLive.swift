@@ -94,6 +94,7 @@ enum CorpsLive {
     }
 
     private struct Response: Decodable {
+        let name: String?
         let values: [[Double?]]?
     }
 
@@ -112,8 +113,10 @@ enum CorpsLive {
         req.setValue(Config.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await Download.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
+        let answer = try JSONDecoder().decode(Response.self, from: data)
+        guard answer.name?.caseInsensitiveCompare(name) == .orderedSame else { throw URLError(.cannotParseResponse) } // readings of something else
         var out = [Date: Double]()
-        for row in try JSONDecoder().decode(Response.self, from: data).values ?? [] {
+        for row in answer.values ?? [] {
             guard row.count >= 2, let ms = row[0], let v = row[1], v >= 0, ms / 1000 <= end.timeIntervalSince1970 else { continue }
             out[Date(timeIntervalSince1970: ms / 1000)] = v
         }

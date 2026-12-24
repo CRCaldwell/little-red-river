@@ -1,6 +1,23 @@
 import XCTest
 @testable import Tailwater
 
+/// A simulated file as the collector publishes it (backend/seal.py): with the number of its parts, and of its fishing rules' own.
+/// One that already says a number, or that isn't an object, stays as it is.
+func seal(_ text: String) -> String {
+    func size(_ v: Any?) -> Int {
+        if let o = v as? [String: Any] { return o.reduce(0) { $1.key == "parts" ? $0 : $0 + 1 + size($1.value) } }
+        return (v as? [Any])?.reduce(0) { $0 + 1 + size($1) } ?? 0
+    }
+    guard let f = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], !f.isEmpty else { return text }
+    var t = text
+    if let rules = f["regulations"] as? [String: Any], !rules.isEmpty, rules["parts"] == nil, let at = t.range(of: #""regulations": *\{"#, options: .regularExpression) {
+        t.insert(contentsOf: "\"parts\":\(size(rules)),", at: at.upperBound)
+    }
+    if f["parts"] == nil, let at = t.range(of: "{") { t.insert(contentsOf: "\"parts\":\(size(f)),", at: at.upperBound) }
+    return t
+}
+func seal(_ f: [String: Any]) throws -> Data { Data(seal(String(decoding: try JSONSerialization.data(withJSONObject: f), as: UTF8.self)).utf8) }
+
 /// The shared cases (tests/parity/generate.mjs): one simulated feed after another, with what the web app concludes from it.
 struct ParityCase: Decodable {
     struct Expect: Decodable {
@@ -14,12 +31,13 @@ struct ParityCase: Decodable {
         let oldSchedule, missing: String
         let historyHours, historyKnown: Int
     }
-    let name, now, id, feed: String
+    let name, now, id: String
+    private(set) var feed: String
     let expect: Expect?
 
     static func load(_ data: Data) throws -> [ParityCase] {
         struct File: Decodable { let cases: [ParityCase] }
-        return try JSONDecoder().decode(File.self, from: data).cases
+        return try JSONDecoder().decode(File.self, from: data).cases.map { var c = $0; c.feed = seal(c.feed); return c }
     }
 
     /// Everything this app concludes differently from the web, empty when they agree.

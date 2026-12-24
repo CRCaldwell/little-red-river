@@ -4,7 +4,7 @@ import Foundation
 /// it arrived, before FeedCheck cleans it for display: a damaged file can often still be shown, but it is never good enough to
 /// save. Every part backend/collect.py always writes must be there and sound. A reading may be null, because that is how the
 /// collector says "unknown". One that is missing, negative or not a number is damage. Every kind of file must also say when it was
-/// published, or nothing could tell an old copy from a new one.
+/// published, or nothing could tell an old copy from a new one, and hold as many parts as were written.
 enum FeedWhole {
     private typealias JSON = FeedCheck.JSON
     private typealias Object = [String: FeedCheck.JSON]
@@ -12,21 +12,34 @@ enum FeedWhole {
     /// `path` is the file's name in the feed ("norfork.json", "gauges/07359002.json").
     static func check(_ path: String, _ data: Data) -> Bool {
         guard let f = (try? JSONDecoder().decode(JSON.self, from: data))?.object, f["generated_at"].map(time) ?? false else { return false }
-        return complete(path, f)
+        return sealed(f) && (f["river"] != nil || !path.hasPrefix("weather/")) && complete(path, f)
     }
 
-    /// Every part is there and sound. A copy saved by an earlier version of the app can be complete and still have no time.
+    /// How many named values and list entries `v` holds at every depth. backend/seal.py writes this number as `parts`.
+    private static func size(_ v: JSON) -> Int {
+        switch v {
+        case .object(let o): return o.reduce(0) { n, e in e.key == "parts" ? n : n + 1 + size(e.value) }
+        case .array(let l): return l.reduce(0) { $0 + 1 + size($1) }
+        default: return 0
+        }
+    }
+    /// Whether nothing was lost: a file, or its fishing rules, holds exactly as many parts as it says.
+    static func sealed(_ o: [String: FeedCheck.JSON]) -> Bool { o["parts"]?.number == Double(size(.object(o))) }
+
+    /// Every part is there and sound. A copy saved by an earlier version of the app can be complete and still have no time and no
+    /// number of parts.
     static func complete(_ path: String, _ data: Data) -> Bool {
         (try? JSONDecoder().decode(JSON.self, from: data))?.object.map { complete(path, $0) } ?? false
     }
 
     private static func complete(_ path: String, _ f: Object) -> Bool {
+        if f["parts"] != nil, !sealed(f) { return false }
         let id = String((path.split(separator: "/").last ?? "").dropLast(".json".count))
         if path == "index.json" { return index(f) }
         if FeedCheck.identity[id] != nil, path == id + ".json" { return river(f, id) }
         if path.hasPrefix("gauges/") { return gauge(f, id) }
         if path == id + ".json", id.hasSuffix("_history") { return history(f, String(id.dropLast("_history".count))) }
-        if path == "swpa.json" { return f["pages"]?.object?.isEmpty == false }
+        if path == "swpa.json" { return pages(f["pages"]) }
         guard path.split(separator: "/").count == 2 else { return false }
         return other(String(path.prefix { $0 != "/" }), f, id)
     }
@@ -35,14 +48,14 @@ enum FeedWhole {
     /// between hands out an old copy, and not when it doesn't say when it was made. A saved copy without a time comes from an
     /// earlier version of the app; a saved time in the future comes from a wrong clock. Neither holds anything back.
     static func replaces(_ data: Data, _ saved: Data?, now: Date = Dates.now()) -> Bool {
-        made(data) != nil && notOlder(made(data), saved.flatMap(made), now: now)
+        notOlder(made(data), saved.flatMap(made), now: now)
     }
 
-    /// The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one, but never of
-    /// one that was made later, or that says when it was made when this one doesn't.
+    /// The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one that is `shown`,
+    /// but never of one that was made later, and never without saying when it was made.
     static func notOlder(_ new: Date?, _ shown: Date?, now: Date = Dates.now()) -> Bool {
-        guard let shown, shown <= now.addingTimeInterval(5 * 60) else { return true }
-        return new.map { $0 >= shown } ?? false
+        guard let new else { return false }
+        return shown.map { new >= $0 || $0 > now.addingTimeInterval(5 * 60) } ?? true
     }
 
     static func made(_ data: Data) -> Date? {
@@ -78,6 +91,7 @@ enum FeedWhole {
         case "fishing": return of == id
         case "guides": return f["dam_id"]?.string == id
         case "local", "hatches", "water_temp": return f["river"]?.string == id
+        case "weather": return f["river"] == nil || f["river"]?.string == id // older weather files don't name it
         default: return true
         }
     }
@@ -94,13 +108,10 @@ enum FeedWhole {
             return some(f["points"]) { text($0["name"]) && pair($0["coord"]) } && absentOr(f["gauges"]) { every($0) { text($0["usgs"]) } } &&
                 // The closed water and special-regulation areas are part of the map: one that lost them would show closed water as
                 // open. Every dam has both (the 100 yards below it are always closed); a river without any says so with an empty list.
-                // `counts` says how many the collector wrote, so that losing one of them shows too.
-                ["areas", "closures"].allSatisfy { k in
-                    every(f[k], area) && (f[k]?.array?.isEmpty == false || FeedCheck.identity[id] == nil) && absentOr(f["counts"]) { $0.object?[k]?.number == Double(f[k]?.array?.count ?? -1) }
-                }
+                ["areas", "closures"].allSatisfy { k in every(f[k], area) && (f[k]?.array?.isEmpty == false || FeedCheck.identity[id] == nil) }
         case "weather":
             func period(_ p: Object) -> Bool { p["startTime"].map(time) ?? false && written(p, ["temperature"], number) && p["shortForecast"]?.string != nil }
-            return written(f, ["station"]) { $0.object != nil } && some(f["hourly"], period) && some(f["daily"], period) &&
+            return (f["river"] == nil || f["river"]?.string == id) && written(f, ["station"]) { $0.object != nil } && some(f["hourly"], period) && some(f["daily"], period) &&
                 written(f, ["observation"]) { o in o.object.map { absentOr($0["temperature"]) { t in t.object.map { written($0, ["value"], number) } ?? false } } ?? false }
         case "water_temp":
             // Normal water temperature: one entry for each day of the year, or null for a gauge without enough years.
@@ -115,8 +126,13 @@ enum FeedWhole {
     }
     private static func pair(_ v: JSON?) -> Bool { v?.array.map { $0.count >= 2 && $0.allSatisfy(number) } ?? false }
     private static func some(_ v: JSON?, _ ok: (Object) -> Bool) -> Bool { every(v, ok) && v?.array?.isEmpty == false }
-    /// A river's fishing rules: the summary, and sections that each have a name and at least one rule.
-    private static func rules(_ v: JSON) -> Bool { v.object.map { text($0["summary"]) && some($0["sections"]) { text($0["name"]) && texts($0["rules"]) } } ?? false }
+    /// SWPA's schedule: for each day, 24 hours for each project.
+    private static func pages(_ v: JSON?) -> Bool {
+        guard let days = v?.object, !days.isEmpty else { return false }
+        return days.allSatisfy { day, page in FeedCheck.hasDay(["date": .string(day)]) && (page.object.map { !$0.isEmpty && $0.values.allSatisfy { hours($0, atLeast0) } } ?? false) }
+    }
+    /// A river's fishing rules: all that was written, with a summary, and sections that each have a name and at least one rule.
+    private static func rules(_ v: JSON) -> Bool { v.object.map { sealed($0) && text($0["summary"]) && some($0["sections"]) { text($0["name"]) && texts($0["rules"]) } } ?? false }
     private static func texts(_ v: JSON?) -> Bool { v?.array.map { !$0.isEmpty && $0.allSatisfy(text) } ?? false }
     /// A stretch of river with its own rule: what it is, where it runs, its line on the map, and its dates if it has any.
     private static func area(_ a: Object) -> Bool {
@@ -181,21 +197,32 @@ enum FeedWhole {
 /// can arrive at once and in any order, and one that was made earlier than the answer held here never takes its place.
 final class NewestAnswer<Value>: @unchecked Sendable {
     private let lock = NSLock()
-    private var held: [String: (made: Date, at: Date, value: Value)] = [:]
+    private var held: [String: (made: Date?, at: Date, value: Value)] = [:]
 
     /// The answer that arrived in the last `seconds`, if any.
     func recent(_ key: String, _ seconds: Double) -> Value? {
         lock.withLock { held[key].flatMap { (0..<seconds).contains(Dates.now().timeIntervalSince($0.at)) ? $0.value : nil } }
     }
 
-    /// Returns the answer to use: this one, or the one held here when that was made later (but not in the future). `save` runs only
-    /// for an answer that is kept, before any other can be.
-    func keep(_ key: String, _ value: Value, made: Date, save: () -> Void = {}) -> Value {
+    /// Returns the answer to use: this one, or the one held here when that was made later (but not in the future) or when this one
+    /// doesn't say when it was made. `save` runs only for an answer that is kept, before any other can be.
+    func keep(_ key: String, _ value: Value, made: Date?, save: () -> Void = {}) -> Value {
         lock.withLock {
-            if let h = held[key], h.made > made, h.made <= Dates.now().addingTimeInterval(300) { return h.value }
+            if let h = held[key], !FeedWhole.notOlder(made, h.made) { return h.value }
             held[key] = (made, Dates.now(), value)
             save()
             return value
+        }
+    }
+
+    /// For an answer that may be incomplete: `join` makes the one to use from it and the one held here, and nil refuses it. What is
+    /// kept counts as made when the older of the two was, so that the next complete answer replaces it.
+    func join(_ key: String, _ value: Value, made: Date, _ join: (_ held: Value?, _ new: Value) -> Value?) -> Value? {
+        lock.withLock {
+            let h = held[key]
+            guard let joined = join(h?.value, value) else { return nil }
+            held[key] = (h == nil ? made : [h?.made, made].compactMap { $0 }.min(), Dates.now(), joined)
+            return joined
         }
     }
 }

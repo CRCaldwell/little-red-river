@@ -56,12 +56,14 @@ enum USGSClient {
         for attempt in 0..<3 {
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
             do {
-                let (data, _) = try await URLSession.shared.data(for: req)
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
                 r = try JSONDecoder().decode(Response.self, from: data)
                 break
             } catch { lastError = error }
         }
         guard let r else { throw lastError }
+        let wanted = Set(params.split(separator: ",").map(String.init))
         let out: [GaugeSeries] = r.value.timeSeries.compactMap { ts in
             let noData = ts.variable.noDataValue ?? -999999
             let pts: [(Date, Double)] = (ts.values.first?.value ?? []).compactMap { v in
@@ -70,10 +72,20 @@ enum USGSClient {
                 return (d, x)
             }
             guard !pts.isEmpty, let site = ts.sourceInfo.siteCode.first?.value,
-                  let p = ts.variable.variableCode.first?.value else { return nil }
+                  let p = ts.variable.variableCode.first?.value, sites.contains(site), wanted.contains(p) else { return nil }
             return GaugeSeries(site: site, siteName: ts.sourceInfo.siteName, param: p, points: pts)
         }
-        return answers.keep(key, out, made: asked)
+        guard let use = answers.join(key, out, made: asked, joined) else { throw URLError(.zeroByteResource) }
+        return use
+    }
+
+    /// USGS can leave out a gauge, or one of its values. What was read earlier stays, with its own times, for each list that is
+    /// missing from the `new` answer or is newer than the one in it. Nil when there is nothing at all.
+    static func joined(_ held: [GaugeSeries]?, _ new: [GaugeSeries]) -> [GaugeSeries]? {
+        func at(_ s: GaugeSeries) -> Date { s.latest?.0 ?? .distantPast }
+        let kept = (held ?? []).filter { h in new.first { $0.id == h.id }.map { at($0) < at(h) } ?? true }
+        let all = kept + new.filter { n in !kept.contains { $0.id == n.id } }
+        return all.isEmpty ? nil : all
     }
 }
 

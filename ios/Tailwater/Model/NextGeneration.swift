@@ -217,6 +217,9 @@ extension DamFeed {
             let ahead = d.cells[(d.name == "today" ? Dates.hour(now) : 0)...]
             if let gap = d.gap, d.date != said, ahead.contains(where: { $0.chance || $0.unknown }) { out.append(gap + ".") }
         }
+        // Bars that come from an old forecast say so, unless the "Next" line or a note above already does.
+        let ahead = days[0].cells[Dates.hour(now)...] + days[1].cells, told = (out + [next.summary(now: now)]).contains { $0.contains("delayed forecast") }
+        if !told, let note = forecastAge(now: now).note, ahead.contains(where: { !$0.scheduled && !$0.unknown }) { out.append(note) }
         let old = oldScheduleNote(now: now)
         return old.isEmpty ? out : out + [old]
     }

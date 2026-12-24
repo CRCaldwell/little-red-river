@@ -36,9 +36,11 @@ struct WatchFace: Equatable {
         let file = folder.appendingPathComponent("face-\(damId).json")
         let data = try? await download(), new = data.flatMap { try? FeedCheck.parse($0, id: damId) }
         if let data, new != nil, let kept = FeedWhole.save("\(damId).json", data, to: file), let f = try? FeedCheck.parse(kept, id: damId) { return f }
-        // Damaged or no answer: the last good one, or, with none saved, what the damaged one still holds.
-        return (try? Data(contentsOf: file)).flatMap { try? FeedCheck.parse($0, id: damId) } ?? new
+        // Damaged or no answer: the last good one, or, with none saved, what the newest damaged one still holds.
+        if let saved = (try? Data(contentsOf: file)).flatMap({ try? FeedCheck.parse($0, id: damId) }) { return saved }
+        return new.map { damaged.keep(file.path, $0, made: data.flatMap(FeedWhole.made)) }
     }
+    private static let damaged = NewestAnswer<DamFeed>()
 
     /// The system may not ask again for hours, so the face gets every change in advance: the moment this reading becomes
     /// too old to trust, and each new hour of the schedule.

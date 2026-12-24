@@ -146,8 +146,7 @@ final class FeedStore {
     /// until the feed has caught up with them.
     private func show(_ f: DamFeed, _ id: String) {
         let old = feeds[id]
-        let made = f.generatedAt.flatMap { Dates.time($0) }
-        if let was = old?.generatedAt.flatMap({ Dates.time($0) }), was <= Dates.now().addingTimeInterval(300), made.map({ $0 < was }) ?? true { return }
+        if let old, !FeedWhole.notOlder(f.generatedAt.flatMap(Dates.time), old.generatedAt.flatMap(Dates.time)) { return }
         feeds[id] = withPages(old?.current.liveFromCorps == true ? CorpsLive.merged(f, live: old!.current) : f)
     }
 
@@ -265,12 +264,12 @@ final class FeedStore {
         try await fetch(name) { try decoder.decode(T.self, from: $0) }
     }
 
-    /// When the file now in use was made, by its name. It also counts when that file could not be saved.
-    @ObservationIgnored private var inUse: [String: Date] = [:]
+    /// When the file now in use was made, by its name; nil inside when it doesn't say. It also counts when that file could not be saved.
+    @ObservationIgnored private var inUse: [String: Date?] = [:]
 
     /// Saves the file only if it is whole, so a broken download never replaces a good copy, and neither does an older one: the newer
     /// saved copy is returned instead. A damaged one counts as a failed update; with nothing saved yet, what it still holds is
-    /// returned but not saved.
+    /// returned but not saved (except of SWPA's pages, which SWPA itself can then give).
     private func fetch<T>(_ name: String, _ read: (Data) throws -> T) async throws -> T {
         var req = URLRequest(url: Config.feedBase.appendingPathComponent(name))
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -281,17 +280,18 @@ final class FeedStore {
         }
         guard FeedWhole.ours(name, data) else { throw URLError(.cannotParseResponse) }
         let value = try read(data), saved = FeedWhole.save(name, data, to: cacheDir.appendingPathComponent(name))
-        if saved == nil, cachedData(name) != nil { throw URLError(.cannotParseResponse) }
-        // An answer older than the one in use is no news: the screen keeps what it has.
+        if saved == nil, cachedData(name) != nil || name == "swpa.json" { throw URLError(.cannotParseResponse) }
+        // An answer older than the one in use, or without a time, is no news: the screen keeps what it has.
         let kept = saved ?? data, made = FeedWhole.made(kept)
-        guard FeedWhole.notOlder(made, inUse[name]) else { throw URLError(.cannotParseResponse) }
-        inUse[name] = made
+        if let shown = inUse[name], !FeedWhole.notOlder(made, shown) { throw URLError(.cannotParseResponse) }
+        inUse.updateValue(made, forKey: name)
         return kept == data ? value : (try? read(kept)) ?? value
     }
 
     private func loadCached<T: Decodable>(_ name: String) -> T? {
         guard let data = cachedData(name), let value = try? decoder.decode(T.self, from: data) else { return nil }
-        if FeedWhole.notOlder(FeedWhole.made(data), inUse[name]) { inUse[name] = FeedWhole.made(data) }
+        let made = FeedWhole.made(data)
+        if inUse[name].map({ FeedWhole.notOlder(made, $0) }) ?? true { inUse.updateValue(made, forKey: name) }
         return value
     }
 
