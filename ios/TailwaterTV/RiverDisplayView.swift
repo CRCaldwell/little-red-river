@@ -83,14 +83,12 @@ struct RiverDisplayView: View {
             .lineLimit(1).fixedSize()
             Spacer(minLength: 40)
             if let ground = TVMap.ground(damId) {
-                RiverMapPicture(ground: ground, names: false, ink: .slate, day: RiverChart.riverDay(store.now))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 100)
-                    .overlay(alignment: .bottomTrailing) {
-                        Text("Select: river map").font(.tvSmall.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 3)
-                            .background(TVTheme.bg.opacity(0.8), in: Capsule()).padding(8)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 20))   // the lake is larger than the box
+                HStack(spacing: 20) {
+                    RiverMapPicture(ground: ground, names: false, ink: .slate, day: RiverChart.riverDay(store.now))
+                        .frame(width: 180, height: 100)   // no wider than the ground drawn around the White River, or its edges show
+                        .clipShape(RoundedRectangle(cornerRadius: 20))   // the lake is larger than the box
+                    Text("Select: river map").font(.tvSmall.weight(.semibold)).lineLimit(1).fixedSize()
+                }
             }
             Spacer(minLength: 40)
             VStack(alignment: .trailing, spacing: 4) {
