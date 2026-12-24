@@ -786,7 +786,11 @@ final class SafetyScreens: XCTestCase {
         XCTAssertTrue(faces.contains { $0.date == made.addingTimeInterval(24 * 3600 + 1) && $0.nextStart == nil })
         // Every tab of the river says so, not only Now.
         XCTAssertTrue(f.laterIsOldForecast(now: later))
-        XCTAssertFalse(f.laterIsOldForecast(now: made))
+        let fresh = made.addingTimeInterval(2 * 3600)
+        f.current = Current(hourStart: Dates.iso.string(from: made.addingTimeInterval(-3600)), genMwh: 0, unitsEquiv: 0, turbineCfs: 20, spillCfs: 0, releaseCfs: 20, lastLake: nil, lakeAt: nil,
+                            lastTailwater: nil, tailwaterAt: nil, lastLakeVsFull: nil, liveFromCorps: true)
+        XCTAssertEqual(f.genStatus(now: fresh), .soon)
+        XCTAssertFalse(f.laterIsOldForecast(now: fresh))
     }
     private func edited(_ feed: String, _ change: (inout [String: Any]) -> Void) throws -> String {
         var f = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(feed.utf8)) as? [String: Any])
