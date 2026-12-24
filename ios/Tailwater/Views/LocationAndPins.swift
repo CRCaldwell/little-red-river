@@ -137,13 +137,6 @@ extension RiverMap {
     }
 }
 
-extension MapProjection {
-    /// Lon/lat for a point on the canvas (the inverse of `point`).
-    func coord(_ p: CGPoint) -> [Double] {
-        [x0 + Double(p.x - origin.x) / Double(scale) / k, y1 - Double(p.y - origin.y) / Double(scale)]
-    }
-}
-
 /// Add or edit a saved spot.
 struct PinEditor: View {
     @Environment(\.dismiss) private var dismiss
