@@ -162,8 +162,9 @@ class RiverMapScreens {
         val d = compose.density.density; tap(Offset(100 * d, 210 * d)); shot("tap_land"); assert(!card()) { "a tap on land did not close the card" }
         compose.onNodeWithText("Dam to Cotter").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()   // it has scrolled out of sight by now
         val shut = s.areas.first { it.kind == "closed" && it.season != null }
-        // Just below the dam, where no ramp's symbol covers the band at this scale.
-        val dam = drawn(s, s.dam!!, line); tap(shut.pts.map { drawn(s, it, line) }.first { (it - dam).getDistance() > 14 * d }); shot("tap_closure"); assert(card() && has("Seasonal closure ·") && has("In force today, through January 31.")) { "a tap on the closure opened nothing" }
+        compose.onNodeWithContentDescription("Fill the screen").performScrollTo().performClick(); settle()   // on the page, ramps cover the whole band at this scale
+        // Just below the dam, where neither a ramp's symbol nor the save button covers the band at this scale.
+        val dam = drawn(s, s.dam!!, line); val band = shut.pts.map { drawn(s, it, line) }.first { (it - dam).getDistance() > 14 * d && it.y > 54 * d && s.places.none { p -> p.at?.let { a -> (drawn(s, a, line) - it).getDistance() < 20 * d } ?: false } }; map.performTouchInput { click(band) }; settle(); shot("tap_closure"); assert(card() && has("Seasonal closure ·") && has("In force today, through January 31.")) { "a tap on the closure opened nothing" }
     }
     private fun tapCreek(name: String) {
         val s = chart("norfork"); val pts = s.creeks.first { it.name == name }.pts; val box = s.river
@@ -212,6 +213,13 @@ class RiverMapScreens {
     }
     @Test fun aSlowSlideMovesOnlyTheMap() { open("norfork"); slowSlide() }
     @Test fun aSlowSlideWithTheButtonOnMovesOnlyTheMap() { open("norfork"); compose.onNodeWithText("Save a spot").performClick(); settle(); slowSlide(); assert(has("Now tap the map")) }
+    /** A finger on the map moves the map, so the page needs room beside it, above or below, to be scrolled by. */
+    @Test fun theMapLeavesRoomToScrollThePage() {
+        open("norfork"); map.performScrollTo(); settle(); shot("room")
+        val page = compose.onNode(hasScrollAction() and hasAnyDescendant(hasContentDescription("map. The places", substring = true))).fetchSemanticsNode().boundsInRoot
+        val free = page.height - map.fetchSemanticsNode().size.height
+        assert(free > page.height / 4) { "only $free of ${page.height} px are free" }
+    }
     @Test fun aSlideSavesNothing() { open("norfork"); finger(land, 60f, 900); assert(saved().isEmpty()); assert(!has("Save this spot?")) }
     @Test fun aTapOnOpenMapOffersAndTheNoteIsKeptAsTyped() {
         open("norfork"); finger(land, 0f, 60); shot("save_offer"); assert(has("Save this spot?") && saved().isEmpty())

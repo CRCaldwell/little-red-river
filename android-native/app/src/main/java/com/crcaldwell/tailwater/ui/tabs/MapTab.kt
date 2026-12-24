@@ -135,6 +135,7 @@ import com.crcaldwell.tailwater.data.o
 import com.crcaldwell.tailwater.data.objs
 import com.crcaldwell.tailwater.data.s
 import com.crcaldwell.tailwater.data.strings
+import com.crcaldwell.tailwater.ui.LocalPage
 import com.crcaldwell.tailwater.ui.LocalRepo
 import com.crcaldwell.tailwater.ui.LocalTick
 import com.crcaldwell.tailwater.ui.components.NoteText
@@ -530,7 +531,9 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         }
     }
     Shut()
-    val tall = (LocalConfiguration.current.screenHeightDp * 0.68f).coerceIn(380f, 680f).dp
+    // A finger on the map moves the map, so part of the page always stays free to scroll by. As in the Apple apps.
+    val room = LocalPage.current?.viewportSize?.takeIf { it > 0 }?.let { it / density.density } ?: (LocalConfiguration.current.screenHeightDp * 0.7f)
+    val tall = (room * 0.72f).coerceIn(280f, 680f).dp
     if (full) {
         Spacer(Modifier.fillMaxWidth().height(tall))
         Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false)) { Column(Modifier.fillMaxSize().background(Tw.bg)) { Shut(); mapBox(Modifier.weight(1f).fillMaxWidth()) } }

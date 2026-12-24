@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -74,6 +78,15 @@ val SUB = mapOf("greers_ferry" to "Greers Ferry Dam", "bull_shoals" to "Bull Sho
 
 data class RiverData(val feed: DamFeed, val map: RiverMap?)
 
+/** The page that scrolls under a river's tabs, so that the map can leave part of it free to scroll by. */
+val LocalPage = compositionLocalOf<ScrollState?> { null }
+
+@Composable
+fun ScrollingPage(content: @Composable ColumnScope.() -> Unit) {
+    val page = rememberScrollState()
+    CompositionLocalProvider(LocalPage provides page) { Column(Modifier.fillMaxSize().verticalScroll(page).padding(horizontal = 16.dp), content = content) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RiverScreen(
@@ -93,7 +106,7 @@ fun RiverScreen(
         PillTabs(DAM_TABS, sel, onTab)
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             when {
-                state.value != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                state.value != null -> ScrollingPage {
                     if (state.offline) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
                     Spacer(Modifier.height(12.dp))
                     SafetyLine()
