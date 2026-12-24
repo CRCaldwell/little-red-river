@@ -70,6 +70,33 @@ def test_damaged_files_never_stop_the_readings(tmp_path, broken):
     assert files[-1].read_text() == broken
 
 
+def test_files_that_lost_a_field_are_noticed(tmp_path, monkeypatch, capsys):
+    """Readable, but incomplete: left out with a warning, before it can stop a river or make the apps refuse its readings."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))
+    import collect
+    day = tmp_path / "2026-12-23.json"
+    good = {"date": "2026-12-23", "weekday": "WEDNESDAY", "versions": [{"fetched_at": "2026-12-23T01:41:00+00:00", "projects": {"NFD": [0] * 24}}]}
+    day.write_text(json.dumps(good))
+    assert collect.archived(day) == good
+    version = good["versions"][0]
+    for change in ({"weekday": None}, {"versions": {}}, {"date": "2026-12-22"}, *({"versions": [{**version, **v}]} for v in (
+            {"projects": {}}, {"projects": {"NFD": 5}}, {"projects": {"NFD": [0] * 23}}, {"projects": {"NFD": [None] * 24}}, {"fetched_at": "x"}))):
+        day.write_text(json.dumps({**good, **change}))
+        assert collect.archived(day) is None, change
+    monkeypatch.setattr(collect, "ROOT", tmp_path)
+    (tmp_path / "data" / "regulations").mkdir(parents=True)
+    f = tmp_path / "data" / "regulations" / "norfork.json"
+    rules = {"summary": "Rules", "sections": [{"name": "Closure", "rules": ["Closed"]}]}
+    f.write_text(json.dumps(rules))
+    assert collect.curated("regulations", "norfork") == rules
+    for change in ({"summary": ""}, {"sections": []}, {"sections": [{"name": "Closure"}]}, {"sections": [{"name": "Closure", "rules": [None]}]},
+                   {"summary": "\ud83d"}, {"updated": float("nan")}):
+        f.write_text(json.dumps({**rules, **change}))
+        capsys.readouterr()
+        assert collect.curated("regulations", "norfork") is None, change
+        assert "warn" in capsys.readouterr().out
+
+
 def test_every_file_in_the_folder_is_sealed_and_otherwise_unchanged(tmp_path):
     (tmp_path / "maps").mkdir()
     files = {"index.json": {"dams": []}, "maps/norfork.json": {"id": "norfork", "x": [1.5, "Río", None]}, "norfork_backtest.json": {"a": 1}}

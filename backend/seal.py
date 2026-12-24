@@ -28,6 +28,7 @@ def seal_folder(out: Path):
         if f.name.endswith("_backtest.json"):  # read by collect.py only
             continue
         try:
-            f.write_text(json.dumps(seal(json.loads(f.read_text())), separators=(",", ":"), ensure_ascii=False))
+            whole = json.dumps(seal(json.loads(f.read_text())), separators=(",", ":"), ensure_ascii=False).encode()
+            f.write_bytes(whole)
         except (ValueError, AttributeError) as e:
             print(f"warn: {f.relative_to(out)} can't be sealed: {e}")

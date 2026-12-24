@@ -49,7 +49,7 @@ def sites(root: Path) -> list[str]:
     for kind, part in (("rivermaps", "gauges"), ("water_temp", "sites")):
         for f in sorted((root / "data" / kind).glob("*.json")):
             try:
-                out += [g["usgs"] for g in json.loads(f.read_text()).get(part) or [] if g.get("usgs")]
+                out += [g["usgs"] for g in json.loads(f.read_text()).get(part) or [] if g.get("usgs") and str(g["usgs"]) == g["usgs"]]
             except (ValueError, AttributeError, TypeError) as e:  # one damaged file must not stop the rest
                 print(f"warn: gauges of {kind} {f.name}: {e}")
     return list(dict.fromkeys(out))
