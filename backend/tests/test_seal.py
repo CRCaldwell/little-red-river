@@ -80,7 +80,7 @@ def test_files_that_lost_a_field_are_noticed(tmp_path, monkeypatch, capsys):
     assert collect.archived(day) == good
     version = good["versions"][0]
     for change in ({"weekday": None}, {"versions": {}}, {"date": "2026-12-22"}, *({"versions": [{**version, **v}]} for v in (
-            {"projects": {}}, {"projects": {"NFD": 5}}, {"projects": {"NFD": [0] * 23}}, {"projects": {"NFD": [None] * 24}}, {"fetched_at": "x"}, {"fetched_at": "2026-12-23 01:41:00+00:00"}))):
+            {"projects": {}}, {"projects": {"NFD": 5}}, {"projects": {"NFD": [0] * 23}}, {"projects": {"NFD": [None] * 24}}, {"projects": {"NFD": [-10] * 24}}, {"projects": {"NFD": [1e308] * 24}}, {"fetched_at": "x"}, {"fetched_at": "2026-12-23 01:41:00+00:00"}))):
         day.write_text(json.dumps({**good, **change}))
         assert collect.archived(day) is None, change
     pump = {**good, "versions": [{**version, "projects": {"NFD": [0] * 24, "HST": [-10] * 24}}]}  # a pump-back dam uses power
@@ -92,7 +92,8 @@ def test_files_that_lost_a_field_are_noticed(tmp_path, monkeypatch, capsys):
     rules = {"summary": "Rules", "sections": [{"name": "Closure", "rules": ["Closed"]}]}
     f.write_text(json.dumps(rules))
     assert collect.curated("regulations", "norfork") == rules
-    for change in ({"summary": ""}, {"sections": []}, {"sections": [{"name": "Closure"}]}, {"sections": [{"name": "Closure", "rules": [None]}]},
+    deep = json.loads("[" * 300 + "]" * 300)
+    for change in ({"updated": deep}, {"summary": ""}, {"sections": []}, {"sections": [{"name": "Closure"}]}, {"sections": [{"name": "Closure", "rules": [None]}]},
                    {"summary": "\ud83d"}, {"updated": float("nan")}, {"updated": 12345.5}):
         f.write_text(json.dumps({**rules, **change}).replace("12345.5", "1e999"))
         capsys.readouterr()

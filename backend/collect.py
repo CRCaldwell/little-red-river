@@ -43,6 +43,11 @@ def not_json(word: str):
     raise ValueError(f"{word} is not JSON")  # Python reads NaN and Infinity, browsers and phones don't
 
 
+def depth(v) -> int:
+    inside = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
+    return 1 + max(map(depth, inside), default=0)
+
+
 def kept(path: Path) -> dict | None:
     """A JSON file kept in this repository, or None when it is absent or damaged: one bad file must not stop the rest from
     being published. The apps say so where a part is missing."""
@@ -50,6 +55,8 @@ def kept(path: Path) -> dict | None:
         doc = json.loads(path.read_text(), parse_constant=not_json) if path.exists() else None
         if doc is not None and not isinstance(doc, dict):
             raise ValueError("not an object")
+        if depth(doc) > 40:
+            raise ValueError("nested too deep")
         json.dumps(doc, ensure_ascii=False, allow_nan=False).encode()  # half a character can be read, but not published
         return doc
     except (ValueError, OSError, RecursionError) as e:
@@ -75,13 +82,14 @@ def archived(path: Path) -> dict | None:
     rec = kept(path)
     if rec is None:
         return None
+    ours = {d["swpa_code"] for d in json.loads((ROOT / "backend" / "dams.json").read_text())["dams"]}  # a pump-back dam elsewhere may be below 0
     try:
         if rec["date"] != path.stem or not isinstance(rec["weekday"], str) or not isinstance(rec["versions"], list):
             raise ValueError("wrong date, weekday or versions")
         for v in rec["versions"]:
             if not v["projects"] or not ISO_TIME.fullmatch(v["fetched_at"]) or pd.isna(pd.Timestamp(v["fetched_at"])):
                 raise ValueError("no schedule or no time")
-            if not all(len(h) == 24 and all(type(x) in (int, float) for x in h) for h in v["projects"].values()):  # a pump-back dam elsewhere may be below 0
+            if not all(len(h) == 24 and all(type(x) in (int, float) and (0 if code in ours else -10_000) <= x <= 10_000 for x in h) for code, h in v["projects"].items()):
                 raise ValueError("a schedule without 24 hours")
         return rec
     except (KeyError, TypeError, ValueError, AttributeError) as e:
@@ -199,7 +207,8 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
     f = REPORTS / f"{dam_id}.json"
     old = without(f"last report {dam_id}", lambda: {**o, "items": list(o["items"]), "checked_at": pd.Timestamp(o["checked_at"]).tz_convert("UTC").isoformat()} if (o := kept(f)) else None)
     if old and not pd.Timedelta(0) <= now - pd.Timestamp(old["checked_at"]):
-        old = None  # checked in the future: a damaged time
+        print(f"warn: last report {dam_id} says it was checked in the future: looked for again")
+        old = None
     if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
         return old
     out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
