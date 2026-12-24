@@ -265,6 +265,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   function showCreek(name, closer = false) {
     const c = scene.creeks.find((x) => x.name === name);
     if (!c) return;
+    if (c.point && !isMouth(c.point)) return showPoint(c.point, closer);   // its own rules come first
     const pt = c.point, mile = pt?.mile ?? c.mile;
     const mouth = pt?.coord || (mile != null ? (({ lon, lat }) => [lon, lat])(scene.inv(...c.pts[0])) : null), about = !pt || estimated(pt);
     reopen = () => showCreek(name);
@@ -327,7 +328,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   function setPlacing() { root.querySelector('#pinmode').classList.toggle('on', placing); setHint(); }
   function setHint() {
     const el = root.querySelector('#hint');
-    el.textContent = placing ? 'Tap the map where you want to save a spot' : lay?.hidden ? `${size[0] < 500 ? 'Z' : 'Tap a place or creek · z'}oom in for ${lay.hidden} more${size[0] < 500 ? ' places' : ''}` : 'Tap a place or creek for details';
+    el.textContent = placing ? 'Tap the map where you want to save a spot' : lay?.hidden ? `${size[0] < 500 ? 'Z' : 'Tap a place or creek · z'}oom in for ${lay.hidden} more${size[0] < 500 ? (lay.hidden === 1 ? ' place' : ' places') : ''}` : 'Tap a place or creek for details';
     el.hidden = !!root.querySelector('#detail').innerHTML && !placing;
   }
   function locLine() {
