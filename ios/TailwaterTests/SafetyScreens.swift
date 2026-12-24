@@ -471,9 +471,12 @@ final class SafetyScreens: XCTestCase {
             for bad in ["", "yesterday", "2026-12-22T22:50:00"] { XCTAssertFalse(whole(path, "{\(parts),\"generated_at\":\"\(bad)\"}"), "\(path) \(bad)") }
         }
         let time = #","generated_at":"2026-12-22T22:50:00+00:00"}"#
+        let zeros = [String](repeating: "0", count: 24).joined(separator: ","), pump = [String](repeating: "-10", count: 24).joined(separator: ",")
+        XCTAssertTrue(whole("swpa.json", #"{"pages":{"2026-12-22":{"NFD":[\#(zeros)],"HST":[\#(pump)]}}"# + time)) // a pump-back dam elsewhere uses power
+        XCTAssertFalse(whole("swpa.json", #"{"pages":{"2026-12-22":{"NFD":[\#(pump)],"HST":[\#(zeros)]}}"# + time))
         for (path, parts) in [("local/norfork.json", #""river":"norfork","emergency":{},"safety":{"tips":["Watch"]}"#), ("local/norfork.json", #""river":"norfork","emergency":{"call_first":"911"},"safety":{"tips":[]}"#),
                               ("guides/norfork.json", #""dam_id":"beaver","entries":[{"name":"A guide"}]"#), ("maps/norfork.json", #""id":"norfork","river":"North Fork River""#),
-                              ("weather/norfork.json", good[4].1.replacingOccurrences(of: "norfork", with: "beaver")), ("weather/norfork.json", good[4].1.replacingOccurrences(of: #""river":"norfork","#, with: "")),
+                              ("weather/norfork.json", good[3].1.replacingOccurrences(of: "norfork", with: "beaver")), ("weather/norfork.json", good[3].1.replacingOccurrences(of: #""river":"norfork","#, with: "")),
                               ("swpa.json", #""pages":{"2026-12-22":{"NFD":[0,0]}}"#), ("swpa.json", #""pages":{"2026-12-22":{}}"#),
                               ("norfork_history.json", #""dam":"norfork","rows":[["yesterday",553.0,null]]"#), ("unknown/norfork.json", #""id":"norfork""#)] {
             XCTAssertFalse(whole(path, "{" + parts + time), parts)

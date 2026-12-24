@@ -127,9 +127,11 @@ enum FeedWhole {
     private static func pair(_ v: JSON?) -> Bool { v?.array.map { $0.count >= 2 && $0.allSatisfy(number) } ?? false }
     private static func some(_ v: JSON?, _ ok: (Object) -> Bool) -> Bool { every(v, ok) && v?.array?.isEmpty == false }
     /// SWPA's schedule: for each day, 24 hours for each project.
+    /// Our four dams on SWPA's page. The others include a pump-back dam, which can be below 0.
+    private static let ours: Set = ["GFD", "BSD", "NFD", "BEV"]
     private static func pages(_ v: JSON?) -> Bool {
         guard let days = v?.object, !days.isEmpty else { return false }
-        return days.allSatisfy { day, page in FeedCheck.hasDay(["date": .string(day)]) && (page.object.map { !$0.isEmpty && $0.values.allSatisfy { hours($0, atLeast0) } } ?? false) }
+        return days.allSatisfy { day, page in FeedCheck.hasDay(["date": .string(day)]) && (page.object.map { !$0.isEmpty && $0.allSatisfy { code, h in hours(h, ours.contains(code) ? atLeast0 : number) } } ?? false) }
     }
     /// A river's fishing rules: all that was written, with a summary, and sections that each have a name and at least one rule.
     private static func rules(_ v: JSON) -> Bool { v.object.map { sealed($0) && text($0["summary"]) && some($0["sections"]) { text($0["name"]) && texts($0["rules"]) } } ?? false }
