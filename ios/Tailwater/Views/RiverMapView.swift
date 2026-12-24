@@ -440,7 +440,6 @@ private struct NorthArrow: View {
     }
 }
 
-/// The longest round distance that fits.
 /// What a tap does, or how many places need a closer look. Apart, so that only it follows every step of a pinch, not the whole page.
 private struct HintLine: View {
     let model: RiverMapModel
@@ -455,6 +454,7 @@ private struct HintLine: View {
     }
 }
 
+/// The longest round distance that fits.
 private struct ScaleBar: View {
     let model: RiverMapModel
     let ink: Ink

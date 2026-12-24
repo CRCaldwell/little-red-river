@@ -80,8 +80,9 @@ final class SimulatorTests: XCTestCase {
         return out.joined(separator: " ").replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "\n", with: " ")
     }
 
-    private func picture(_ name: String) {
-        let a = XCTAttachment(screenshot: app.screenshot())
+    /// `whole` = the whole screen: a picture of the app alone is cut off when the phone is on its side.
+    private func picture(_ name: String, whole: Bool = false) {
+        let a = XCTAttachment(screenshot: whole ? XCUIScreen.main.screenshot() : app.screenshot())
         a.name = name
         a.lifetime = .keepAlways
         add(a)
@@ -358,6 +359,20 @@ final class SimulatorTests: XCTestCase {
         access.tap(); sleep(2)
         XCTAssertTrue(has("river miles below Norfork Dam"), visible())
         picture("map, a place from the list")
+
+        // A phone on its side has little room above the keyboard: Save must still be there.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", names[0])).firstMatch
+        for _ in 0..<12 where !inReach(row) { scroll(0.85, 0.6) }
+        row.tap()
+        XCTAssertTrue(has("Edit spot"), visible())
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        sleep(2)
+        app.textViews.firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "no keyboard")
+        sleep(1)
+        picture("edit spot, on its side", whole: true)
+        XCTAssertTrue(inReach(app.buttons["Save"].firstMatch), "Save is out of reach: \(app.buttons["Save"].firstMatch.frame) in \(app.frame)")
     }
     #endif
 }
