@@ -53,6 +53,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import com.crcaldwell.tailwater.ui.LocalTick
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -354,7 +360,19 @@ private fun toMetres(x: Double, y: Double): Pair<Double, Double> {
     return (x / n * 2 - 1) * PI * r to (1 - y / n * 2) * PI * r
 }
 private data class Frame(val time: String, val epoch: Long)
-private val tileCache = HashMap<String, ImageBitmap?>()
+/** The radar pictures that loaded, by address, for the times and the view on screen. A failed one is never kept here. */
+private val tileCache = mutableStateMapOf<String, ImageBitmap>()
+/** NOAA answers a time it no longer has with an empty picture, which looks like a clear sky. So only times from a list this new are asked for. */
+private const val LIST_MAX_MS = 15 * 60_000L
+internal const val RADAR_NONE = "This radar picture did not load. That does not mean no rain."
+internal var radarFetch: (String) -> ByteArray? = ::httpBytes
+
+/** "Latest · 4:00 PM", or how old the newest picture is once it no longer shows the present. */
+internal fun radarLabel(epoch: Long, newest: Boolean, now: Instant): String {
+    val t = Instant.ofEpochSecond(epoch).atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+    val min = (now.epochSecond - epoch) / 60
+    return if (!newest) t else if (min <= 30) "Latest · $t" else "$t · ${if (min < 120) "$min min" else "${min / 60} h"} old"
+}
 
 private fun httpBytes(url: String): ByteArray? = runCatching {
     (URL(url).openConnection() as HttpURLConnection).run {
@@ -366,7 +384,7 @@ private fun httpBytes(url: String): ByteArray? = runCatching {
 
 /** Frame times from GetCapabilities: 13 frames 10 minutes apart, oldest first, newest last. */
 private fun frameTimes(): List<Frame> {
-    val xml = String(httpBytes("$WMS?service=WMS&version=1.1.1&request=GetCapabilities") ?: return emptyList())
+    val xml = String(radarFetch("$WMS?service=WMS&version=1.1.1&request=GetCapabilities") ?: return emptyList())
     val list = Regex("""<(?:Dimension|Extent)\b[^>]*name="time"[^>]*>\s*(\d[^<]+)<""").find(xml)?.groupValues?.get(1) ?: return emptyList()
     val all = list.split(',').map { it.trim() }.filter { it.isNotEmpty() }.sorted()
     val ms = all.map { runCatching { Instant.parse(it).toEpochMilli() }.getOrDefault(0L) }
@@ -395,17 +413,31 @@ private fun loadBasemap(ctx: android.content.Context): Basemap? = basemapCache ?
 @Composable
 fun RadarView(m: RiverMap?) {
     if (m == null || m.bbox.size < 4) return
-    val frames by produceState<List<Frame>?>(null) { value = withContext(Dispatchers.IO) { runCatching { frameTimes() }.getOrDefault(emptyList()) } }
+    var frames by remember { mutableStateOf<List<Frame>?>(null) }
+    var listedAt by remember { mutableLongStateOf(0L) }
+    val owner = LocalLifecycleOwner.current
+    // New times every 5 minutes while the page is open, and at once when the app comes back. The last list stays if that fails.
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val new = withContext(Dispatchers.IO) { runCatching { frameTimes() }.getOrDefault(emptyList()) }
+                if (new.isNotEmpty()) { frames = new; listedAt = System.currentTimeMillis() } else if (frames == null) frames = emptyList()
+                delay(if (new.isEmpty()) 30_000L else 5 * 60_000L)
+            }
+        }
+    }
+    LocalTick.current // the newest picture keeps ageing
     val fr = frames
     if (fr == null) { Text("Loading radar…", color = Tw.mut); return }
     if (fr.isEmpty()) { Text("Radar is unavailable right now. Use the NWS radar link below.", color = Tw.mut, fontSize = 16.sp); return }
-    var idx by remember { mutableIntStateOf(fr.size - 1) }
+    var chosen by remember { mutableStateOf<String?>(null) } // null = the newest, also after new times arrive
+    val idx = fr.indexOfFirst { it.time == chosen }.let { if (it < 0) fr.size - 1 else it }
+    fun show(i: Int) { chosen = if (i == fr.size - 1) null else fr[i].time }
     var playing by remember { mutableStateOf(false) }
     var span by remember { mutableFloatStateOf(3.2f) }
     var boxPx by remember { mutableIntStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
-    LaunchedEffect(playing) { while (playing) { delay(if (idx == fr.size - 1) 1600L else 750L); idx = (idx + 1) % fr.size } }
-    val imgs = remember { mutableStateMapOf<String, ImageBitmap?>() }
+    val failed = remember { mutableStateMapOf<String, Boolean>() }
     val W = 600.0; val H = 420.0
     val (w0, s0, e0, n0) = m.bbox
     val centre = m.dam ?: listOf((w0 + e0) / 2, (s0 + n0) / 2)
@@ -418,12 +450,32 @@ fun RadarView(m: RiverMap?) {
     fun radarUrl(t: String) = "$WMS?service=WMS&version=1.1.1&request=GetMap&layers=$LAYER&styles=&srs=EPSG:3857" +
         "&bbox=${mx0.roundToInt()},${my0.roundToInt()},${mx1.roundToInt()},${my1.roundToInt()}&width=$pw&height=$ph&format=image/png&transparent=true&time=${Uri.encode(t)}"
     val rain = radarUrl(fr[idx].time)
+    val step by rememberUpdatedState {
+        val next = (idx + 1) % fr.size; val u = radarUrl(fr[next].time)
+        if (u in tileCache || u in failed) show(next) // otherwise wait for a slow picture instead of showing a gap
+    }
+    val atEnd by rememberUpdatedState(idx == fr.size - 1)
+    LaunchedEffect(playing) { while (playing) { delay(if (atEnd) 1600L else 750L); step() } }
     val ctx = LocalContext.current
     val bm by produceState(basemapCache) { if (value == null) value = withContext(Dispatchers.IO) { loadBasemap(ctx) } }
     val tm = rememberTextMeasurer()
-    LaunchedEffect(boxPx, rain, span) {
-        (listOf(rain) + fr.map { radarUrl(it.time) }).forEach { u ->
-            if (!imgs.containsKey(u)) imgs[u] = tileCache.getOrPut(u) { withContext(Dispatchers.IO) { httpBytes(u)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
+    val shown by rememberUpdatedState(rain)
+    LaunchedEffect(boxPx, fr, span, owner) {
+        if (boxPx == 0) return@LaunchedEffect
+        val all = fr.map { radarUrl(it.time) }
+        tileCache.keys.retainAll(all.toSet()); failed.clear()
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val left = all.asReversed().filter { it !in tileCache }.toMutableList() // the newest first
+                while (left.isNotEmpty()) {
+                    val u = if (left.remove(shown)) shown else left.removeAt(0) // the one on screen before the others
+                    val current = System.currentTimeMillis() - listedAt < LIST_MAX_MS
+                    val im = if (current) withContext(Dispatchers.IO) { runCatching { radarFetch(u)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }.getOrNull() } else null
+                    if (im == null) failed[u] = true else { tileCache[u] = im; failed.remove(u) }
+                }
+                if (all.all { it in tileCache }) break
+                delay(15_000L) // then ask again for those that failed
+            }
         }
     }
     Box(Modifier.fillMaxWidth().aspectRatio((W / H).toFloat()).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C2029)).onSizeChanged { boxPx = it.width }) {
@@ -448,7 +500,7 @@ fun RadarView(m: RiverMap?) {
                 lineLayer(b.major, Color(0xFF5C6575), 1.4f)
                 lineLayer(b.states, Color(0xFF8B93A3), 1.1f, dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f * k, 3f * k)), alpha = 0.75f)
             }
-            imgs[rain]?.let { drawImage(it, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = 0.85f) }
+            tileCache[rain]?.let { drawImage(it, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = 0.85f) }
             m.lakeOutline.filter { it.isNotEmpty() }.forEach { poly ->
                 val path = Path().apply { val a = p(poly[0]); moveTo(a.x, a.y); poly.drop(1).forEach { val q = p(it); lineTo(q.x, q.y) }; close() }
                 drawPath(path, Color(0x8C296B9E)); drawPath(path, Tw.lakeEdge, style = Stroke(1.dp.toPx()))
@@ -483,12 +535,14 @@ fun RadarView(m: RiverMap?) {
             MapCtl("+") { span = (span * 0.7f).coerceIn(0.8f, 8f) }
             MapCtl("−") { span = (span * 1.4f).coerceIn(0.8f, 8f) }
         }
+        // Without this, a missing picture looks like a clear sky.
+        if (rain !in tileCache) Text(if (rain in failed) RADAR_NONE else "Loading radar…", fontSize = 14.sp, color = Color.White,
+            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xE61E2029)).padding(horizontal = 10.dp, vertical = 6.dp))
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.panel(10.dp, Tw.line).clickable { playing = !playing }.padding(horizontal = 14.dp, vertical = 8.dp)) { Text(if (playing) "Pause" else "Play") }
-        Slider(value = idx.toFloat(), onValueChange = { playing = false; idx = it.roundToInt() }, valueRange = 0f..(fr.size - 1).toFloat(), modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-        val t = Instant.ofEpochSecond(fr[idx].epoch).atZone(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
-        Text(if (idx == fr.size - 1) "Latest · $t" else t, fontSize = 13.sp, color = Tw.mut)
+        Slider(value = idx.toFloat(), onValueChange = { playing = false; show(it.roundToInt()) }, valueRange = 0f..(fr.size - 1).toFloat(), modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+        Text(radarLabel(fr[idx].epoch, idx == fr.size - 1, com.crcaldwell.tailwater.data.Clock.now()), fontSize = 13.sp, color = Tw.mut)
     }
 }
 

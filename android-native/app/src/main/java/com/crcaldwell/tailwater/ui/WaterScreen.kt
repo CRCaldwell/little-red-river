@@ -129,13 +129,13 @@ fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> 
             Spacer(Modifier.height(12.dp))
             SafetyLine()
             if (read?.offline == true) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
-            when (WATER_TABS[sel].first) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalRefresh provides reload) { when (WATER_TABS[sel].first) {
                 "now" -> WaterNow(id, fi, onTab)
                 "weather" -> WeatherTab(id, w.d("lat"), w.d("lon"))
                 "report" -> ReportTab(null, id)
                 "map" -> MapTab(id, fi.o("regulations"))
                 "regulations" -> RegulationsTab(fi.o("regulations"))
-            }
+            } }
             Spacer(Modifier.height(24.dp))
         }
     }

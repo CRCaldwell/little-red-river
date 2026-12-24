@@ -65,6 +65,21 @@ for (const [turbine, spill, release] of [[0, 10000, 10000], [null, 10000, null],
 at({ name: 'low output, steady', dam: 'norfork', feed: { gens: [8, 8, 8, 8] } });
 at({ name: 'low output, start of a scheduled run', dam: 'norfork', feed: { gens: [0, 5], turbine: 299, schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h > 15 && h < 20 ? 41 : 0)) }] } });
 at({ name: 'idle, scheduled to be running now', dam: 'norfork', feed: { schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 17 ? 41 : 0)) }] } });
+// A run that was scheduled after the newest reading and is already over: nothing has been observed for it yet.
+at({ name: 'idle at 4 PM, scheduled 4 to 5 PM, now 5 PM', dam: 'norfork', feed: { schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 16 ? 41 : 0)) }] } });
+at({ name: 'idle at 4 PM, scheduled 3 to 4 PM, now 5 PM', dam: 'norfork', feed: { schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 15 ? 41 : 0)) }] } });
+at({ name: 'scheduled since the reading and again tonight', dam: 'norfork', feed: { schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 16 || h === 20 ? 41 : 0)) }] } });
+{ const f = makeFeed({ dam: 'norfork', hourStart: '2026-12-22T22:00:00-06:00', schedule: [0, 1].map((n) => ({ date: day(n), scheduled_mw: flat(0).map((v, h) => (n === 0 && h === 23 ? 41 : 0)), checked_at: '2026-12-23T05:50:00Z' })) });
+  f.generated_at = '2026-12-23T05:50:00Z'; add('scheduled in the last hour before midnight, now 12:20 AM', f, { now: Date.parse('2026-12-23T00:20:00-06:00'), want: river_.norfork }); }
+at({ name: 'scheduled since the reading, schedule last checked at 11 AM', dam: 'norfork', feed: { schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 16 ? 41 : 0)), checked_at: '2026-12-22T11:00:00-06:00' }] } });
+// The same on the two nights when the clock skips or repeats an hour.
+for (const [name, date, hourStart, run, now] of [
+  ['1 to 2 AM run on the night the clock skips an hour, now 3:20 AM', '2027-03-14', '2027-03-14T00:00:00-06:00', 1, '2027-03-14T03:20:00-05:00'],
+  ['midnight run already read on the night the clock repeats an hour, now 1:20 AM again', '2027-11-07', '2027-11-07T00:00:00-05:00', 0, '2027-11-07T01:20:00-06:00'],
+]) {
+  const made = iso(Date.parse(now) - 600e3), f = makeFeed({ dam: 'norfork', hourStart, schedule: [{ date, scheduled_mw: flat(0).map((v, h) => (h === run ? 41 : 0)), checked_at: made }], forecast: [] });
+  f.generated_at = made; add(name, f, { now: Date.parse(now), want: river_.norfork });
+}
 at({ name: 'idle, scheduled later today', dam: 'bull_shoals', feed: { schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h > 18 && h < 22 ? 129 : 0)) }] } });
 // S-01: missing, malformed and impossible values
 const NULLS = { hour_start: null, gen_mwh: null, units_equiv: null, turbine_cfs: null, spill_cfs: null, release_cfs: null, lake_ft: null, tailwater_ft: null };
@@ -79,6 +94,18 @@ add('no unit size', { ...makeFeed({ gens: [0, 20], schedule: [{ date: day(0), sc
 // Bars from an old forecast beside a "Next" line that comes from the schedule.
 for (const h of [0, 4, 26]) add(`scheduled today, only a forecast for tomorrow, ${h} hours old`, makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(48), checked_at: iso(NOW + h * HOUR - 600e3) }], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) }] }), { now: NOW + h * HOUR });
 for (const h of [0, 4]) add(`odds only for a later day, ${h} hours old`, makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.4, hourly_p: flat(0.3), likely_units: flat(0) }] }), { now: NOW + h * HOUR });
+// A run that is still on at midnight: where it ends, and whether anyone has said so.
+{ const mw = (on, v = 41) => flat(0).map((_, h) => (on(h) ? v : 0)), evening = mw((h) => h >= 17), late = mw((h) => h >= 20), morning = mw((h) => h < 3);
+  const plan = (name, days, forecast = []) => at({ name: `past midnight: ${name}`, dam: 'norfork', feed: { forecast, schedule: days.map((d, n) => ({ date: day(n), scheduled_mw: d })) } });
+  plan('until 3 AM', [evening, morning]);
+  plan('stops at midnight', [evening, flat(0)]);
+  plan('next day not posted', [evening]);
+  plan('all of the next day', [evening, flat(41)]);
+  plan('into the day after', [evening, flat(41), morning]);
+  plan('more units after midnight', [evening, mw((h) => h < 3, 82)]);
+  plan('starts tonight', [late, morning]);
+  plan('starts tonight, next day not posted', [late]);
+  plan('forecast only', [], [0, 1].map((n) => ({ date: day(n), p_generate: 0.8, hourly_p: flat(0.1), likely_units: (n ? morning : late).map((v) => (v ? 1 : 0)) }))); }
 add('a missing hour in the schedule', makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 19 ? null : v)) }, { date: day(1), scheduled_mw: flat(0).map((v, h) => (h === 12 ? 48 : h === 3 ? null : v)) }] }));
 add('a schedule of 23 hours', makeFeed({ schedule: [{ date: day(0), scheduled_mw: Array(23).fill(0) }], forecast: [] }));
 add('scheduled under half a unit', makeFeed({ schedule: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), scheduled_mw: flat(n === 2 ? 10 : 0) })) }));

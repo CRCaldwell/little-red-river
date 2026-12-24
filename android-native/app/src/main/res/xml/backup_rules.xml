@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: saved spots stay out of the backup, as the Map tab promises. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="pins.xml" />
+</full-backup-content>

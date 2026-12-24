@@ -175,7 +175,7 @@ fun ScheduleTab(f: DamFeed) {
                     val sub = if (on) Color.Black.copy(alpha = 0.7f) else Tw.mut
                     Text(if (d == today) "TODAY" else fd(d, "EEE").uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = sub, maxLines = 1)
                     Text("${d.dayOfMonth}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c)
-                    Text(when { tot == null -> "–"; tot > 0 -> (if (holes) "≥" else "") + fmt(tot); holes || (d >= today && f.scheduleCheck(d)?.old == true) -> "?"; else -> "off" }, fontSize = 10.sp, maxLines = 1,
+                    Text(when { tot == null -> "–"; tot > 0 -> (if (holes) "≥" else "") + fmt(tot); holes || (d >= today && f.scheduleCheck(d)?.old == true) -> "?"; else -> "none" }, fontSize = 10.sp, maxLines = 1,
                         color = if (on) sub else if ((tot ?: 0.0) > 0) Tw.gen else Tw.mut)
                 }
             }
