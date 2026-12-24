@@ -115,8 +115,11 @@ final class FeedStore {
         do {
             let i: FeedIndex = try await fetch("index.json")
             index = i.withEveryDam
-            for d in i.withEveryDam.dams { await refresh(dam: d.id) }
+            var updated = false
+            for d in i.withEveryDam.dams { if await refresh(dam: d.id) { updated = true } }
             await loadMapsIfStale()
+            // The list of rivers alone is not an update: the cards would be old under "checked just now".
+            guard updated else { state = .failed("Showing saved data. The river readings did not load."); return }
             state = .loaded
             lastRefresh = Date()
         } catch {
@@ -132,16 +135,20 @@ final class FeedStore {
         }
     }
 
-    func refresh(dam id: String) async {
+    /// Whether the river's file came from the server.
+    @discardableResult
+    func refresh(dam id: String) async -> Bool {
         defer { attempted.insert(id); tick() }
         let name = "\(id).json"
         if feeds[id] == nil, let data = cachedData(name), let f = try? FeedCheck.parse(data, id: id) { feeds[id] = withPages(f) }
-        if let f = try? await fetch(name, { try FeedCheck.parse($0, id: id) }) { show(f, id) }
+        let new = try? await fetch(name) { try FeedCheck.parse($0, id: id) }
+        if let new { show(new, id) }
         // If our feed's reading is missing or over 3 hours old, read current conditions straight from the Corps. Another refresh may
         // have finished meanwhile, so they are put into the feed that is here when they arrive.
         if let f = feeds[id], let live = await CorpsLive.fresher(than: f), let f = feeds[id] { feeds[id] = CorpsLive.merged(f, live: live) }
         if feeds[id] != nil { await refreshLivePages() }
         if let f = feeds[id] { feeds[id] = withPages(f) }
+        return new != nil
     }
 
     /// Puts a downloaded feed on the screens, unless a newer one is there already. Readings that came straight from the Corps stay

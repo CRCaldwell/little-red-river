@@ -138,6 +138,33 @@ final class SafetyScreens: XCTestCase {
         XCTAssertEqual(SimulatedServer.served.contains("\(id).json"), file != nil, "the simulated file was never read")
     }
 
+    /// The list of rivers came, but not one river's file: that is no update, so nothing may say "checked just now".
+    func testRefreshWithoutAnyRiverIsAFailure() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" }), now = try XCTUnwrap(Dates.time(c.now))
+        Dates.now = { now }
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:] }
+        let list = try seal(["generated_at": "2026-12-22T22:50:00+00:00", "dams": FeedCheck.identity.map { ["id": $0.key, "name": $0.value["name"] ?? "", "river": $0.value["river"] ?? ""] }])
+        let s = ownStore()
+        SimulatedServer.files = ["index.json": list]
+        await s.refreshAll()
+        XCTAssertNotNil(s.index)
+        XCTAssertNil(s.lastRefresh)
+        guard case .failed = s.state else { return XCTFail("\(s.state)") }
+        SimulatedServer.files = ["index.json": list, "\(c.id).json": Data(c.feed.utf8)]
+        await s.refreshAll()
+        XCTAssertNotNil(s.lastRefresh)
+        XCTAssertEqual(s.state, .loaded)
+    }
+
+    /// The newest radar picture is only "Latest" while it still shows the present.
+    func testRadarSaysHowOldItIs() {
+        let now = Date()
+        func age(_ minutes: Double, newest: Bool = true) -> String { RadarModel.age(now.addingTimeInterval(-minutes * 60), newest: newest, now: now) }
+        XCTAssertEqual([age(4), age(30), age(31), age(119), age(185)], ["Latest", "Latest", "31 min old", "119 min old", "3 h old"])
+        XCTAssertEqual([age(20, newest: false), age(130, newest: false)], ["20 min ago", "2 h ago"])
+    }
+
     func testOldReadingIsDelayed() throws {
         expect(try home("stale zero"), has: ["Data delayed", "observed at", "last readings received"], never: ["No generation observed"])
         expect(try now("stale, was generating"), has: ["Data delayed", "last readings received"])

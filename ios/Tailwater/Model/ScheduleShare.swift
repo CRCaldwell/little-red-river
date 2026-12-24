@@ -15,12 +15,13 @@ enum ScheduleShare {
         let seen = check.map { $0.old ? "" : " \($0.text)." } ?? ""
         let missing = mw.filter { $0 == nil }.count
         let gap = missing > 0 ? " \(missing) hour\(missing == 1 ? " is" : "s are") missing from this schedule." : ""
-        let on = mw.indices.filter { h in (mw[h] ?? 0) > 0 }
+        // Under half a unit is still water, but not a run: Bull Shoals' minimum flow would make every day "12am–12am".
+        let on = mw.indices.filter { h in (mw[h] ?? 0) > 0 && (mw[h] ?? 0) >= (unitMw ?? 0) * FeedCheck.halfUnit }
         guard let peak = on.compactMap({ mw[$0] }).max() else {
-            return "\(head) \(missing > 0 ? "schedule incomplete." : "no generation scheduled.")\(gap)\(seen) Schedules can change without notice.\(tail)"
+            let low = mw.contains { ($0 ?? 0) > 0 }
+            return "\(head) \(missing > 0 ? "schedule incomplete." : low ? "low output only (under half a unit)." : "no generation scheduled.")\(gap)\(seen) Schedules can change without notice.\(tail)"
         }
-        // Under half a unit is still water, but calling it "1 unit" would overstate it.
-        let units = unitMw.map { peak < $0 * FeedCheck.halfUnit ? ", low output (under half a unit)" : ", up to \(NextGen.units(max(1, Int((peak / $0).rounded()))))" } ?? ""
+        let units = unitMw.map { ", up to \(NextGen.units(max(1, Int((peak / $0).rounded()))))" } ?? ""
         let total = Dates.whole(mw.compactMap { $0 }.reduce(0, +))
         return "\(head) generating \(NextGen.stretches(on))\(units) (\(missing > 0 ? "at least " : "")\(total) MWh scheduled).\(gap)\(seen) Schedules can change without notice.\(tail)"
     }

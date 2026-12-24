@@ -43,6 +43,36 @@ final class TailwaterTests: XCTestCase {
         XCTAssertTrue(ScheduleShare.text(damName: "N", river: "R", longDate: "D", mw: late, unitMw: 41).contains("11pm–12am"))
     }
 
+    /// Bull Shoals always lets a minimum flow through, on part of one unit. That is not a run from 12am to 12am.
+    func testMinimumFlowIsNotARun() {
+        func text(_ mw: [Double?]) -> String { ScheduleShare.text(damName: "Bull Shoals", river: "White River", longDate: "Sunday", mw: mw, unitMw: 49) }
+        var mw = [Double?](repeating: 15, count: 24)
+        let low = text(mw)
+        XCTAssertTrue(low.contains(": low output only (under half a unit)."), low)
+        for h in 14..<18 { mw[h] = 98 }
+        let run = text(mw)
+        XCTAssertTrue(run.contains("generating 2pm–6pm, up to 2 units (692 MWh scheduled)"), run)
+        #if os(macOS)
+        XCTAssertEqual(tomorrowLine(mw, unitMw: 49, old: false, nil), "Scheduled: 2pm–6pm")
+        XCTAssertEqual(tomorrowLine([Double?](repeating: 15, count: 24), unitMw: 49, old: false, nil), "Low output scheduled")
+        #endif
+    }
+
+    /// The chart ends at the newest reading while that is on time. Once it is late, the hours since then are gaps, so the
+    /// chart never passes for the last 48 hours when it stops yesterday.
+    func testLast48HoursGoByTheClock() throws {
+        let feed = try FeedCheck.parse(fixture("greers_ferry", "json"), id: "greers_ferry"), newest = try XCTUnwrap(feed.hours.last?.start)
+        func hours(_ after: Double) -> [HourObs] { feed.last48(now: newest.addingTimeInterval(after * 3600)) }
+        for late in [1.5, 4, 4.1, 10.5, 60] {
+            let h = hours(late), end = late <= 4 ? 0 : late.rounded(.down) - 1
+            XCTAssertEqual(h.count, 48, "\(late)")
+            XCTAssertEqual(h.last?.start, newest.addingTimeInterval(end * 3600), "\(late)")
+            XCTAssertEqual(h.first?.start, newest.addingTimeInterval((end - 47) * 3600), "\(late)")
+            XCTAssertTrue(h.filter { $0.start > newest }.allSatisfy { $0.genMwh == nil }, "\(late)")
+        }
+        XCTAssertTrue(hours(60).allSatisfy { $0.genMwh == nil })
+    }
+
     func testParsesSWPAPage() throws {
         let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
         let s = try SWPAClient.parse(page: page, code: "NFD")

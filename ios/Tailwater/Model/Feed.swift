@@ -270,6 +270,8 @@ enum Dates {
     }
     static func hour(_ t: Date) -> Int { calendar.component(.hour, from: t) }
     static func add(_ days: Int, to t: Date) -> String { day.string(from: calendar.date(byAdding: .day, value: days, to: t) ?? t) }
+    /// The day after a "yyyy-MM-dd" day.
+    static func dayAfter(_ date: String) -> String { day.date(from: date).map { add(1, to: $0) } ?? date }
     static func todayString() -> String { day.string(from: now()) }
     static func currentHour() -> Int { hour(now()) }
 

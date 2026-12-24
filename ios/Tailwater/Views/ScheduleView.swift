@@ -122,11 +122,11 @@ struct ScheduleView: View {
         }
     }
 
-    /// "384 MWh", "≥384 MWh" when some hours are missing, "off" only when SWPA gave all 24 hours and we could recheck them.
+    /// "384 MWh", "≥384 MWh" when some hours are missing, "none" only when SWPA gave all 24 hours and we could recheck them.
     private func dayTotal(_ total: Double?, holes: Bool, old: Bool, unit: String) -> String {
         guard let total else { return "–" }
         if total > 0 { return (holes ? "≥" : "") + Dates.whole(total) + unit }
-        return holes || old ? "?" : "off"
+        return holes || old ? "?" : "none"
     }
 
     private var weekHeader: some View {

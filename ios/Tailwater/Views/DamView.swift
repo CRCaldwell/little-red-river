@@ -142,7 +142,7 @@ struct NowView: View {
 
     private var lastHours: some View {
         Panel("Last 48 hours", subtitle: "Generation, MWh per hour", symbol: "bolt.fill") {
-            GenChart(hours: feed.last48, fullLoadMwh: feed.dam.fullLoad)
+            GenChart(hours: feed.last48(now: store.now), fullLoadMwh: feed.dam.fullLoad)
                 .frame(minHeight: 200)
             Text("Metered hourly by the Corps. Readings usually post about an hour late.")
                 .font(.caption).foregroundStyle(Theme.muted)
