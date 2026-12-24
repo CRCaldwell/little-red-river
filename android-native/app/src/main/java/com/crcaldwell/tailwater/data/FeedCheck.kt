@@ -227,6 +227,7 @@ enum class GenStatus(val text: String, val short: String) {
     LOW("Generating at low output", "Low output"),
     RELEASE("No generation observed", "None observed"),
     DUE("Scheduled to be running now", "Scheduled now"),
+    RAN("Scheduled since the last reading", "May have run"),
     SOON("Generation later today", "Later today"),
     OFF("No generation observed", "None observed"),
     DELAYED("Data delayed", "Unknown or delayed"),
@@ -245,7 +246,17 @@ fun DamFeed.genStatus(): GenStatus {
     val cells = dayHours(Clock.today())
     val hour = Clock.hour()
     if (cells[hour].on && cells[hour].scheduled) return GenStatus.DUE
+    if (ranSince().isNotEmpty()) return GenStatus.RAN
     return if (cells.drop(hour).any { it.on }) GenStatus.SOON else GenStatus.OFF
+}
+
+/** The hours between the newest reading and this one that SWPA scheduled a run for. Nothing has been observed for them yet,
+ *  so a zero from before them says nothing about the water now. */
+fun DamFeed.ranSince(): List<HourCell> {
+    val end = observed()?.end ?: return emptyList()
+    val thisHour = Clock.now().truncatedTo(ChronoUnit.HOURS)
+    return generateSequence(end) { it.plus(1, ChronoUnit.HOURS) }.takeWhile { it < thisHour }
+        .map { it.atZone(CENTRAL) }.map { dayHours(it.toLocalDate())[it.hour] }.filter { it.on && it.scheduled }.toList()
 }
 
 /** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that
