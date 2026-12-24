@@ -133,7 +133,8 @@ final class RiverChartTests: XCTestCase {
         m.resize(CGSize(width: 760, height: 600))
         XCTAssertTrue(m.cardAtSide)
         for p in m.scene.river {
-            let e = try XCTUnwrap(m.eye), x = (p.x - e.x) * e.s + 380, y = (p.y - e.y) * e.s + 300
+            let e = try XCTUnwrap(m.eye)
+            let x: Double = (p.x - e.x) * e.s + 380, y: Double = (p.y - e.y) * e.s + 300
             XCTAssertTrue((0...760).contains(x) && (0...600).contains(y))
         }
     }
@@ -164,6 +165,8 @@ final class RiverChartTests: XCTestCase {
         var px = [UInt8](repeating: 0, count: 64 * 64 * 4)
         let c = try XCTUnwrap(CGContext(data: &px, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         c.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64))
-        XCTAssertGreaterThan(Set(stride(from: 0, to: px.count, by: 4).map { [px[$0], px[$0 + 1], px[$0 + 2]] }).count, 12, name)
+        var colours = Set<[UInt8]>()
+        for i in stride(from: 0, to: px.count, by: 4) { colours.insert(Array(px[i..<(i + 3)])) }
+        XCTAssertGreaterThan(colours.count, 12, name)
     }
 }
