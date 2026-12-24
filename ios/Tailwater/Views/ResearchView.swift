@@ -2,21 +2,22 @@ import SwiftUI
 
 /// Regulations block shown at the top of the Fishing tab.
 struct RegulationsSection: View {
-    let regs: Regulations
+    /// Nil when the file came without them, or didn't come.
+    let regs: Regulations?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Regulations").font(.headline)
-            if regs.whole { rules } else {
+            if let regs, regs.whole { rules(regs) } else {
                 Text("These regulations could not be read completely, so they are not shown. Use AGFC's official regulations.").font(.subheadline)
                 Link("AGFC regulations", destination: URL(string: "https://www.agfc.com/regulations/")!).font(.footnote.weight(.semibold))
             }
         }
     }
 
-    @ViewBuilder private var rules: some View {
+    @ViewBuilder private func rules(_ regs: Regulations) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            verifiedBanner
+            verifiedBanner(regs)
             if let s = regs.summary { Text(s).font(.subheadline) }
             ForEach(regs.sections ?? []) { sec in
                 VStack(alignment: .leading, spacing: 6) {
@@ -67,11 +68,11 @@ struct RegulationsSection: View {
     }
 
     /// "Verified Dec 12, 2026 against the 2026-27 Arkansas Fishing Guidebook", with a link to the AGFC source.
-    @ViewBuilder private var verifiedBanner: some View {
+    @ViewBuilder private func verifiedBanner(_ regs: Regulations) -> some View {
         if regs.updated != nil || regs.verifiedAgainst != nil {
             VStack(alignment: .leading, spacing: 4) {
                 Label {
-                    Text(verifiedText).font(.footnote.weight(.semibold))
+                    Text(verifiedText(regs)).font(.footnote.weight(.semibold))
                 } icon: {
                     Image(systemName: "checkmark.seal")
                 }
@@ -93,7 +94,7 @@ struct RegulationsSection: View {
         }
     }
 
-    private var verifiedText: String {
+    private func verifiedText(_ regs: Regulations) -> String {
         var day = regs.updated ?? ""
         if let u = regs.updated {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")

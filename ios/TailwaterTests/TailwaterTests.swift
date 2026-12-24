@@ -60,6 +60,11 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual(p.columns["NFD"]?.compactMap { $0 }.reduce(0, +), 200)
         XCTAssertEqual(p.columns["GFD"]?.count, 24)
         XCTAssertTrue(p.columns.values.allSatisfy { $0.count == 24 })
+        // One value that can't be read, and the page is not used: what was read before stays.
+        let row = try XCTUnwrap(page.range(of: #"\n *12( +\d+)+"#, options: .regularExpression))
+        let bad = page.replacingCharacters(in: row, with: page[row].replacingOccurrences(of: #"\d+$"#, with: "--", options: .regularExpression))
+        XCTAssertNotEqual(bad, page)
+        XCTAssertThrowsError(try SWPAClient.parseAll(page: bad))
     }
 
     func testDecodesFlyReport() throws {

@@ -77,7 +77,7 @@ struct ComplicationView: View {
             }
             .foregroundStyle(face.status.color)
             .widgetAccentable()
-            .accessibilityLabel(face.line)
+            .accessibilityLabel(face.line + (face.nextStart.map { ", next \($0)" } ?? ""))
         case .accessoryCorner:
             Image(systemName: "water.waves").foregroundStyle(face.status.color)
                 .widgetLabel(face.line + (face.nextStart.map { " · next \($0)" } ?? ""))

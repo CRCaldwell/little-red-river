@@ -88,17 +88,17 @@ struct WeatherAlerts {
 
 /// Current conditions from the nearest reporting station, plus the NWS gridpoint forecast for the dam.
 struct DamWeather {
-    let stationName: String
-    let stationId: String
-    let stationMiles: Double
-    let observedAt: Date?
-    let description: String?
-    let tempF: Double?
-    let windMph: Double?
-    let gustMph: Double?
-    let windFrom: Double?
-    let humidity: Double?
-    let pressureInHg: Double?
+    var stationName: String
+    var stationId: String
+    var stationMiles: Double
+    var observedAt: Date?
+    var description: String?
+    var tempF: Double?
+    var windMph: Double?
+    var gustMph: Double?
+    var windFrom: Double?
+    var humidity: Double?
+    var pressureInHg: Double?
     let hourly: [NWSPeriod]
     let daily: [NWSPeriod]
     let radarStation: String
@@ -107,6 +107,13 @@ struct DamWeather {
 }
 
 extension DamWeather {
+    func with(observationOf o: DamWeather) -> DamWeather {
+        var w = self
+        (w.stationName, w.stationId, w.stationMiles, w.observedAt, w.description) = (o.stationName, o.stationId, o.stationMiles, o.observedAt, o.description)
+        (w.tempF, w.windMph, w.gustMph, w.windFrom, w.humidity, w.pressureInHg) = (o.tempF, o.windMph, o.gustMph, o.windFrom, o.humidity, o.pressureInHg)
+        return w
+    }
+
     /// What is still ahead of the forecast.
     func hours(now: Date) -> [NWSPeriod] { ForecastAge(made, now: now).gone ? [] : hourly.ahead(1, now: now) }
     func days(now: Date) -> [NWSPeriod] { ForecastAge(made, now: now).gone ? [] : daily.ahead(12, now: now) }
@@ -188,7 +195,8 @@ enum WeatherClient {
             daily: Array(d.properties.periods.prefix(14)),
             radarStation: point.properties.radarStation ?? "KLZK",
             made: asked)
-        return reports.keep(key, w, made: asked)
+        // No station answered: the last observation stays, with its own time.
+        return reports.join(key, w, made: asked) { held, new in new.observedAt == nil && held?.observedAt != nil ? new.with(observationOf: held!) : new } ?? w
     }
 
     /// weather/<id>.json from our feed (backend/weather.py): the same NWS pieces, already chosen and trimmed.

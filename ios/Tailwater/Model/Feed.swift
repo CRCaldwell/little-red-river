@@ -6,6 +6,14 @@ struct FeedIndex: Codable {
     let generatedAt: String
     let dams: [DamSummary]
     let troutWaters: [TroutWater]?
+
+    /// A damaged list could leave a river out without a word: the four with a feed are always there.
+    var withEveryDam: FeedIndex {
+        let missing = Rivers.fishingIds.filter { id in !dams.contains { $0.id == id } }.compactMap { id in
+            FeedCheck.identity[id].map { DamSummary(id: id, name: $0["name"] ?? id, river: $0["river"] ?? id) }
+        }
+        return FeedIndex(generatedAt: generatedAt, dams: dams + missing, troutWaters: troutWaters)
+    }
 }
 
 struct DamSummary: Codable, Identifiable, Hashable {

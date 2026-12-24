@@ -753,12 +753,44 @@ final class SafetyScreens: XCTestCase {
         for c in try ParityTests.cases() {
             let now = try XCTUnwrap(Dates.time(c.now))
             guard let f = try? FeedCheck.parse(Data(c.feed.utf8), id: c.id), let w = f.nextGeneration(now: now).window else { continue }
-            let mark = !w.scheduled ? w.from == nil ? "(forecast)" : "(old forecast)" : w.old ? "(not verified)" : ""
+            let mark = !w.scheduled ? w.from == nil ? "(forecast)" : "(delayed forecast from \(w.from!))" : w.old ? "(not verified)" : ""
             let next = WatchFace(date: now, feed: f).nextStart ?? ""
             XCTAssertTrue(mark.isEmpty ? !next.contains("(") : next.hasSuffix(mark), "\(c.name): \(next)")
-            seen.insert(mark)
+            seen.insert(mark.replacingOccurrences(of: #" from [^)]*"#, with: "", options: .regularExpression))
         }
-        XCTAssertEqual(seen, ["", "(forecast)", "(old forecast)", "(not verified)"])
+        XCTAssertEqual(seen, ["", "(forecast)", "(delayed forecast)", "(not verified)"])
+    }
+
+    /// Our server is down, but the Corps gives a fresh measured zero: "later today" then rests on an old forecast, and says so.
+    func testAFreshReadingBesideAnOldForecast() throws {
+        let (s, id) = try store("fresh zero")
+        var f = try XCTUnwrap(s.feeds[id])
+        let later = s.now.addingTimeInterval(4 * 3600), odds = (0..<24).map { Optional($0 >= 22 ? 0.9 : 0.1) }
+        f = try FeedCheck.parse(Data(edited(try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" }).feed) {
+            $0["schedule"] = []
+            $0["forecast"] = [["date": "2026-12-22", "p_generate": 0.9, "hourly_p": odds, "likely_units": odds.map { $0! > 0.5 ? 1 : 0 }]]
+        }.utf8), id: id)
+        f.current = Current(hourStart: Dates.iso.string(from: later.addingTimeInterval(-2 * 3600)), genMwh: 0, unitsEquiv: 0, turbineCfs: 20, spillCfs: 0, releaseCfs: 20, lastLake: nil, lakeAt: nil,
+                            lastTailwater: nil, tailwaterAt: nil, lastLakeVsFull: nil, liveFromCorps: true)
+        Dates.now = { later }
+        XCTAssertEqual(f.genStatus(now: later), .soon)
+        XCTAssertTrue(f.caution(now: later).contains("delayed forecast from 4:50 PM"), f.caution(now: later))
+        let face = WatchFace(date: later, feed: f)
+        XCTAssertEqual([face.word, face.line], ["LATER?", "Later today?"])
+        XCTAssertEqual(face.nextStart, "Today 10pm (delayed forecast from 4:50 PM)")
+    }
+    private func edited(_ feed: String, _ change: (inout [String: Any]) -> Void) throws -> String {
+        var f = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(feed.utf8)) as? [String: Any])
+        change(&f)
+        return String(decoding: try JSONSerialization.data(withJSONObject: f), as: UTF8.self)
+    }
+
+    /// A list of rivers that lost one still names all four, and rules that never came are not "loading" for ever.
+    func testNothingIsLeftOutWithoutAWord() throws {
+        let short = FeedIndex(generatedAt: "", dams: [DamSummary(id: "norfork", name: "Norfork", river: "North Fork River")], troutWaters: nil).withEveryDam
+        XCTAssertEqual(Set(short.dams.map(\.id)), Set(FeedCheck.identity.keys))
+        XCTAssertEqual(short.dams.count, 4)
+        expect(try words(RegulationsSection(regs: nil), FeedStore(), "rules, none"), has: ["could not be read completely", "AGFC"])
     }
 
     /// S-10: a reading saved at noon and no signal at 5 PM; nothing saved; and a damaged answer. Never an example reading.
@@ -918,6 +950,8 @@ final class SafetyScreens: XCTestCase {
         for at in [[:], [day: s.now.addingTimeInterval(-48 * 3600)]] { XCTAssertEqual(f.withSchedule([day: zero], checked: at).scheduledMw(day), f.scheduledMw(day)) }
         s.addPages([day: ["GFD": mw]], checked: [day: s.now])
         s.addPages([day: ["GFD": zero]], checked: [day: s.now.addingTimeInterval(-60)])
+        XCTAssertEqual(s.livePages[day]?["GFD"], mw)
+        s.addPages([day: ["NFD": zero]], checked: [day: s.now.addingTimeInterval(60)]) // a page that lost a dam
         XCTAssertEqual(s.livePages[day]?["GFD"], mw)
         // A check later than the file that reports it never happened.
         let file = SWPAFeed(generatedAt: "", pages: [:], checkedAt: ["a": "2026-12-22T22:50:00Z", "b": "2026-12-22T22:51:00Z", "c": "?"])

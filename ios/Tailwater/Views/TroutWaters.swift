@@ -284,7 +284,7 @@ struct TroutWaterView: View {
                     case .hatches: HatchCalendar(river: id)
                     case .maps: RiverMapView(river: .constant(id), showPicker: false)
                     case .regulations:
-                        if let r = store.fishing[id]?.regulations { RegulationsSection(regs: r) }
+                        if store.fishing[id] != nil || store.fishingAsked { RegulationsSection(regs: store.fishing[id]?.regulations) }
                         else { ProgressView("Loading regulations…").frame(maxWidth: .infinity) }
                     }
                 }

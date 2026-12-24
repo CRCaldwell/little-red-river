@@ -206,7 +206,7 @@ extension RiverDisplayView {
 private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell], _ from: String?) -> String {
     if let mw {
         let total = Dates.whole(mw.compactMap { $0 }.reduce(0, +))
-        return mw.contains { $0 == nil } ? "Today: at least \(total) MWh scheduled (some hours missing)" : "Today: \(total) MWh scheduled"
+        return mw.contains { $0 == nil } ? "Today: at least \(total) MWh scheduled (some hours missing)" + (hours.contains { $0.p != nil } ? from.map { " (delayed forecast from \($0))" } ?? "" : "") : "Today: \(total) MWh scheduled"
     }
     return hours.contains { $0.p != nil } ? "Today: schedule unavailable (bars show forecast odds)" + (from.map { " (delayed forecast from \($0))" } ?? "") : "Today: schedule and forecast unavailable"
 }

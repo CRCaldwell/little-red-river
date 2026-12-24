@@ -58,7 +58,7 @@ struct NextGen: Equatable {
             let top = open.reduce(gap) { ($1.odds?.p ?? 0) > ($0.odds?.p ?? 0) ? $1 : $0 }, p = top.odds?.p ?? 0 // the first of the likeliest
             return (last.map { "\(none($0)) \($0 == today ? "today" : "through \(mid($0))"). " } ?? "")
                 + "\(Dates.dayLabel(gap.date, now: now)): \(gap.why); \(gap.odds?.text ?? "forecast unavailable")"
-                + (top != gap && p >= 0.2 ? ". Highest day: \(Dates.percent(p)) \(mid(top.date))" : "")
+                + (top != gap && p >= 0.2 ? ". Highest day: \(Dates.percent(p)) \(mid(top.date))" + (gap.odds == nil ? top.odds?.from.map { " (delayed forecast from \($0))" } ?? "" : "") : "")
                 + (low.map { $0 >= gap.date ? ". Low output scheduled \(mid($0))" : "" } ?? "")
         }
         let running = w.scheduled && w.date == today && w.startHour <= Dates.hour(now)
@@ -170,8 +170,9 @@ extension DamFeed {
         case .release: return "Water is being released without generation."
         case .due, .soon:
             let next = dayHours(Dates.add(0, to: now), now: now)[Dates.hour(now)...].first { $0.on }
+            let from = forecastAge(now: now).from.map { "delayed forecast from \($0)" } ?? "forecast"
             return "No generation in the last hour observed."
-                + (next?.scheduled != true ? " Later today is our forecast, not a confirmed schedule." : next?.old == true ? " The schedule has not been verified." : "")
+                + (next?.scheduled != true ? " Later today is our \(from), not a confirmed schedule." : next?.old == true ? " The schedule has not been verified." : "")
         case .on, .low, .off: return ""
         }
     }

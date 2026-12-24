@@ -12,6 +12,8 @@ struct WatchFace: Equatable {
     /// schedule ("Tomorrow 6am (forecast)"). Nil when we have no feed, or no window.
     var next: String?
     var nextStart: String?
+    /// "Later today" that rests on a forecast more than 3 hours old.
+    var doubtful = false
 
     /// A river we know nothing about.
     init(date: Date, damId: String) { self.date = date; self.damId = damId }
@@ -27,7 +29,8 @@ struct WatchFace: Equatable {
         }
         let n = f.nextGeneration(now: date)
         next = n.summary(now: date)
-        nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" + (!$0.scheduled ? $0.from == nil ? " (forecast)" : " (old forecast)" : $0.old ? " (not verified)" : "") }
+        nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" + (!$0.scheduled ? " (\($0.from.map { "delayed forecast from \($0)" } ?? "forecast"))" : $0.old ? " (not verified)" : "") }
+        doubtful = status == .soon && n.window?.from != nil
     }
 
     /// The newest answer or, when it fails or is damaged, the last good one saved here, which keeps its own time. Nil when
@@ -59,7 +62,7 @@ struct WatchFace: Equatable {
         case .low: return "LOW"
         case .release: return "FLOW"
         case .due: return "DUE"
-        case .soon: return "LATER"
+        case .soon: return doubtful ? "LATER?" : "LATER"
         case .off: return "NONE"
         case .delayed: return age.map { "\($0) old" } ?? "OLD"
         case .unknown: return "?"
@@ -69,6 +72,7 @@ struct WatchFace: Equatable {
         switch status {
         case .delayed: return "Delayed" + (age.map { " · \($0) old" } ?? "")
         case .unknown: return "Unavailable"
+        case .soon where doubtful: return "Later today?"
         default: return status.short
         }
     }

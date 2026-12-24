@@ -3,7 +3,7 @@ import Foundation
 /// One project's column from an SWPA generation schedule page.
 struct SWPASchedule: Equatable {
     let date: String      // yyyy-MM-dd
-    let mw: [Int?]        // 24 values, index h = h:00-(h+1):00; nil = that hour could not be read
+    let mw: [Int?]        // 24 values, index h = h:00-(h+1):00; nil only in a feed's copy
 }
 
 /// Reads https://www.energy.gov/swpa/<day>.htm directly. Mirrors backend/swpa.py.
@@ -80,7 +80,8 @@ enum SWPAClient {
             guard let cs = codes else { continue }
             if first == "TOT" { break }
             if let h = Int(first), (1...24).contains(h), tok.count == cs.count + 1 {
-                hours[h] = tok.dropFirst().map { Int($0) }
+                // A page with a value that can't be read is not used at all, as in backend/swpa.py: what was read before stays.
+                hours[h] = try tok.dropFirst().map { guard let mw = Int($0) else { throw ParseError.badRows }; return mw }
             }
         }
         guard let cs = codes else { throw ParseError.noColumn }

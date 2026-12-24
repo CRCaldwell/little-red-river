@@ -136,6 +136,7 @@ struct WatchRiverPicker: View {
                         let st = f.genStatus(now: store.now), seen = f.observedText(now: store.now)
                         Label(st.short, systemImage: st.symbol).font(.caption2).foregroundStyle(st.color)
                         if !seen.isEmpty { Text(seen).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        if st == .soon, f.nextGeneration(now: store.now).window?.from != nil, let note = f.forecastAge(now: store.now).note { Text(note).font(.caption2).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true) }
                     } else {
                         Text(WatchRiver.damName(id)).font(.caption2).foregroundStyle(.secondary)
                     }

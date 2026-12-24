@@ -330,7 +330,7 @@ struct RiverOnlyView: View {
                 switch tab {
                 case 0: RiverMapView(river: binding)
                 case 1:
-                    if let r = store.fishing[binding.wrappedValue]?.regulations { RegulationsSection(regs: r) }
+                    if store.fishing[binding.wrappedValue] != nil || store.fishingAsked { RegulationsSection(regs: store.fishing[binding.wrappedValue]?.regulations) }
                     else { ProgressView() }
                 default:
                     if let r = store.fishing[binding.wrappedValue]?.research {

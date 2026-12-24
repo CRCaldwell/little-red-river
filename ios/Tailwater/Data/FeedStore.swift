@@ -103,7 +103,7 @@ final class FeedStore {
         SimulatedFeed.start()
         #endif
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-        if let i: FeedIndex = loadCached("index.json") { index = i }
+        if let i: FeedIndex = loadCached("index.json") { index = i.withEveryDam }
         startClock(wait)
     }
 
@@ -112,8 +112,8 @@ final class FeedStore {
         state = .loading
         do {
             let i: FeedIndex = try await fetch("index.json")
-            index = i
-            for d in i.dams { await refresh(dam: d.id) }
+            index = i.withEveryDam
+            for d in i.withEveryDam.dams { await refresh(dam: d.id) }
             await loadMapsIfStale()
             state = .loaded
             lastRefresh = Date()
@@ -183,6 +183,7 @@ final class FeedStore {
     func addPages(_ pages: [String: [String: [Int?]]], checked: [String: Date]) {
         let cutoff = Dates.day.string(from: Dates.calendar.date(byAdding: .day, value: -14, to: Dates.now()) ?? Dates.now())
         for (date, page) in pages where date >= cutoff {
+            if let held = livePages[date], !Set(held.keys).isSubset(of: page.keys) { continue } // a page that lost a dam is damaged
             if livePages[date] != nil, let have = livePagesChecked[date], checked[date].map({ $0 < have }) ?? true { continue }
             livePages[date] = page
             livePagesChecked[date] = checked[date]
@@ -191,7 +192,11 @@ final class FeedStore {
         livePagesChecked = livePagesChecked.filter { $0.key >= cutoff }
     }
 
+    /// Whether the fishing files were asked for, so that rules that are still missing are not "loading" for ever.
+    private(set) var fishingAsked = false
+
     func loadFishing() async {
+        defer { fishingAsked = true }
         for id in Rivers.fishingIds {
             let name = "fishing/\(id).json"
             if fishing[id] == nil, let cached: FishingInfo = loadCached(name) { fishing[id] = cached }
