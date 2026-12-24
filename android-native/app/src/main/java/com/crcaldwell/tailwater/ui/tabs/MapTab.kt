@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -61,8 +62,9 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Waves
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -114,6 +116,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -289,14 +292,16 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     var full by rememberSaveable { mutableStateOf(false) }
     var pins by remember(id) { mutableStateOf(loadPins(ctx, id)) }
     var you by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    var openPin by remember { mutableStateOf<Int?>(null) }
+    var openPin by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var newPin by remember { mutableStateOf(false) }
-    var placing by remember { mutableStateOf(false) }
+    var placing by rememberSaveable(id) { mutableStateOf(false) }
+    /** Where a tap found nothing to open: the card offers to save the spot. Nothing is kept until its button is pressed. */
+    var offered by rememberSaveable(id) { mutableStateOf<Pair<Double, Double>?>(null) }
     var locMsg by remember { mutableStateOf<String?>(null) }
     val toMap = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     val W = size.width.toDouble(); val H = size.height.toDouble()
-    val hasCard = selected != RiverChart.Selected() || openPin != null
+    val hasCard = selected != RiverChart.Selected() || openPin != null || offered != null
 
     // ---------- the view ----------
     fun clamp(v: RiverChart.View): RiverChart.View {
@@ -314,14 +319,14 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     }
     /** Metres of water the chosen area covers: a short one is brought close enough to see. */
     var long by remember { mutableStateOf(0.0) }
-    fun close() { selected = RiverChart.Selected(); openPin = null; toShow = null; card = Size.Zero }
+    fun close() { selected = RiverChart.Selected(); openPin = null; offered = null; toShow = null; card = Size.Zero }
     fun choose(i: Int) { section = i; close(); if (W > 0) showHome() }
-    fun showPoint(p: RiverChart.Place, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(point = p.name); long = 0.0; toShow = p.at?.let { it to closer } }
+    fun showPoint(p: RiverChart.Place, closer: Boolean = false) { openPin = null; offered = null; selected = RiverChart.Selected(point = p.name); long = 0.0; toShow = p.at?.let { it to closer } }
     fun showCreek(name: String, closer: Boolean = false) {
         scene.creeks.firstOrNull { it.name == name }?.point?.takeIf { !it.isMouth }?.let { return showPoint(it, closer) }   // its own rules come first
-        openPin = null; selected = RiverChart.Selected(creek = name); long = 0.0; toShow = scene.creeks.firstOrNull { it.name == name }?.pts?.firstOrNull()?.let { it to closer }
+        openPin = null; offered = null; selected = RiverChart.Selected(creek = name); long = 0.0; toShow = scene.creeks.firstOrNull { it.name == name }?.pts?.firstOrNull()?.let { it to closer }
     }
-    fun showArea(name: String, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(area = name); long = scene.areas.firstOrNull { it.name == name }?.pts?.zipWithNext { a, b -> kotlin.math.hypot(a.x - b.x, a.y - b.y) }?.sum() ?: 0.0; toShow = scene.areas.firstOrNull { it.name == name }?.pts?.let { it.getOrNull(it.size / 2) }?.let { it to closer } }
+    fun showArea(name: String, closer: Boolean = false) { openPin = null; offered = null; selected = RiverChart.Selected(area = name); long = scene.areas.firstOrNull { it.name == name }?.pts?.zipWithNext { a, b -> kotlin.math.hypot(a.x - b.x, a.y - b.y) }?.sum() ?: 0.0; toShow = scene.areas.firstOrNull { it.name == name }?.pts?.let { it.getOrNull(it.size / 2) }?.let { it to closer } }
     fun fromList(go: () -> Unit) { go(); scope.launch { toMap.bringIntoView() } }
     // The card sits along the bottom of the map, which may be below the screen's edge when the first tap lands.
     LaunchedEffect(hasCard) { if (hasCard && !full) toMap.bringIntoView() }
@@ -344,9 +349,12 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         val current = newest?.currentForPin()
         pins = pins + Pin("My spot", "", Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Instant.now().toString(),
             l?.takeIf { it.second < 1609 }?.let { Math.round(it.first * 100) / 100.0 }, current?.releaseCfs, current?.unitsEquiv, newest?.levels()?.takeIf { it.lakeNote.isEmpty() }?.lake)
-        savePins(ctx, id, pins); placing = false; selected = RiverChart.Selected(); openPin = pins.size - 1; newPin = true
+        savePins(ctx, id, pins); placing = false; offered = null; selected = RiverChart.Selected(); openPin = pins.size - 1; newPin = true
+        long = 0.0; toShow = scene.w(lon, lat) to false   // not left under its own card
     }
-    fun savePinAt(x: Double, y: Double) { val v = view ?: return; val (lon, lat) = scene.lonLat(RiverChart.P((x - W / 2) / v.s + v.x, (y - H / 2) / v.s + v.y)); addPin(lon, lat) }
+    fun ground(x: Double, y: Double) = view?.let { v -> scene.lonLat(RiverChart.P((x - W / 2) / v.s + v.x, (y - H / 2) / v.s + v.y)) }
+    fun savePinAt(x: Double, y: Double) { ground(x, y)?.let { (lon, lat) -> addPin(lon, lat) } }
+    fun offer(x: Double, y: Double) { ground(x, y)?.let { (lon, lat) -> offered = lon to lat; long = 0.0; toShow = scene.w(lon, lat) to false } }
 
     val locManager = remember { ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager }
     var watching by remember { mutableStateOf(false) }
@@ -369,13 +377,17 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     val tm = rememberTextMeasurer(0)
     val words = remember(density) { HashMap<String, TextLayoutResult>() }
     /** Map names keep the size they were placed for, whatever the phone's text size; the card and lists below follow it. */
+    // The save button is never under the card, and no name is ever under the button.
+    val beside = if (W >= 640 && card.width > 0) card.width + 24.0 else 38.0
+    var saveWidth by remember { mutableStateOf(152f) }
+
     fun text(t: String, f: RiverChart.Font, bold: Boolean = false) = words.getOrPut("${f.name}|$bold|$t") {
         tm.measure(t, TextStyle(fontSize = with(density) { f.size.dp.toSp() }, fontWeight = FontWeight(if (bold) 700 else f.weight), fontFamily = if (f.serif) Serif else null, fontStyle = if (f.italic) FontStyle.Italic else FontStyle.Normal), softWrap = false, maxLines = 1)
     }
-    val lay = remember(scene, placedAt, size, selected, card, day, density) {
+    val lay = remember(scene, placedAt, size, selected, card, saveWidth, day, density) {
         val at = placedAt
         if (at == null || W <= 0) null else RiverChart.layout(scene, at, W, H, selected, buildList {
-            add(RiverChart.Box(W - RiverChart.BUTTONS_W, 0.0, W, min(H, RiverChart.BUTTONS_H))); add(RiverChart.Box(0.0, H - 34, if (W < 500) W else 150.0, H)); add(RiverChart.Box(W - 290, H - 32, W, H)); add(RiverChart.Box(0.0, 0.0, 34.0, 44.0))
+            add(RiverChart.Box(W - RiverChart.BUTTONS_W, 0.0, W, min(H, RiverChart.BUTTONS_H))); add(RiverChart.Box(0.0, H - 34, if (W < 500) W else 150.0, H)); add(RiverChart.Box(W - 290, H - 32, W, H)); add(RiverChart.Box(0.0, 0.0, 34.0, 44.0)); add(RiverChart.Box(beside - 4, 0.0, beside + saveWidth, 54.0))
             if (card.height > 0) { val side = card.width < W * 0.6; val b = if (side) 12.0 else 0.0; add(RiverChart.Box(b, H - b - card.height, b + card.width, H - b)) }
         }, day) { t, f -> text(t, f).size.width / density.density.toDouble() }
     }
@@ -384,15 +396,17 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         if (placing) return savePinAt(x, y)
         val v = view ?: return; val l = lay ?: return
         val pin = pins.indexOfFirst { p -> val q = scene.w(p.lon, p.lat); hypot((q.x - v.x) * v.s + W / 2 - x, (q.y - v.y) * v.s + H / 2 - 14 - y) < 18 }
-        if (pin >= 0) { selected = RiverChart.Selected(); openPin = pin; newPin = false; return }
+        if (pin >= 0) { selected = RiverChart.Selected(); offered = null; openPin = pin; newPin = false; return }
         val h = RiverChart.hit(scene, v, W, H, l, x, y)
-        when { h?.point != null -> scene.points.firstOrNull { it.name == h.point }?.let { showPoint(it) }; h?.creek != null -> showCreek(h.creek); h?.area != null -> showArea(h.area); else -> close() }
+        when { h?.point != null -> scene.points.firstOrNull { it.name == h.point }?.let { showPoint(it) }; h?.creek != null -> showCreek(h.creek); h?.area != null -> showArea(h.area); hasCard -> close(); else -> offer(x, y) }
     }
     // The fingers must use today's view and size. References such as ::tapAt all count as equal, so the first one, made before the
     // map had a size, would be kept for good and every tap would do nothing: a fresh lambda each time is what replaces it.
     val onTap by rememberUpdatedState(@DontMemoize { x: Double, y: Double -> tapAt(x, y) })
     val onHold by rememberUpdatedState(@DontMemoize { x: Double, y: Double -> savePinAt(x, y) })
     val zoomTo by rememberUpdatedState(@DontMemoize { v: RiverChart.View, f: Double, cx: Double, cy: Double -> zoomed(v, f, cx, cy) })
+    // A finger is never still: it may slip this far and still count as a tap or a hold.
+    val slack by rememberUpdatedState(if (placing) 16.dp else 11.dp)
     val clampTo by rememberUpdatedState(@DontMemoize { v: RiverChart.View -> clamp(v) })
 
     val mapBox: @Composable (Modifier) -> Unit = { mod ->
@@ -411,8 +425,9 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                         val fingers = e.changes.count { it.pressed }
                         if (fingers == 0) { if (!moved) { e.changes.forEach { it.consume() }; onTap((down.position.x / this.density).toDouble(), (down.position.y / this.density).toDouble()) }; break }
                         if (e.changes.any { it.isConsumed }) break
-                        if (fingers > 1 || e.changes.any { (it.position - down.position).getDistance() > 6.dp.toPx() }) moved = true
-                        if (!moved) continue
+                        if (fingers > 1 || e.changes.any { (it.position - down.position).getDistance() > slack.toPx() }) moved = true
+                        // The page would scroll once it had seen 8 dp, and the hold would then save a spot that nobody asked for.
+                        if (!moved) { e.changes.forEach { it.consume() }; continue }
                         e.changes.forEach { it.consume() }
                         val v = view
                         if (held || v == null) continue
@@ -433,6 +448,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                     if (l != null && from != null) translate(((from.x - v.x) * v.s * this.density).toFloat(), ((from.y - v.y) * v.s * this.density).toFloat()) { drawNames(l, ink, ::text) }
                     fun at(lon: Double, lat: Double) = scene.w(lon, lat).let { Offset((((it.x - v.x) * v.s + W / 2) * this.density).toFloat(), (((it.y - v.y) * v.s + H / 2) * this.density).toFloat()) }
                     pins.forEach { mapPin(at(it.lon, it.lat), this.density, PIN_INK) }
+                    offered?.let { mapPin(at(it.first, it.second), this.density, PIN_INK, offered = true) }
                     you?.let { val p = at(it.first, it.second); drawCircle(YOU.copy(alpha = 0.25f), 18.dp.toPx(), p); drawCircle(YOU, 7.5.dp.toPx(), p); drawCircle(Color.White, 7.5.dp.toPx(), p, style = Stroke(2.5.dp.toPx())) }
                 }
             }
@@ -448,7 +464,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
             if (placing || !hasCard) {
                 val more = lay?.hidden ?: 0
                 Text(if (placing) "Tap the map where you want to save a spot" else if (more > 0) (if (W < 500) "Zoom in for $more more ${if (more == 1) "place" else "places"}" else "Tap a place or creek · zoom in for $more more") else "Tap a place or creek for details",
-                    fontSize = 12.sp, color = ink.hintText, modifier = Modifier.align(if (placing && hasCard) Alignment.TopCenter else Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp, top = 8.dp).clip(CircleShape).background(ink.hint).padding(horizontal = 9.dp, vertical = 3.dp))
+                    fontSize = 12.sp, color = ink.hintText, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp, top = 8.dp).clip(CircleShape).background(ink.hint).padding(horizontal = 9.dp, vertical = 3.dp))
             }
             Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 fun by(f: Double) { view?.let { show(zoomed(it, f, W / 2, H / 2)) } }
@@ -461,10 +477,13 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                     else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) watching = true
                     else perm.launch(Manifest.permission.ACCESS_FINE_LOCATION)
                 }) { Icon(Icons.Outlined.Place, null, tint = if (watching) Color(0xFF3385FF) else Tw.ink, modifier = Modifier.size(20.dp)) }
-                MapButton("Save a spot: tap the map", on = placing, onColor = Tw.pin, onClick = { placing = !placing }) {
-                    Box { Icon(Icons.Outlined.Place, null, tint = if (placing) Tw.pin else Tw.ink, modifier = Modifier.size(20.dp)); Text("+", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (placing) Tw.pin else Tw.ink, modifier = Modifier.align(Alignment.TopEnd).padding(start = 14.dp)) }
-                }
                 you?.let { (lon, lat) -> MapButton("Save a spot where I am", onClick = { addPin(lon, lat) }) { Text("⊕", fontSize = 22.sp, color = Tw.pin) } }
+            }
+            // In words: the plain pin looked like the location button.
+            Row(Modifier.padding(start = beside.dp, top = 10.dp).widthIn(max = max(120.0, W - beside - 58).dp).onSizeChanged { px -> saveWidth = px.width / density.density }.height(40.dp).clip(CircleShape).background(if (placing) PIN_INK else Color(0xEB1E2029)).border(1.dp, if (placing) Color.White else Tw.line, CircleShape)
+                .clickable(role = Role.Button) { placing = !placing; if (placing) close() }.padding(start = 10.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Outlined.Place, null, tint = if (placing) Color.White else Color(0xFFC48CFF), modifier = Modifier.size(18.dp))
+                Text(if (placing) "Now tap the map" else "Save a spot", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // The card: along the bottom on a phone, at the left on a tablet.
             if (hasCard && W > 0) {
@@ -475,10 +494,19 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                     .onSizeChanged { px -> card = with(density) { Size(px.width / this.density, px.height / this.density) } }
                     .clip(shape).background(Tw.panel).pointerInput(Unit) { detectTapGestures { } }) {
                     Box(Modifier.fillMaxWidth().height(4.dp).background(edge))
-                    Column(Modifier.verticalScroll(remember(selected, openPin) { ScrollState(0) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val i = openPin; val pin = i?.let { pins.getOrNull(it) }
-                        if (i != null && pin != null) PinEditor(pin, newPin, damTitle, ::close,
-                            onSave = { name, note -> pins = pins.toMutableList().also { it[i] = pin.copy(name = name.trim().take(60).ifBlank { "My spot" }, note = note.take(2000)) }; savePins(ctx, id, pins); close() },
+                    Column(Modifier.verticalScroll(remember(selected, openPin, offered) { ScrollState(0) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val i = openPin; val pin = i?.let { pins.getOrNull(it) }; val spot = offered
+                        fun keep(name: String, note: String) { val p = i?.let { pins.getOrNull(it) } ?: return; pins = pins.toMutableList().also { it[i] = p.copy(name = name.trim().take(60).ifBlank { "My spot" }, note = note.take(2000)) }; savePins(ctx, id, pins) }
+                        if (spot != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                PlainHead("Save this spot?")
+                                Text(locate(river, spot.first, spot.second)?.takeIf { it.second < 1609 }?.let { "About mile ${fmt(it.first, 1)} below $damTitle" } ?: "Off the mapped river", fontSize = 13.sp, color = Tw.mut)
+                            }
+                            Button(onClick = { addPin(spot.first, spot.second) }, colors = ButtonDefaults.buttonColors(containerColor = PIN_INK, contentColor = Color.White)) { Text("Save") }
+                            CloseButton(::close)
+                        }
+                        else if (i != null && pin != null) PinEditor(pin, newPin, damTitle, ::close,
+                            onKeep = @DontMemoize { name, note -> keep(name, note) },   // see onTap above
                             onDelete = { pins = pins.toMutableList().also { it.removeAt(i) }; savePins(ctx, id, pins); close() })
                         else PlaceCard(scene, place, creek, area, regs, day, ::close, { showPoint(it, true) }, { showArea(it) })
                     }
@@ -545,9 +573,9 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                 Text("Private to this device", fontSize = 13.sp, color = Tw.mut)
             }
         }
-        if (pins.isEmpty()) NoteText("Tap the pin button on the map, then tap a spot to save it with your notes. When you're on the river with location on, the + button saves where you're standing.")
+        if (pins.isEmpty()) NoteText("Tap an open part of the map, or hold your finger on any part of it, to save a spot with your notes. The \"Save a spot\" button on the map works too. When you're on the river with location on, the + button saves where you're standing.")
         pins.withIndex().sortedBy { it.value.mile ?: 0.0 }.forEach { (i, p) ->
-            Row(Modifier.fillMaxWidth().clickable { fromList { selected = RiverChart.Selected(); openPin = i; newPin = false; toShow = scene.w(p.lon, p.lat) to false } }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { fromList { selected = RiverChart.Selected(); offered = null; openPin = i; newPin = false; toShow = scene.w(p.lon, p.lat) to false } }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(p.name, fontWeight = FontWeight.Medium, color = Tw.ink)
                     if (p.note.isNotBlank()) Text(p.note.take(120), fontSize = 12.sp, color = Tw.mut)
@@ -750,19 +778,20 @@ private fun PlaceCard(scene: RiverChart.Scene, place: RiverChart.Place?, creek: 
 }
 
 @Composable
-private fun PinEditor(p: Pin, isNew: Boolean, damTitle: String, onClose: () -> Unit, onSave: (String, String) -> Unit, onDelete: () -> Unit) {
-    var name by remember(p) { mutableStateOf(p.name) }
-    var note by remember(p) { mutableStateOf(p.note) }
+private fun PinEditor(p: Pin, isNew: Boolean, damTitle: String, onClose: () -> Unit, onKeep: (String, String) -> Unit, onDelete: () -> Unit) {
+    // Kept as it is typed, so closing the card or touching the map never loses a note.
+    var name by remember(p.at, p.lat, p.lon) { mutableStateOf(p.name) }
+    var note by remember(p.at, p.lat, p.lon) { mutableStateOf(p.note) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PlainHead(if (isNew) "New spot" else "My spot") }; CloseButton(onClose) }
-        OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PlainHead(if (isNew) "Spot saved" else "My spot") }
+            Button(onClick = onClose, colors = ButtonDefaults.buttonColors(containerColor = PIN_INK, contentColor = Color.White)) { Text("Done") }; Spacer(Modifier.width(10.dp)); CloseButton(onClose) }
+        OutlinedTextField(name, { name = it.take(60); onKeep(name, note) }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Place, null, tint = Tw.mut, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text(p.mile?.let { "About mile ${fmt(it, 1)} below $damTitle" } ?: "Off the mapped river", fontSize = 13.sp, color = Tw.mut) }
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Waves, null, tint = Tw.mut, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text("When saved: ${condLine(p)}", fontSize = 13.sp, color = Tw.mut) }
         }
-        OutlinedTextField(note, { note = it.take(2000) }, placeholder = { Text("Notes (flies, flows, what worked)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(note, { note = it.take(2000); onKeep(name, note) }, placeholder = { Text("Notes (flies, flows, what worked)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = { onSave(name, note) }) { Text("Save") }
             TextButton(onClick = onDelete) { Text("Delete spot", color = Tw.on) }
             Spacer(Modifier.weight(1f))
             LinkButton("Directions", "https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}")
