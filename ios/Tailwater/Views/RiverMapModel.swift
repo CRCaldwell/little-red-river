@@ -48,8 +48,16 @@ final class RiverMapModel {
 
     func use(_ new: RiverChart.Scene) {
         guard new !== scene else { return }
+        // The server's copy is fetched every hour, mostly unchanged: an open card stays, unless its subject is gone.
+        let kept: Bool
+        switch choice {
+        case .place(let n)?: kept = new.places.contains { $0.name == n }
+        case .creek(let n)?: kept = new.creeks.contains { $0.name == n }
+        case .area(let i)?: kept = new.areas.indices.contains(i) && scene.areas.indices.contains(i) && new.areas[i].name == scene.areas[i].name
+        case nil: kept = true
+        }
         scene = new
-        close()
+        if !kept { close() }
         if section > new.sections.count { section = 0 }
         if fitted { showHome() } else if let e = eye { show(clamp(e)) }
     }

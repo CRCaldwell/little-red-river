@@ -4,8 +4,8 @@ import SwiftUI
 #if os(macOS)
 struct MapTouch: View {
     let model: RiverMapModel
-    let onTap: (CGPoint) -> Void
-    let onHold: (CGPoint) -> Void
+    let onTap: @MainActor (CGPoint) -> Void
+    let onHold: @MainActor (CGPoint) -> Void
     @State private var last = CGSize.zero
     @State private var grown = 1.0
 
@@ -24,8 +24,8 @@ struct MapTouch: View {
 /// UIKit's own gestures, because the map lies in a page that scrolls: a finger on the map must move the map and never the page.
 struct MapTouch: UIViewRepresentable {
     let model: RiverMapModel
-    let onTap: (CGPoint) -> Void
-    let onHold: (CGPoint) -> Void
+    let onTap: @MainActor (CGPoint) -> Void
+    let onHold: @MainActor (CGPoint) -> Void
 
     func makeCoordinator() -> Fingers { Fingers(self) }
     func makeUIView(context: Context) -> UIView {

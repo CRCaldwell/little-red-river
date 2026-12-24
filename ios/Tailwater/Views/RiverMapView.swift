@@ -74,8 +74,10 @@ private struct RiverMapScreen: View {
                 Group {
                     if full { Color.clear } else { box.clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.1))) }
                 }
-                .containerRelativeFrame(.vertical) { room, _ in min(max(room * 0.92, 340), 680) }
+                .containerRelativeFrame(.vertical) { room, _ in min(max(room * 0.72, 280), 680) }
                 .id("map")
+                // The card lies along the map's lower edge, which may be below the screen's when the first tap lands.
+                .onChange(of: model.target) { if model.target != nil, !full { withAnimation { page.scrollTo("map") } } }
                 locationLine
                 key
                 if let info = store.local[map.id] { KnowBeforeYouGoSection(info: info) }
@@ -141,7 +143,7 @@ private struct RiverMapScreen: View {
         .clipped()
         .task(id: model.target) {
             guard model.target != nil else { return }
-            try? await Task.sleep(for: .milliseconds(60))   // the card has its new height now
+            guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }   // the card has its new height now
             model.showTarget()
         }
         .sheet(item: $editing) { p in PinEditor(pin: p, isNew: editingIsNew) }

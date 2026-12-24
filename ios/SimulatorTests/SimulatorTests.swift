@@ -305,7 +305,14 @@ final class SimulatorTests: XCTestCase {
             XCTAssertTrue(map.waitForExistence(timeout: 20), visible())
             return map
         }
+        // Beside the map, because a finger on it moves the map.
+        func scroll(_ from: Double = 0.85, _ to: Double = 0.4) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: to)))
+            sleep(1)
+        }
+        let names = ["button", "holding", "tap"].map { "By \($0) \(Int.random(in: 1000...9999))" }   // spots outlive a test run
         let map = openMap()
+        for _ in 0..<4 where map.frame.maxY > app.frame.maxY - 40 { scroll(0.85, 0.75) }
         func spot(_ x: Double, _ y: Double) -> XCUICoordinate { map.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
         func has(_ words: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: 8) }
         func keep(_ name: String) {
@@ -328,23 +335,24 @@ final class SimulatorTests: XCTestCase {
 
         app.buttons["save a spot"].tap()
         spot(0.3, 0.75).tap()
-        keep("By button")
+        keep(names[0])
         spot(0.3, 0.6).press(forDuration: 1)
-        keep("By holding")
-        spot(0.12, 0.9).tap()
+        keep(names[1])
+        spot(0.7, 0.85).tap()
         XCTAssertTrue(app.buttons["save this spot"].waitForExistence(timeout: 8), visible())
         picture("map, save this spot?")
         app.buttons["save this spot"].tap()
-        keep("From a tap")
+        keep(names[2])
 
         launch()
         _ = openMap()
-        for name in ["By button", "By holding", "From a tap"] {
-            for _ in 0..<4 where !app.staticTexts[name].exists { app.swipeUp() }
-            XCTAssertTrue(app.staticTexts[name].exists, "\(name) is gone: \(visible())")
+        for name in names {
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+            for _ in 0..<5 where !row.exists { scroll() }
+            XCTAssertTrue(row.exists, "\(name) is gone: \(visible())")
         }
         let access = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Quarry Park'")).firstMatch
-        for _ in 0..<8 where !access.isHittable { app.swipeUp() }
+        for _ in 0..<12 where !access.isHittable { scroll() }
         access.tap(); sleep(2)
         XCTAssertTrue(has("river miles below Norfork Dam"), visible())
         picture("map, a place from the list")

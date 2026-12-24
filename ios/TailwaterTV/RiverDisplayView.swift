@@ -230,28 +230,25 @@ struct TVMap: View {
 
     var body: some View {
         let scene = ground.scene, part = scene.sections.indices.contains(stretch - 1) ? scene.sections[stretch - 1] : nil
-        RiverMapPicture(ground: ground, stretch: part, scale: 2, ink: .slate, day: day)
-            .ignoresSafeArea()
-            .overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(scene.riverName).font(.system(size: 44, weight: .bold))
-                    Text(part?.name ?? "Whole river").font(.tvText).foregroundStyle(TVTheme.muted)
-                    ForEach(RiverChart.closedNow(scene, day), id: \.i) { a in
-                        Text("Closed today: \(reach(a, scene.damLabel)). No fishing or wading.")
-                            .font(.tvNote.weight(.semibold)).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
-                    }
+        // Words beside the map, not on it: closed water near the dam must never lie under them.
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(scene.riverName).font(.system(size: 44, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                Text(part?.name ?? "Whole river").font(.tvText).foregroundStyle(TVTheme.muted)
+                ForEach(RiverChart.closedNow(scene, day), id: \.i) { a in
+                    Text("Closed today: \(reach(a, scene.damLabel)). No fishing or wading.")
+                        .font(.tvNote.weight(.semibold)).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(24).frame(maxWidth: 560, alignment: .leading)
-                .background(TVTheme.bg.opacity(0.88), in: RoundedRectangle(cornerRadius: 20))
+                Spacer()
+                Text(DamFeed.safetyNote).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+                Text((scene.sections.isEmpty ? "" : "Up or down: next stretch\n") + "Left or right: next river\nBack: conditions").foregroundStyle(TVTheme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 24) {
-                    Text(DamFeed.safetyNote).foregroundStyle(RiverPalette.warnInk).lineLimit(1).minimumScaleFactor(0.7)
-                    Text((scene.sections.isEmpty ? "" : "Up or down: next stretch · ") + "Back: conditions").foregroundStyle(TVTheme.muted).lineLimit(1).fixedSize()
-                }
-                .font(.tvSmall).padding(.horizontal, 24).padding(.vertical, 12)
-                .background(TVTheme.bg.opacity(0.88), in: Capsule())
-            }
+            .font(.tvSmall)
+            .padding(.leading, 80).padding(.trailing, 28).padding(.vertical, 60)
+            .frame(width: 500, alignment: .leading)
+            RiverMapPicture(ground: ground, stretch: part, scale: 2, ink: .slate, day: day)
+        }
+        .ignoresSafeArea()
     }
 
     private func reach(_ a: RiverChart.Area, _ dam: String) -> String {

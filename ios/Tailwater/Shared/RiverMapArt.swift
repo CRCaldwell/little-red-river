@@ -1,5 +1,8 @@
 import CoreText
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // Colors, symbols, lettering and the ground of the river map. Same values as the web app's map.js, mapdraw.js and app.css.
 

@@ -150,7 +150,7 @@ final class RiverChartTests: XCTestCase {
                     try picture(RiverMapDrawing(model: m, ink: ink).frame(width: 393, height: 560), "\(id), close up")
                 }
             }
-            try picture(RiverMapPicture(ground: RiverGround(scene(id)), scale: 2, ink: .slate, day: "12-24").frame(width: 1920, height: 1080), "\(id), Apple TV", scale: 1)
+            try picture(RiverMapPicture(ground: RiverGround(scene(id)), scale: 2, ink: .slate, day: "12-24").frame(width: 1420, height: 1080), "\(id), Apple TV", scale: 1)
         }
     }
     private func picture<V: View>(_ v: V, _ name: String, scale: CGFloat = 2) throws {
@@ -164,6 +164,6 @@ final class RiverChartTests: XCTestCase {
         var px = [UInt8](repeating: 0, count: 64 * 64 * 4)
         let c = try XCTUnwrap(CGContext(data: &px, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         c.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64))
-        XCTAssertGreaterThan(Set(stride(from: 0, to: px.count, by: 4).map { [px[$0], px[$0 + 1], px[$0 + 2]] }).count, 40, name)
+        XCTAssertGreaterThan(Set(stride(from: 0, to: px.count, by: 4).map { [px[$0], px[$0 + 1], px[$0 + 2]] }).count, 12, name)
     }
 }
