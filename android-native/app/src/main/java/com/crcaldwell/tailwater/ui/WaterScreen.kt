@@ -26,9 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -127,7 +125,7 @@ fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> 
         RiverHero(w.s("name") ?: "…", w.s("subtitle"), m, onBack, { reload++ }, onMap = { onTab("map") }, pill = w.s("season")?.let { season -> { Pill(season, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } })
         PillTabs(WATER_TABS, sel, onTab)
         if (fi == null) { SafetyLine(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)); Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        ScrollingPage {
             Spacer(Modifier.height(12.dp))
             SafetyLine()
             if (read?.offline == true) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
