@@ -9,11 +9,24 @@ enum LakeRange: String, CaseIterable, Identifiable {
     }
 }
 
-struct LakePoint: Identifiable {
-    var id: Date { date }
-    let date: Date
-    let lakeFt: Double?
-    let genMwh: Double?
+/// Generation over time. Hours or days without a reading are full-height grey blocks, so a gap never looks like zero.
+struct GenHistoryChart: View {
+    let points: [LakePoint]
+    let gaps: [LakeGap]
+    let hourly: Bool
+
+    var body: some View {
+        Chart {
+            ForEach(gaps) { g in
+                RectangleMark(xStart: .value("Date", g.start), xEnd: .value("Date", g.end))
+                    .foregroundStyle(RiverPalette.missing)
+            }
+            ForEach(points.filter { $0.genMwh != nil }) { p in
+                BarMark(x: .value("Date", p.date, unit: hourly ? .hour : .day), y: .value("MWh", p.genMwh ?? 0))
+                    .foregroundStyle(Theme.gen)
+            }
+        }
+    }
 }
 
 struct LakeView: View {
@@ -49,11 +62,9 @@ struct LakeView: View {
             .frame(height: 220)
 
             Text("Generation (\(range == .month ? "hourly" : "daily") MWh)").font(.headline)
-            Chart(pts) { p in
-                BarMark(x: .value("Date", p.date, unit: range == .month ? .hour : .day), y: .value("MWh", p.genMwh ?? 0))
-                    .foregroundStyle(Theme.gen)
-            }
-            .frame(height: 160)
+            let hourly = range == .month, gaps = LakeGap.find(pts, hourly: hourly)
+            GenHistoryChart(points: pts, gaps: gaps, hourly: hourly).frame(height: 160)
+            if !gaps.isEmpty { WarnText(LakeGap.text(gaps, hourly: hourly)) }
 
             if range != .month && store.histories[damId] == nil {
                 ProgressView("Loading history…")

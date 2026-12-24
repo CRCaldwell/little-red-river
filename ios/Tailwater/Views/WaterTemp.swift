@@ -60,10 +60,12 @@ struct WaterTempPanel: View {
                 // USGS can take 10+ s for a week of readings: show today's first, then the week.
                 // Detached so a redraw of the screen doesn't cancel the slow request.
                 let ids = file.sites.map(\.usgs)
-                if let day = try? await Task.detached(operation: { try await USGSClient.series(sites: ids, period: "P1D", params: "00010") }).value {
+                series.removeAll { !ids.contains($0.site) } // another river's
+                if let day = try? await Task.detached(operation: { try await USGSClient.series(sites: ids, period: "P1D", params: "00010") }).value, !Task.isCancelled {
                     series = day
                 }
-                if let week = try? await Task.detached(operation: { try await USGSClient.series(sites: ids, period: "P7D", params: "00010") }).value {
+                if let week = try? await Task.detached(operation: { try await USGSClient.series(sites: ids, period: "P7D", params: "00010") }).value, !Task.isCancelled,
+                   let end = week.compactMap(\.latest?.0).max(), end >= series.compactMap(\.latest?.0).max() ?? .distantPast { // it can come from another source
                     series = week
                 }
             }
@@ -72,8 +74,8 @@ struct WaterTempPanel: View {
 
     private func siteCard(_ s: WaterTempFile.Site) -> some View {
         let pts = series.first { $0.site == s.usgs && $0.param == "00010" }?.points.map { ($0.0, WaterTemp.f($0.1)) } ?? []
-        let now = pts.last?.1
-        let normal = s.normal(on: Date())
+        let now = pts.last?.1, seen = GaugeSeen([pts.last?.0], now: store.now)
+        let normal = s.normal(on: store.now)
         let cal = Calendar.current
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -87,12 +89,13 @@ struct WaterTempPanel: View {
                 if let n = normal {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("Normal today \(Int(n.lo.rounded()))–\(Int(n.hi.rounded()))°").font(.caption)
-                        Text(verdict(now, n)).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(verdict(seen?.late == true ? nil : now, n)).font(.caption2).foregroundStyle(Theme.muted)
                     }
                 } else {
                     Text("Live reading only. No long-term record here.").font(.caption2).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
                 }
             }
+            if let seen { GaugeTime(seen: seen) }
             if pts.count > 4 {
                 Chart {
                     if s.normalByDoy != nil {

@@ -63,7 +63,7 @@ struct DataView: View {
                         }
                     }
                 }
-                Text("Feed updated \(feed.generatedAt)").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Feed updated \(feed.generatedAt ?? "at an unknown time")").font(.caption2).foregroundStyle(Theme.muted)
             }
             .padding(.top, 8)
         }

@@ -1,0 +1,84 @@
+name: Apple apps
+
+# Runs the real iPhone, Apple TV and Apple Watch apps in Apple's simulators, on simulated feeds (ios/SimulatorTests), and
+# the unit tests on the iPhone and Mac. Nothing is signed, published or sent to TestFlight.
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/apple-simulators.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-simulators-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.device }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: iPhone, scheme: TailwaterSimulatorTests, app: Tailwater, destination: "platform=iOS Simulator,name=iPhone 17,OS=26.5" }
+          - { device: Mac, scheme: TailwaterMac, app: TailwaterMac, destination: "platform=macOS" }
+          - { device: Apple TV, scheme: TailwaterTVSimulatorTests, app: TailwaterTV, destination: "platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=26.5" }
+          - { device: Apple Watch, scheme: TailwaterWatchSimulatorTests, app: TailwaterWatch, destination: "platform=watchOS Simulator,name=Apple Watch Series 11 (46mm),OS=26.5" }
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      UNSIGNED: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Choose the simulator
+        # By ID, because a watch's name also matches the iPhone it is paired with. A new machine sometimes answers before it
+        # has listed its simulators, so this waits for up to five minutes.
+        run: |
+          to="${{ matrix.destination }}"
+          if [[ "$to" == *name=* ]]; then
+            name=$(sed -E 's/.*name=([^,]*),.*/\1/' <<< "$to"); os=${to##*OS=}
+            for _ in $(seq 20); do
+              id=$(xcrun simctl list devices available --json | jq -r --arg n "$name" --arg v "-${os/./-}" \
+                '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name == $n) | .udid][0] // empty')
+              [ -n "$id" ] && break
+              sleep 15
+            done
+            if [ -z "$id" ]; then xcrun simctl list; echo "::error::no $name with $os on this machine"; exit 1; fi
+            echo "$name, $os: $id"; to="${to%%,*},id=$id"
+          fi
+          echo "DESTINATION=$to" >> "$GITHUB_ENV"
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -project Tailwater.xcodeproj -scheme ${{ matrix.scheme }} -destination "$DESTINATION" \
+            -derivedDataPath build/dd -resultBundlePath build/results.xcresult $UNSIGNED \
+            | grep -E "error:|warning: .*Simulat|Test (Case|Suite)|Testing (started|failed)|BUILD|TEST|Executed"
+      - name: Pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.device }} pictures
+          path: ios/build/pictures
+      - name: The release app has no simulated feed in it
+        run: |
+          set -o pipefail
+          xcodebuild build -project Tailwater.xcodeproj -scheme ${{ matrix.app }} -configuration Release -destination "$DESTINATION" \
+            -derivedDataPath build/release $UNSIGNED | grep -E "error:|BUILD"
+          # The Mac app's name has a space in it, so the paths are kept in lists.
+          apps() { find "build/$1/Build/Products" -name "*.app" -maxdepth 2 | grep -v Runner; }
+          list() { found=(); while IFS= read -r a; do found+=("$a"); done; }
+          list < <(apps dd)
+          test ${#found[@]} -gt 0
+          printf '%s\n' "${found[@]}"
+          grep -rqa SIMULATED_FEED "${found[@]}"
+          list < <(apps release)
+          test ${#found[@]} -gt 0
+          printf '%s\n' "${found[@]}"
+          if grep -rla SIMULATED_FEED "${found[@]}"; then echo "::error::the release app contains the simulated feed"; exit 1; fi

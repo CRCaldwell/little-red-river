@@ -46,7 +46,7 @@ struct RiverMap: Codable, Identifiable {
 
     static func load(_ id: String) -> RiverMap? {
         if let m = cache[id] { return m }
-        if let data = try? Data(contentsOf: downloadedURL(id)), let m = decodeChecked(data, id: id) {
+        if let data = try? Data(contentsOf: downloadedURL(id)), FeedWhole.complete("maps/\(id).json", data), let m = decodeChecked(data, id: id) {
             cache[id] = m
             return m
         }
@@ -58,7 +58,7 @@ struct RiverMap: Codable, Identifiable {
         return m
     }
 
-    /// A downloaded map is used only if it decodes, is for this river and still has its river line and points,
+    /// A downloaded map is used only if it is complete (FeedWhole), decodes, is for this river and still has its river line and points,
     /// so a broken server file can never blank the map.
     static func decodeChecked(_ data: Data, id: String) -> RiverMap? {
         guard let m = try? JSONDecoder().decode(RiverMap.self, from: data),
@@ -69,11 +69,7 @@ struct RiverMap: Codable, Identifiable {
     /// Saves a newer server copy and drops the in-memory one so the next screen shows it.
     static func storeDownloaded(_ data: Data, id: String) {
         guard decodeChecked(data, id: id) != nil else { return }
-        let dest = downloadedURL(id)
-        if (try? Data(contentsOf: dest)) == data { return }
-        try? FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: dest, options: .atomic)
-        cache[id] = nil
+        if FeedWhole.save("maps/\(id).json", data, to: downloadedURL(id)) == data { cache[id] = nil }
     }
 }
 
@@ -241,49 +237,43 @@ enum RiverPalette {
     /// Map card background; also the halo behind map labels.
     static let mapBackground = Color(red: 0.05, green: 0.07, blue: 0.10)
 
-    /// Generation status: green off, amber scheduled/likely later, red generating.
-    static let statusOff = Color(red: 0.35, green: 0.78, blue: 0.50)
+    /// Generation status. None of them is green: no status means the river is safe to enter.
+    static let statusOff = Color(red: 0.73, green: 0.80, blue: 0.88)      // a plain grey-blue
+    static let statusLow = Color(red: 0.96, green: 0.55, blue: 0.20)
+    static let unknown = Color(red: 0.87, green: 0.90, blue: 0.93)
+    /// An hour without a reading. Solid, so it still shows when drawn over an orange scheduled bar.
+    static let missing = Color(red: 0.38, green: 0.43, blue: 0.47)
+    /// Text for a warning or something we don't know.
+    static let warnInk = Color(red: 1.0, green: 0.89, blue: 0.63)
     static let statusSoon = Color(red: 0.98, green: 0.74, blue: 0.25)
     static let statusOn = Color(red: 0.95, green: 0.36, blue: 0.36)
+
+    /// Blue-grey to orange for a probability, grey when unknown. Never green: low odds don't make a river safe.
+    static func risk(_ p: Double?) -> Color {
+        guard let p else { return unknown.opacity(0.4) }
+        let x = min(max(p, 0), 1)
+        return Color(red: (125 + 120 * x) / 255, green: (150 - 10 * x) / 255, blue: (180 - 129 * x) / 255)
+    }
 }
 
-enum GenStatus {
-    case off, minimum, soon, on
-
-    var label: String {
-        switch self {
-        case .off: "Not generating"
-        case .minimum: "Minimum flow only"
-        case .soon: "Generation later today"
-        case .on: "Generating"
-        }
-    }
-    var short: String {
-        switch self { case .off: "Off"; case .minimum: "Min flow"; case .soon: "Later today"; case .on: "Generating" }
-    }
+extension GenStatus {
     var color: Color {
         switch self {
+        case .on, .release: RiverPalette.statusOn
+        case .low: RiverPalette.statusLow
+        case .due, .soon: RiverPalette.statusSoon
         case .off: RiverPalette.statusOff
-        case .minimum: Color(red: 0.40, green: 0.72, blue: 0.95)
-        case .soon: RiverPalette.statusSoon
-        case .on: RiverPalette.statusOn
+        case .delayed, .unknown: RiverPalette.unknown
         }
     }
     var symbol: String {
-        switch self { case .off: "checkmark.circle.fill"; case .minimum: "drop.fill"; case .soon: "clock.fill"; case .on: "bolt.fill" }
-    }
-}
-
-extension DamFeed {
-    /// A trickle of generation (under half a unit, e.g. Bull Shoals' minimum-flow releases)
-    /// is reported as "minimum flow" rather than "generating".
-    var genStatus: GenStatus {
-        if isGenerating {
-            if let u = current.unitsEquiv, u < 0.5 { return .minimum }
-            return .on
+        switch self {
+        case .on, .low: "bolt.fill"
+        case .release: "water.waves"
+        case .due, .soon: "clock.fill"
+        case .off: "gauge.with.dots.needle.0percent"
+        case .delayed, .unknown: "exclamationmark.triangle.fill"
         }
-        if let w = nextGeneration(), w.date == Dates.day.string(from: Date()) { return .soon }
-        return .off
     }
 }
 

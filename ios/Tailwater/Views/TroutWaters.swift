@@ -18,7 +18,7 @@ struct GaugeSeries: Identifiable {
 }
 
 enum USGSClient {
-    private static var cache: [String: (Date, [GaugeSeries])] = [:]
+    private static let answers = NewestAnswer<[GaugeSeries]>()
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
@@ -39,10 +39,11 @@ enum USGSClient {
     /// Last two days of flow, stage and water temperature for the given USGS sites. Cached 10 minutes.
     static func series(sites: [String], period: String = "P2D", params: String = "00060,00065,00010") async throws -> [GaugeSeries] {
         let key = sites.joined(separator: ",") + period + params
-        if let (t, s) = cache[key], Date().timeIntervalSince(t) < 300 { return s }
+        if let s = answers.recent(key, 300) { return s }
         // First choice: our server's copy (gauges/<site>.json, 7 days, from the new USGS API). The old
         // waterservices.usgs.gov service below shuts down in early 2027 and is only the fallback now.
-        if let s = await fromFeed(sites: sites, period: period, params: params) { cache[key] = (Date(), s); return s }
+        if let (s, made) = await fromFeed(sites: sites, period: period, params: params) { return answers.keep(key, s, made: made) }
+        let asked = Dates.now()
         var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
         c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: sites.joined(separator: ",")),
                         .init(name: "parameterCd", value: params), .init(name: "period", value: period),
@@ -55,12 +56,14 @@ enum USGSClient {
         for attempt in 0..<3 {
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
             do {
-                let (data, _) = try await URLSession.shared.data(for: req)
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
                 r = try JSONDecoder().decode(Response.self, from: data)
                 break
             } catch { lastError = error }
         }
         guard let r else { throw lastError }
+        let wanted = Set(params.split(separator: ",").map(String.init))
         let out: [GaugeSeries] = r.value.timeSeries.compactMap { ts in
             let noData = ts.variable.noDataValue ?? -999999
             let pts: [(Date, Double)] = (ts.values.first?.value ?? []).compactMap { v in
@@ -69,11 +72,20 @@ enum USGSClient {
                 return (d, x)
             }
             guard !pts.isEmpty, let site = ts.sourceInfo.siteCode.first?.value,
-                  let p = ts.variable.variableCode.first?.value else { return nil }
+                  let p = ts.variable.variableCode.first?.value, sites.contains(site), wanted.contains(p) else { return nil }
             return GaugeSeries(site: site, siteName: ts.sourceInfo.siteName, param: p, points: pts)
         }
-        cache[key] = (Date(), out)
-        return out
+        guard let use = answers.join(key, out, made: asked, joined) else { throw URLError(.zeroByteResource) }
+        return use
+    }
+
+    /// USGS can leave out a gauge, or one of its values. What was read earlier stays, with its own times, for each list that is
+    /// missing from the `new` answer or is newer than the one in it. Nil when there is nothing at all.
+    static func joined(_ held: [GaugeSeries]?, _ new: [GaugeSeries]) -> [GaugeSeries]? {
+        func at(_ s: GaugeSeries) -> Date { s.latest?.0 ?? .distantPast }
+        let kept = (held ?? []).filter { h in new.first { $0.id == h.id }.map { at($0) < at(h) } ?? true }
+        let all = kept + new.filter { n in !kept.contains { $0.id == n.id } }
+        return all.isEmpty ? nil : all
     }
 }
 
@@ -84,31 +96,36 @@ extension USGSClient {
         let series: [String: [[Double]]]
     }
 
-    /// Every requested site from the feed, trimmed to `period` (P1D, P2D, P7D) and `params`, or nil if any site
-    /// is missing or its file is over 75 minutes old (then the caller asks USGS directly).
-    static func fromFeed(sites: [String], period: String, params: String) async -> [GaugeSeries]? {
+    private static var folder: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed", isDirectory: true) }
+
+    /// Every requested site from the feed, trimmed to `period` (P1D, P2D, P7D) and `params`, with the time the oldest of the files
+    /// was made, or nil if any site is missing or its file is damaged or over 75 minutes old (then the caller asks USGS directly).
+    /// The files are saved by the same rule as the rest of the feed: when an older one arrives, the newer saved one is used.
+    static func fromFeed(sites: [String], period: String, params: String) async -> ([GaugeSeries], made: Date)? {
         let days = Double(period.filter(\.isNumber)) ?? 2
-        let since = Date().addingTimeInterval(-days * 86_400)
+        let since = Dates.now().addingTimeInterval(-days * 86_400)
         let wanted = Set(params.split(separator: ",").map(String.init))
-        var out: [GaugeSeries] = []
+        var out: [GaugeSeries] = [], oldest = Date.distantFuture
         for site in sites {
-            var r = URLRequest(url: Config.feedBase.appendingPathComponent("gauges/\(site).json"), timeoutInterval: 15)
+            let path = "gauges/\(site).json"
+            var r = URLRequest(url: Config.feedBase.appendingPathComponent(path), timeoutInterval: 15)
             r.cachePolicy = .reloadIgnoringLocalCacheData
             guard let (data, resp) = try? await URLSession.shared.data(for: r),
                   (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let g = try? JSONDecoder().decode(FeedGauge.self, from: data),
-                  let built = ISO8601DateFormatter().date(from: g.generated_at),
-                  built.timeIntervalSinceNow > -75 * 60 else { return nil }
+                  let kept = FeedWhole.save(path, data, to: folder.appendingPathComponent(path)),
+                  let g = try? JSONDecoder().decode(FeedGauge.self, from: kept),
+                  let built = Dates.time(g.generated_at), Dates.now().timeIntervalSince(built) < 75 * 60 else { return nil }
+            oldest = min(oldest, built)
             for (param, raw) in g.series where wanted.contains(param) {
                 let pts = raw.compactMap { p -> (Date, Double)? in
-                    guard p.count == 2 else { return nil }
+                    guard p.count >= 2 else { return nil }
                     let d = Date(timeIntervalSince1970: p[0])
                     return d >= since ? (d, p[1]) : nil
                 }
                 if !pts.isEmpty { out.append(GaugeSeries(site: site, siteName: site, param: param, points: pts)) }
             }
         }
-        return out
+        return (out, made: oldest)
     }
 }
 
@@ -118,7 +135,12 @@ extension USGSClient {
 struct TroutWaterCard: View {
     @Environment(FeedStore.self) private var store
     let id: String
-    @State private var gauges: [GaugeSeries] = []
+    @State private var gauges: [GaugeSeries]
+
+    init(id: String, gauges: [GaugeSeries] = []) {
+        self.id = id
+        _gauges = State(initialValue: gauges)
+    }
 
     var body: some View {
         let map = RiverMap.load(id)
@@ -159,6 +181,7 @@ struct TroutWaterCard: View {
                         Text("Live USGS gauge").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
+                if let seen = GaugeSeen([flow?.0, temp?.0], now: store.now) { GaugeTime(seen: seen).frame(maxWidth: 190, alignment: .leading) }
             }
             .padding(Spacing.l - 4)
         }
@@ -168,12 +191,22 @@ struct TroutWaterCard: View {
         .contentShape(RoundedRectangle(cornerRadius: Spacing.radius))
         .task(id: "\(id)-\(store.refreshCount)") {
             let sites = map?.gauges?.map(\.usgs) ?? []
-            if !sites.isEmpty { gauges = (try? await USGSClient.series(sites: sites)) ?? [] }
+            // When this fails, the last readings stay, and their time says how old they are.
+            if !sites.isEmpty, let g = try? await USGSClient.series(sites: sites), !Task.isCancelled { gauges = g }
         }
     }
 
     private var flow: (Date, Double)? { gauges.first { $0.param == "00060" }?.latest }
     private var temp: (Date, Double)? { gauges.first { $0.param == "00010" }?.latest }
+}
+
+/// When the gauge values above it were measured; marked when they are too old to stand for the water now.
+struct GaugeTime: View {
+    let seen: GaugeSeen
+    var body: some View {
+        Text(seen.text).font(.caption).foregroundStyle(seen.late ? RiverPalette.warnInk : Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 // MARK: - Detail screen
@@ -243,14 +276,15 @@ struct TroutWaterView: View {
             .padding(.horizontal).padding(.top, 8)
 
             ScrollView {
-                Group {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    SafetyCard()
                     switch tab {
                     case .now: TroutNowView(id: id)
                     case .weather: WeatherView(damId: id)
                     case .hatches: HatchCalendar(river: id)
                     case .maps: RiverMapView(river: .constant(id), showPicker: false)
                     case .regulations:
-                        if let r = store.fishing[id]?.regulations { RegulationsSection(regs: r) }
+                        if store.fishing[id] != nil || store.fishingAsked { RegulationsSection(regs: store.fishing[id]?.regulations) }
                         else { ProgressView("Loading regulations…").frame(maxWidth: .infinity) }
                     }
                 }
@@ -274,7 +308,7 @@ struct TroutNowView: View {
         let map = RiverMap.load(id)
         VStack(alignment: .leading, spacing: Spacing.m) {
             AlertsBanner(damId: id, expanded: false)
-            if let regs = store.fishing[id]?.regulations, let s = regs.summary {
+            if let regs = store.fishing[id]?.regulations, regs.whole, let s = regs.summary {
                 Panel("On the water", symbol: "figure.fishing") {
                     Text(s).font(.callout)
                 }
@@ -292,11 +326,14 @@ struct TroutNowView: View {
                     HStack(spacing: Spacing.m) {
                         ForEach(lakes) { g in
                             let s = gauges.first { $0.site == g.usgs && $0.param == "00065" }
-                            let change = s.flatMap { s in s.points.first.map { s.points.last!.1 - $0.1 } }
+                            // Only from (nearly) two days of readings: a short or missing history says nothing.
+                            let change = s.flatMap { s in s.points.first.flatMap { a in s.points.last.flatMap { $0.0.timeIntervalSince(a.0) > 44 * 3600 ? $0.1 - a.1 : nil } } }
                             StatCard(label: g.name, value: s?.latest.map { String(format: "%.1f", $0.1) } ?? "–", unit: "ft",
                                      symbol: "ruler", note: change.map { abs($0) < 0.05 ? "Steady over 48 h" : String(format: "%+.1f ft in 48 h", $0) })
                         }
                     }
+                    let times = lakes.map { g in gauges.first { $0.site == g.usgs && $0.param == "00065" }?.latest?.0 }
+                    if let seen = GaugeSeen(times, now: store.now) { GaugeTime(seen: seen) }
                 }
             }
             if failed {
@@ -342,7 +379,10 @@ struct TroutNowView: View {
     private func load() async {
         let sites = RiverMap.load(id)?.gauges?.map(\.usgs) ?? []
         guard !sites.isEmpty else { return }
-        do { gauges = try await USGSClient.series(sites: sites); failed = false } catch { failed = true }
+        do {
+            let g = try await USGSClient.series(sites: sites)
+            if !Task.isCancelled { gauges = g; failed = false }
+        } catch { failed = true }
     }
 
     @ViewBuilder private func gaugePanel(_ g: MapGauge) -> some View {
@@ -351,8 +391,7 @@ struct TroutNowView: View {
         let stage = mine.first { $0.param == "00065" }
         let temp = mine.first { $0.param == "00010" }
         let isLake = g.params?.contains("lake_level_ft") == true
-        let updated = (flow ?? stage ?? temp)?.latest?.0
-        Panel(g.name, subtitle: updated.map { "USGS \(g.usgs) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "USGS \(g.usgs)",
+        Panel(g.name, subtitle: "USGS \(g.usgs)",
               symbol: isLake ? "water.waves" : "gauge.with.dots.needle.33percent") {
             if mine.isEmpty {
                 Text(g.note ?? (gauges.isEmpty && !failed ? "Loading…" : "No recent readings."))
@@ -368,6 +407,7 @@ struct TroutNowView: View {
                         StatCard(label: "Water temp", value: "\(Int((t.1 * 9 / 5 + 32).rounded()))", unit: "°F", symbol: "thermometer.medium")
                     }
                 }
+                if let seen = GaugeSeen([flow, stage, temp].map { $0?.latest?.0 }, now: store.now) { GaugeTime(seen: seen) }
                 if let s = flow ?? stage, s.points.count > 4 {
                     Chart {
                         ForEach(Array(s.points.enumerated()), id: \.offset) { _, p in

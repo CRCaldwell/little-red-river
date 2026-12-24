@@ -16,6 +16,30 @@ struct Regulations: Codable {
     let verifiedAgainst: String?
     /// True when every rule is AGFC's own wording, quoted word for word.
     let quoted: Bool?
+    /// Whether the rules hold as many parts as were written (backend/seal.py). Not known for rules that weren't read from a file.
+    private(set) var sealed = false
+
+    private enum CodingKeys: String, CodingKey { case updated, nextReview, sourceUrl, summary, sections, disclaimer, otherSources, verifiedAgainst, quoted }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        updated = try c.decodeIfPresent(String.self, forKey: .updated)
+        nextReview = try c.decodeIfPresent(String.self, forKey: .nextReview)
+        sourceUrl = try c.decodeIfPresent(String.self, forKey: .sourceUrl)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
+        sections = try c.decodeIfPresent([RegSection].self, forKey: .sections)
+        disclaimer = try c.decodeIfPresent(String.self, forKey: .disclaimer)
+        otherSources = try c.decodeIfPresent([LinkRef].self, forKey: .otherSources)
+        verifiedAgainst = try c.decodeIfPresent(String.self, forKey: .verifiedAgainst)
+        quoted = try c.decodeIfPresent(Bool.self, forKey: .quoted)
+        sealed = try FeedCheck.JSON(from: decoder).object.map(FeedWhole.sealed) ?? false
+    }
+
+    /// Rules with a part missing are not shown at all: what is left could read as all there is. Same as `rules` in check.js.
+    var whole: Bool {
+        func text(_ s: String?) -> Bool { !(s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return sealed && text(summary) && !(sections ?? []).isEmpty && (sections ?? []).allSatisfy { text($0.name) && !($0.rules ?? []).isEmpty && ($0.rules ?? []).allSatisfy(text) }
+    }
 }
 
 struct LinkRef: Codable, Hashable {

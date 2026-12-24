@@ -28,89 +28,72 @@ struct RiverConfigIntent: WidgetConfigurationIntent {
 }
 
 struct GenEntry: TimelineEntry {
-    let date: Date
-    var damId = WatchRiver.defaultId
-    let generating: Bool?
-    let releaseCfs: Double?
-    let next: GenWindow?
+    let face: WatchFace
+    var date: Date { face.date }
 }
 
 struct GenProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> GenEntry {
-        GenEntry(date: .now, generating: false, releaseCfs: 20,
-                 next: GenWindow(date: Dates.todayString(), startHour: 14, endHour: 18, scheduled: true, probability: nil))
-    }
+    /// Also what the face gallery shows: a river we know nothing about, never example readings.
+    func placeholder(in context: Context) -> GenEntry { GenEntry(face: WatchFace(date: .now, damId: WatchRiver.defaultId)) }
 
     func snapshot(for configuration: RiverConfigIntent, in context: Context) async -> GenEntry {
-        await load(configuration.river.rawValue) ?? placeholder(in: context)
+        let id = configuration.river.rawValue
+        return GenEntry(face: WatchFace.timeline(await load(id), damId: id, now: .now)[0])
     }
 
     func timeline(for configuration: RiverConfigIntent, in context: Context) async -> Timeline<GenEntry> {
-        let id = configuration.river.rawValue
-        let e = await load(id) ?? GenEntry(date: .now, damId: id, generating: nil, releaseCfs: nil, next: nil)
-        return Timeline(entries: [e], policy: .after(.now.addingTimeInterval(30 * 60)))
+        let id = configuration.river.rawValue, now = Date()
+        let entries = WatchFace.timeline(await load(id), damId: id, now: now).map { GenEntry(face: $0) }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60)))
     }
 
     /// watchOS lists one complication per river in the face editor.
     func recommendations() -> [AppIntentRecommendation<RiverConfigIntent>] {
         RiverChoice.allCases.map {
-            AppIntentRecommendation(intent: RiverConfigIntent(river: $0), description: "\(WatchRiver.title($0.rawValue)) generation")
+            // A plain string: WidgetKit stops the app on a text with a value filled in.
+            let name: String = WatchRiver.title($0.rawValue) + " generation"
+            return AppIntentRecommendation(intent: RiverConfigIntent(river: $0), description: name)
         }
     }
 
-    private func load(_ damId: String) async -> GenEntry? {
-        var req = URLRequest(url: Config.feedBase.appendingPathComponent("\(damId).json"))
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
-        let d = JSONDecoder()
-        d.keyDecodingStrategy = .convertFromSnakeCase
-        guard let decoded = try? d.decode(DamFeed.self, from: data) else { return nil }
-        let f = await CorpsLive.freshen(decoded)
-        return GenEntry(date: .now, damId: damId, generating: f.isGenerating, releaseCfs: f.current.releaseCfs, next: f.nextGeneration())
+    private func load(_ damId: String) async -> DamFeed? {
+        let req = URLRequest(url: Config.feedBase.appendingPathComponent("\(damId).json"), cachePolicy: .reloadIgnoringLocalCacheData)
+        let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        guard let f = await WatchFace.feed(damId, folder: saved, download: { try await URLSession.shared.data(for: req).0 }) else { return nil }
+        return await CorpsLive.fresher(than: f).map { CorpsLive.merged(f, live: $0) } ?? f
     }
 }
 
 struct ComplicationView: View {
     @Environment(\.widgetFamily) private var family
-    let entry: GenEntry
-
-    private var status: String {
-        switch entry.generating { case true?: "ON"; case false?: "OFF"; default: "--" }
-    }
-    private var tint: Color {
-        switch entry.generating {
-        case true?: RiverPalette.statusOn
-        case false?: RiverPalette.statusOff
-        default: .gray
-        }
-    }
+    let face: WatchFace
 
     var body: some View {
         switch family {
         case .accessoryCircular:
             VStack(spacing: 0) {
                 Image(systemName: "water.waves").font(.caption)
-                Text(status).font(.headline)
+                Text(face.word).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
             }
-            .foregroundStyle(tint)
+            .foregroundStyle(face.status.color)
             .widgetAccentable()
+            .accessibilityLabel(face.line + (face.nextStart.map { ", next \($0)" } ?? ""))
         case .accessoryCorner:
-            Image(systemName: "water.waves").foregroundStyle(tint)
-                .widgetLabel(status + (entry.next.map { " · next \($0.hoursLabel)" } ?? ""))
+            Image(systemName: "water.waves").foregroundStyle(face.status.color)
+                .widgetLabel(face.line + (face.nextStart.map { " · next \($0)" } ?? ""))
         case .accessoryInline:
-            Text("\(WatchRiver.title(entry.damId)) \(status)" + (entry.next.map { " · \($0.summary())" } ?? ""))
+            Text("\(WatchRiver.title(face.damId)): \(face.line)" + (face.nextStart.map { " · next \($0)" } ?? ""))
         default:
             VStack(alignment: .leading, spacing: 1) {
                 HStack {
-                    if let map = RiverMap.load(entry.damId) {
+                    if let map = RiverMap.load(face.damId) {
                         RiverOutline(map: map, lineWidth: 1, showDam: false).frame(width: 34, height: 16).widgetAccentable()
                     }
-                    Text(WatchRiver.title(entry.damId)).font(.headline)
+                    Text(WatchRiver.title(face.damId)).font(.headline)
                     Spacer()
-                    Text(status).font(.headline).foregroundStyle(tint)
                 }
-                if let cfs = entry.releaseCfs { Text("\(Int(cfs)) cfs release").font(.caption) }
-                Text(entry.next.map { "Next: \($0.summary())" } ?? "No generation expected").font(.caption)
+                Text(face.line + (face.releaseCfs.map { " · \(Dates.whole($0)) cfs" } ?? "")).font(.caption).foregroundStyle(face.status.color)
+                Text(face.next.map { "Next: \($0)" } ?? "Schedule unavailable").font(.caption)
             }
         }
     }
@@ -120,9 +103,9 @@ struct ComplicationView: View {
 struct TailwaterComplication: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "TailwaterGeneration", intent: RiverConfigIntent.self, provider: GenProvider()) { entry in
-            ComplicationView(entry: entry)
+            ComplicationView(face: entry.face)
                 .containerBackground(.clear, for: .widget)
-                .widgetURL(URL(string: "tailwater://river/\(entry.damId)"))
+                .widgetURL(URL(string: "tailwater://river/\(entry.face.damId)"))
         }
         .configurationDisplayName("River generation")
         .description("Whether a dam is generating and its next generation window.")

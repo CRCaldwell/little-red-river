@@ -8,9 +8,7 @@ final class TailwaterTests: XCTestCase {
     }
 
     func testDecodesFeed() throws {
-        let d = JSONDecoder()
-        d.keyDecodingStrategy = .convertFromSnakeCase
-        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let feed = try FeedCheck.parse(fixture("greers_ferry", "json"), id: "greers_ferry")
         XCTAssertEqual(feed.dam.swpaCode, "GFD")
         XCTAssertEqual(feed.forecast.count, 7)
         XCTAssertEqual(feed.forecast[0].hourlyP.count, 24)
@@ -32,13 +30,16 @@ final class TailwaterTests: XCTestCase {
     }
 
     func testScheduleShareText() {
-        var mw = Array(repeating: 0, count: 24)
+        var mw = [Double?](repeating: 0, count: 24)
         for h in 14..<18 { mw[h] = 96 }
         let t = ScheduleShare.text(damName: "Greers Ferry", river: "Little Red River", longDate: "Saturday, December 13", mw: mw, unitMw: 48)
         XCTAssertTrue(t.contains("generating 2pm–6pm, up to 2 units (384 MWh scheduled)"), t)
         let off = ScheduleShare.text(damName: "Beaver", river: "White River", longDate: "Sunday", mw: Array(repeating: 0, count: 24), unitMw: 56)
         XCTAssertTrue(off.contains("no generation scheduled"), off)
-        var late = Array(repeating: 0, count: 24); late[23] = 40
+        // Missing hours are never called "no generation".
+        let holes = ScheduleShare.text(damName: "Beaver", river: "White River", longDate: "Sunday", mw: [nil] + Array(repeating: 0, count: 23), unitMw: 56)
+        XCTAssertTrue(holes.contains("schedule incomplete. 1 hour is missing"), holes)
+        var late = [Double?](repeating: 0, count: 24); late[23] = 40
         XCTAssertTrue(ScheduleShare.text(damName: "N", river: "R", longDate: "D", mw: late, unitMw: 41).contains("11pm–12am"))
     }
 
@@ -47,8 +48,8 @@ final class TailwaterTests: XCTestCase {
         let s = try SWPAClient.parse(page: page, code: "NFD")
         XCTAssertEqual(s.date, "2026-12-10")
         XCTAssertEqual(s.mw.count, 24)
-        XCTAssertEqual(s.mw.reduce(0, +), 200)
-        XCTAssertEqual(try SWPAClient.parse(page: page, code: "GFD").mw.reduce(0, +), 0)
+        XCTAssertEqual(s.mw.compactMap { $0 }.reduce(0, +), 200)
+        XCTAssertEqual(try SWPAClient.parse(page: page, code: "GFD").mw.compactMap { $0 }.reduce(0, +), 0)
     }
 
     /// Upcoming days are keyed by the date printed on each page, so a stale page can never pose as a later day.
@@ -56,9 +57,14 @@ final class TailwaterTests: XCTestCase {
         let page = String(decoding: try fixture("swpa_thu", "htm"), as: UTF8.self)
         let p = try SWPAClient.parseAll(page: page)
         XCTAssertEqual(p.date, "2026-12-10")
-        XCTAssertEqual(p.columns["NFD"]?.reduce(0, +), 200)
+        XCTAssertEqual(p.columns["NFD"]?.compactMap { $0 }.reduce(0, +), 200)
         XCTAssertEqual(p.columns["GFD"]?.count, 24)
         XCTAssertTrue(p.columns.values.allSatisfy { $0.count == 24 })
+        // One value that can't be read, and the page is not used: what was read before stays.
+        let row = try XCTUnwrap(page.range(of: #"\n *12( +\d+)+"#, options: .regularExpression))
+        let bad = page.replacingCharacters(in: row, with: page[row].replacingOccurrences(of: #"\d+$"#, with: "--", options: .regularExpression))
+        XCTAssertNotEqual(bad, page)
+        XCTAssertThrowsError(try SWPAClient.parseAll(page: bad))
     }
 
     func testDecodesFlyReport() throws {
@@ -79,32 +85,31 @@ final class TailwaterTests: XCTestCase {
         XCTAssertNil(r.sources?.first?.url)
         XCTAssertEqual(r.top?.count, 1)
         // A feed with no fly fields still decodes (fixture predates them).
-        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let feed = try FeedCheck.parse(fixture("greers_ferry", "json"))
         XCTAssertNil(feed.flyReport)
     }
 
     func testNextGenerationWindow() throws {
-        let d = JSONDecoder()
-        d.keyDecodingStrategy = .convertFromSnakeCase
-        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        var feed = try FeedCheck.parse(fixture("greers_ferry", "json"), id: "greers_ferry")
         let day = try XCTUnwrap(feed.schedule.first)
         let earlyMorning = try XCTUnwrap(Dates.calendar.date(bySettingHour: 0, minute: 30, second: 0,
                                                        of: try XCTUnwrap(Dates.day.date(from: day.date))))
-        // A live schedule running 2pm-5pm wins over the feed and forecast.
-        var live = Array(repeating: 0, count: 24)
+        feed.schedule[0].checked = nil
+        let read = [day.date: earlyMorning]
+        // A newer SWPA page running 2pm-5pm wins over the feed and forecast.
+        var live = [Int?](repeating: 0, count: 24)
         for h in 14...17 { live[h] = 90 }
-        let w = try XCTUnwrap(feed.nextGeneration(now: earlyMorning, liveToday: live))
-        XCTAssertEqual(w, GenWindow(date: day.date, startHour: 14, endHour: 17, scheduled: true, probability: nil, units: 2))
-        XCTAssertEqual(w.summary(now: earlyMorning), "Today 2pm–6pm · 2 units")
-        // A trickle under half a unit (minimum flow) is not a generation window.
-        var trickle = Array(repeating: 8, count: 24)
+        let n = feed.withSchedule([day.date: live], checked: read).nextGeneration(now: earlyMorning)
+        XCTAssertEqual(n.window, .init(date: day.date, startHour: 14, endHour: 17, scheduled: true, units: 2, probability: nil))
+        XCTAssertEqual(n.summary(now: earlyMorning), "Today 2pm–6pm · 2 units")
+        // Low output under half a unit is not a generation window.
+        var trickle = [Int?](repeating: 8, count: 24)
         for h in 20...21 { trickle[h] = 45 }
-        let t = try XCTUnwrap(feed.nextGeneration(now: earlyMorning, liveToday: trickle))
-        XCTAssertEqual(t.startHour, 20)
-        XCTAssertEqual(w.hoursLabel, "2pm–6pm")
-        XCTAssertEqual(w.dayLabel(now: earlyMorning), "Today")
-        // Without it, any result must not be in the past.
-        if let n = feed.nextGeneration(now: earlyMorning) { XCTAssertGreaterThanOrEqual(n.date, day.date) }
+        XCTAssertEqual(feed.withSchedule([day.date: trickle], checked: read).nextGeneration(now: earlyMorning).window?.startHour, 20)
+        // An hour the page didn't give stays unknown; a page with no readable hour changes nothing.
+        live[3] = nil
+        XCTAssertTrue(feed.withSchedule([day.date: live], checked: read).dayHours(day.date)[3].unknown)
+        XCTAssertEqual(feed.withSchedule([day.date: Array(repeating: nil, count: 24)], checked: read).scheduledMw(day.date), feed.scheduledMw(day.date))
     }
 
     func testDecodesRiverReport() throws {
@@ -203,29 +208,53 @@ final class TailwaterTests: XCTestCase {
         }
     }
 
-    /// Corps posts generation for the newest hour before the release: fill the release from plant + spill,
-    /// and never swap in a live block that has no release or isn't newer than the feed.
+    /// Corps posts generation for the newest hour before the release: the total is only worked out when both the turbine
+    /// and spillway figures are in, and an older block never replaces a newer one.
     func testCorpsLiveOutOfStep() throws {
-        let d = JSONDecoder()
-        d.keyDecodingStrategy = .convertFromSnakeCase
-        let feed = try d.decode(DamFeed.self, from: fixture("greers_ferry", "json"))
+        let feed = try FeedCheck.parse(fixture("greers_ferry", "json"), id: "greers_ferry")
         let noon = Date(timeIntervalSince1970: 1_800_000_000), eleven = noon.addingTimeInterval(-3600)
-        // Generation and plant flow posted through noon; Res Out only through 11:00; no spill series.
-        let c = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [eleven: 8.4, noon: 8.5], plant: [eleven: 766, noon: 752],
-                                             spill: [:], out: [eleven: 766], elev: [noon: 651.37], tail: [noon: 450.78]))
-        XCTAssertEqual(c.releaseCfs, 752)
+        func build(spill: [Date: Double], out: [Date: Double]) throws -> Current {
+            try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [eleven: 8.4, noon: 8.5], plant: [eleven: 766, noon: 752],
+                                          spill: spill, out: out, elev: [noon: 651.37], tail: [noon: 450.78]))
+        }
+        // Generation and turbine flow posted through noon, total only through 11:00, no spillway: total unknown, never 752.
+        let c = try build(spill: [:], out: [eleven: 766])
+        XCTAssertNil(c.releaseCfs)
+        XCTAssertEqual(c.turbineCfs, 752)
         XCTAssertEqual(c.hourStart, Dates.iso.string(from: eleven))
         XCTAssertEqual(c.liveFromCorps, true)
-        // Nothing to fill from: no release, so the feed's block is kept.
-        let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:],
+        let both = try build(spill: [noon: 100], out: [:])
+        XCTAssertEqual(both.releaseCfs, 852)
+        XCTAssertEqual(both.releaseSource, "calculated")
+        XCTAssertEqual(try build(spill: [noon: 100], out: [noon: 900]).releaseSource, "reported")
+        // Each level's age is judged by the clock, not by the reading beside it: 3 hours for the tailwater, a day for the lake.
+        func levels(hoursLater h: Double) throws -> DamFeed.Levels {
+            var f = feed
+            f.current = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [noon: 8.5], plant: [:], spill: [:], out: [:], elev: [eleven: 460.1], tail: [eleven: 450.78]))
+            return f.levels(now: eleven.addingTimeInterval(h * 3600))
+        }
+        XCTAssertEqual(try levels(hoursLater: 3).tailwater, 450.78)
+        XCTAssertEqual(try levels(hoursLater: 3).lakeNote, "")
+        XCTAssertNil(try levels(hoursLater: 3.1).tailwater)
+        XCTAssertTrue(try levels(hoursLater: 3.1).lakeNote.hasPrefix("Data delayed · measured"))
+        XCTAssertEqual(try levels(hoursLater: 24).lake, 460.1)
+        XCTAssertNil(try levels(hoursLater: 24.1).lake)
+        XCTAssertNil(try levels(hoursLater: 24.1).vsFull)
+        // A newer Corps reading doesn't bring an older level with it.
+        var newer = feed
+        newer.current.lastLake = 470; newer.current.lakeAt = Dates.iso.string(from: noon.addingTimeInterval(3600))
+        newer.current.lastTailwater = 260; newer.current.tailwaterAt = Dates.iso.string(from: eleven)
+        let mixed = CorpsLive.merged(newer, live: c).current
+        XCTAssertEqual([mixed.genMwh, mixed.lastLake, mixed.lastTailwater], [8.5, 470, 450.78])
+        // A lake level alone says nothing about generation, so the feed's block is kept.
+        let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:],
                                                 elev: [noon: 651.37], tail: [:]))
-        XCTAssertNil(bare.releaseCfs)
         XCTAssertNil(CorpsLive.merged(feed, live: bare).current.liveFromCorps)
-        // Newer and complete: swapped in.
+        // Newer: swapped in.
         XCTAssertEqual(CorpsLive.merged(feed, live: c).current.liveFromCorps, true)
         // Not newer than the feed's hour: kept.
         let old = Current(hourStart: "2000-01-01T00:00:00Z", genMwh: 1, unitsEquiv: 0.1, turbineCfs: 1, spillCfs: 0, releaseCfs: 1,
-                      lakeFt: nil, lakeAt: nil, tailwaterFt: nil, lakeVsTopConservationFt: nil, liveFromCorps: true)
+                      lastLake: nil, lakeAt: nil, lastTailwater: nil, tailwaterAt: nil, lastLakeVsFull: nil, liveFromCorps: true)
         XCTAssertNil(CorpsLive.merged(feed, live: old).current.liveFromCorps)
     }
 }

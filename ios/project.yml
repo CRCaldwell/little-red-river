@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "23"
+    CURRENT_PROJECT_VERSION: "24"
     DEVELOPMENT_TEAM: 84C5FY26XM   # Charles Caldwell (Apple Developer team)
     CODE_SIGN_STYLE: Automatic
 targets:
@@ -168,6 +168,7 @@ targets:
         excludes: [Fixtures]
       - path: TailwaterTests/Fixtures
         buildPhase: resources
+      - TailwaterTV/RiverDisplayView.swift
     dependencies:
       - target: TailwaterMac
     settings:
@@ -176,3 +177,91 @@ targets:
         PRODUCT_MODULE_NAME: TailwaterMacTests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Arkansas Tailwaters.app/Contents/MacOS/Arkansas Tailwaters"
         BUNDLE_LOADER: $(TEST_HOST)
+  TailwaterSimulatorTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - SimulatorTests
+      - path: TailwaterTests/Fixtures/parity_cases.json
+        buildPhase: resources
+    dependencies:
+      - target: Tailwater
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Tailwater
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterSimulatorTests
+  TailwaterTVSimulatorTests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - SimulatorTests
+      - path: TailwaterTests/Fixtures/parity_cases.json
+        buildPhase: resources
+    dependencies:
+      - target: TailwaterTV
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TailwaterTV
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterTVSimulatorTests
+  TailwaterWatchSimulatorTests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - SimulatorTests
+      - path: TailwaterTests/Fixtures/parity_cases.json
+        buildPhase: resources
+    dependencies:
+      - target: TailwaterWatch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TailwaterWatch
+        PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.TailwaterWatchSimulatorTests
+schemes:
+  # Listed by hand: once a project has any scheme of its own, Xcode no longer makes the apps' schemes by itself.
+  Tailwater:
+    build:
+      targets:
+        Tailwater: all
+    test:
+      config: Debug
+      targets: [TailwaterTests]
+  TailwaterMac:
+    build:
+      targets:
+        TailwaterMac: all
+    test:
+      config: Debug
+      targets: [TailwaterMacTests]
+  TailwaterTV:
+    build:
+      targets:
+        TailwaterTV: all
+  TailwaterWatch:
+    build:
+      targets:
+        TailwaterWatch: all
+  # The real apps in Apple's simulators, on simulated feeds (.github/workflows/apple-simulators.yml).
+  TailwaterSimulatorTests:
+    build:
+      targets:
+        Tailwater: all
+    test:
+      config: Debug
+      targets: [TailwaterTests, TailwaterSimulatorTests]
+  TailwaterTVSimulatorTests:
+    build:
+      targets:
+        TailwaterTV: all
+    test:
+      config: Debug
+      targets: [TailwaterTVSimulatorTests]
+  TailwaterWatchSimulatorTests:
+    build:
+      targets:
+        TailwaterWatch: all
+    test:
+      config: Debug
+      targets: [TailwaterWatchSimulatorTests]

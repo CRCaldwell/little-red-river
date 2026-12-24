@@ -98,10 +98,11 @@ struct RegulationsView: View {
                 Spacer()
                 RiverPicker(river: $river)
             }
-            if let regs = store.fishing[river]?.regulations ?? (river == feed.dam.id ? feed.regulations : store.feeds[river]?.regulations) {
-                RegulationsSection(regs: regs)
+            let found = [store.fishing[river]?.regulations, river == feed.dam.id ? feed.regulations : store.feeds[river]?.regulations].compactMap { $0 }
+            if !found.isEmpty || store.fishingAsked {
+                RegulationsSection(regs: found.first { $0.whole } ?? found.first)
             } else {
-                Text("Regulations for this river are loading or not published yet.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("Loading regulations…").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
