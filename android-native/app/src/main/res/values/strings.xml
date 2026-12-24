@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Tailwaters</string>
+    <string name="widget_name">River generation</string>
+    <string name="widget_description">Release and next generation for each tailwater</string>
+</resources>

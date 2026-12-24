@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. The Map tab promises that saved spots are private to this device, so they never go into the cloud
+     backup. They may move straight to the owner's new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="pins.xml" />
+    </cloud-backup>
+</data-extraction-rules>
