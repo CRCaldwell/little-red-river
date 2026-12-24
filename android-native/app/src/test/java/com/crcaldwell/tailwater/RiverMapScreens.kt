@@ -55,7 +55,8 @@ class RiverMapScreens {
         Clock.now = { Instant.parse(now) }
         val d = runBlocking { RiverData(repo.dam(id).value, repo.map(id)) }
         restore.setContent { TailwatersTheme { CompositionLocalProvider(LocalRepo provides repo, LocalTick provides tick, LocalViewConfiguration provides realFinger(LocalViewConfiguration.current)) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, "map", Loadable(d), {}, {}, {}) } } } }
-        if (map) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("map. The places", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // Long, because the first test also starts the test phone, on a machine that builds the release app at the same time.
+        if (map) compose.waitUntil(60_000) { compose.onAllNodesWithContentDescription("map. The places", substring = true).fetchSemanticsNodes().isNotEmpty() }
         settle()
     }
     private fun settle() { compose.mainClock.advanceTimeBy(1000); compose.waitForIdle() }
