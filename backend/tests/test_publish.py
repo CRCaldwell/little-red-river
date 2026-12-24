@@ -32,3 +32,15 @@ def test_a_map_that_lost_a_part_is_not_published(change):
     good = json.loads((ROOT / "data" / "rivermaps" / "bull_shoals.json").read_text())
     with pytest.raises(ValueError):
         collect.river_map({**good, **change}, "bull_shoals", DAMS)
+
+
+def test_metered_hours_line_up_with_the_clock_on_the_days_it_changes():
+    def day(date):  # every real hour of the day, with the clock hour it starts at as its reading
+        return {t: float(t.hour) for t in pd.date_range(date, pd.Timestamp(date) + pd.Timedelta(days=1), freq="h", tz=collect.TZ, inclusive="left")}
+    assert collect.metered(day("2026-12-22"), "2026-12-22") == [float(h) for h in range(24)]
+    spring = collect.metered(day("2027-03-14"), "2027-03-14")  # 2 AM never happens
+    assert spring == [None if h == 2 else float(h) for h in range(24)]
+    fall = day("2027-11-07")  # 1 AM happens twice
+    second = [t for t in fall if t.hour == 1][1]
+    assert collect.metered({**fall, second: 38.0}, "2027-11-07") == [38.0 if h == 1 else float(h) for h in range(24)]
+    assert collect.metered({}, "2026-12-22") == [None] * 24

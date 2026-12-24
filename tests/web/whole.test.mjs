@@ -97,11 +97,11 @@ test('with no good file yet, a damaged one is still shown as far as it goes, and
 });
 
 /** Runs a script of the web app with a fake network. `net.body` is what the server answers; null = no signal. */
-const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), clone: () => answer(body) });
+const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), arrayBuffer: async () => 0, clone: () => answer(body) });
 test('web app: the open page and the offline copy both keep the good file', async () => {
   const net = { body: JSON.stringify(seal(good())) }, store = new Map(), on = {};
   const ask = async () => { if (net.body === null) throw new Error('offline'); return answer(net.body); };
-  const docs = new URL('../../docs/', import.meta.url), ctx = vm.createContext({ URL, Date, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
+  const docs = new URL('../../docs/', import.meta.url), ctx = vm.createContext({ URL, Date, setTimeout, clearTimeout, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
     caches: { open: async () => ({ put: async (k, r) => store.set(k, r), match: async (k) => store.get(k)?.clone() }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
   ctx.self = ctx;
   vm.runInContext(readFileSync(new URL('app/sw.js', docs), 'utf8'), ctx);

@@ -76,11 +76,17 @@ export async function startRadar(box, m) {
     const t = new Date(frames[idx]).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
     return idx === frames.length - 1 ? `Latest · ${t}` : t;
   };
+  /** Says when the picture for this time is missing. Without it the map looks like clear sky. */
+  const said = () => {
+    const el = box.querySelector('.rv-none'), im = cache.get(idx);
+    if (el) { el.hidden = !!im?.naturalWidth; el.textContent = im?.failed ? 'This radar picture did not load. That does not mean no rain.' : 'Loading radar…'; }
+  };
   // Frames load once per view and are kept, so playback swaps finished images and the map never flickers.
   let cache = new Map();
   const frameImg = (i) => {
     let im = cache.get(i);
-    if (!im) { im = new Image(); im.alt = ''; im.className = 'rv-rain'; im.decoding = 'async'; im.src = radarUrl(frames[i]); cache.set(i, im); }
+    if (im?.failed && Date.now() - im.asked > 15e3) im = null; // ask again
+    if (!im) { im = new Image(); im.asked = Date.now(); im.alt = ''; im.className = 'rv-rain'; im.decoding = 'async'; im.onload = said; im.onerror = () => { im.failed = true; said(); }; im.src = radarUrl(frames[i]); cache.set(i, im); }
     return im;
   };
   function showFrame() {
@@ -88,6 +94,7 @@ export async function startRadar(box, m) {
     if (slot) { const im = frameImg(idx); if (slot.firstChild !== im) slot.replaceChildren(im); }
     const r = box.querySelector('input[type=range]'); if (r) r.value = idx;
     const l = box.querySelector('.rv-time'); if (l) l.textContent = timeLabel();
+    said();
   }
 
   function draw() {
@@ -117,7 +124,7 @@ export async function startRadar(box, m) {
       return `<circle cx="${x}" cy="${y}" r="${(size * 0.22).toFixed(1)}" class="b-dot"/><text x="${(x + size * 0.45).toFixed(1)}" y="${(y + size * 0.36).toFixed(1)}" font-size="${size.toFixed(1)}" class="b-town${t.rank === 1 ? ' big' : ''}">${esc(t.name)}</text>`;
     }).join('') : '';
     box.innerHTML = `<div class="rv" style="aspect-ratio:${W}/${H}"><div class="rv-in" style="width:${W}px;height:${H}px"><svg class="rv-under" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${under}</svg><div class="rv-slot"></div>
-      <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lake}<path d="${line(m.riverLine)}" class="r-river"/>${dam ? `<circle cx="${dam[0]}" cy="${dam[1]}" r="4" class="r-dam"/>` : ''}${labels}</svg></div>
+      <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${lake}<path d="${line(m.riverLine)}" class="r-river"/>${dam ? `<circle cx="${dam[0]}" cy="${dam[1]}" r="4" class="r-dam"/>` : ''}${labels}</svg></div><p class="rv-none" hidden></p>
       <div class="map-ctl"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button></div>
       <div class="rv-attr">Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">NOAA MRMS</a> · Map: Natural Earth, U.S. Census</div></div>
       <div class="rv-ctl"><button id="rplay" aria-label="${timer ? 'Pause' : 'Play the last 2 hours'}">${timer ? 'Pause' : 'Play'}</button>
@@ -134,7 +141,7 @@ export async function startRadar(box, m) {
       timer = setInterval(() => {
         if (!box.isConnected) return stopRadar();
         const next = (idx + 1) % frames.length;
-        if (!frameImg(next).complete) return;          // wait for a slow frame instead of showing a gap
+        if (!frameImg(next).complete && !frameImg(next).failed) return; // wait for a slow frame instead of showing a gap
         idx = next; showFrame();
       }, 700);
       setPlay();

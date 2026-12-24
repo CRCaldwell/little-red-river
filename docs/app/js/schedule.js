@@ -46,7 +46,7 @@ export function wireSchedule(el, raw, id) {
       const tot = m ? sum(m) : null;
       const holes = m && known(m) < 24;
       return `<button class="wd${d === sel ? ' on' : ''}${tot == null && d > t && d !== sel ? ' dim' : ''}" data-d="${d}" aria-label="${esc(longDate(d) + (tot == null ? (d > t ? ', no schedule posted yet' : ', no schedule saved') : ''))}">
-        <small>${d === t ? 'TODAY' : fmtD(d, { weekday: 'short' }).toUpperCase()}</small><b>${dt(d).getUTCDate()}</b><em class="${tot > 0 ? 'g' : ''}">${tot == null ? '–' : tot > 0 ? `${holes ? '≥' : ''}${fmt(tot)}<span> MWh</span>` : holes || (d >= t && scheduleCheck(f, d)?.old) ? '?' : 'off'}</em></button>`;
+        <small>${d === t ? 'TODAY' : fmtD(d, { weekday: 'short' }).toUpperCase()}</small><b>${dt(d).getUTCDate()}</b><em class="${tot > 0 ? 'g' : ''}">${tot == null ? '–' : tot > 0 ? `${holes ? '≥' : ''}${fmt(tot)}<span> MWh</span>` : holes || (d >= t && scheduleCheck(f, d)?.old) ? '?' : 'none'}</em></button>`;
     }).join('');
     const m = mwOf(sel);
     const day = days[sel];

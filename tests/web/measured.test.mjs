@@ -251,3 +251,25 @@ test('B2-R06: a spot saved on an open map records the refreshed reading, or none
     if (real.nav) Object.defineProperty(globalThis, 'navigator', real.nav); else delete globalThis.navigator;
   }
 });
+
+test('one missed GPS fix does not turn the location off; a refusal does', async () => {
+  const els = {}, real = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const el = () => { const on = new Set(); return { innerHTML: '', on, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c), toggle() {} }, addEventListener() {}, setAttribute() {}, scrollIntoView() {}, querySelectorAll: () => [], querySelector: (s) => (els[s] ??= el()) }; };
+  let fix, fail, cleared = 0;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { watchPosition: (a, b) => { fix = a; fail = b; return 1; }, clearWatch() { cleared++; } } } });
+  try {
+    const { mapTab, stopLocation } = await import(new URL('../../docs/app/js/maptab.js', import.meta.url));
+    stopLocation(); cleared = 0;
+    mapTab(el(), JSON.parse(readFileSync(new URL('../../data/rivermaps/greers_ferry.json', import.meta.url))), 'greers_ferry', { getFeed: () => null });
+    const line = () => els['#locline'].innerHTML, here = { coords: { latitude: 35.51, longitude: -91.99 } };
+    els['#loc'].onclick(); fail({ code: 3 });
+    assert.match(line(), /No GPS signal yet/);
+    fix(here); assert.match(line(), /Stays on this device/);
+    fail({ code: 2 });
+    assert.match(line(), /GPS signal lost\. This is where you were at 5:00 PM/);
+    assert.ok(els['#loc'].on.has('on') && cleared === 0);
+    fix(here); assert.match(line(), /Stays on this device/);
+    fail({ code: 1 });
+    assert.match(line(), /Location is off/); assert.ok(!els['#loc'].on.has('on') && cleared === 1);
+  } finally { if (real) Object.defineProperty(globalThis, 'navigator', real); else delete globalThis.navigator; }
+});

@@ -36,7 +36,7 @@ test('B1-02: scheduled generation still counts when the size of a unit is missin
   for (const mw of [undefined, null, 0, -48, '48']) {
     const f = makeFeed({ schedule: week(() => ({ scheduled_mw: flat(48) })) });
     f.dam.unit_mw = mw;
-    assert.equal(next(f), 'Scheduled until 12am', String(mw));
+    assert.equal(next(f), 'Scheduled until at least Tue, Dec 29 12am', String(mw)); // on in every posted hour of the week
     assert.equal(gen.genStatus(f), 'due');
     assert.doesNotMatch(river.nowTab(f, 'greers_ferry'), /NaN|Infinity|undefined|: off"/);
     assert.match((await show(f)).text('tomorrow'), /^Scheduled: 12a/);

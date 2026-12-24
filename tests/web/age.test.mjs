@@ -173,9 +173,9 @@ test('an older file does not replace a newer one, unless the newer one has an im
 test('web app: the page and the offline copy keep the newer file, and a refresh that fails keeps the last reading', async () => {
   const docs = new URL('../../docs/', import.meta.url), util = await import(new URL('app/js/util.js', docs)), real = globalThis.fetch;
   const net = { file: makeFeed() }, on = {}, store = new Map();
-  const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), clone: () => answer(body) });
+  const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), arrayBuffer: async () => 0, clone: () => answer(body) });
   const ask = async () => { if (!net.file) throw new Error('offline'); return answer(JSON.stringify(seal(net.file))); };
-  const ctx = vm.createContext({ URL, Date, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
+  const ctx = vm.createContext({ URL, Date, setTimeout, clearTimeout, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
     caches: { open: async () => ({ put: async (k, r) => store.set(k, r), match: async (k) => store.get(k)?.clone() }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
   ctx.self = ctx;
   vm.runInContext(readFileSync(new URL('app/sw.js', docs), 'utf8'), ctx);
@@ -195,24 +195,39 @@ test('web app: the page and the offline copy keep the newer file, and a refresh 
   } finally { globalThis.fetch = real; }
 });
 
-test('web app: a request that never answers is given up, and the saved copy is used', async () => {
+test('web app: a request that never answers is given up, a slow one is waited for, and both leave the best copy saved', async () => {
   const docs = new URL('../../docs/', import.meta.url), util = await import(new URL('app/js/util.js', docs)), real = [globalThis.fetch, AbortSignal.timeout];
-  const on = {}, body = JSON.stringify(seal(makeFeed())), answer = () => ({ ok: true, json: async () => JSON.parse(body), clone: answer });
-  let hang = false;
-  const ask = (_, { signal } = {}) => (hang ? new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason))) : Promise.resolve(answer()));
-  const store = new Map(), now = { timeout: () => { const c = new AbortController(); setTimeout(() => c.abort(), 1); return c.signal; } }; // one millisecond instead of eight seconds
-  const ctx = vm.createContext({ URL, Date, AbortSignal: now, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
-    caches: { open: async () => ({ put: async (k, r) => store.set(k, r), match: async (k) => store.get(k)?.clone() }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
+  const on = {}, older = seal(makeFeed()), newer = seal({ ...makeFeed(), generated_at: '2026-12-22T22:55:00+00:00' });
+  let sent = older, wait = 0, limits = [];
+  const response = (f) => { const r = { ok: true, json: async () => JSON.parse(JSON.stringify(f)), arrayBuffer: async () => 0, clone: () => r }; return r; };
+  // `wait` in ms; Infinity = never. The body can hang too: the first bytes arrive, the rest don't.
+  const ask = (_, { signal } = {}) => new Promise((ok, no) => { signal?.addEventListener('abort', () => no(signal.reason)); if (wait === 'body') ok({ ...response(sent), clone: () => ({ arrayBuffer: () => new Promise(() => {}) }) }); else if (wait < 1e4) setTimeout(() => ok(response(sent)), wait); });
+  const stores = {}, kept = [];
+  const open = async (n) => { const m = (stores[n] ??= new Map()), key = (k) => (typeof k === 'string' ? k : k.url); return { put: async (k, r) => { m.set(key(k), r); }, match: async (k) => m.get(key(k))?.clone() }; };
+  const ctx = vm.createContext({ URL, Date, fetch: ask, clearTimeout, setTimeout: (f, ms) => { assert.equal(ms, 8000); return setTimeout(f, 20); }, // 20 ms instead of eight seconds
+    Response: { error: () => 'error' }, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' }, caches: { open }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
   ctx.self = ctx;
   vm.runInContext(readFileSync(new URL('app/sw.js', docs), 'utf8'), ctx);
-  const sw = async () => { let r; on.fetch({ request: { method: 'GET', url: 'https://example.test/data/greers_ferry.json' }, respondWith: (x) => { r = x; } }); return (await r).json(); };
-  globalThis.fetch = ask; AbortSignal.timeout = now.timeout;
+  const sw = (path) => { let r; on.fetch({ request: { method: 'GET', url: 'https://example.test' + path }, respondWith: (x) => { r = x; }, waitUntil: (p) => kept.push(p) }); return Promise.race([r, new Promise((_, no) => { setTimeout(() => no(new Error('still waiting')), 1500); })]); };
+  const GF = '/data/greers_ferry.json', JS = '/app/js/gen.js', made = async (r) => (await r.json()).generated_at;
+  globalThis.fetch = ask; AbortSignal.timeout = (ms) => { limits.push(ms); const c = new AbortController(); setTimeout(() => c.abort(), 1); return c.signal; };
   try {
-    util.clearFeedMemo(); await sw(); await util.feed('greers_ferry.json');
-    hang = true; util.clearFeedMemo();
-    const late = new Promise((_, no) => { setTimeout(() => no(new Error('still waiting')), 500); });
-    assert.equal((await Promise.race([sw(), late])).dam.id, 'greers_ferry');
-    assert.equal((await Promise.race([util.feed('greers_ferry.json'), late])).dam.id, 'greers_ferry');
+    wait = 60; // slower than the limit with nothing saved: the answer is worth waiting for
+    assert.equal(await made(await sw(GF)), older.generated_at);
+    assert.equal(await made(await sw(JS)), older.generated_at);
+    await Promise.all(kept);
+    for (wait of [Infinity, 'body']) for (const path of [GF, JS]) assert.equal(await made(await sw(path)), older.generated_at, `${path} ${wait}`);
+    kept.length = 0; sent = newer; wait = 60; // slow with a saved copy: that one is shown now, and the new one is there next time
+    assert.equal(await made(await sw(GF)), older.generated_at);
+    await Promise.all(kept); wait = Infinity;
+    assert.equal(await made(await sw(GF)), newer.generated_at);
+    // The page itself, for browsers without the offline copy.
+    wait = 0; util.clearFeedMemo(); AbortSignal.timeout = (ms) => { limits.push(ms); return undefined; };
+    await util.feed('greers_ferry.json');
+    wait = Infinity; util.clearFeedMemo(); AbortSignal.timeout = (ms) => { limits.push(ms); const c = new AbortController(); setTimeout(() => c.abort(), 1); return c.signal; };
+    assert.equal((await util.feed('greers_ferry.json')).dam.id, 'greers_ferry');
+    assert.equal(limits.at(-1), 12e3);
+    await assert.rejects(util.feed('beaver.json')); assert.equal(limits.at(-1), 30e3);
   } finally { [globalThis.fetch, AbortSignal.timeout] = real; }
 });
 
