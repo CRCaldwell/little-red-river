@@ -80,8 +80,9 @@ final class SimulatorTests: XCTestCase {
         return out.joined(separator: " ").replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "\n", with: " ")
     }
 
-    private func picture(_ name: String) {
-        let a = XCTAttachment(screenshot: app.screenshot())
+    /// `whole` = the whole screen: a picture of the app alone is cut off when the phone is on its side.
+    private func picture(_ name: String, whole: Bool = false) {
+        let a = XCTAttachment(screenshot: whole ? XCUIScreen.main.screenshot() : app.screenshot())
         a.name = name
         a.lifetime = .keepAlways
         add(a)
@@ -288,6 +289,90 @@ final class SimulatorTests: XCTestCase {
         tab("Now", has: ["No generation observed"])
         tab("Schedule", has: ["no metered reading (narrow grey bars). That does not mean zero."])
         tab("Lake", has: ["missing a generation reading (shown grey)", "That does not mean zero."])
+    }
+
+    /// The river map under real fingers: a place opens its card, a slide moves the map and not the page, and a spot is saved
+    /// with the button, by holding a finger down, and from a tap on open map. A saved spot is still there after the app closes.
+    func testRiverMap() throws {
+        launch()
+        // iOS 27 fails a test that asks whether something off the screen can be tapped, so where it is comes first.
+        func inReach(_ e: XCUIElement) -> Bool { e.exists && app.frame.contains(e.frame) && e.isHittable }
+        func openMap() -> XCUIElement {
+            let r = rivers[2]
+            open(r); card(r).tap()
+            let tab = app.buttons["Maps"].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 20))
+            for _ in 0..<6 where !inReach(tab) { app.scrollViews.containing(.button, identifier: "Now").firstMatch.swipeLeft() }
+            tab.tap()
+            let map = app.descendants(matching: .any)["river map"].firstMatch
+            XCTAssertTrue(map.waitForExistence(timeout: 20), visible())
+            return map
+        }
+        // Beside the map, because a finger on it moves the map.
+        func scroll(_ from: Double = 0.85, _ to: Double = 0.4) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.015, dy: to)))
+            sleep(1)
+        }
+        let names = ["button", "holding", "tap"].map { "By \($0) \(Int.random(in: 1000...9999))" }   // spots outlive a test run
+        let map = openMap()
+        for _ in 0..<4 where map.frame.maxY > app.frame.maxY - 40 { scroll(0.85, 0.75) }
+        func spot(_ x: Double, _ y: Double) -> XCUICoordinate { map.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func has(_ words: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: 8) }
+        func keep(_ name: String) {
+            XCTAssertTrue(has("Save this spot"), visible())
+            let field = app.textFields.firstMatch
+            field.tap(); field.typeText(name)
+            picture("saving \(name)")
+            let save = app.buttons["Save"].firstMatch
+            XCTAssertTrue(save.isHittable, "Save is out of reach")
+            save.tap(); sleep(2)
+        }
+        picture("map")
+        let top = map.frame.minY
+        spot(0.4, 0.4).press(forDuration: 0.05, thenDragTo: spot(0.4, 0.7))
+        sleep(1)
+        XCTAssertEqual(map.frame.minY, top, accuracy: 1, "the page scrolled instead of the map")
+        app.buttons["Show the whole river"].tap()
+        map.pinch(withScale: 2, velocity: 2); sleep(1); picture("map, after a pinch")
+        app.buttons["Show the whole river"].tap()
+
+        app.buttons["save a spot"].tap()
+        spot(0.3, 0.75).tap()
+        keep(names[0])
+        spot(0.3, 0.6).press(forDuration: 1)
+        keep(names[1])
+        spot(0.7, 0.85).tap()
+        XCTAssertTrue(app.buttons["save this spot"].waitForExistence(timeout: 8), visible())
+        picture("map, save this spot?")
+        app.buttons["save this spot"].tap()
+        keep(names[2])
+
+        launch()
+        _ = openMap()
+        for name in names {
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+            for _ in 0..<5 where !row.exists { scroll() }
+            XCTAssertTrue(row.exists, "\(name) is gone: \(visible())")
+        }
+        let access = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Quarry Park'")).firstMatch
+        for _ in 0..<12 where !inReach(access) { scroll() }
+        access.tap(); sleep(2)
+        XCTAssertTrue(has("river miles below Norfork Dam"), visible())
+        picture("map, a place from the list")
+
+        // A phone on its side has little room above the keyboard: Save must still be there.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", names[0])).firstMatch
+        for _ in 0..<12 where !inReach(row) { scroll(0.85, 0.6) }
+        row.tap()
+        XCTAssertTrue(has("Edit spot"), visible())
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        sleep(2)
+        app.textViews.firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "no keyboard")
+        sleep(1)
+        picture("edit spot, on its side", whole: true)
+        XCTAssertTrue(inReach(app.buttons["Save"].firstMatch), "Save is out of reach: \(app.buttons["Save"].firstMatch.frame) in \(app.frame)")
     }
     #endif
 }

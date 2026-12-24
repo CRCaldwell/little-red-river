@@ -9,11 +9,18 @@ import XCTest
 final class SafetyScreens: XCTestCase {
     override func tearDown() async throws { Dates.now = { Date() } }
 
+    /// A store that saves in a new folder of its own. The app these tests run in downloads the real feed into the usual one meanwhile.
+    private func ownStore() -> FeedStore {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return FeedStore(cacheDir: folder)
+    }
+
     private func store(_ name: String, minutesLater: Double = 0) throws -> (FeedStore, String) {
         let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == name }, name)
         let now = try XCTUnwrap(Dates.time(c.now)).addingTimeInterval(minutesLater * 60)
         Dates.now = { now }
-        let s = FeedStore()
+        let s = ownStore()
         s.feeds = [:]
         s.feeds[c.id] = try? FeedCheck.parse(Data(c.feed.utf8), id: c.id)
         s.tick()
@@ -46,11 +53,15 @@ final class SafetyScreens: XCTestCase {
         let shot = XCTAttachment(image: image, name: picture)
         add(shot)
         // The text reader can skip part of a picture as large as a TV screen, so that one is also read in overlapping quarters.
+        // It garbles small words in a very tall one, so that is also read in overlapping thirds.
         let w = Double(image.width), h = Double(image.height)
         var parts: [CGImage] = [image]
         if w > 2000 {
             let corners: [(Double, Double)] = [(0, 0), (0.4, 0), (0, 0.4), (0.4, 0.4)]
             for (x, y) in corners { parts.append(try XCTUnwrap(image.cropping(to: CGRect(x: w * x, y: h * y, width: w * 0.6, height: h * 0.6)))) }
+        }
+        if h > 3000 {
+            for y in [0, 0.3, 0.6] { parts.append(try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: h * y, width: w, height: h * 0.4)))) }
         }
         return try parts.map { (part: CGImage) -> String in
             let read = VNRecognizeTextRequest()
@@ -110,25 +121,19 @@ final class SafetyScreens: XCTestCase {
         let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == name }, name)
         let now = try XCTUnwrap(Dates.time(c.now))
         Dates.now = { now }
-        let s = FeedStore()
+        let s = ownStore()
         try await refresh(s, c.id, serving: Data(c.feed.utf8))
         return (s, c.id)
     }
 
-    /// The app's own refresh of one river, with a simulated server that has only this file, or none at all. The saved copy
-    /// on this Mac is set aside meanwhile and put back.
+    /// The app's own refresh of one river, with a simulated server that has only this file, or none at all, and
+    /// nothing saved from an earlier refresh.
     private func refresh(_ s: FeedStore, _ id: String, serving file: Data?) async throws {
-        let saved = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(id).json")
-        let before = try? Data(contentsOf: saved)
-        try? FileManager.default.removeItem(at: saved)
+        try? FileManager.default.removeItem(at: s.cacheDir.appendingPathComponent("\(id).json"))
         SimulatedServer.files = file.map { ["\(id).json": $0] } ?? [:]
         SimulatedServer.served = []
         URLProtocol.registerClass(SimulatedServer.self)
-        defer {
-            URLProtocol.unregisterClass(SimulatedServer.self)
-            try? FileManager.default.removeItem(at: saved)
-            try? before?.write(to: saved)
-        }
+        defer { URLProtocol.unregisterClass(SimulatedServer.self) }
         await s.refresh(dam: id)
         XCTAssertEqual(SimulatedServer.served.contains("\(id).json"), file != nil, "the simulated file was never read")
     }
@@ -401,10 +406,9 @@ final class SafetyScreens: XCTestCase {
     /// On the screens too: an older file, or one whose reading is behind what came straight from the Corps, takes nothing back.
     func testAnOlderFeedTakesNothingBack() async throws {
         let (s, id) = try store("fresh zero"), c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" })
-        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(id).json")
-        try? FileManager.default.removeItem(at: file)
+        let file = s.cacheDir.appendingPathComponent("\(id).json")
         URLProtocol.registerClass(SimulatedServer.self)
-        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; try? FileManager.default.removeItem(at: file) }
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:] }
         func refresh(_ minute: String) async -> String? {
             SimulatedServer.files = ["\(id).json": Data(c.feed.replacingOccurrences(of: "2026-12-22T22:50:00+00:00\",\"dam\"", with: "2026-12-22T22:\(minute):00+00:00\",\"dam\"").utf8)]
             await s.refresh(dam: id)
@@ -648,11 +652,9 @@ final class SafetyScreens: XCTestCase {
     func testADamagedFileOnScreenIsNotReplacedByAnOlderOne() async throws {
         let now = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z")), id = "ouachita"
         Dates.now = { now }
-        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/fishing/\(id).json"), before = try? Data(contentsOf: file)
-        try? FileManager.default.removeItem(at: file)
         URLProtocol.registerClass(SimulatedServer.self)
-        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; try? FileManager.default.removeItem(at: file); try? before?.write(to: file) }
-        let s = FeedStore()
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:] }
+        let s = ownStore()
         func rules(_ made: String, river: String = "ouachita") -> Data { // no "sections": damaged
             Data(#"{"generated_at":"\#(made)","water":{"id":"\#(river)","name":"Ouachita River"},"regulations":{"summary":"\#(made)"}}"#.utf8)
         }
@@ -662,9 +664,9 @@ final class SafetyScreens: XCTestCase {
             await s.loadFishing()
             XCTAssertEqual(s.fishing[id]?.regulations?.summary, want)
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a damaged file is never saved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: s.cacheDir.appendingPathComponent("fishing/\(id).json").path), "a damaged file is never saved")
         // A damaged file that doesn't say when it was made may be shown while there is nothing else, but it never replaces one that is shown.
-        let t = FeedStore()
+        let t = ownStore()
         for (made, want) in [("", ""), ("yesterday", ""), ("2026-12-22T22:50:00Z", "2026-12-22T22:50:00Z"), ("", "2026-12-22T22:50:00Z")] {
             SimulatedServer.files = ["\(id).json": rules(made)]
             await t.loadFishing()
@@ -672,20 +674,41 @@ final class SafetyScreens: XCTestCase {
         }
     }
 
+    /// Two screens ask for the rules at the same time and the answers cross: the newer one stays, whichever comes last. These are
+    /// damaged, so nothing is saved and only the store itself can tell which is newer.
+    func testRulesAskedForTwiceAtOnceKeepTheNewer() async throws {
+        let now = try XCTUnwrap(Dates.time("2026-12-22T23:00:00Z")), id = "ouachita"
+        Dates.now = { now }
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; SimulatedServer.inTurn = [:] }
+        func rules(_ made: String) -> Data {
+            Data(#"{"generated_at":"\#(made)","water":{"id":"\#(id)","name":"Ouachita River"},"regulations":{"summary":"\#(made)"}}"#.utf8)
+        }
+        let old = "2026-12-22T22:40:00Z", new = "2026-12-22T22:50:00Z"
+        SimulatedServer.files = ["\(id).json": rules(new)] // if the app these tests run in takes one of the turns
+        for (first, second) in [(old, new), (new, old)] {
+            let s = ownStore()
+            SimulatedServer.inTurn = ["\(id).json": [(rules(first), 0.6), (rules(second), 0)]] // the first to ask is answered last
+            async let a: Void = s.loadFishing()
+            async let b: Void = s.loadFishing()
+            _ = await (a, b)
+            XCTAssertEqual(SimulatedServer.inTurn["\(id).json"]?.count, 0, "both asked")
+            XCTAssertEqual(s.fishing[id]?.regulations?.summary, new)
+        }
+    }
+
     /// The same for a river's readings, in the app and on a watch face.
     func testUndatedReadingsReplaceNothing() async throws {
         let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "fresh zero" }), now = try XCTUnwrap(Dates.time(c.now))
         Dates.now = { now }
-        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed/\(c.id).json"), before = try? Data(contentsOf: file)
-        try? FileManager.default.removeItem(at: file)
         URLProtocol.registerClass(SimulatedServer.self)
-        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:]; try? FileManager.default.removeItem(at: file); try? before?.write(to: file) }
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:] }
         func answer(_ made: String, _ code: String) -> Data { // the SWPA code tells the answers apart; no number of parts: damaged
             var f = try! JSONSerialization.jsonObject(with: Data(c.feed.utf8)) as! [String: Any], dam = f["dam"] as! [String: Any]
             f["parts"] = nil; f["generated_at"] = made; dam["swpa_code"] = code; f["dam"] = dam
             return try! JSONSerialization.data(withJSONObject: f)
         }
-        let s = FeedStore(), folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let s = ownStore(), folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         for (made, name, want) in [("", "one", "one"), ("", "two", "one"), ("2026-12-22T22:50:00Z", "three", "three"), ("?", "four", "three"), ("2026-12-22T22:40:00Z", "five", "three")] {
             SimulatedServer.files = ["\(c.id).json": answer(made, name)]
             await s.refresh(dam: c.id)
@@ -693,7 +716,7 @@ final class SafetyScreens: XCTestCase {
             let face = await WatchFace.feed(c.id, folder: folder) { answer(made, name) }
             XCTAssertEqual(face?.dam.swpaCode, want)
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a damaged file is never saved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: s.cacheDir.appendingPathComponent("\(c.id).json").path), "a damaged file is never saved")
     }
 
     /// Answers straight from USGS and the Corps. What they don't hold, or hold for another gauge, takes nothing away.
@@ -1025,7 +1048,7 @@ final class SafetyScreens: XCTestCase {
     }
 }
 
-private extension XCTAttachment {
+extension XCTAttachment {
     convenience init(image: CGImage, name: String) {
         #if os(macOS)
         self.init(image: NSImage(cgImage: image, size: .zero))
@@ -1041,13 +1064,22 @@ private extension XCTAttachment {
 private final class SimulatedServer: URLProtocol {
     nonisolated(unsafe) static var files: [String: Data] = [:]
     nonisolated(unsafe) static var served: Set<String> = []
+    /// Answers for one file, one for each request in turn, sent after so many seconds.
+    nonisolated(unsafe) static var inTurn: [String: [(Data, TimeInterval)]] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let url = request.url!, data = Self.files[url.lastPathComponent]
+        let url = request.url!
+        if Self.inTurn[url.lastPathComponent]?.isEmpty == false, let (data, wait) = Self.inTurn[url.lastPathComponent]?.removeFirst() {
+            return perform(#selector(send), with: data, afterDelay: wait)
+        }
+        let data = Self.files[url.lastPathComponent]
         if data != nil { Self.served.insert(url.lastPathComponent) }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        send(data)
+    }
+    @objc private func send(_ data: Data?) {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: data == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data ?? Data())
         client?.urlProtocolDidFinishLoading(self)
     }

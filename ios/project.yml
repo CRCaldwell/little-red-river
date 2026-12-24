@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "24"
+    CURRENT_PROJECT_VERSION: "25"
     DEVELOPMENT_TEAM: 84C5FY26XM   # Charles Caldwell (Apple Developer team)
     CODE_SIGN_STYLE: Automatic
 targets:
@@ -121,7 +121,8 @@ targets:
       - Tailwater/Model
       - Tailwater/Data
       - Tailwater/Shared
-      - Tailwater/Resources
+      - path: Tailwater/Resources   # the Watch shows only an outline, not the drawn map
+        excludes: [Ground]
       - IconsWatch
     settings:
       base:
@@ -148,7 +149,8 @@ targets:
       - Tailwater/Model
       - Tailwater/Data
       - Tailwater/Shared
-      - Tailwater/Resources
+      - path: Tailwater/Resources   # the Watch shows only an outline, not the drawn map
+        excludes: [Ground]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.watch.widget
