@@ -20,20 +20,22 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/app/')) {
     // App shell: network first (bypassing the browser's HTTP cache) so a new version shows on the next open;
     // the cached copy is used only when there is no signal.
-    e.respondWith(caches.open(VERSION).then((c) => fetch(e.request, { cache: 'no-cache' })
+    e.respondWith(caches.open(VERSION).then((c) => fetch(e.request, { cache: 'no-cache', signal: self.AbortSignal?.timeout?.(WAIT) })
       .then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })
       .catch(() => c.match(e.request, { ignoreSearch: true }).then((hit) => hit || Response.error()))));
   }
 });
+
+const WAIT = 8e3; // ms. On a weak signal a request can hang for minutes; after this the saved copy is used.
 
 /** Network first. Only a whole answer that is not older than the saved copy is saved; a failed, damaged or older one gives the saved copy (cache-busting query strings are
  *  ignored). With nothing saved, a damaged answer goes to the page as it is, and the page's own checks decide what to show. */
 async function feedFile(request, path) {
   let r = null, f = null;
   try {
-    r = await fetch(request);
+    r = await fetch(request, { signal: self.AbortSignal?.timeout?.(WAIT) });
     if (r.ok) f = await r.clone().json();
-  } catch { /* no signal, or not JSON */ }
+  } catch { /* no signal, no answer in time, or not JSON */ }
   // Requests for one file can overlap. They are compared and saved one at a time, each with the copy that is saved by then.
   return oneAtATime(path, async () => {
     const saved = await caches.open('at-feed'), check = self.feedCheck, old = await saved.match(path);

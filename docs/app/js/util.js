@@ -25,7 +25,7 @@ export async function feed(path, maxAge = 240) {
   const first = mem.get(path);
   if (first && Date.now() - first.at < maxAge * 1000) return first.data;
   try {
-    const r = await fetch(FEED + path, { cache: 'no-cache' });
+    const r = await fetch(FEED + path, { cache: 'no-cache', signal: globalThis.AbortSignal?.timeout?.(12e3) }); // longer than sw.js waits, so its saved copy arrives first
     if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
     const data = await r.json();
     if (!globalThis.feedCheck.ours(path, data)) throw new Error(`${path}: not the file asked for`);

@@ -345,7 +345,8 @@ addEventListener('keydown', e=>{
 });
 
 tick(); setInterval(tick, 15000);
-fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=>{
+// The list of rivers only updates names, so a list that never arrives must not hold up the readings.
+Promise.race([fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null), new Promise((_, no)=>setTimeout(no, 20000))]).then(ix=>{
   if(window.feedCheck.whole('index.json', ix)) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);
