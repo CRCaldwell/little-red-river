@@ -281,6 +281,9 @@ enum Dates {
         f.dateFormat = pattern
         return f
     }
+    /// For printing the feed's days and hours. Plain `.dateTime` uses the phone's time zone, where midnight in Arkansas can still
+    /// be the day before.
+    static let style = Date.FormatStyle(timeZone: central)
     private static let weekdayDate = formatter("EEE, MMM d"), monthDay = formatter("MMM d"), clockTime = formatter("h:mm a")
 
     /// "Today", "Tomorrow", "Yesterday" or "Tue, Dec 29".

@@ -44,7 +44,7 @@ struct ScheduleView: View {
     private var weekRangeLabel: String {
         let days = week(weekOffset)
         guard let a = Dates.day.date(from: days[0]), let b = Dates.day.date(from: days[6]) else { return "" }
-        return "\(a.formatted(.dateTime.month(.abbreviated).day())) – \(b.formatted(.dateTime.month(.abbreviated).day()))"
+        return "\(a.formatted(Dates.style.month(.abbreviated).day())) – \(b.formatted(Dates.style.month(.abbreviated).day()))"
     }
 
     /// True if SWPA has posted any day of next week (shown as a dot on the Next arrow).
@@ -230,12 +230,12 @@ struct ScheduleView: View {
 
     private func weekday(_ d: String) -> String {
         guard let date = Dates.day.date(from: d) else { return "" }
-        return d == today ? "TODAY" : date.formatted(.dateTime.weekday(.abbreviated)).uppercased()
+        return d == today ? "TODAY" : date.formatted(Dates.style.weekday(.abbreviated)).uppercased()
     }
 
     private func dayNum(_ d: String) -> String {
         guard let date = Dates.day.date(from: d) else { return "" }
-        return date.formatted(.dateTime.day())
+        return date.formatted(Dates.style.day())
     }
 
     private var header: some View {
@@ -291,7 +291,7 @@ struct ScheduleView: View {
 
     private func longDate(_ d: String) -> String {
         guard let date = Dates.day.date(from: d) else { return d }
-        return date.formatted(.dateTime.weekday(.wide).month().day())
+        return date.formatted(Dates.style.weekday(.wide).month().day())
     }
 }
 
