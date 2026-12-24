@@ -185,6 +185,44 @@ srv.listen(0, async () => {
   ]);
   for (const i of [0, 1]) assert.match(aged[i], /Data delayed · observed at/, 'left open ' + i);
   for (const i of [8, 9]) assert.match(m[i], /Total release unavailable\. Turbine 20 cfs · spillway unknown/, 'b2 ' + i); // B2-R02
+  // Saving a spot with a real finger: one that slips or drifts a little, after a lift the page never heard of, and with a card open.
+  const finger = async (name, act, saved) => {
+    const c = await b.newContext({ viewport: { width: 393, height: 760 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const p = await c.newPage(), errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.route((u) => u.origin !== base, (r) => r.abort());
+    await p.goto(base + '/app/#/r/norfork/map'); await p.waitForSelector('#mapbox svg g', { state: 'attached' });
+    const cdp = await c.newCDPSession(p), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const touch = async (x, y, { slip = 0, hold = 40 } = {}) => {
+      await p.locator('#mapbox').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      const o = await p.locator('#mapbox').boundingBox(), send = (type, dx) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: dx == null ? [] : [{ x: o.x + x + dx, y: o.y + y }] });
+      await send('touchStart', 0); if (slip) { await send('touchMove', slip / 2); await send('touchMove', slip); } await wait(hold); await send('touchEnd'); await wait(200);
+    };
+    const pins = () => p.evaluate(() => JSON.parse(localStorage.getItem('at.pins.norfork') || '[]'));
+    await act(p, touch, pins);
+    assert.equal((await pins()).length, saved, name);
+    assert.deepEqual(errs, [], name);
+    if (saved) {
+      const inside = await p.evaluate(() => { const s = document.querySelector('#pinsave').getBoundingClientRect(), w = document.querySelector('#mapwrap').getBoundingClientRect(); return s.top >= w.top && s.bottom <= w.bottom; });
+      assert.ok(inside, name + ': Done is cut off');
+      await p.fill('#pinnote', 'Sowbugs'); await p.tap('.mapcard .x');   // closing keeps the note
+      await p.reload(); await p.waitForSelector('.pinrow');
+      assert.match(await p.innerText('.pinrow'), /Sowbugs/, name + ' after a reload');
+      assert.equal(await p.locator('.m-pin').count(), 1, name);
+    }
+    await c.close();
+  };
+  await Promise.all([
+    finger('button, then a tap that slips', async (p, touch) => { await p.tap('#pinmode'); await touch(150, 200, { slip: 8 }); }, 1),
+    finger('a hold that drifts', (p, touch) => touch(150, 200, { slip: 8, hold: 800 }), 1),
+    finger('a tap on open map only offers', async (p, touch, pins) => { await touch(60, 330); assert.equal((await pins()).length, 0); assert.match(await p.innerText('#detail'), /Save this spot\?/); await p.tap('#pinyes'); }, 1),
+    finger('a slide saves nothing', (p, touch) => touch(150, 200, { slip: 60, hold: 800 }), 0),
+    finger('with a card open', async (p, touch) => { await p.evaluate(() => document.querySelector('.ptrow').click()); await p.waitForTimeout(700); await p.tap('#pinmode'); await touch(150, 200); }, 1),
+    finger('after a finger-up that never came', async (p, touch) => {
+      await p.evaluate(() => { try { document.querySelector('#mapbox svg').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 99, pointerType: 'touch', isPrimary: false, clientX: 100, clientY: 300 })); } catch { /* no such finger */ } });
+      await p.tap('#pinmode'); await touch(150, 200);
+    }, 1),
+  ]);
   // R1 Batch 3. S-07: SWPA last answered yesterday, with a run later today. S-08: tomorrow has no schedule, a 20.4% chance and no hours.
   const today = now.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), plus = (n) => new Date(Date.parse(today + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const hourNow = +now.toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' });
