@@ -139,6 +139,67 @@ final class RiverChartTests: XCTestCase {
         }
     }
 
+    private func shows(_ m: RiverMapModel, _ part: [RiverChart.P]) throws -> Bool {
+        let e = try XCTUnwrap(m.eye), w = Double(m.size.width), h = Double(m.size.height)
+        return part.allSatisfy { p in
+            let x: Double = (p.x - e.x) * e.s + w / 2, y: Double = (p.y - e.y) * e.s + h / 2
+            return x >= 0 && x <= w && y >= 0 && y <= h
+        }
+    }
+
+    /// Opening a card slides the map aside. The phone is then unfolded: no part of the river may stay cut off, and the place is not under its card.
+    func testUnfoldingWithACardOpenShowsTheWholeRiver() throws {
+        for id in ["norfork", "bull_shoals"] {
+            let m = try model(id, CGSize(width: 393, height: 400))
+            for p in m.scene.places.prefix(12) {
+                m.choose(.place(p.name)); m.card = CGSize(width: 393, height: 200); m.showTarget()
+                m.resize(CGSize(width: 760, height: 560)); m.card = CGSize(width: 330, height: 300)
+                XCTAssertTrue(try shows(m, m.scene.river), "\(id), \(p.name)")
+                XCTAssertNotNil(m.target, "the card's place is looked for again")
+                m.showTarget()
+                XCTAssertTrue(try shows(m, m.scene.river), "\(id), \(p.name), beside its card")
+                let at = try XCTUnwrap(m.screen(XCTUnwrap(p.coord)))
+                XCTAssertTrue(at.x > 342 || at.y < 260, "\(id): \(p.name) is under its card")
+                m.close()
+                m.resize(CGSize(width: 393, height: 400))
+                XCTAssertTrue(try shows(m, m.scene.river), "\(id) folded again")
+            }
+        }
+    }
+
+    /// A map someone has zoomed keeps its middle, unless no river would be left on the screen.
+    func testUnfoldingKeepsWhatWasZoomed() throws {
+        let m = try model("bull_shoals")
+        m.choose(.place(try XCTUnwrap(m.scene.places.first { $0.type == "ramp" }).name), closer: true); m.showTarget(); m.close()
+        let before = try XCTUnwrap(m.eye)
+        m.resize(CGSize(width: 760, height: 600))
+        XCTAssertEqual(try XCTUnwrap(m.eye).x, before.x, accuracy: 1); XCTAssertEqual(try XCTUnwrap(m.eye).s, before.s, accuracy: before.s * 0.01)
+        for _ in 0..<40 { m.slide(-300, 0) }   // off to dry land
+        m.resize(CGSize(width: 393, height: 560))
+        XCTAssertTrue(try shows(m, m.scene.river))
+    }
+
+    /// The buttons, the scale and "Save a spot" stand on open ground: never on the river's ends, the dam or a name.
+    func testNothingLiesUnderTheButtons() throws {
+        for id in rivers {
+            for size in [CGSize(width: 393, height: 400), CGSize(width: 360, height: 346), CGSize(width: 393, height: 560), CGSize(width: 760, height: 560), CGSize(width: 560, height: 680), CGSize(width: 1000, height: 680)] {
+                let m = try model(id, size), title = "\(id) \(size.width)x\(size.height)", l = try XCTUnwrap(m.layout)
+                XCTAssertTrue(try shows(m, m.scene.river), title)
+                let save = RiverChart.Box(x0: m.saveX, y0: 10, x1: m.saveX + 145, y1: 50)
+                for k in l.markers where k.kind == "dam" { XCTAssertFalse(k.x + 10 > save.x0 && k.x - 10 < save.x1 && k.y - 10 < save.y1, "\(title): the dam is under Save a spot") }
+                for b in l.labels.compactMap(\.box) { XCTAssertFalse(b.x1 > save.x0 && b.x0 < save.x1 && b.y0 < save.y1, "\(title): a name is under Save a spot") }
+                guard let p = m.scene.places.first(where: { !$0.isMouth }) else { continue }
+                m.choose(.place(p.name)); m.card = m.cardAtSide ? CGSize(width: 330, height: 300) : CGSize(width: size.width, height: m.tallestCard); m.showTarget()
+                m.buttons = 6
+                let room = m.cardAtSide ? size.height : size.height - m.card.height
+                XCTAssertLessThanOrEqual(Double(m.buttonRows) * 46 + 4, room, "\(title): a button is behind the card")
+                XCTAssertGreaterThanOrEqual(m.buttonRows, 3, title)
+                let at = try XCTUnwrap(m.screen(XCTUnwrap(p.coord)))
+                XCTAssertFalse(at.y < 54 && at.x > m.saveX - 10 && at.x < m.saveX + 150, "\(title): \(p.name) is under Save a spot")
+            }
+        }
+    }
+
     // MARK: - pictures, kept with the test results
 
     func testPictures() throws {

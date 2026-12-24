@@ -106,7 +106,7 @@ private struct RiverMapScreen: View {
     }
 
     private var whole: some View {
-        VStack(spacing: 6) { closedToday.padding(.horizontal, 8); box; locationLine.padding(.horizontal, 8) }.background(Theme.bg)
+        VStack(spacing: 6) { closedToday.padding(.horizontal, 8).padding(.top, 8); box; locationLine.padding(.horizontal, 8) }.background(Theme.bg)
     }
 
     /// From a list: the place, brought close, and the page back up to the map.
@@ -128,7 +128,7 @@ private struct RiverMapScreen: View {
         }
         .overlay(alignment: .topLeading) { NorthArrow(ink: ink) }
         .overlay(alignment: .topLeading) { saveButton }
-        .overlay(alignment: .bottomLeading) { if model.choice == nil, model.offered == nil { ScaleBar(model: model, ink: ink) } }
+        .overlay(alignment: .bottomLeading) { if model.choice == nil, model.offered == nil, !(model.placing && model.size.width < 500) { ScaleBar(model: model, ink: ink) } }
         .overlay(alignment: .bottomTrailing) { HintLine(model: model, ink: ink) }
         .overlay(alignment: .topTrailing) { buttons }
         .overlay(alignment: model.cardAtSide ? .bottomLeading : .bottom) { card }
@@ -166,8 +166,10 @@ private struct RiverMapScreen: View {
                              releaseCfs: cur?.releaseCfs, units: cur?.unitsEquiv, lakeFt: lv?.lakeNote.isEmpty == true ? lv?.lake : nil)
     }
 
+    /// On this river only, or a spot would be kept with the wrong one.
+    private var here: [Double]? { location.coord.flatMap { c in map.locate(c).flatMap { $0.meters < 1609 ? c : nil } } }
     private var buttons: some View {
-        VStack(spacing: 6) {
+        ButtonColumns(rows: model.buttonRows) {
             MapButton("plus", "Zoom in") { model.zoom(1.5) }
             MapButton("minus", "Zoom out") { model.zoom(1 / 1.5) }
             MapButton("arrow.counterclockwise", "Show the whole river") { model.choose(section: 0) }
@@ -175,10 +177,10 @@ private struct RiverMapScreen: View {
             MapButton(location.active ? "location.fill" : "location", location.active ? "Stop showing my location" : "Show my location", on: location.active ? RiverPalette.you : nil) {
                 location.active ? location.stop() : location.start()
             }
-            // On this river only, or a spot would be kept with the wrong one.
-            if let here = location.coord, let spot = map.locate(here), spot.meters < 1609 { MapButton("plus.circle.fill", "Save a spot where I am", on: RiverPalette.pin) { newPin(here) } }
+            if let here { MapButton("plus.circle.fill", "Save a spot where I am", on: RiverPalette.pin) { newPin(here) } }
         }
         .padding(10)
+        .onChange(of: here != nil, initial: true) { model.buttons = here == nil ? 5 : 6 }
     }
 
     /// In words and never under a card: the plain pin looked like the location button.
@@ -195,7 +197,7 @@ private struct RiverMapScreen: View {
         .buttonStyle(.plain)
         .accessibilityHint(model.placing ? "Press again to cancel" : "Then tap the map where the spot is")
         .accessibilityIdentifier("save a spot")
-        .padding(.leading, model.cardAtSide && model.card.width > 0 ? model.card.width + 24 : 38).padding(.top, 10)
+        .padding(.leading, model.saveX).padding(.top, 10)
     }
 
     @ViewBuilder private var card: some View {
@@ -217,9 +219,9 @@ private struct RiverMapScreen: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { model.card = $0 }
             .padding(side ? 12 : 0)
         } else if let c = model.choice, model.size.width > 0 {
-            let side = model.cardAtSide, most = side ? model.size.height - 24 : model.size.height * 0.52
+            let side = model.cardAtSide
             let shape = UnevenRoundedRectangle(topLeadingRadius: side ? 14 : 16, bottomLeadingRadius: side ? 14 : 0, bottomTrailingRadius: side ? 14 : 0, topTrailingRadius: side ? 14 : 16)
-            PlaceCard(model: model, choice: c, regs: store.fishing[map.id]?.regulations.flatMap { $0.whole ? $0 : nil }, most: most)
+            PlaceCard(model: model, choice: c, regs: store.fishing[map.id]?.regulations.flatMap { $0.whole ? $0 : nil }, most: model.tallestCard)
                 .frame(maxWidth: side ? 330 : .infinity)
                 .background(Theme.card, in: shape)
                 .clipShape(shape)
@@ -470,6 +472,21 @@ private struct ScaleBar: View {
                 Text("\(step.formatted()) mi").font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.text)
             }
             .padding(.leading, 12).padding(.bottom, 10).allowsHitTesting(false)
+        }
+    }
+}
+
+/// The map's buttons from the upper right corner down, and on in the next column to the left when there is no more room.
+private struct ButtonColumns: Layout {
+    let rows: Int
+    private static let side = 40.0, step = 46.0
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let columns = (subviews.count + rows - 1) / rows
+        return CGSize(width: Double(columns) * Self.step - 6, height: Double(min(rows, subviews.count)) * Self.step - 6)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (i, v) in subviews.enumerated() {
+            v.place(at: CGPoint(x: bounds.maxX - Self.side - Double(i / rows) * Self.step, y: bounds.minY + Double(i % rows) * Self.step), proposal: ProposedViewSize(width: Self.side, height: Self.side))
         }
     }
 }

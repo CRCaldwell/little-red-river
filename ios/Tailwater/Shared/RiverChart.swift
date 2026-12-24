@@ -194,17 +194,31 @@ enum RiverChart {
 
     /// The room the map's buttons take in its upper right corner.
     static let buttonsW = 58.0, buttonsH = 292.0
+    /// The room the "Save a spot" button takes: it starts 38 points from the left edge, or beside a card.
+    static let saveW = 176.0, saveH = 54.0
 
-    static func fit(_ pts: [P], _ w: Double, _ h: Double, pad: Double = 46, buttons: Bool = true) -> Eye {
+    /// `corners` also keeps the line out from under the "Save a spot" button (upper left) and off the scale (lower left).
+    static func fit(_ pts: [P], _ w: Double, _ h: Double, pad: Double = 46, buttons: Bool = true, corners: Bool = false) -> Eye {
         guard let f = pts.first else { return Eye(x: 0, y: 0, s: 0.01) }
         var x0 = f.x, x1 = f.x, y0 = f.y, y1 = f.y
         for p in pts { x0 = min(x0, p.x); x1 = max(x1, p.x); y0 = min(y0, p.y); y1 = max(y1, p.y) }
         let px = min(pad, w * 0.14), py = min(pad, h * 0.14)
-        func eye(_ r: Double) -> Eye {
-            let s = min((w - r - 2 * px) / max(x1 - x0, 400), (h - 2 * py) / max(y1 - y0, 400))
-            return Eye(x: (x0 + x1) / 2 + r / 2 / s, y: (y0 + y1) / 2, s: s)
+        /// Drawn clear of `r` points at the right, `t` at the top and `b` at the bottom.
+        func eye(_ r: Double, _ t: Double = 0, _ b: Double = 0) -> Eye {
+            let s = min((w - r - 2 * px) / max(x1 - x0, 400), (h - t - b - 2 * py) / max(y1 - y0, 400))
+            return Eye(x: (x0 + x1) / 2 + r / 2 / s, y: (y0 + y1) / 2 - (t - b) / 2 / s, s: s)
+        }
+        /// Whether part of the line lies in a corner of the screen.
+        func under(_ v: Eye, _ x: ClosedRange<Double>, _ y: ClosedRange<Double>) -> Bool {
+            pts.contains { x.contains(($0.x - v.x) * v.s + w / 2) && y.contains(($0.y - v.y) * v.s + h / 2) }
         }
         // The map's buttons stand down the right side. When they would cover part of it (Norfork Dam), it is drawn beside them instead.
+        if corners {
+            let r = buttonsW - px / 2, t = max(0, saveH + 14 - py), b = max(0, 58 - py)
+            let views = [(0, 0, 0), (0, t, 0), (0, 0, b), (0, t, b), (r, 0, 0), (r, t, 0), (r, 0, b), (r, t, b)].map { eye($0.0, $0.1, $0.2) }
+            let clear = views.filter { !under($0, (w - buttonsW - 12)...w, 0...buttonsH) && !under($0, 0...(38 + saveW + 12), 0...(saveH + 12)) && !under($0, 0...160, (h - 52)...h) }
+            return clear.max { $0.s < $1.s } ?? views[7]
+        }
         let v = eye(0)
         return buttons && pts.contains { ($0.x - v.x) * v.s + w / 2 > w - buttonsW - 12 && ($0.y - v.y) * v.s + h / 2 < buttonsH } ? eye(buttonsW - px / 2) : v
     }
