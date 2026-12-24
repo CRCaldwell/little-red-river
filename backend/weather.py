@@ -93,7 +93,7 @@ def publish(rivermaps_dir: Path, out_dir: Path, now: datetime | None = None, get
     done = []
     for m in sorted(rivermaps_dir.glob("*.json")):
         try:
-            doc = fetch(site_for(json.loads(m.read_text())), now, get)
+            doc = {"river": m.stem, **fetch(site_for(json.loads(m.read_text())), now, get)}
         except Exception as e:
             print(f"warn: weather {m.stem}: {e}")
             continue

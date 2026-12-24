@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import cwms  # noqa: E402
 import model  # noqa: E402
 import reports  # noqa: E402
+import seal  # noqa: E402
 import swpa  # noqa: E402
 import weather  # noqa: E402
 import gauges  # noqa: E402
@@ -441,8 +442,7 @@ def river_map(mp: dict, river_id: str, dams: set[str]) -> dict:
                      (river_id not in dams or (mp.get("areas") and mp.get("closures")), "regulation areas or closures missing")]:
         if not ok:
             raise ValueError(what)
-    parts = {k: mp.get(k) or [] for k in ("areas", "closures")}
-    return {**mp, **parts, "counts": {k: len(v) for k, v in parts.items()}}  # so a reader can tell when one got lost
+    return {**mp, **{k: mp.get(k) or [] for k in ("areas", "closures")}}
 
 
 def main():
@@ -501,6 +501,7 @@ def main():
         print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
     json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
                "trout_waters": [{k: w[k] for k in ("id", "name", "subtitle", "kind", "season", "lat", "lon")} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
+    seal.seal_folder(OUT)
 
 
 if __name__ == "__main__":

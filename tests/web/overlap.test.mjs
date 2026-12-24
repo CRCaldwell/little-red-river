@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { landing, makeFeed, tv } from './helpers.mjs';
+import { landing, makeFeed, seal, tv } from './helpers.mjs';
 
 const docs = new URL('../../docs/', import.meta.url);
 /** The file published at `minute` past 4 PM, with a release that tells it apart. */
@@ -14,7 +14,7 @@ const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), 
 function slow() {
   const asked = [];
   return { ask: () => new Promise((ok, no) => asked.push({ ok, no })), asked,
-    async send(n, f) { if (f instanceof Error) asked[n].no(f); else asked[n].ok(answer(JSON.stringify(f))); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); } };
+    async send(n, f) { if (f instanceof Error) asked[n].no(f); else asked[n].ok(answer(JSON.stringify(seal(f)))); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); } };
 }
 const ORDERS = [['the newer answer first', [50, 40], 1050], ['the older answer first', [40, 50], 1050], ['newer, then damaged', [50, file(55, { hourly: null })], 1050], ['newer, then no time', [50, file(55, { generated_at: undefined })], 1050], ['newer, then no signal', [50, new Error('offline')], 1050]];
 
@@ -71,12 +71,13 @@ test('website: an older list of rivers does not replace a newer one', async () =
   assert.match(p.head(), /Latest update failed · Feed updated 10 min ago/);
 });
 
-test('two damaged files: the newest one is shown, whatever the order', async () => {
+test('two damaged files: the newest one is shown, whatever the order, and one without a time replaces nothing', async () => {
   const bad = (minute) => file(minute, { hourly: null }), util = await import(new URL('app/js/util.js', docs)), real = globalThis.fetch;
   try {
-    for (const [a, b, want] of [[bad(50), bad(40), 1050], [bad(40), bad(50), 1050], [bad(50), file(55, { hourly: null, generated_at: undefined }), 1050], [bad(40), file(50), 1050]]) {
-      const path = `greers_ferry.json?${a.generated_at}${b.generated_at}${!b.hourly}`; // a river file of its own for each case
-      for (const f of [a, b]) { globalThis.fetch = async () => answer(JSON.stringify(f)); await util.feed(path, 0); }
+    for (const [a, b, want] of [[bad(50), bad(40), 1050], [bad(40), bad(50), 1050], [bad(50), file(55, { hourly: null, generated_at: undefined }), 1050], [bad(40), file(50), 1050],
+      [file(50, { hourly: null, generated_at: undefined }), file(55, { hourly: null, generated_at: undefined }), 1050], [file(50, { hourly: null, generated_at: undefined }), bad(40), 1040]]) {
+      const path = `greers_ferry.json?${a.generated_at}${b.generated_at}${b.current.release_cfs}${!b.hourly}`; // a river file of its own for each case
+      for (const f of [a, b]) { globalThis.fetch = async () => answer(JSON.stringify(seal(f))); await util.feed(path, 0); }
       assert.equal((await util.feed(path, 3600)).current.release_cfs, want);
       const feeds = { greers_ferry: a }, p = await tv('?dam=greers_ferry', feeds);
       feeds.greers_ferry = b; await p.reload();

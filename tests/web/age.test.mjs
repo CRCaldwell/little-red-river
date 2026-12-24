@@ -4,9 +4,9 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { gen, landing, makeFeed, NOW, river, tv } from './helpers.mjs';
+import { day, flat, gen, landing, makeFeed, NOW, river, seal, tv } from './helpers.mjs';
 
-const { whole, replaces, checkFeed } = globalThis.feedCheck;
+const { replaces, checkFeed } = globalThis.feedCheck, whole = (path, f) => globalThis.feedCheck.whole(path, seal(f));
 /** The newest `n` hours of history have no lake (5) or tailwater (6) level. */
 const without = (col, n, o) => { const f = makeFeed(o); f.hourly.rows.slice(-n).forEach((r) => { r[col] = null; }); return f; };
 
@@ -103,11 +103,26 @@ test('our generation and rain forecast has an age of its own: when the feed was 
   assert.match((await tvAt(null)).text('updated'), /Feed time unknown/);
 });
 
+test('the forecast bars on every page say when they are from an old forecast, also beside a schedule', async () => {
+  const one = (o = {}) => { const f = makeFeed({ schedule: [0, 1].map((n) => ({ date: day(n), scheduled_mw: flat(48) })), forecast: [0, 1].map((n) => ({ date: day(n), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) })), ...o }); f.schedule.forEach((s) => { s.checked_at = '2026-12-22T22:50:00Z'; }); f.generated_at = '2026-12-22T19:00:00Z'; return f; };
+  const schedules = { both: one().schedule, 'today only': one().schedule.slice(0, 1), 'tomorrow only': one().schedule.slice(1), none: [], 'tomorrow in part': [one().schedule[0], { date: day(1), scheduled_mw: flat(48).map((v, h) => (h > 11 ? null : v)) }] };
+  for (const [name, schedule] of Object.entries(schedules)) {
+    const f = one({ schedule }), t = await tv('?dam=greers_ferry', { greers_ferry: f });
+    assert.match(t.html('strip'), /background/);
+    assert.match(`${t.text('tomorrow')} ${t.text('calm')}`, /forecast from 1:00 PM/, `TV page, tomorrow: ${name}`);
+    if (!schedule[0] || schedule[0].date !== day(0)) assert.match(t.text('todayLabel'), /forecast from 1:00 PM/, `TV page, today: ${name}`);
+    const app = river.nowTab(f, 'greers_ferry').match(/Today and tomorrow[\s\S]*?<\/section>/)[0].replace(/<[^>]*>/g, ' ');
+    assert.equal(/forecast from 1:00 PM/.test(app), name !== 'both', `web app: ${name}`);
+  }
+  const fresh = one(); fresh.generated_at = '2026-12-22T22:50:00Z';
+  assert.doesNotMatch((await tv('?dam=greers_ferry', { greers_ferry: fresh })).all(), /forecast from/);
+});
+
 test("another river's file is no answer, whatever kind it is", () => {
   const { ours } = globalThis.feedCheck, good = { 'greers_ferry.json': { dam: { id: 'greers_ferry' } }, 'greers_ferry_history.json': { dam: 'greers_ferry' }, 'maps/ouachita.json': { id: 'ouachita' }, 'gauges/07076000.json': { site: '07076000' },
-    'fishing/greers_ferry.json': { dam: { id: 'greers_ferry' } }, 'fishing/ouachita.json': { water: { id: 'ouachita' } }, 'guides/norfork.json': { dam_id: 'norfork' }, 'local/norfork.json': { river: 'norfork' }, 'hatches/norfork.json': { river: 'norfork' }, 'water_temp/norfork.json': { river: 'norfork' } };
+    'fishing/greers_ferry.json': { dam: { id: 'greers_ferry' } }, 'fishing/ouachita.json': { water: { id: 'ouachita' } }, 'guides/norfork.json': { dam_id: 'norfork' }, 'local/norfork.json': { river: 'norfork' }, 'hatches/norfork.json': { river: 'norfork' }, 'water_temp/norfork.json': { river: 'norfork' }, 'weather/norfork.json': { river: 'norfork' } };
   const other = JSON.stringify(good).replace(/:"(greers_ferry|ouachita|norfork|07076000)"/g, ':"beaver"');
-  for (const [path, f] of Object.entries(good)) { assert.ok(ours(path, f), path); for (const bad of [JSON.parse(other)[path], {}, null, []]) assert.ok(!ours(path, bad), `${path} ${JSON.stringify(bad)}`); }
+  for (const [path, f] of Object.entries(good)) { assert.ok(ours(path, f), path); for (const bad of [JSON.parse(other)[path], ...(path.startsWith('weather/') ? [] : [{}]), null, []]) assert.ok(!ours(path, bad), `${path} ${JSON.stringify(bad)}`); }
   assert.ok(ours('index.json', { dams: [] })); assert.ok(!ours('index.json', null));
 });
 
@@ -159,7 +174,7 @@ test('web app: the page and the offline copy keep the newer file, and a refresh 
   const docs = new URL('../../docs/', import.meta.url), util = await import(new URL('app/js/util.js', docs)), real = globalThis.fetch;
   const net = { file: makeFeed() }, on = {}, store = new Map();
   const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), clone: () => answer(body) });
-  const ask = async () => { if (!net.file) throw new Error('offline'); return answer(JSON.stringify(net.file)); };
+  const ask = async () => { if (!net.file) throw new Error('offline'); return answer(JSON.stringify(seal(net.file))); };
   const ctx = vm.createContext({ URL, Date, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
     caches: { open: async () => ({ put: async (k, r) => store.set(k, r), match: async (k) => store.get(k)?.clone() }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
   ctx.self = ctx;
@@ -189,14 +204,14 @@ test('whole: a supporting file that lost a part its screen needs is refused', ()
     'hatches/norfork.json': { river: 'norfork', hatches: [{ name: 'Sulphur', months: [5, 6] }] },
     'guides/norfork.json': { dam_id: 'norfork', entries: [{ name: 'A guide' }] },
     'water_temp/norfork.json': { river: 'norfork', sites: [{ usgs: '1', name: 'Dam', normal_by_doy: null }] },
-    'weather/norfork.json': { generated_at: '2026-12-22T22:50:00Z', station: null, observation: null, hourly: [{ startTime: '2026-12-22T17:00:00-06:00', temperature: 40, shortForecast: 'Clear' }], daily: [{ startTime: '2026-12-22T17:00:00-06:00', temperature: 40, shortForecast: 'Clear' }] },
+    'weather/norfork.json': { river: 'norfork', station: null, observation: null, hourly: [{ startTime: '2026-12-22T17:00:00-06:00', temperature: 40, shortForecast: 'Clear' }], daily: [{ startTime: '2026-12-22T17:00:00-06:00', temperature: 40, shortForecast: 'Clear' }] },
     'maps/norfork.json': { id: 'norfork', river: 'North Fork River', dam: [-92, 35.5], bbox: [0, 0, 1, 1], mapBbox: [0, 0, 1, 1], riverLine: line, lake: [], lakeOutline: [], points: [{ name: 'Ramp', coord: [-92, 35.5] }], areas: [stretch], closures: [{ ...stretch, kind: 'closed' }] },
   };
   for (const [path, body] of Object.entries(good)) {
     const f = { generated_at: '2026-12-22T22:50:00Z', ...body };
     assert.ok(whole(path, f), path);
     for (const k of Object.keys(f)) { const { [k]: gone, ...rest } = f; assert.ok(!whole(path, rest), `${path} without ${k}`); }
-    assert.ok(!whole(path.replace(/\/.*/, '/beaver.json'), f) || path.startsWith('weather/'), `${path} for another river`);
+    assert.ok(!whole(path.replace(/\/.*/, '/beaver.json'), f), `${path} for another river`);
   }
   const map = { generated_at: '2026-12-22T22:50:00Z', ...good['maps/norfork.json'] }, rules = (sections) => ({ generated_at: '2026-12-22T22:50:00Z', water: { id: 'ouachita' }, regulations: { summary: 'Rules', sections } });
   for (const k of ['areas', 'closures']) for (const bad of [[], null, {}, ['x'], [{}], [{ ...stretch, line: [] }], [{ ...stretch, fromMile: null }], [{ ...stretch, season: ['Nov 1'] }]])

@@ -25,7 +25,6 @@ def test_maps_always_have_areas_and_closures():
         m = collect.river_map(json.loads(f.read_text()), f.stem, DAMS)
         assert isinstance(m["areas"], list) and isinstance(m["closures"], list)
         assert (f.stem not in DAMS) or (m["areas"] and m["closures"])
-        assert m["counts"] == {"areas": len(m["areas"]), "closures": len(m["closures"])}
 
 
 @pytest.mark.parametrize("change", [{"closures": None}, {"areas": []}, {"id": "beaver"}, {"riverLine": []}, {"points": []}])

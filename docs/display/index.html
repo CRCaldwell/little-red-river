@@ -232,6 +232,8 @@ function render(f){
     $('strip').className = 'strip';
     $('strip').innerHTML = fc.hourly_p.map(p=>p==null ? '<div class="na" title="No forecast"></div>' : `<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
     const calm = calmHours(f, date), rain = fcAge.late ? null : f.rain_forecast.find(x=>x.date===date);
+    // The coloured strip is the forecast, also on a day whose words above come from the schedule alone.
+    if (from && !$('tomorrow').textContent.includes(from)) $('calm').innerHTML += `<div class="unk">Data delayed · forecast from ${at(fcAge.made)}</div>`;
     $('calm').innerHTML += esc((calm ? `No generation scheduled ${hl(calm[0])}–${hl(calm[1]+1)}. ` : known(fc.hourly_p) < 24 ? 'Hourly forecast incomplete. ' : '')
       + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : ''));
   }

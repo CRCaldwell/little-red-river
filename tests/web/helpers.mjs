@@ -12,6 +12,15 @@ export const gen = await import(new URL('app/js/gen.js', root));
 export const schedule = await import(new URL('app/js/schedule.js', root));
 export const river = await import(new URL('app/js/river.js', root));
 
+/** Counts the parts of a file and writes the number into it, as backend/seal.py does before publishing. The number can be given: a file that lost something. */
+export function seal(f, parts) {
+  const size = (v) => (v && typeof v === 'object' ? Object.entries(v).reduce((n, [k, x]) => (k === 'parts' ? n : n + 1 + size(x)), 0) : 0);
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return f;
+  f = JSON.parse(JSON.stringify(f));
+  for (const o of [f.regulations, f]) if (o && typeof o === 'object' && !('parts' in o)) o.parts = o === f ? parts ?? size(o) : size(o);
+  return f;
+}
+
 export const NOW = Date.parse('2026-12-22T17:00:00-06:00'); // the R1 directive's fixed clock; the fresh reading is the hour ending 4 PM
 mock.timers.enable({ apis: ['Date'], now: NOW });
 
@@ -64,7 +73,7 @@ export async function tv(query, feeds) {
       const id = u.match(/data\/(\w+)\.json/)[1];
       const f = await (id === 'index' ? undefined : feeds[id]);
       if (f === 'hang') return new Promise(() => {});
-      return { ok: f !== undefined, status: f === undefined ? 404 : 200, json: async () => { if (typeof f === 'string') return JSON.parse(f); return structuredClone(f); } };
+      return { ok: f !== undefined, status: f === undefined ? 404 : 200, json: async () => { if (typeof f === 'string') return JSON.parse(f); return seal(f); } };
     },
   });
   ctx.window = ctx;
@@ -84,7 +93,7 @@ export async function landing(feeds) {
   const get = async (u) => {
     const id = u.match(/data\/(\w+)\.json/)?.[1];
     const f = id === 'index' ? feeds.index === null ? undefined : { generated_at: feeds.indexAt ?? '2026-12-22T22:50:00+00:00', dams: Object.keys(feeds).filter((k) => DAMS[k]).map((k) => DAMS[k]) } : await feeds[id];
-    return { ok: !id || f !== undefined, json: async () => (typeof f === 'string' ? JSON.parse(f) : structuredClone(f)) };
+    return { ok: !id || f !== undefined, json: async () => (typeof f === 'string' ? JSON.parse(f) : seal(f)) };
   };
   const AsyncFunction = (async () => {}).constructor;
   await new AsyncFunction('load', 'document', 'fetch', 'matchMedia', 'setInterval', script)(

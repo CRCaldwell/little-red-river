@@ -29,6 +29,8 @@ export function twoDayStrip(raw, { big = false } = {}) {
   const w = nextGeneration(f), said = w.none ? w.open[0]?.date : null; // the "Next" line beside this chart already says it
   const gaps = odds.filter((g, i) => g && [t, tm][i] !== said && cells.slice(i ? 24 : d.hour, i ? 48 : 24).some((c) => c.chance || c.na)).map((g) => `<p class="unk">${esc(g)}.</p>`).join('');
   const old = oldScheduleNote(f);
+  // Bars that come from an old forecast say so, unless the "Next" line or a note above already does.
+  const told = (windowSummary(w) + gaps).includes('delayed forecast'), late = !told && cells.some((c, i) => i >= d.hour && !c.sched && !c.na) ? forecastNote(f.generated_at) : '';
   const top = Math.max(1, f.dam.units || 0, ...cells.map((c) => c.units || 0));
   const bh = big ? 54 : 22;
   const bars = cells.map((c, i) => {
@@ -36,7 +38,7 @@ export function twoDayStrip(raw, { big = false } = {}) {
     const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.on ? `${c.units ? `${c.units} unit${c.units === 1 ? '' : 's'}` : 'generation'}${c.sched ? ' scheduled' : ' likely'}` : c.na ? 'no schedule or forecast' : c.chance ? `no schedule, ${c.p === null ? 'forecast probability unavailable' : `${pct(c.p)} chance of generation`}` : c.low ? `${c.mw} MW scheduled (under half a unit)` : 'none scheduled'}${c.old ? ' (not verified)' : ''}`;
     return `<i class="${c.na || c.chance ? 'na' : c.on ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.on && c.units ? `<span>${c.units}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
   }).join('');
-  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>${say('all', 'Schedule and forecast unavailable')}${say('some', 'Some hours of the schedule or forecast are missing')}${gaps}${old ? `<p class="unk">${esc(old)}</p>` : ''}`;
+  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>${say('all', 'Schedule and forecast unavailable')}${say('some', 'Some hours of the schedule or forecast are missing')}${gaps}${late}${old ? `<p class="unk">${esc(old)}</p>` : ''}`;
   if (!big) return `${strip}<div class="tds-l"><span>Today</span><span class="tds-tm"><span>Tomorrow</span><em><b class="k-full">solid = SWPA schedule · faded = likely</b><b class="k-short">faded = likely</b></em></span></div>`;
   const labels = [0, 6, 12, 18, 24, 30, 36, 42].map((i) => `<span style="left:${(i / 48) * 100}%" class="${i % 24 ? (i % 12 ? 'minor' : '') : 'day'}">${i % 24 ? hourLabel(i % 24) : i ? 'Tomorrow' : 'Today'}</span>`).join('');
   return `${strip}<div class="tds-h">${labels}</div>

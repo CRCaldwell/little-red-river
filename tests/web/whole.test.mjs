@@ -4,9 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
-import { gen, landing, makeFeed, tv } from './helpers.mjs';
+import { gen, landing, makeFeed, seal, tv } from './helpers.mjs';
+const fishing = await import('../../docs/app/js/fishing.js');
 
-const { whole } = globalThis.feedCheck;
+const whole = (path, f) => globalThis.feedCheck.whole(path, seal(f)); // what is left is counted again, so each part's own rule is what refuses it
 const good = () => makeFeed({ turbine: 20, spill: 2000, release: 2020 }); // water released without generation
 const lost = (keys, f = good()) => { for (const k of keys) delete f.current[k]; return f; };
 const FLOWS = ['turbine_cfs', 'spill_cfs', 'release_cfs'];
@@ -45,8 +46,33 @@ test('whole: the maps, rules, safety pages, hatches and guides kept in this repo
     }
   const { closures, areas, ...lost } = { ...read('rivermaps/bull_shoals.json'), generated_at };
   assert.ok(closures.length && areas.length); assert.ok(!whole('maps/bull_shoals.json', lost)); assert.ok(!whole('maps/bull_shoals.json', { ...lost, areas })); assert.ok(!whole('maps/bull_shoals.json', { ...lost, closures }));
-  const map = { ...lost, areas, closures, counts: { areas: areas.length, closures: closures.length } }; // what the collector wrote, so losing one of several shows
-  assert.ok(closures.length > 1 && whole('maps/bull_shoals.json', map)); assert.ok(!whole('maps/bull_shoals.json', { ...map, closures: closures.slice(1) })); assert.ok(!whole('maps/bull_shoals.json', { ...map, areas: areas.slice(1) }));
+});
+
+// The collector writes how many parts a file has. Whatever gets lost after that, and whether or not the number is lost with it, shows.
+test('whole: a file of any kind that lost one entry or its count is refused', () => {
+  const { whole, rules } = globalThis.feedCheck, dir = new URL('../../data/', import.meta.url), read = (p) => JSON.parse(readFileSync(new URL(p, dir), 'utf8')), generated_at = '2026-12-22T22:50:00+00:00';
+  assert.equal(seal({ a: [1, [2, null]], b: { c: {} } }).parts, 7); // the same example as in backend/tests/test_seal.py
+  const river = { ...good(), regulations: read('regulations/bull_shoals.json'), dam: { ...good().dam } };
+  const files = { 'greers_ferry.json': river, 'maps/bull_shoals.json': { ...read('rivermaps/bull_shoals.json'), generated_at }, 'fishing/bull_shoals.json': { dam: { id: 'bull_shoals' }, regulations: read('regulations/bull_shoals.json'), generated_at },
+    'local/norfork.json': { ...read('local/norfork.json'), generated_at }, 'hatches/norfork.json': { ...read('hatches/norfork.json'), generated_at }, 'guides/norfork.json': { ...read('guides/norfork.json'), generated_at }, 'water_temp/norfork.json': { ...read('water_temp/norfork.json'), generated_at },
+    'gauges/07359002.json': { site: '07359002', generated_at, series: { '00060': [[1, 2], [3, 4]], '00010': [[1, 2]] } }, 'norfork_history.json': { dam: 'norfork', generated_at, rows: [['2026-12-20', 1, 2], ['2026-12-21', 1, 2]] } };
+  let tried = 0;
+  for (const [path, f] of Object.entries(files)) {
+    const sound = seal(f);
+    assert.ok(whole(path, sound), path);
+    const { parts, ...uncounted } = sound;
+    assert.ok(!whole(path, uncounted), `${path} without its count`);
+    // Every list in the file, however deep, loses its last entry.
+    const walk = (v) => { if (!v || typeof v !== 'object') return; if (Array.isArray(v) && v.length) { const last = v.pop(); tried++; assert.ok(!whole(path, sound), path); v.push(last); if (v.length > 40) return; } Object.values(v).forEach(walk); };
+    walk(sound);
+    assert.ok(whole(path, sound));
+  }
+  assert.ok(tried > 60, `${tried} lists`);
+  // Fishing rules carry their own count, so what a damaged file still shows never leaves out the closure.
+  const { regulations } = seal(files['fishing/bull_shoals.json']), closure = regulations.sections.findIndex((s) => /clos/i.test(JSON.stringify(s)));
+  assert.ok(closure >= 0 && rules(regulations));
+  const without = { ...regulations, sections: regulations.sections.filter((_, i) => i !== closure) }, { parts, ...uncounted } = without;
+  for (const bad of [without, uncounted]) { assert.ok(!rules(bad)); assert.match(fishing.regulationsTab(bad), /could not be read completely/); }
 });
 
 for (const [name, bad] of Object.entries(DAMAGED)) test(`website and TV page: ${name} doesn't replace the last good reading`, async () => {
@@ -73,7 +99,7 @@ test('with no good file yet, a damaged one is still shown as far as it goes, and
 /** Runs a script of the web app with a fake network. `net.body` is what the server answers; null = no signal. */
 const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), clone: () => answer(body) });
 test('web app: the open page and the offline copy both keep the good file', async () => {
-  const net = { body: JSON.stringify(good()) }, store = new Map(), on = {};
+  const net = { body: JSON.stringify(seal(good())) }, store = new Map(), on = {};
   const ask = async () => { if (net.body === null) throw new Error('offline'); return answer(net.body); };
   const docs = new URL('../../docs/', import.meta.url), ctx = vm.createContext({ URL, Date, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
     caches: { open: async () => ({ put: async (k, r) => store.set(k, r), match: async (k) => store.get(k)?.clone() }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
@@ -82,7 +108,7 @@ test('web app: the open page and the offline copy both keep the good file', asyn
   const sw = async () => { let r; on.fetch({ request: { method: 'GET', url: 'https://example.test/data/greers_ferry.json?t=1' }, respondWith: (x) => { r = x; } }); return r; };
   assert.equal(await sw().then((r) => r.body), net.body);
   const saved = net.body;
-  for (const [name, bad] of [...Object.entries(DAMAGED).map(([n, f]) => [n, JSON.stringify(f)]), ['not JSON', '<html>'], ['no signal', null]]) {
+  for (const [name, bad] of [...Object.entries(DAMAGED).map(([n, f]) => [n, JSON.stringify(seal(f))]), ['not JSON', '<html>'], ['no signal', null]]) {
     net.body = bad;
     assert.equal((await sw()).body, saved, name);
     assert.equal(store.get('/data/greers_ferry.json').body, saved, name);

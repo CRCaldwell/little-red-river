@@ -148,10 +148,10 @@
    * name in the feed ("norfork.json"). A damaged file can often still be shown, but it never takes a good one's place: every
    * part that backend/collect.py always writes must be there and sound. A reading may be null, because that is how the
    * collector says "unknown"; one that is missing, negative or not a number is damage. Every kind of file must say when it was
-   * published, or nothing could tell an old copy from a new one. Same rules as FeedWhole.kt (Android) and FeedWhole.swift (Apple).
+   * published, or nothing could tell an old copy from a new one, and hold as many parts as were written. Same rules as FeedWhole.kt (Android) and FeedWhole.swift (Apple).
    */
   function whole(path, f) {
-    if (!obj(f) || !isTime(f.generated_at)) return false;
+    if (!sealed(f) || !isTime(f.generated_at)) return false;
     var id = path.replace(/\.json$/, '').split('/').pop();
     if (path === 'index.json') return every(f.dams, function (d) { return text(d.id) && text(d.name) && text(d.river); }) && Object.keys(RIVERS).every(function (k) { return f.dams.some(function (d) { return d.id === k; }); });
     if (RIVERS[id] && path === id + '.json') return wholeRiver(f, id);
@@ -163,12 +163,20 @@
     return !!kind && path.split('/').length === 2 && kind(f, id); // a kind of file this doesn't know is never saved unchecked
   }
 
+  /** How many named values and list entries `v` holds at every depth. backend/seal.py writes this number as `parts`. */
+  function size(v) {
+    if (!v || typeof v !== 'object') return 0;
+    return Object.keys(v).reduce(function (n, k) { return k === 'parts' ? n : n + 1 + size(v[k]); }, 0);
+  }
+  /** Whether nothing was lost: a file, or its fishing rules, holds exactly as many parts as it says. */
+  function sealed(o) { return obj(o) && o.parts === size(o); }
+
   /** Whether a file is for the river or gauge in its name. One that isn't, or that isn't an object, is no answer at all. */
   function ours(path, f) {
     if (!obj(f)) return false;
     var p = path.replace(/\.json$/, '').split('/'), id = p.pop(), of = obj(f.dam) ? f.dam : obj(f.water) ? f.water : {};
     if (!p.length) return RIVERS[id] ? of.id === id : /_history$/.test(id) ? f.dam === id.replace(/_history$/, '') : true;
-    var named = { maps: f.id, gauges: f.site, fishing: of.id, guides: f.dam_id, local: f.river, hatches: f.river, water_temp: f.river };
+    var named = { maps: f.id, gauges: f.site, fishing: of.id, guides: f.dam_id, local: f.river, hatches: f.river, water_temp: f.river, weather: f.river === undefined ? id : f.river }; // (older weather files don't name it)
     return !(p[0] in named) || named[p[0]] === id;
   }
 
@@ -177,15 +185,14 @@
     maps: function (f, id) {
       // The closed water and special-regulation areas are part of a whole map: a map that lost them would show closed water as open.
       // Every dam has both (the 100 yards below it are always closed); a river without any says so with an empty list.
-      // `counts` says how many the collector wrote, so that losing one of them shows too.
-      function areas(k) { var l = f[k]; return every(l, area) && (l.length > 0 || !RIVERS[id]) && (f.counts == null || (obj(f.counts) && f.counts[k] === l.length)); }
+      function areas(k) { var l = f[k]; return every(l, area) && (l.length > 0 || !RIVERS[id]); }
       return f.id === id && areas('areas') && areas('closures') && text(f.river) && pair(f.dam) && ['bbox', 'mapBbox'].every(function (k) { return Array.isArray(f[k]) && f[k].length === 4 && f[k].every(num); }) &&
         Array.isArray(f.riverLine) && f.riverLine.length > 10 && f.riverLine.every(pair) && ['lake', 'lakeOutline'].every(function (k) { return Array.isArray(f[k]) && f[k].every(function (l) { return Array.isArray(l) && l.every(pair); }); }) &&
         some(f.points, function (p) { return text(p.name) && pair(p.coord); }) && (f.gauges == null || every(f.gauges, function (g) { return text(g.usgs); }));
     },
-    weather: function (f) {
+    weather: function (f, id) {
       function period(p) { return isTime(p.startTime) && written(p, ['temperature'], num) && typeof p.shortForecast === 'string'; }
-      return written(f, ['station'], obj) && some(f.hourly, period) && some(f.daily, period) &&
+      return f.river === id && written(f, ['station'], obj) && some(f.hourly, period) && some(f.daily, period) &&
         written(f, ['observation'], function (o) { return obj(o) && (o.temperature == null || (obj(o.temperature) && written(o.temperature, ['value'], num))); });
     },
     // Normal water temperature: one entry for each day of the year, or null for a gauge without enough years.
@@ -200,8 +207,8 @@
     return text(a.name) && text(a.kind) && num(a.fromMile) && num(a.toMile) && Array.isArray(a.line) && a.line.length > 1 && a.line.every(pair) &&
       (a.season == null || (Array.isArray(a.season) && a.season.length === 2 && a.season.every(function (d) { return /^\d\d-\d\d$/.test(d); })));
   }
-  /** A river's fishing rules: the summary, and sections that each have a name and at least one rule. */
-  function rules(r) { return obj(r) && text(r.summary) && some(r.sections, function (s) { return text(s.name) && Array.isArray(s.rules) && s.rules.length > 0 && s.rules.every(text); }); }
+  /** A river's fishing rules: all that was written, with a summary, and sections that each have a name and at least one rule. */
+  function rules(r) { return sealed(r) && text(r.summary) && some(r.sections, function (s) { return text(s.name) && Array.isArray(s.rules) && s.rules.length > 0 && s.rules.every(text); }); }
   function pair(v) { return Array.isArray(v) && v.length >= 2 && v.every(num); }
   function some(l, ok) { return every(l, ok) && l.length > 0; }
 
@@ -209,14 +216,14 @@
    *  between hands out an old copy, and not when it doesn't say when it was made. A saved copy without a time comes from an
    *  earlier version of the app; a saved time in the future comes from a wrong clock. Neither holds anything back. */
   function replaces(f, saved, now) {
-    return obj(f) && time(f.generated_at) !== null && notOlder(f, saved, now);
+    return notOlder(f, saved, now);
   }
 
-  /** The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one, but never of
-   *  one that was made later, or that says when it was made when this one doesn't. */
+  /** The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one that is
+   *  `shown`, but never of one that was made later, and never without saying when it was made. */
   function notOlder(f, shown, now) {
     var a = obj(f) ? time(f.generated_at) : null, b = obj(shown) ? time(shown.generated_at) : null;
-    return b === null || (a !== null && (a >= b || b > now + 5 * 60e3));
+    return a !== null && (b === null || a >= b || b > now + 5 * 60e3);
   }
 
   /** How old a forecast is, by when its file was made. After 3 hours it is `late` and says so; after a day, or when nothing says
