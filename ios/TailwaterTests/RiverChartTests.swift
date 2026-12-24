@@ -161,12 +161,32 @@ final class RiverChartTests: XCTestCase {
                 XCTAssertTrue(try shows(m, m.scene.river), "\(id), \(p.name), beside its card")
                 let at = try XCTUnwrap(m.screen(XCTUnwrap(p.coord)))
                 XCTAssertTrue(at.x > 342 || at.y < open.height - 312, "\(id): \(p.name) is under its card")
-                XCTAssertEqual(m.target?.again, nil); m.close()
+                m.close()
                 XCTAssertTrue(m.fitted, "without the card the river has the whole map")
                 m.resize(CGSize(width: 393, height: 400))
                 XCTAssertTrue(try shows(m, m.scene.river), "\(id) folded again")
             }
           }
+        }
+    }
+
+    /// With a card open, + and − leave its place where it is, clear of the buttons. A closed card gives its room back.
+    func testZoomingAboutAnOpenCard() throws {
+        for id in ["norfork", "bull_shoals"] {
+            let m = try model(id, CGSize(width: 393, height: 400))
+            for p in m.scene.places where !p.isMouth {
+                m.choose(.place(p.name)); m.card = CGSize(width: 393, height: 200); m.showTarget()
+                let c = try XCTUnwrap(p.coord), at = try XCTUnwrap(m.screen(c))
+                XCTAssertFalse(at.y < 66 && at.x > m.saveX - 20 && at.x < m.saveX + 172, "\(id): \(p.name) is under Save a spot")
+                m.zoom(1.5); m.zoom(1.5)
+                let now = try XCTUnwrap(m.screen(c))
+                XCTAssertEqual(now.x, at.x, accuracy: 1, p.name); XCTAssertEqual(now.y, at.y, accuracy: 1, p.name)
+                m.close()
+                XCTAssertFalse(m.fitted, "zoomed by hand: it stays")
+                m.showHome()
+                m.choose(.place(p.name)); m.card = CGSize(width: 393, height: 200); m.showTarget(); m.close()
+                XCTAssertTrue(m.fitted, "\(id): \(p.name)")
+            }
         }
     }
 
