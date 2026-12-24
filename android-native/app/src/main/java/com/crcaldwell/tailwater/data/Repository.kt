@@ -15,12 +15,14 @@ import java.time.Instant
 
 /**
  * Reads the shared feed. Each file is cached on disk, so the app opens instantly and still works with
- * no signal on the river; a fresh copy replaces it whenever the network answers.
+ * no signal on the river; a fresh copy replaces it whenever the network answers with a complete file.
  */
 class FeedRepository(
     private val cacheDir: File,
     private val fetcher: (String) -> String = ::httpGet,
     private val alertFetcher: (String) -> String = ::httpGet,
+    /** The rivers that a whole list of rivers names (tests use fewer). */
+    private val rivers: Set<String> = FeedWhole.DAMS + FeedWhole.WATERS,
 ) {
 
     companion object {
@@ -33,12 +35,13 @@ class FeedRepository(
 
         /** The warnings in a National Weather Service answer. Throws unless all of it is valid JSON of the expected shape. */
         fun warnings(answer: String): List<AlertProps> {
-            val root = strict.parseToJsonElement(answer)
-            check(valid(root)) { "not JSON" }
-            val list = ((root as JsonObject)["features"] as JsonArray).map { strict.decodeFromJsonElement(AlertFeature.serializer(), it).properties }
+            val list = ((parse(answer) as JsonObject)["features"] as JsonArray).map { strict.decodeFromJsonElement(AlertFeature.serializer(), it).properties }
             check(list.all { it.event.isNotBlank() }) { "a warning without a name" }
             return list
         }
+
+        /** Valid JSON or an exception. */
+        private fun parse(text: String): JsonElement = strict.parseToJsonElement(text).also { check(valid(it)) { "not JSON" } }
 
         /** The parser lets a bare word through as a value ({"a":oops}); JSON does not. */
         private fun valid(e: JsonElement): Boolean = when (e) {
@@ -46,6 +49,8 @@ class FeedRepository(
             is JsonArray -> e.all(::valid)
             is JsonPrimitive -> e.isString || e.content in listOf("true", "false", "null") || number.matches(e.content)
         }
+
+        private val turns = java.util.concurrent.ConcurrentHashMap<String, Turn>()
 
         @Volatile private var instance: FeedRepository? = null
         fun get(context: Context): FeedRepository = instance ?: synchronized(this) {
@@ -68,28 +73,85 @@ class FeedRepository(
         }
     }
 
-    /** Result of a read: the data and whether it came from the offline copy. */
+    /** Result of a read: the data, and whether it is the saved copy because the live update failed. */
     data class Read<T>(val value: T, val offline: Boolean)
 
-    private suspend fun text(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L): Read<String> = withContext(Dispatchers.IO) {
+    /** A file's mark that its latest update failed or was refused. It is on disk beside the saved copy, because the app and the
+     *  widget open that copy without asking the network while it is new, also after a restart. */
+    private fun mark(f: File) = File(cacheDir, f.name + ".failed")
+    private fun failed(f: File) { runCatching { cacheDir.mkdirs(); mark(f).createNewFile() } }
+
+    /** One feed file. An answer replaces the saved copy only if it is not older and it is whole: valid JSON that [FeedWhole] finds complete and
+     *  [read] accepts. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
+     *  make of the newest answer is shown (missing parts are then unknown) but not saved. A map that lost a part is not even shown,
+     *  and neither are fishing rules: what is left could read as all there is. */
+    private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
         val f = File(cacheDir, path.replace('/', '_'))
-        if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() < maxAgeMs) return@withContext Read(f.readText(), false)
+        val turn = turnFor(f)
+        val strict = path.startsWith("maps/") || path.startsWith("fishing/")
+        fun json(t: String) = runCatching { parse(t) }.getOrNull()
+        fun complete(t: String) = !strict || json(t)?.let { FeedWhole.complete(path, it, rivers) } == true
+        /** What a damaged answer can still show. Fishing rules that are not whole are left empty, and the screen then says that they
+         *  could not be read. The same goes for a copy saved before the rules said how many parts they have. */
+        fun rest(t: String): String? = if (!strict || json(t)?.let { FeedWhole.check(path, it, rivers) } == true) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") }?.let { if (FeedWhole.rules(it["regulations"])) t else JsonObject(it + ("regulations" to JsonObject(emptyMap()))).toString() }
+        /** The copy to use when an answer brings nothing better. */
+        fun saved(): Read<T>? = runCatching { (turn.unsaved?.let(::rest) ?: f.readText().let { if (complete(it)) it else if (path.startsWith("fishing/")) rest(it) else null })?.let { Read(read(it), true) } }.getOrNull()
+        if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs && runCatching { complete(f.readText()) }.getOrDefault(false)) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
+        val before = turn.saves
+        /** The saved copy, for when this request brought nothing better. It is marked as such, unless another request saved it
+         *  while this one was under way: then it is up to date. */
+        fun keep(): Read<T>? { if (turn.saves == before) failed(f); return saved()?.copy(offline = mark(f).exists()) }
         try {
             val t = fetcher(BASE + path)
-            cacheDir.mkdirs()
-            f.writeText(t)
-            Read(t, false)
+            if (!FeedWhole.ours(path, json(t))) error("not the file asked for")
+            val good = runCatching { parse(t).takeIf { FeedWhole.check(path, it, rivers) } }.getOrNull()
+            // The app and the widget can ask for the same file at once. From reading the saved copy to replacing it, one goes at a time.
+            synchronized(turn) {
+                val held = saved()?.let { json(turn.unsaved ?: f.readText()) }
+                if (good != null && FeedCheck.replaces(good, held)) {
+                    val value = read(t)
+                    // The mark goes only once the new copy is in place. If it can't be written, the old copy is still there and still
+                    // marked, and the new one is kept in memory so that nothing older takes its place.
+                    if (save(f, t)) { turn.saves++; turn.unsaved = null; mark(f).delete() } else { turn.unsaved = t; failed(f) }
+                    Read(value, false)
+                } else {
+                    // Only while there is no whole copy: the newest damaged one.
+                    val shown = turn.unsaved
+                    val none = held == null || (shown != null && !FeedWhole.check(path, held, rivers))
+                    val part = if (good == null && (held == null || none && FeedCheck.notOlder(json(t), held))) rest(t) else null
+                    if (part != null) Read(read(part), false).also { turn.unsaved = t } else keep() ?: error("incomplete file")
+                }
+            }
         } catch (e: Exception) {
-            if (f.exists()) Read(f.readText(), true) else throw e
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            synchronized(turn) { keep() } ?: throw e
         }
     }
 
-    suspend fun index(preferCache: Boolean = false) = text("index.json", preferCache).let { Read(json.decodeFromString<FeedIndex>(it.value), it.offline) }
-    suspend fun dam(id: String, preferCache: Boolean = false) = text("$id.json", preferCache).let { Read(FeedCheck.parse(it.value, id), it.offline) }
-    suspend fun map(id: String): RiverMap? = runCatching { json.decodeFromString<RiverMap>(text("maps/$id.json", true, 24 * 3600_000L).value) }.getOrNull()?.takeIf { it.id == id }   // never another river's map
-    suspend fun weather(id: String): Weather? = runCatching { json.decodeFromString<Weather>(text("weather/$id.json", true).value) }.getOrNull()
-    suspend fun waterTemp(id: String): WaterTemp? = runCatching { json.decodeFromString<WaterTemp>(text("water_temp/$id.json", true, 3600_000L).value) }.getOrNull()
-    suspend fun gauge(site: String): GaugeFile? = runCatching { json.decodeFromString<GaugeFile>(text("gauges/$site.json", true).value) }.getOrNull()
+    /** One per saved file, for the whole app: the lock for replacing it, how often that was done, and the newest answer when it is
+     *  not saved (it was damaged and there is no good one, or it could not be written). */
+    private class Turn { @Volatile var saves = 0; @Volatile var unsaved: String? = null }
+    private fun turnFor(f: File) = turns.getOrPut(f.path) { Turn() }
+
+    /** Written beside the old copy and then swapped in, so an app killed halfway through can't leave half a file. */
+    private fun save(f: File, text: String): Boolean = runCatching {
+        cacheDir.mkdirs()
+        val t = File.createTempFile("new", ".tmp", cacheDir)
+        t.writeText(text)
+        t.renameTo(f).also { if (!it) t.delete() }
+    }.getOrDefault(false)
+
+    suspend fun index(preferCache: Boolean = false) = file("index.json", preferCache) { t ->
+        // A damaged list could leave a river out without a word: the four with a feed are always there.
+        json.decodeFromString<FeedIndex>(t).let { i -> i.copy(dams = i.dams + FeedCheck.RIVERS.filter { r -> r.id in rivers && i.dams.none { it.id == r.id } }) }
+    }
+    suspend fun dam(id: String, preferCache: Boolean = false) = file("$id.json", preferCache) { FeedCheck.parse(it, id) }
+
+    /** The river's outline, for drawing only. The map tab reads the same file with [jsonFile]. */
+    suspend fun map(id: String): RiverMap? = runCatching { file("maps/$id.json", true, 24 * 3600_000L) { json.decodeFromString<RiverMap>(it) }.value }.getOrNull()?.takeIf { it.id == id }   // never another river's map
+    suspend fun weather(id: String): Read<Weather>? = runCatching { file("weather/$id.json", true) { json.decodeFromString<Weather>(it) } }.getOrNull()
+    suspend fun waterTemp(id: String): Read<WaterTemp>? = runCatching { file("water_temp/$id.json", true, 3600_000L) { json.decodeFromString<WaterTemp>(it) } }.getOrNull()
+    suspend fun gauge(site: String): Read<GaugeFile>? = runCatching { file("gauges/$site.json", true) { json.decodeFromString<GaugeFile>(it) } }.getOrNull()
 
     /** NWS warnings for a point. Only a complete, readable answer counts as an answer ([Alerts.current]); otherwise these
      *  are the last warnings seen that have not ended, with the time they were seen. */
@@ -100,7 +162,12 @@ class FeedRepository(
         val saved = File(cacheDir, "alerts_$at.json")
         try {
             val list = warnings(alertFetcher("https://api.weather.gov/alerts/active?point=$at"))
-            runCatching { cacheDir.mkdirs(); saved.writeText(json.encodeToString(SavedAlerts.serializer(), SavedAlerts(now.toEpochMilli(), list))) }
+            // An answer to an earlier question can arrive last, and must not replace a newer one.
+            synchronized(turnFor(saved)) {
+                val newer = runCatching { json.decodeFromString<SavedAlerts>(saved.readText()) }.getOrNull()?.takeIf { it.at > now.toEpochMilli() && it.at <= Clock.now().toEpochMilli() + 5 * 60_000L }
+                if (newer != null) return@withContext Alerts(true, Instant.ofEpochMilli(newer.at), newer.list)
+                save(saved, json.encodeToString(SavedAlerts.serializer(), SavedAlerts(now.toEpochMilli(), list)))
+            }
             Alerts(true, now, list)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -111,8 +178,6 @@ class FeedRepository(
         }
     }
 
-    suspend fun jsonFile(path: String, maxAgeMs: Long = 3600_000L): kotlinx.serialization.json.JsonObject? =
-        runCatching { json.parseToJsonElement(text(path, true, maxAgeMs).value) as kotlinx.serialization.json.JsonObject }.getOrNull()
-
-    suspend fun raw(path: String, preferCache: Boolean = false): String? = runCatching { text(path, preferCache).value }.getOrNull()
+    suspend fun jsonFile(path: String, maxAgeMs: Long = 3600_000L): Read<JsonObject>? =
+        runCatching { file(path, true, maxAgeMs) { json.parseToJsonElement(it) as JsonObject } }.getOrNull()
 }

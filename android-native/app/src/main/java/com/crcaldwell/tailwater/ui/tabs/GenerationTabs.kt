@@ -91,6 +91,7 @@ import com.crcaldwell.tailwater.ui.UnknownText
 import com.crcaldwell.tailwater.data.hours
 import com.crcaldwell.tailwater.data.o
 import com.crcaldwell.tailwater.data.objs
+import com.crcaldwell.tailwater.data.outlookDays
 import com.crcaldwell.tailwater.data.pct
 import com.crcaldwell.tailwater.data.rain
 import com.crcaldwell.tailwater.data.s
@@ -347,8 +348,10 @@ fun GenerationTab(f: DamFeed) {
             Text("Generation outlook · next 7 days", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp)
             NoteText("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
         }
-        if (f.forecast.isEmpty()) Text("Forecast unavailable right now.", color = Tw.mut)
-        f.forecast.forEach { DayCard(f, it, rain[it.date]) }
+        ForecastNote(f.generatedAt)
+        val days = f.outlookDays()
+        if (days.isEmpty()) Text("Forecast unavailable right now.", color = Tw.mut)
+        days.forEach { DayCard(f, it, rain[it.date]) }
         if (corps.isNotEmpty()) CorpsCard(corps)
         if (bt != null) AccuracyCard(bt, meta.s("trained_through") ?: bt.s("trained_through") ?: "")
     }
@@ -478,14 +481,14 @@ internal data class Pt(val t: Long, val lake: Double?, val gen: Double?)
 fun LakeTab(f: DamFeed) {
     var range by remember { mutableStateOf("month") }
     val repo = LocalRepo.current
-    val history by produceState<kotlinx.serialization.json.JsonObject?>(null, range) {
+    val history by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<kotlinx.serialization.json.JsonObject>?>(null, range) {
         if (range != "month") value = repo?.jsonFile("${f.dam.id}_history.json", 6 * 3600_000L)
     }
     val pts: List<Pt> = if (range == "month") f.hours().map { Pt(it.start.toInstant().toEpochMilli(), it.lake, it.gen) }
     else {
         val days = RANGES.first { it.first == range }.third
         val cut = days?.let { System.currentTimeMillis().coerceAtMost(Clock.now().toEpochMilli()) - it * 86_400_000L } ?: Long.MIN_VALUE
-        history.a("rows").mapNotNull { r ->
+        history?.value.a("rows").mapNotNull { r ->
             val a = r as? kotlinx.serialization.json.JsonArray ?: return@mapNotNull null
             val t = runCatching { LocalDate.parse((a[0] as kotlinx.serialization.json.JsonPrimitive).content).atTime(12, 0).atZone(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() ?: return@mapNotNull null
             Pt(t, (a.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull(), (a.getOrNull(2) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull())
@@ -501,6 +504,7 @@ fun LakeTab(f: DamFeed) {
             }
         }
         if (range != "month" && history == null) Text("Loading history…", color = Tw.mut)
+        if (range != "month" && history?.offline == true) com.crcaldwell.tailwater.ui.OfflineBanner()
         SectionCard("${f.dam.name} Lake level", icon = Icons.Filled.Straighten) { LakeLine(pts.filter { it.lake != null }, f.dam.topConservationFt) }
         SectionCard("Generation (${if (range == "month") "hourly" else "daily"} MWh)", icon = Icons.Filled.Bolt) { GenBars(pts, range == "month") }
         NoteText("Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.")

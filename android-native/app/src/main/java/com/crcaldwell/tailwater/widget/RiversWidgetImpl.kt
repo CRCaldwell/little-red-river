@@ -36,7 +36,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.crcaldwell.tailwater.MainActivity
+import com.crcaldwell.tailwater.data.CENTRAL
+import com.crcaldwell.tailwater.data.Clock
 import com.crcaldwell.tailwater.data.DamFeed
+import com.crcaldwell.tailwater.data.DamRef
 import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.GenStatus
 import com.crcaldwell.tailwater.data.fmt
@@ -44,7 +47,6 @@ import com.crcaldwell.tailwater.data.genStatus
 import com.crcaldwell.tailwater.data.clock
 import com.crcaldwell.tailwater.data.observed
 import com.crcaldwell.tailwater.ui.TITLE
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -55,9 +57,9 @@ class RiversWidget : GlanceAppWidget() {
         val repo = FeedRepository.get(context)
         val rivers = runCatching {
             val idx = repo.index(preferCache = true).value
-            idx.dams.mapNotNull { d -> runCatching { repo.dam(d.id, preferCache = true).value }.getOrNull() }
+            idx.dams.map { d -> val f = runCatching { repo.dam(d.id, preferCache = true) }.getOrNull(); WidgetRiver(d, f?.value, f?.offline == true) }
         }.getOrDefault(emptyList())
-        val at = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+        val at = Clock.now().atZone(CENTRAL).format(DateTimeFormatter.ofPattern("EEE h:mm a", Locale.US))
         provideContent { GlanceTheme { Content(rivers, at) } }
     }
 }
@@ -65,37 +67,47 @@ class RiversWidget : GlanceAppWidget() {
 private val BG = Color(0xFF1C2024)
 private val FG = Color(0xFFE0E2E8)
 private val MUTED = Color(0xFFC2C7CF)
+private val WARN = Color(0xFFFFE2A0)
 private val GEN = Color(0xFFFFB4A9)
 
-/** The status as of when the widget was last drawn, with the reading's clock time, because a widget can't count minutes. */
+/** A reading's time with its weekday: a widget the system hasn't redrawn since yesterday must not look like today's. */
+private fun dayAndTime(t: java.time.Instant) = t.atZone(CENTRAL).let { "${it.format(DateTimeFormatter.ofPattern("EEE", Locale.US))} ${clock(t).substringAfter(", ")}" }
+
+/** The status as of when the widget was last drawn, with the reading's day and clock time, because a widget can't count minutes. */
 fun widgetLine(f: DamFeed, st: GenStatus): String {
     val o = f.observed() ?: return st.text
     return when (st) {
-        GenStatus.DELAYED -> "${st.text} · last reading ${clock(o.end)}"
-        GenStatus.RELEASE -> "Water being released · observed ${clock(o.end)}" // the app adds this as a warning; the widget has one line
-        else -> "${st.text} · observed ${clock(o.end)}"
+        GenStatus.DELAYED -> "Delayed · ${(o.minutes / 60).let { if (it < 48) "${it}h" else "${it / 24}d" }} old · last reading ${dayAndTime(o.end)}"
+        GenStatus.RELEASE -> "Water being released · observed ${dayAndTime(o.end)}" // the app adds this as a warning; the widget has one line
+        else -> "${st.text} · observed ${dayAndTime(o.end)}"
     }
 }
 
+/** One river on the widget. [saved]: its latest update failed, so this is the saved copy. */
+internal data class WidgetRiver(val dam: DamRef, val feed: DamFeed?, val saved: Boolean = false)
+
 @Composable
-private fun Content(rivers: List<DamFeed>, at: String) {
+internal fun Content(rivers: List<WidgetRiver>, at: String) {
     Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(24.dp).padding(14.dp).clickable(actionStartActivity<MainActivity>())) {
         Row(GlanceModifier.fillMaxWidth()) {
             Text("Arkansas Tailwaters", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp), modifier = GlanceModifier.defaultWeight())
-            Text("Updated $at", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
+            Text("As of $at", style = TextStyle(color = ColorProvider(MUTED), fontSize = 12.sp))
         }
-        if (rivers.isEmpty()) Text("Open the app once to load river data.", style = TextStyle(color = ColorProvider(FG), fontSize = 14.sp), modifier = GlanceModifier.padding(top = 8.dp))
-        rivers.take(4).forEach { f ->
-            val st = f.genStatus()
+        if (rivers.isEmpty()) Text("River readings unavailable. Open the app to try again.", style = TextStyle(color = ColorProvider(FG), fontSize = 14.sp), modifier = GlanceModifier.padding(top = 8.dp))
+        rivers.take(4).forEach { (dam, f, saved) ->
+            val st = f?.genStatus() ?: GenStatus.UNKNOWN
             Spacer(GlanceModifier.height(6.dp))
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight()) {
-                    Text(TITLE[f.dam.id] ?: f.dam.river, style = TextStyle(color = ColorProvider(FG), fontSize = 15.sp, fontWeight = FontWeight.Medium))
-                    Text((if (st == GenStatus.ON || st == GenStatus.LOW) "⚡ " else "") + widgetLine(f, st),
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(TITLE[dam.id] ?: dam.river, style = TextStyle(color = ColorProvider(FG), fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                        if (saved) Text(" · Saved, update failed", style = TextStyle(color = ColorProvider(WARN), fontSize = 12.sp), maxLines = 1)
+                    }
+                    Text((if (st == GenStatus.ON || st == GenStatus.LOW) "⚡ " else "") + (f?.let { widgetLine(it, st) } ?: "Readings unavailable"),
                         style = TextStyle(color = ColorProvider(if (st == GenStatus.ON || st == GenStatus.LOW || st == GenStatus.RELEASE) GEN else MUTED), fontSize = 12.sp), maxLines = 1)
                 }
                 Spacer(GlanceModifier.width(8.dp))
-                Text(if (st == GenStatus.UNKNOWN || st == GenStatus.DELAYED) "–" else "${fmt(f.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp))
+                Text(if (st == GenStatus.UNKNOWN || st == GenStatus.DELAYED) "–" else "${fmt(f?.current?.releaseCfs)} cfs", style = TextStyle(color = ColorProvider(FG), fontSize = 18.sp))
             }
         }
     }

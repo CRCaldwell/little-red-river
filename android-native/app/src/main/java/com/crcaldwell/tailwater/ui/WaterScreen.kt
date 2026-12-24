@@ -57,9 +57,11 @@ import com.crcaldwell.tailwater.data.GaugeFile
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.TroutWater
 import com.crcaldwell.tailwater.data.a
+import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.c2f
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.gaugeSeen
 import com.crcaldwell.tailwater.data.o
 import com.crcaldwell.tailwater.data.objs
 import com.crcaldwell.tailwater.data.s
@@ -85,9 +87,11 @@ val WATER_TABS = listOf("now" to "Now", "weather" to "Weather", "report" to "Hat
 
 /** Home card for a no-schedule water: outline, season, live flow and water temperature (web: .card.small). */
 @Composable
-fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (String) -> Unit) {
-    fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code)?.second }
-    val flow = latest("00060"); val temp = c2f(latest("00010"))
+fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (String) -> Unit, saved: Boolean = false) {
+    fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code) }
+    val flow = latest("00060"); val temp = latest("00010")
+    LocalTick.current // the reading keeps ageing while the screen is open
+    val seen = listOfNotNull(flow, temp).minOfOrNull { it.first }?.let(::gaugeSeen) // the older of the two
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 170.dp).homeCard(Tw.water.copy(alpha = 0.22f), Tw.water.copy(alpha = 0.3f)).clickable { onOpen(w.id) }) {
         // Outline art never shares space with text (web .card.small rule): its own box bottom-right, text held to 64% - 34dp.
         val textMax = maxWidth * 0.64f - 34.dp
@@ -99,10 +103,12 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
             }
             w.season?.let { Box(Modifier.widthIn(max = textMax)) { Pill(it, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } }
             Row(Modifier.padding(top = 6.dp).widthIn(max = textMax), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                if (flow != null) BigStat("Flow", fmt(flow), "cfs")
-                if (temp != null) BigStat("Water", fmt(temp), "°F")
+                if (flow != null) BigStat("Flow", fmt(flow.second), "cfs")
+                if (temp != null) BigStat("Water", fmt(c2f(temp.second)), "°F")
                 if (flow == null && temp == null) Text("Live USGS gauge", fontSize = 16.sp, color = Tw.mut)
             }
+            if (seen != null) Text(seen.text, fontSize = 13.sp, color = if (seen.late) Tw.warnInk else Tw.mut, modifier = Modifier.widthIn(max = textMax))
+            SavedLine(saved && (flow != null || temp != null), Modifier.widthIn(max = textMax))
         }
     }
 }
@@ -112,22 +118,25 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
 fun WaterScreen(id: String, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val repo = LocalRepo.current
     var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val fi by produceState<JsonObject?>(null, id, reload) { value = repo?.jsonFile("fishing/$id.json", if (reload > 0) 0L else 3600_000L) }
+    val read by produceState<FeedRepository.Read<JsonObject>?>(null, id, reload) { value = repo?.jsonFile("fishing/$id.json", if (reload > 0) 0L else 3600_000L) }
+    val fi = read?.value
     val m by produceState<RiverMap?>(null, id) { value = repo?.map(id) }
     val sel = WATER_TABS.indexOfFirst { it.first == tab }.coerceAtLeast(0)
     val w = fi.o("water")
     Column(Modifier.fillMaxSize()) {
         RiverHero(w.s("name") ?: "…", w.s("subtitle"), m, onBack, { reload++ }, onMap = { onTab("map") }, pill = w.s("season")?.let { season -> { Pill(season, Tw.lakeEdge, Icons.Outlined.CalendarMonth) } })
         PillTabs(WATER_TABS, sel, onTab)
-        val f = fi
-        if (f == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
+        if (fi == null) { SafetyLine(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)); Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Column }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Spacer(Modifier.height(12.dp))
+            SafetyLine()
+            if (read?.offline == true) { Spacer(Modifier.height(12.dp)); OfflineBanner() }
             when (WATER_TABS[sel].first) {
-                "now" -> WaterNow(id, f, onTab)
+                "now" -> WaterNow(id, fi, onTab)
                 "weather" -> WeatherTab(id, w.d("lat"), w.d("lon"))
                 "report" -> ReportTab(null, id)
-                "map" -> MapTab(id, f.o("regulations"))
-                "regulations" -> RegulationsTab(f.o("regulations"))
+                "map" -> MapTab(id, fi.o("regulations"))
+                "regulations" -> RegulationsTab(fi.o("regulations"))
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -140,12 +149,12 @@ private fun WaterNow(id: String, fi: JsonObject, onTab: (String) -> Unit) {
     val map = fi.o("map")
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AlertsBanner(w.d("lat"), w.d("lon"))
-        Text(if (w.s("kind") == "spring_fed") "Spring-fed river: flows are steady and there is no generation schedule."
+        Text(if (w.s("kind") == "spring_fed") "Spring-fed river with no generation schedule. Heavy rain can still raise the river fast: watch the water, not just your phone."
             else "No public generation schedule here. Call the generation line before you wade, and watch the water.",
             fontSize = 14.sp, color = Color(0xFFCFE8FB),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.min.copy(alpha = 0.10f))
                 .border(1.dp, Tw.min.copy(alpha = 0.30f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp))
-        fi.o("regulations").s("summary")?.let { sum ->
+        fi.o("regulations")?.takeIf(com.crcaldwell.tailwater.data.FeedWhole::rules).s("summary")?.let { sum ->
             SectionCard("On the water", icon = Icons.Outlined.Phishing) {
                 Text(sum, fontSize = 15.sp, color = Tw.ink)
                 Text("Full regulations ›", color = Tw.lakeEdge, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp).clickable { onTab("regulations") })

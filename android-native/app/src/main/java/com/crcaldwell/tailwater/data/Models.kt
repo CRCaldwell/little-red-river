@@ -69,10 +69,13 @@ data class Current(
     @SerialName("spill_cfs") val spillCfs: Double? = null,
     @SerialName("release_cfs") val releaseCfs: Double? = null,
     @SerialName("release_source") val releaseSource: String? = null,
-    @SerialName("lake_ft") val lakeFt: Double? = null,
+    // The last levels the feed knew and when each was measured. Screens never show these: they ask DamFeed.levels(), which
+    // looks at the clock.
+    @SerialName("lake_ft") val lastLake: Double? = null,
     @SerialName("lake_at") val lakeAt: String? = null,
-    @SerialName("tailwater_ft") val tailwaterFt: Double? = null,
-    @SerialName("lake_vs_top_conservation_ft") val lakeVsTopConservationFt: Double? = null,
+    @SerialName("tailwater_ft") val lastTailwater: Double? = null,
+    @SerialName("tailwater_at") val tailwaterAt: String? = null,
+    @SerialName("lake_vs_top_conservation_ft") val lastLakeVsFull: Double? = null,
 )
 
 @Serializable

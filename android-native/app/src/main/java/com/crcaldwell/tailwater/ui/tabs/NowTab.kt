@@ -60,6 +60,7 @@ import com.crcaldwell.tailwater.data.dayLabel
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.hours
 import com.crcaldwell.tailwater.data.localDate
+import com.crcaldwell.tailwater.data.outlookDays
 import com.crcaldwell.tailwater.data.outlookLine
 import com.crcaldwell.tailwater.data.pct
 import com.crcaldwell.tailwater.ui.StatGrid
@@ -86,8 +87,10 @@ fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
             LegendRow(listOf(Tw.gen to "SWPA schedule", Tw.gen.copy(alpha = 0.5f) to "Likely (our forecast)", Color.White to "Now", null to "Bar height = units running"))
         }
         SectionCard("Last 48 hours", "Generation, MWh per hour", icon = Icons.Outlined.Timeline) { Last48(f) }
-        if (f.forecast.isNotEmpty()) SectionCard("Next few days", icon = Icons.Outlined.WbSunny) {
-            f.forecast.take(4).forEachIndexed { i, d ->
+        val days = f.outlookDays().take(4)
+        if (days.isNotEmpty()) SectionCard("Next few days", icon = Icons.Outlined.WbSunny) {
+            ForecastNote(f.generatedAt)
+            days.forEachIndexed { i, d ->
                 if (i > 0) HorizontalDivider(color = Tw.line)
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(dayLabel(d.localDate()), fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.widthIn(min = 84.dp))

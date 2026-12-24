@@ -22,8 +22,9 @@ object Clock {
 }
 
 /** Our forecast's chance of generation for a day: [p] = its daily figure, [top] = the highest of its hourly figures. They
- *  come from separate models and are never mixed: the hourly one is always named as such. */
-data class Odds(val p: Double?, val top: Double?, val part: Boolean)
+ *  come from separate models and are never mixed: the hourly one is always named as such. [from] = when a forecast more
+ *  than 3 hours old was made. */
+data class Odds(val p: Double?, val top: Double?, val part: Boolean, val from: String = "")
 
 /** A day without a complete, verified schedule: [why] in words, and what our forecast says. */
 data class OpenDay(val date: LocalDate, val why: String, val odds: Odds?)
@@ -33,12 +34,12 @@ data class OpenDay(val date: LocalDate, val why: String, val odds: Odds?)
  *  such a day); [low] = the first day with only low output scheduled. */
 data class NextGen(
     val date: LocalDate? = null, val start: Int = 0, val end: Int = 0, val scheduled: Boolean = false, val old: Boolean = false,
-    val units: Int? = null, val p: Double? = null, val low: LocalDate? = null,
+    val units: Int? = null, val p: Double? = null, val from: String = "", val low: LocalDate? = null,
     val noData: List<LocalDate> = emptyList(), val partial: List<LocalDate> = emptyList(), val open: List<OpenDay> = emptyList(),
 )
 
 fun DamFeed.scheduleFor(date: LocalDate): ScheduleDay? = schedule.firstOrNull { it.date == date.toString() }
-fun DamFeed.forecastFor(date: LocalDate): ForecastDay? = forecast.firstOrNull { it.date == date.toString() }
+fun DamFeed.forecastFor(date: LocalDate): ForecastDay? = outlook().firstOrNull { it.date == date.toString() }
 
 /** Next stretch of generation: SWPA's schedule when posted, otherwise our forecast (web: nextGeneration). */
 fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
@@ -61,7 +62,7 @@ fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
             while (e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled) e++
             val run = cells.subList(s, e + 1)
             return NextGen(date, s, e, run[0].scheduled, run[0].old, units = run.maxOf { it.units ?: 0 }.takeIf { it > 0 },
-                p = if (run[0].scheduled) null else run.mapNotNull { it.p }.maxOrNull(), noData = noData, partial = partial, open = open)
+                p = if (run[0].scheduled) null else run.mapNotNull { it.p }.maxOrNull(), from = forecastAge(generatedAt).from, noData = noData, partial = partial, open = open)
         }
         if (ahead.any { !it.scheduled || it.old }) open += OpenDay(date, scheduleGap(ahead), dayOdds(date, first))
     }
@@ -76,7 +77,7 @@ private fun DamFeed.dayOdds(date: LocalDate, first: Int): Odds? {
     val fc = forecastFor(date)
     val ps = fc?.hourlyP.orEmpty().drop(first).filterNotNull()
     val day = if (date == Clock.today()) null else fc?.pGenerate
-    return if (day == null && ps.isEmpty()) null else Odds(day, ps.maxOrNull(), ps.isNotEmpty() && ps.size < 24 - first)
+    return if (day == null && ps.isEmpty()) null else Odds(day, ps.maxOrNull(), ps.isNotEmpty() && ps.size < 24 - first, forecastAge(generatedAt).from)
 }
 
 private fun odds100(p: Double) = if (p > 0 && p < 0.005) "under 1%" else pct(p)
@@ -88,7 +89,7 @@ private fun oddsText(o: Odds?): String {
     if (o == null) return "forecast unavailable"
     val high = o.p?.let { topHour(it, o.top) }.orEmpty()
     return (if (o.p == null) "highest hourly forecast probability ${odds100(o.top!!)}" else "forecast generation probability ${odds100(o.p)}${if (high.isEmpty()) "" else " ($high)"}") +
-        if (o.part) " (hourly forecast incomplete)" else ""
+        (if (o.part) " (hourly forecast incomplete)" else "") + if (o.from.isEmpty()) "" else " (delayed forecast from ${o.from})"
 }
 
 /** "Tomorrow: schedule unavailable; forecast generation probability 20%", or empty when that day has a complete, verified schedule. */
@@ -147,7 +148,7 @@ fun windowSummary(w: NextGen): String {
         val p = top.odds?.p ?: 0.0
         return (if (gap.date == today) "" else "${none(last)} ${if (last == today) "today" else "through ${mid(last)}"}. ") +
             "${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}" +
-            (if (top != gap && p >= 0.2) ". Highest day: ${pct(p)} ${mid(top.date)}" else "") +
+            (if (top != gap && p >= 0.2) ". Highest day: ${pct(p)} ${mid(top.date)}" + (if (gap.odds == null && top.odds!!.from.isNotEmpty()) " (delayed forecast from ${top.odds.from})" else "") else "") +
             if (w.low != null && w.low >= gap.date) ". Low output scheduled ${mid(w.low)}" else ""
     }
     val running = w.scheduled && w.date == today && w.start <= Clock.hour()
@@ -157,8 +158,11 @@ fun windowSummary(w: NextGen): String {
         val unsure = w.open.map { it.date } - w.noData.toSet() - w.partial.toSet()
         return base + (w.units?.let { " · ${units(it)}" } ?: "") + (if (w.old) " · schedule not verified" else if (unsure.isNotEmpty()) " · no confirmed schedule for ${days(unsure)}" else "") + gap
     }
-    return base + (w.units?.let { " · likely ${units(it)}" } ?: w.p?.let { " (${pct(it)})" } ?: "") + " · no confirmed schedule" + gap
+    return base + (w.units?.let { " · likely ${units(it)}" } ?: w.p?.let { " (${pct(it)})" } ?: "") + " · no confirmed schedule" + (if (w.from.isEmpty()) "" else " · delayed forecast from ${w.from}") + gap
 }
+
+/** Stands beside flow and generation in every state (R1 W-02). */
+const val SAFETY = "Generation and river levels can change without notice. This app does not establish that it is safe to enter the river."
 
 const val UNKNOWN_NOTE = "Current water conditions cannot be verified."
 
@@ -167,6 +171,52 @@ fun clock(t: Instant): String {
     val d = t.atZone(CENTRAL)
     val at = if (d.minute != 0 || d.hour % 12 != 0) d.format(DateTimeFormatter.ofPattern("h:mm a", Locale.US)) else if (d.hour == 0) "midnight" else "noon"
     return if (d.toLocalDate() == Clock.today()) at else "${d.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))}, $at"
+}
+
+/** When a USGS gauge reading was measured, and whether it is too old to stand for the water now. */
+data class GaugeSeen(val late: Boolean, val text: String)
+fun gaugeSeen(epochSeconds: Long): GaugeSeen {
+    val t = Instant.ofEpochSecond(epochSeconds)
+    return FeedCheck.gaugeLate(t).let { GaugeSeen(it, "${if (it) "Data delayed · measured" else "Measured"} ${clock(t)}") }
+}
+
+/** The lake and tailwater level as far as they may be shown now. [lakeNote] says when a late lake level was measured. */
+data class Levels(val lake: Double?, val vsFull: Double?, val lakeNote: String, val tailwater: Double?)
+
+/** Each level's age is measured against the clock, on its own, whatever the age of the generation reading beside it. A tailwater
+ *  level more than 3 hours old, or one that nothing dates, is unknown. The lake moves slowly: after 3 hours it is only shown with
+ *  its time, and after a day it is unknown too. Same rule as `levels` in check.js. */
+fun DamFeed.levels(): Levels {
+    fun at(s: String?, hours: Long) = FeedCheck.time(s)?.takeIf { t -> (Clock.now().toEpochMilli() - t.toEpochMilli()) in -5 * 60_000L..hours * 3_600_000L }
+    val c = current
+    val lakeAt = at(c?.lakeAt, 24)?.takeIf { c?.lastLake != null }
+    return Levels(
+        lake = c?.lastLake.takeIf { lakeAt != null }, vsFull = c?.lastLakeVsFull.takeIf { lakeAt != null },
+        lakeNote = if (lakeAt != null && FeedCheck.gaugeLate(lakeAt)) gaugeSeen(lakeAt.epochSecond).text else "",
+        tailwater = c?.lastTailwater.takeIf { at(c?.tailwaterAt, FeedCheck.LATE_MIN / 60) != null },
+    )
+}
+
+/** How old a forecast is, by when its file was made. After 3 hours it is [late] and says so; after a day, or when nothing says how
+ *  old it is, it is [gone]: not shown any more. */
+data class ForecastAge(val gone: Boolean, val from: String) {
+    val text get() = if (from.isEmpty()) "" else "Data delayed · forecast from $from"
+    val late get() = gone || from.isNotEmpty()
+}
+fun forecastAge(made: String?): ForecastAge {
+    val t = FeedCheck.time(made) ?: return ForecastAge(true, "")
+    val gone = t.plusSeconds(86_400) < Clock.now()
+    return ForecastAge(gone, if (!gone && FeedCheck.gaugeLate(t)) clock(t) else "")
+}
+
+/** Our generation forecast, as long as it may still be used. */
+fun DamFeed.outlook(): List<ForecastDay> = if (forecastAge(generatedAt).gone) emptyList() else forecast
+/** Its days that are not over. */
+fun DamFeed.outlookDays(): List<ForecastDay> = outlook().filter { it.date >= Clock.today().toString() }
+
+/** The hours or days of a forecast that aren't over yet. A saved forecast can be old. The next entry's start is one's end; the last lasts [hours]. */
+fun List<Period>.ahead(hours: Long): List<Period> = filterIndexed { i, p ->
+    (FeedCheck.time(getOrNull(i + 1)?.startTime) ?: FeedCheck.time(p.startTime)?.plusSeconds(hours * 3600))?.let { it > Clock.now() } == true
 }
 
 /** When the readings were measured. This is never the time the feed was published. Empty when there is no reading. */
@@ -233,6 +283,10 @@ fun DamFeed.stripNotes(): List<String> {
             val ahead = if (name == "today") c.drop(Clock.hour()) else c
             odds[name]?.takeIf { d != said && ahead.any { it.chance || it.unknown } }?.let { add("$it.") }
         }
+        // Bars that come from an old forecast say so, unless the "Next" line or a note above already does.
+        val told = (this + windowSummary(w)).any { "delayed forecast" in it }
+        val old = forecastAge(generatedAt).text
+        if (!told && old.isNotEmpty() && cells.drop(Clock.hour()).any { !it.scheduled && !it.unknown }) add(old)
         oldScheduleNote().takeIf { it.isNotEmpty() }?.let { add(it) }
     }
 }
@@ -338,7 +392,9 @@ fun ago(iso: String?): String {
 }
 
 fun DamFeed.usace(): List<UsaceDay> = runCatching { FeedRepository.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(UsaceDay.serializer()), usaceReleaseForecast!!) }.getOrDefault(emptyList())
+    .filter { !forecastAge(generatedAt).gone && it.date >= Clock.today().toString() }
 fun DamFeed.rain(): List<RainDay> = runCatching { FeedRepository.json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(RainDay.serializer()), rainForecast!!) }.getOrDefault(emptyList())
+    .filter { !forecastAge(generatedAt).gone && it.date >= Clock.today().toString() }
 fun DamFeed.meta(): ForecastMeta = runCatching { FeedRepository.json.decodeFromJsonElement(ForecastMeta.serializer(), forecastMeta!!) }.getOrDefault(ForecastMeta())
 
 fun timeLabel(iso: String?): String {

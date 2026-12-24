@@ -125,6 +125,7 @@ import com.crcaldwell.tailwater.data.RiverChart
 import com.crcaldwell.tailwater.data.a
 import com.crcaldwell.tailwater.data.arr
 import com.crcaldwell.tailwater.data.currentForPin
+import com.crcaldwell.tailwater.data.levels
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.o
@@ -232,12 +233,14 @@ fun MapTab(id: String, regs: JsonObject? = null, feed: DamFeed? = null) {
     val repo = LocalRepo.current
     var looked by remember(id) { mutableStateOf(false) }
     // A file that says it is for another river would show that river's rules, so it counts as no map.
-    val m by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("maps/$id.json", 24 * 3600_000L)?.takeIf { it.s("id") == id }; looked = true }
-    val local by produceState<JsonObject?>(null, id) { value = repo?.jsonFile("local/$id.json") }
+    val m by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<JsonObject>?>(null, id) { value = repo?.jsonFile("maps/$id.json", 24 * 3600_000L)?.takeIf { it.value.s("id") == id }; looked = true }
+    val local by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<JsonObject>?>(null, id) { value = repo?.jsonFile("local/$id.json") }
     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Map", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Tw.ink)
-        val map = m
+        val read = m
+        val map = read?.value
         if (map == null) { if (repo != null && !looked) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally)) else Text("Map unavailable right now.", color = Tw.mut); return@Column }
+        if (read.offline || local?.offline == true) com.crcaldwell.tailwater.ui.OfflineBanner()
         // The setting around the river (true width, creeks, roads, towns) ships with the app, so it works offline.
         val ctx = LocalContext.current
         val scene by produceState<RiverChart.Scene?>(null, map) {
@@ -246,7 +249,7 @@ fun MapTab(id: String, regs: JsonObject? = null, feed: DamFeed? = null) {
                 runCatching { RiverChart.scene(map, g?.takeIf { it.s("id") == id }) }.getOrNull()
             }
         }
-        scene?.let { RiverMapView(map, id, it, local, regs, feed) } ?: CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+        scene?.let { RiverMapView(map, id, it, local?.value, regs, feed) } ?: CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
@@ -340,7 +343,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         val l = locate(river, lon, lat)
         val current = newest?.currentForPin()
         pins = pins + Pin("My spot", "", Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Instant.now().toString(),
-            l?.takeIf { it.second < 1609 }?.let { Math.round(it.first * 100) / 100.0 }, current?.releaseCfs, current?.unitsEquiv, current?.lakeFt)
+            l?.takeIf { it.second < 1609 }?.let { Math.round(it.first * 100) / 100.0 }, current?.releaseCfs, current?.unitsEquiv, newest?.levels()?.takeIf { it.lakeNote.isEmpty() }?.lake)
         savePins(ctx, id, pins); placing = false; selected = RiverChart.Selected(); openPin = pins.size - 1; newPin = true
     }
     fun savePinAt(x: Double, y: Double) { val v = view ?: return; val (lon, lat) = scene.lonLat(RiverChart.P((x - W / 2) / v.s + v.x, (y - H / 2) / v.s + v.y)); addPin(lon, lat) }

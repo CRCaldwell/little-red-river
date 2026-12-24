@@ -143,7 +143,8 @@ class RiverMapScreens {
         val v = RiverChart.fit(line, w, h)
         return Offset((((p.x - v.x) * v.s + w / 2) * d).toFloat(), (((p.y - v.y) * v.s + h / 2) * d).toFloat())
     }
-    private fun tap(at: Offset) { map.performTouchInput { click(at) }; settle() }
+    /** As a person would: scroll until the map is on the screen, then touch it. */
+    private fun tap(at: Offset) { map.performScrollTo(); settle(); map.performTouchInput { click(at) }; settle() }
 
     private fun card() = compose.onAllNodesWithContentDescription("Close").fetchSemanticsNodes().isNotEmpty()
 
@@ -177,7 +178,7 @@ class RiverMapScreens {
     }
     @Test fun aLongPressSavesTheSpotUnderTheFinger() {
         open(); val s = chart("bull_shoals"); val want = s.places.first { it.name == "Buffalo City Access" }.at!!
-        map.performTouchInput { longClick(drawn(s, want, s.river), 900) }; settle()
+        map.performScrollTo(); settle(); map.performTouchInput { longClick(drawn(s, want, s.river), 900) }; settle()
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val pin = com.crcaldwell.tailwater.ui.tabs.loadPins(ctx, "bull_shoals").last(); val got = s.w(pin.lon, pin.lat)
         assert(kotlin.math.hypot(got.x - want.x, got.y - want.y) < 400) { "saved ${kotlin.math.hypot(got.x - want.x, got.y - want.y)} m from the finger" }
