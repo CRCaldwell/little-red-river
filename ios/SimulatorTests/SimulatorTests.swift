@@ -147,7 +147,14 @@ final class SimulatorTests: XCTestCase {
         let end = Date().addingTimeInterval(seconds)
         func missing(_ t: String) -> [String] { has.filter { h in !h.split(separator: "|").contains { t.localizedCaseInsensitiveContains($0) } } }
         var text = words(r)
+        #if os(watchOS)
+        // The Watch is read in several glances, and the screen may change between two of them. Then only a second reading counts.
+        var waited = false
+        while !missing(text).isEmpty && Date() < end { sleep(1); text = words(r); waited = true }
+        if waited { text = words(r) }
+        #else
         while !missing(text).isEmpty && Date() < end { sleep(1); text = words(r) }
+        #endif
         picture(shot)
         XCTAssertEqual(missing(text), [], "not on the screen: \(text)", line: line)
         // W-02: the safety warning is on every screen, whatever the reading says. It is the only place that may say "safe".
