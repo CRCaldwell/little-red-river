@@ -86,7 +86,7 @@ class RiverMapScreens {
     }
     @Test fun longPressSavesASpotAndFullScreenWorks() {
         open(); map.performTouchInput { longClick(Offset(centerX * .6f, height * .3f), 900) }; settle(); shot("pin")
-        assert(has("New spot")); compose.onNodeWithText("Save").performScrollTo().performClick(); settle(); assert(!has("New spot"))
+        assert(has("Spot saved")); compose.onNodeWithText("Done").assertIsDisplayed().performClick(); settle(); assert(!has("Spot saved"))
         compose.onNodeWithContentDescription("Fill the screen").performClick(); settle(); compose.onNodeWithContentDescription("Leave full screen").performClick(); settle()
         compose.onNodeWithContentDescription("Fill the screen").assertExists()
     }
@@ -182,5 +182,31 @@ class RiverMapScreens {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val pin = com.crcaldwell.tailwater.ui.tabs.loadPins(ctx, "bull_shoals").last(); val got = s.w(pin.lon, pin.lat)
         assert(kotlin.math.hypot(got.x - want.x, got.y - want.y) < 400) { "saved ${kotlin.math.hypot(got.x - want.x, got.y - want.y)} m from the finger" }
+    }
+
+    // ---------- saving a spot with a finger that is never quite still ----------
+    private fun saved() = com.crcaldwell.tailwater.ui.tabs.loadPins(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "norfork")
+    private fun finger(at: Offset, slip: Float, ms: Long) {
+        map.performScrollTo(); settle(); val d = compose.density.density
+        map.performTouchInput { down(at); advanceEventTime(30); moveBy(Offset(slip * d, 0f)); advanceEventTime(ms); up() }; settle()
+    }
+    private val land get() = map.fetchSemanticsNode().size.let { Offset(it.width * .7f, it.height * .85f) }   // nothing to open here
+
+    @Test fun theButtonThenATapThatSlipsSavesASpot() {
+        open("norfork"); compose.onNodeWithText("Save a spot").performClick(); settle(); assert(has("Now tap the map"))
+        finger(land, 13f, 60); shot("save_button"); assert(saved().size == 1); compose.onNodeWithText("Done").assertIsDisplayed()
+    }
+    @Test fun aHoldThatDriftsSavesASpot() { open("norfork"); finger(land, 8f, 900); assert(saved().size == 1) }
+    @Test fun aSlideSavesNothing() { open("norfork"); finger(land, 60f, 900); assert(saved().isEmpty()); assert(!has("Save this spot?")) }
+    @Test fun aTapOnOpenMapOffersAndTheNoteIsKeptAsTyped() {
+        open("norfork"); finger(land, 0f, 60); shot("save_offer"); assert(has("Save this spot?") && saved().isEmpty())
+        compose.onNodeWithText("Save").assertIsDisplayed().performClick(); settle(); assert(saved().size == 1 && has("Spot saved"))
+        compose.onNode(hasText("My spot") and hasSetTextAction()).performTextReplacement("Gravel bar"); compose.onAllNodes(hasSetTextAction()).onLast().performScrollTo().performTextInput("Sowbugs"); settle()
+        compose.onNodeWithContentDescription("Close").performScrollTo().performClick(); settle()
+        assert(saved().single().let { it.name == "Gravel bar" && it.note == "Sowbugs" }) { "closing the card lost ${saved()}" }
+    }
+    @Test fun theSaveButtonIsNeverUnderACard() {
+        open("norfork"); row("Otter Creek"); map.performScrollTo(); settle()
+        compose.onNodeWithText("Save a spot").assertIsDisplayed().performClick(); settle(); assert(!card()); finger(land, 0f, 60); assert(saved().size == 1)
     }
 }

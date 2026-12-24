@@ -79,7 +79,8 @@ fun DrawScope.mapSymbol(type: String, at: Offset, unit: Float) = withTransform({
     SOLID[type]?.let { drawPath(it, CREAM) }
     LINES[type]?.let { drawPath(it, CREAM, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
 }
-fun DrawScope.mapPin(at: Offset, unit: Float, color: Color) = withTransform({ translate(at.x, at.y); scale(unit, unit, Offset.Zero) }) { drawPath(PIN, color); drawPath(PIN, Color.White, style = Stroke(1.5f)) }
+/** A saved spot; `offered` = one that isn't saved yet. */
+fun DrawScope.mapPin(at: Offset, unit: Float, color: Color, offered: Boolean = false) = withTransform({ translate(at.x, at.y); scale(unit, unit, Offset.Zero) }) { drawPath(PIN, if (offered) Color.White else color); drawPath(PIN, if (offered) color else Color.White, style = Stroke(if (offered) 2.5f else 1.5f)) }
 
 /** The symbol in front of a place in lists, cards and the key: the same one the map uses. */
 @Composable
