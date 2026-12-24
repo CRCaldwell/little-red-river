@@ -51,7 +51,7 @@ export function makeFeed({ dam = 'greers_ferry', gens = [0, 0, 0, 0], release, s
   };
 }
 
-/** Loads docs/display/index.html's script. `feeds[id]` is the JSON served, or undefined for a 404, or 'hang'. */
+/** Loads docs/display/index.html's script. `feeds[id]` is the JSON served, or undefined for a 404, or 'hang'; `feeds.index` is the list of rivers. */
 export async function tv(query, feeds) {
   const html = readFileSync(new URL('display/index.html', root), 'utf8');
   const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
@@ -71,7 +71,7 @@ export async function tv(query, feeds) {
     document: { getElementById: (id) => els[id] ?? null, body: el('body') },
     fetch: async (u) => {
       const id = u.match(/data\/(\w+)\.json/)[1];
-      const f = await (id === 'index' ? undefined : feeds[id]);
+      const f = await feeds[id];
       if (f === 'hang') return new Promise(() => {});
       return { ok: f !== undefined, status: f === undefined ? 404 : 200, json: async () => { if (typeof f === 'string') return JSON.parse(f); return seal(f); } };
     },

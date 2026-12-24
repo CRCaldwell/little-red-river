@@ -22,8 +22,12 @@ def seal(doc: dict) -> dict:
 
 
 def seal_folder(out: Path):
-    """The last step before publishing, so no kind of file can be left out."""
+    """The last step before publishing, so no kind of file can be left out. One that can't be read, such as a damaged file kept from
+    an earlier run, stays as it is (readers refuse it) and never stops the others."""
     for f in sorted(out.rglob("*.json")):
         if f.name.endswith("_backtest.json"):  # read by collect.py only
             continue
-        f.write_text(json.dumps(seal(json.loads(f.read_text())), separators=(",", ":"), ensure_ascii=False))
+        try:
+            f.write_text(json.dumps(seal(json.loads(f.read_text())), separators=(",", ":"), ensure_ascii=False))
+        except (ValueError, AttributeError) as e:
+            print(f"warn: {f.relative_to(out)} can't be sealed: {e}")

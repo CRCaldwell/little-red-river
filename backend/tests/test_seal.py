@@ -22,6 +22,15 @@ def test_fishing_rules_carry_their_own_count():
     assert seal.seal({"regulations": None}) == {"regulations": None, "parts": 1}
 
 
+def test_a_damaged_file_stops_nothing(tmp_path):
+    (tmp_path / "a_history.json").write_text('{"dam": "a", "rows": [')
+    (tmp_path / "b_history.json").write_text("[]")
+    (tmp_path / "index.json").write_text("{}")
+    seal.seal_folder(tmp_path)
+    assert json.loads((tmp_path / "index.json").read_text()) == {"parts": 0}
+    assert (tmp_path / "a_history.json").read_text() == '{"dam": "a", "rows": ['
+
+
 def test_every_file_in_the_folder_is_sealed_and_otherwise_unchanged(tmp_path):
     (tmp_path / "maps").mkdir()
     files = {"index.json": {"dams": []}, "maps/norfork.json": {"id": "norfork", "x": [1.5, "Río", None]}, "norfork_backtest.json": {"a": 1}}

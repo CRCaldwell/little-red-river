@@ -124,3 +124,19 @@ test('web app: the open page and the offline copy both keep the good file', asyn
     net.body = JSON.stringify(DAMAGED['no flow figures']); assert.equal(gen.genStatus(await util.feed('greers_ferry.json', 0)), 'release');
   } finally { globalThis.fetch = real; util.clearFeedMemo(); }
 });
+
+test('the TV page keeps every river when the list of rivers arrives damaged', async () => {
+  const feeds = Object.fromEntries(['greers_ferry', 'bull_shoals', 'norfork', 'beaver'].map((id) => [id, makeFeed({ dam: id })]));
+  const dams = Object.values(feeds).map((f) => ({ id: f.dam.id, name: f.dam.name, river: f.dam.river }));
+  const list = { generated_at: feeds.norfork.generated_at, dams };
+  for (const index of [list, { ...seal(list), dams: dams.slice(1) }, { ...list, dams: dams.slice(1) }, { dams: [{}] }, {}]) {
+    const t = await tv('?dam=all', { ...feeds, index }), seen = new Set();
+    for (let i = 0; i < 4; i++) { seen.add(t.text('title') + t.text('river')); t.rotate(); await t.settle(); }
+    assert.equal(seen.size, 4, JSON.stringify(index).slice(0, 60));
+    assert.match((await tv('?dam=greers_ferry', { ...feeds, index })).all(), /Little Red River/);
+  }
+});
+
+test('rules that did not come with their file are said to be missing, with a link to AGFC', () => {
+  for (const reg of [undefined, null, {}]) assert.match(fishing.regulationsTab(reg), /could not be read completely.*agfc\.com\/regulations/);
+});

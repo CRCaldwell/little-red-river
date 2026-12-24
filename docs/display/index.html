@@ -346,7 +346,7 @@ addEventListener('keydown', e=>{
 
 tick(); setInterval(tick, 15000);
 fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=>{
-  if(ix && Array.isArray(ix.dams) && ix.dams.length) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
+  if(window.feedCheck.whole('index.json', ix)) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);
 setInterval(()=>{ if(ids.length) show(); }, 60000); // a reading keeps ageing between loads

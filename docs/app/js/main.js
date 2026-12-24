@@ -23,7 +23,9 @@ let renderSeq = 0;
 let keepCurrent = {}; // {age(), reload()} for the screen on show: readings keep ageing between loads
 
 async function loadIndex() {
-  index = await feed('index.json', 120);
+  const i = await feed('index.json', 120), check = globalThis.feedCheck;
+  // A damaged list could leave a river out without a word: the four with a feed are always there.
+  index = check.whole('index.json', i) ? i : { ...i, dams: Object.entries(check.RIVERS).map(([id, r]) => ({ id, ...r })), trout_waters: Array.isArray(i?.trout_waters) ? i.trout_waters.filter((w) => w?.id && w.name) : [] };
   return index;
 }
 

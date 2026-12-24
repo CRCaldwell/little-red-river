@@ -83,8 +83,7 @@ function picker(damIds, id, names, tab) {
 /** Regulations, as on the Apple apps: verified banner, summary, one card per section with youth ages. */
 export function regulationsTab(reg, id = '', damIds = null, names = {}) {
   let out = `<div class="tabhead"><h2 class="tabtitle">Regulations</h2>${picker(damIds, id, names, 'regulations')}</div>`;
-  if (!reg) return out + '<p class="note">Regulations for this river are loading or not published yet.</p>';
-  // Rules with a part missing are not shown at all: what is left could read as all there is.
+  // Rules with a part missing are not shown at all: what is left could read as all there is. This is only drawn once the file has arrived.
   if (!globalThis.feedCheck.rules(reg)) return out + `<p class="banner">These regulations could not be read completely, so they are not shown. Use ${link('https://www.agfc.com/regulations/', 'AGFC\'s official regulations')}.</p>`;
   const day = reg.updated ? new Date(reg.updated + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const vt = day && reg.verified_against ? `Verified ${day} against the ${reg.verified_against}` : day ? `Last verified ${day}` : reg.verified_against ? `Verified against the ${reg.verified_against}` : '';

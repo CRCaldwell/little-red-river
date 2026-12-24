@@ -103,7 +103,7 @@ export function windowSummary(w) {
     const mid = (d) => dayLabel(d).replace(/^To/, 'to'); // "today", "tomorrow" inside a sentence
     return (gap.date === today ? '' : `${none(last)} ${last === today ? 'today' : `through ${mid(last)}`}. `)
       + `${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}`
-      + (top !== gap && chance(top) >= 0.2 ? `. Highest day: ${Math.round(chance(top) * 100)}% ${mid(top.date)}` : '')
+      + (top !== gap && chance(top) >= 0.2 ? `. Highest day: ${Math.round(chance(top) * 100)}% ${mid(top.date)}${top.odds.from && !gap.odds ? ` (delayed forecast from ${top.odds.from})` : ''}` : '')
       + (w.low && w.low >= gap.date ? `. Low output scheduled ${mid(w.low)}` : '');
   }
   const now = central();
