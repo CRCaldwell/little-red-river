@@ -77,14 +77,17 @@ def archive_swpa(now: pd.Timestamp) -> dict:
             print(f"warn: swpa {day}: {e}")
             continue
         f = ARCHIVE / f"{s['date']}.json"
-        rec = json.load(open(f)) if f.exists() else {"date": s["date"], "weekday": s["weekday"], "versions": []}
+        rec = kept(f) or {"date": s["date"], "weekday": s["weekday"], "versions": []}
         if not rec["versions"] or rec["versions"][-1]["projects"] != s["projects"]:
             rec["versions"].append({"fetched_at": now.isoformat(timespec="seconds"), "projects": s["projects"]})
-            json.dump(rec, open(f, "w"), separators=(",", ":"))
+            if not f.exists() or kept(f):  # a damaged file is left for a person to repair
+                json.dump(rec, open(f, "w"), separators=(",", ":"))
         latest[s["date"]] = dict(rec, checked_at=now.isoformat(timespec="seconds"))  # not archived: it changes every run
     # also include archived dates from the last 14 days that are no longer on SWPA's site
     for f in sorted(ARCHIVE.glob("*.json"))[-21:]:
-        rec = json.load(open(f))
+        rec = kept(f)
+        if not rec:
+            continue
         missed.setdefault(rec["date"], rec)
     missed = {d: r for d, r in missed.items() if d not in latest and r["versions"]}
     today = now.tz_convert(TZ).strftime("%Y-%m-%d")
@@ -137,6 +140,19 @@ def _iso_dur(d: str) -> str:
     return f"{days * 24 + hours}h{mins}m"
 
 
+def kept(path: Path):
+    """A JSON file kept in this repository, or None when it is absent or damaged: one bad file must not stop the rest from
+    being published. The apps say so where a part is missing."""
+    try:
+        doc = json.loads(path.read_text()) if path.exists() else None
+        if doc is not None and not isinstance(doc, dict):
+            raise ValueError("not an object")
+        return doc
+    except (ValueError, OSError) as e:
+        print(f"warn: {path.name} can't be read: {e}")
+        return None
+
+
 # ---------- river reports (refreshed at most twice a day) ----------
 REPORTS = ROOT / "data" / "reports"
 
@@ -144,7 +160,7 @@ REPORTS = ROOT / "data" / "reports"
 def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None:
     REPORTS.mkdir(parents=True, exist_ok=True)
     f = REPORTS / f"{dam_id}.json"
-    old = json.load(open(f)) if f.exists() else None
+    old = kept(f)
     if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
         return old
     out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
@@ -203,7 +219,7 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
 # ---------- flies ----------
 def _shops() -> list[dict]:
     f = ROOT / "data" / "flies" / "shops.json"
-    return json.load(open(f))["shops"] if f.exists() else []
+    return (kept(f) or {}).get("shops") or []
 
 
 def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dict | None:
@@ -211,9 +227,9 @@ def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dic
     a hot fly (hidden when no report is recent), which listed flies recent reports also name, flies reports
     name that aren't on the list, and "See it" links to fly shops' own online stores."""
     f = ROOT / "data" / "flies" / f"{dam_id}.json"
-    if not f.exists():
+    d = kept(f)
+    if not d:
         return None
-    d = json.load(open(f))
     month = now.tz_convert(TZ).month
     season = next((s for s in d["seasons"] if month in s["months"]), None)
     if season is None:
@@ -267,9 +283,9 @@ def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dic
 def curated(kind: str, dam_id: str) -> dict | None:
     """data/<kind>/<dam>.json, minus the internal 'watch' list."""
     f = ROOT / "data" / kind / f"{dam_id}.json"
-    if not f.exists():
+    d = kept(f)
+    if not d:
         return None
-    d = json.load(open(f))
     d.pop("watch", None)
     return d
 
@@ -288,9 +304,9 @@ def archive_usace_forecast(dam: dict, fD: pd.Series, now: pd.Timestamp) -> list[
     if rows:
         USACE_ARCHIVE.mkdir(parents=True, exist_ok=True)
         f = USACE_ARCHIVE / f"{dam['id']}-{today:%Y-%m}.json"
-        arc = json.load(open(f)) if f.exists() else {}
+        arc = kept(f) if f.exists() else {}
         key = str(today.date())
-        if key not in arc:  # first issue seen each day
+        if arc is not None and key not in arc:  # first issue seen each day; a damaged file is left for a person to repair
             arc[key] = {"fetched_at": now.isoformat(timespec="minutes"), "forecast": {r["date"]: r["release_cfs"] for r in rows}}
             json.dump(arc, open(f, "w"), indent=0, sort_keys=True)
     return rows
@@ -398,8 +414,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         except Exception as e:
             print(f"warn: forecast {dam['id']}: {e}")
         bt = OUT / f"{dam['id']}_backtest.json"
-        if bt.exists() and fmeta:
-            fmeta["backtest"] = json.load(open(bt))
+        if fmeta and (tested := kept(bt)):
+            fmeta["backtest"] = tested
 
     river = river_report(dam["id"], now, agfc_page if agfc_page is not None else {})
     flies = fly_report(dam["id"], now, river)
@@ -488,11 +504,11 @@ def main():
     print("gauges:", ", ".join(gauges.publish(ROOT, OUT / "gauges")) or "none")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
-    trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
+    trout_waters = (kept(tw_path) or {}).get("waters") or []
     for w in trout_waters:
         mp = ROOT / "data" / "maps" / f"{w['id']}.json"
         publish("fishing", f"{w['id']}.json", {"water": w, "regulations": curated("regulations", w["id"]),
-                "map": json.load(open(mp)) if mp.exists() else None}, now)
+                "map": kept(mp)}, now)
     for dam in dams:
         doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))

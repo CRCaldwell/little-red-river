@@ -3,7 +3,10 @@ import json
 import sys
 from pathlib import Path
 
+import pandas as pd
+
 sys.path.insert(0, str(Path(__file__).parents[1]))
+import collect  # noqa: E402
 import seal  # noqa: E402
 
 
@@ -29,6 +32,22 @@ def test_a_damaged_file_stops_nothing(tmp_path):
     seal.seal_folder(tmp_path)
     assert json.loads((tmp_path / "index.json").read_text()) == {"parts": 0}
     assert (tmp_path / "a_history.json").read_text() == '{"dam": "a", "rows": ['
+
+
+def test_a_damaged_kept_file_is_only_left_out(tmp_path, monkeypatch):
+    """One typo in a file kept by hand must not stop every river's readings from being published."""
+    monkeypatch.setattr(collect, "ROOT", tmp_path)
+    monkeypatch.setattr(collect, "REPORTS", tmp_path / "data" / "reports")
+    now = pd.Timestamp("2026-12-22T23:00:00Z")
+    for kind in ("regulations", "flies", "reports"):
+        (tmp_path / "data" / kind).mkdir(parents=True)
+        for bad in ('{"a": [', "[]", ""):
+            (tmp_path / "data" / kind / "norfork.json").write_text(bad)
+            assert collect.kept(tmp_path / "data" / kind / "norfork.json") is None
+    assert collect.curated("regulations", "norfork") is None
+    assert collect.fly_report("norfork", now) is None
+    monkeypatch.setattr(collect, "get", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    collect.river_report("norfork", now, {})  # looked for again instead of stopping the run
 
 
 def test_every_file_in_the_folder_is_sealed_and_otherwise_unchanged(tmp_path):
