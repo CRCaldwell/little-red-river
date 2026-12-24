@@ -11,12 +11,12 @@
 :root{--bg:#0b1118;--card:#141c26;--ink:#eef3f8;--mut:#8a9bb0;--water:#4d9edb;--gen:#f58c33;--calm:#5abf80}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:2.1vh/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
-.wrap{display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:auto 1fr auto;gap:2vh;height:100vh;padding:3vh 3vw}
+.wrap{display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:auto auto minmax(0,1fr) auto;gap:1.6vh 2vh;height:100vh;padding:3vh 3vw}
 header{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between}
 h1{margin:0;font-size:5.2vh;line-height:1.05}
 .sub{color:var(--mut);font-size:2.4vh}
 .clock{font-size:5vh;font-variant-numeric:tabular-nums}
-.card{background:var(--card);border-radius:1.6vh;padding:2.4vh 2.4vw;display:flex;flex-direction:column;gap:1.4vh}
+.card{background:var(--card);border-radius:1.6vh;padding:2vh 2.4vw;display:flex;flex-direction:column;gap:1.2vh}
 .label{color:var(--mut);font-size:2vh}
 .status{font-size:7vh;font-weight:800;line-height:1}
 /* No status is green: a measured zero is not an all-clear. */
@@ -28,7 +28,7 @@ h1{margin:0;font-size:5.2vh;line-height:1.05}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6vh}
 .big{font-size:4.6vh;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .big small{font-size:2vh;color:var(--mut);font-weight:400;margin-left:.4vw}
-.bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.3vw;align-items:end;height:16vh;position:relative}
+.bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:.3vw;align-items:end;flex:0 1 16vh;min-height:5vh;position:relative}
 .bar{background:#2a3644;border-radius:.4vh .4vh 0 0;position:relative;min-height:.6vh}
 .bar.s{background:var(--gen)}
 .hour{position:relative;height:100%;display:flex;align-items:flex-end}.hour .bar{width:100%}
@@ -40,6 +40,7 @@ h1{margin:0;font-size:5.2vh;line-height:1.05}
 .windows{font-size:3vh;font-weight:600}
 .flies{list-style:none;margin:0;padding:0;display:grid;gap:.8vh;font-size:2.6vh}
 footer{grid-column:1/-1;color:var(--mut);font-size:1.6vh;display:flex;justify-content:space-between;gap:2vw}
+.safety{grid-column:1/-1;margin:0;padding:1vh 1.6vw;border-left:.6vh solid #fabd40;border-radius:1vh;background:#2b2617;color:#ffe2a0;font-size:2.3vh;font-weight:600}
 .warn{color:var(--gen)}
 .legend{display:flex;gap:2vw;color:var(--mut);font-size:1.7vh}
 .legend i{display:inline-block;width:1.6vh;height:1.6vh;border-radius:.3vh;vertical-align:middle;margin-right:.4vw}
@@ -56,6 +57,7 @@ body.awake .chg{opacity:1;pointer-events:auto}
 .opt.all{grid-column:1/-1;text-align:center}
 .pick code{color:var(--ink);font-size:2vh}
 .dots{display:inline-flex;gap:.6vw;margin-left:1vw;vertical-align:middle}.dots i{width:1.1vh;height:1.1vh;border-radius:50%;background:#2a3644}.dots i.on{background:var(--water)}
+@media (orientation:landscape) and (max-aspect-ratio:3/2){.card{gap:.7vh}}
 @media (orientation:portrait){.opts{grid-template-columns:1fr}.opt.all{grid-column:auto}}
 @media (orientation:portrait){.wrap{grid-template-columns:1fr;grid-template-rows:auto;overflow:auto}html,body{overflow:auto}}
 </style>
@@ -66,6 +68,7 @@ body.awake .chg{opacity:1;pointer-events:auto}
     <div><h1 id="title">Loading…</h1><div class="sub"><span id="river"></span><span class="dots" id="dots"></span></div></div>
     <div style="text-align:right"><div class="clock" id="clock"></div><div class="sub" id="date"></div></div>
   </header>
+  <p class="safety">Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.</p>
 
   <section class="card">
     <div class="label">Latest reading</div>
@@ -173,8 +176,8 @@ function ahead(f, now){
 }
 /** Fills in the screen from a checked feed (feedCheck.checkFeed). blank() has already named the river; the feed never renames it. */
 function render(f){
-  const { status, statusText, observed, lastRelease, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
-  const c = f.current, now = partsNow(), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
+  const { status, statusText, observed, lastRelease, levels, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
+  const c = f.current, now = partsNow(), lv = levels(f, Date.now()), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
   $('status').textContent = statusText[st];
   $('status').className = 'status ' + st;
   $('note').textContent = st === 'unknown' ? NOTE : st === 'delayed' ? 'These are the last readings received. ' + NOTE
@@ -188,9 +191,10 @@ function render(f){
     const last = lastRelease(f, Date.now()), part = v => v==null ? 'unknown' : fmt(v) + ' cfs';
     $('parts').textContent = `Total release unavailable. Turbine ${part(c.turbine_cfs)} · spillway ${part(c.spill_cfs)}` + (last ? `. Last total: ${fmt(last.cfs)} cfs${last.source==='calculated' ? ' (calculated)' : ''} at ${at(last.end)}` : '');
   }
-  $('lake').innerHTML = esc(fmt(c.lake_ft,2)) + '<small>ft</small>';
-  $('pool').innerHTML = c.lake_vs_top_conservation_ft==null?'–':esc((c.lake_vs_top_conservation_ft>0?'+':'')+fmt(c.lake_vs_top_conservation_ft,1)) + '<small>ft</small>';
-  $('tw').innerHTML = esc(fmt(c.tailwater_ft,2)) + '<small>ft</small>';
+  $('lake').innerHTML = esc(fmt(lv.lake,2)) + '<small>' + (lv.lake==null ? 'unavailable' : 'ft') + '</small>';
+  $('pool').innerHTML = lv.vs==null?'–':esc((lv.vs>0?'+':'')+fmt(lv.vs,1)) + '<small>ft</small>';
+  $('tw').innerHTML = esc(fmt(lv.tailwater,2)) + '<small>' + (lv.tailwater==null ? 'unavailable' : 'ft') + '</small>';
+  if (lv.lakeLate) $('parts').textContent += `${$('parts').textContent ? ' · ' : ''}Lake level: data delayed · measured ${at(lv.lakeAt)}`;
 
   const hrs = [...Array(24).keys()].map(h=>`<span>${h%3===0?hl(h):''}</span>`).join('');
   $('hrs').innerHTML = hrs; $('hrs2').innerHTML = hrs;
@@ -199,9 +203,10 @@ function render(f){
   const old = d => { const s = f.schedule.find(x=>x.date===d); return s && known(s.scheduled_mw) && !verified(s, Date.now()) ? ` ${OLD_SCHEDULE}. Last verified: ${s.checked==null ? 'unknown' : at(s.checked)}.` : ''; },
     today = dayHours(f, now.date), mw = today.map(x=>x.mw), posted = known(mw);
   const maxMw = Math.max(1, (f.dam.units||0) * (f.dam.unit_mw||0), ...mw.map(v=>v||0));
+  const fcAge = window.feedCheck.forecastAge(f.generated_at, Date.now()), from = fcAge.late && !fcAge.gone ? ` (delayed forecast from ${at(fcAge.made)})` : '';
   $('todayLabel').textContent = posted === 24 ? `Today: ${fmt(sum(mw))} MWh scheduled`
     : posted ? `Today: at least ${fmt(sum(mw))} MWh scheduled (some hours missing)`
-    : today.some(x=>x.p!=null) ? 'Today: schedule unavailable (bars show forecast odds)' : 'Today: schedule and forecast unavailable';
+    : today.some(x=>x.p!=null) ? 'Today: schedule unavailable (bars show forecast odds)' + from : 'Today: schedule and forecast unavailable';
   if (old(now.date)) $('todayLabel').innerHTML += `.<div class="unk">${esc(old(now.date).trim())}</div>`;
   $('bars').innerHTML = today.map((x,h)=>{
     const odds = !posted && x.p != null, na = x.mw == null && !odds, a = act[h];
@@ -211,12 +216,12 @@ function render(f){
     return `<div class="hour"><div class="bar${x.mw>0?' s':''}${na?' na':''}${h===now.hour?' now':''}" style="height:${ht}%${odds?`;background:${risk(x.p)}`:''}"></div>${ah}</div>`;
   }).join('');
 
-  const date = addDay(now.date,1), tmr = dayHours(f, date), fc = f.forecast.find(x=>x.date===date);
+  const date = addDay(now.date,1), tmr = dayHours(f, date), fc = window.feedCheck.outlook(f, Date.now()).find(x=>x.date===date);
   const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.mw>0?h:-1).filter(h=>h>=0);
   // The day's own figure and the highest hour are different things, so the hourly one is always named (see gen.js).
   const ps = fc ? fc.hourly_p.filter(p=>p!=null) : [], pr = fc ? fc.p_generate : null, top = ps.length ? Math.max(...ps) : null, pc = p => p>0 && p<.005 ? 'under 1%' : `${Math.round(p*100)}%`;
-  const odds = pr != null ? `forecast generation probability ${pc(pr)}` + (top!=null && Math.round(top*100) > Math.round(pr*100) ? ` (highest hour ${pc(top)})` : '')
-    : top != null ? `highest hourly forecast probability ${pc(top)}` : 'forecast unavailable';
+  const odds = (pr != null ? `forecast generation probability ${pc(pr)}` + (top!=null && Math.round(top*100) > Math.round(pr*100) ? ` (highest hour ${pc(top)})` : '')
+    : top != null ? `highest hourly forecast probability ${pc(top)}` : 'forecast unavailable') + (fc ? from : '');
   $('tomorrow').textContent = runs.length ? `Scheduled: ${runs.map(h=>hl(h)).join(', ')}${got<24?' (some hours missing)':''}`
     : got === 24 && !old(date) ? 'No generation scheduled'
     : got === 24 ? `Schedule not verified; ${odds}`
@@ -226,15 +231,18 @@ function render(f){
   if (fc && known(fc.hourly_p)){
     $('strip').className = 'strip';
     $('strip').innerHTML = fc.hourly_p.map(p=>p==null ? '<div class="na" title="No forecast"></div>' : `<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
-    const calm = calmHours(f, date), rain = f.rain_forecast.find(x=>x.date===date);
+    const calm = calmHours(f, date), rain = fcAge.late ? null : f.rain_forecast.find(x=>x.date===date);
+    // The coloured strip is the forecast, also on a day whose words above come from the schedule alone.
+    if (from && !$('tomorrow').textContent.includes(from)) $('calm').innerHTML += `<div class="unk">Data delayed · forecast from ${at(fcAge.made)}</div>`;
     $('calm').innerHTML += esc((calm ? `No generation scheduled ${hl(calm[0])}–${hl(calm[1]+1)}. ` : known(fc.hourly_p) < 24 ? 'Hourly forecast incomplete. ' : '')
       + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : ''));
   }
   if (Array.isArray(f.flies) && f.flies.length){
     $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');
   }
-  const age = (Date.now() - Date.parse(f.generated_at))/60000;
-  $('updated').innerHTML = isNaN(age) ? '' : `Feed updated ${esc(new Date(f.generated_at).toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'}))}` + (age>90?' <span class="warn">(feed is late)</span>':'');
+  // A feed from another day says which day.
+  const made = fcAge.made, cen = (t, o) => new Date(t).toLocaleString('en-US', {timeZone:TZ, ...o}), dayOf = t => cen(t, {month:'short', day:'numeric'});
+  $('updated').innerHTML = made === null ? '<span class="warn">Feed time unknown</span>' : `Feed updated ${esc((dayOf(made)===dayOf(Date.now()) ? '' : dayOf(made)+', ') + cen(made, {hour:'numeric',minute:'2-digit'}))}` + (Date.now()-made>90*60000?' <span class="warn">(feed is late)</span>':'');
 }
 
 const known = id => DAMS.some(d=>d.id===id);
@@ -260,9 +268,16 @@ function get(id){
     const t = setTimeout(()=>no(new Error('timeout')), 20000);
     fetch(`../data/${encodeURIComponent(id)}.json?t=${Date.now()}`)
       .then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
-      .then(f => { const ok = window.feedCheck.checkFeed(f, DAMS.find(d=>d.id===id)); if(!ok) throw new Error('wrong river'); return ok; })
-      .then(ok, no).then(()=>clearTimeout(t));
+      .then(f => keep(id, f)).then(ok, no).then(()=>clearTimeout(t));
   });
+}
+// A damaged or older file never replaces a good one (good[id]); with no good one yet, what the newest one still holds is shown. Requests can
+// overlap, so the comparison and the replacement happen here in one step, with whatever is held by then.
+const good = {};
+function keep(id, f){
+  const { checkFeed, whole, notOlder } = window.feedCheck, next = checkFeed(f, DAMS.find(d=>d.id===id)), sound = whole(id + '.json', f);
+  if(!next || (good[id] && !sound) || (docs[id] && !notOlder(f, docs[id], Date.now()))) throw new Error('not usable');
+  docs[id] = next; good[id] = sound;
 }
 
 // The data check lives in the web app's folder. If it didn't load, ask again; without it every river stays "unknown".
@@ -278,7 +293,7 @@ function loadCheck(){
 async function load(){
   if(!window.feedCheck) await loadCheck();
   await Promise.all(ids.map(async id=>{
-    try{ docs[id] = await get(id); failed[id] = false; }catch(e){ failed[id] = true; }
+    try{ await get(id); failed[id] = false; }catch(e){ failed[id] = true; }
     if(ids[shown % ids.length] === id) show();
   }));
 }
@@ -290,7 +305,7 @@ function start(c){
   try{ localStorage.setItem(KEY, c); }catch(e){}
   const u = new URL(location.href); u.searchParams.set('dam', c); history.replaceState(null, '', u);
   $('pick').classList.remove('show');
-  shown = 0; docs = {}; failed = {};
+  shown = 0; failed = {}; // readings already held stay: they show their own age
   clearInterval(rotTimer);
   if(ids.length>1) rotTimer = setInterval(()=>{ shown++; show(); }, every);
   show(); load();
@@ -331,7 +346,7 @@ addEventListener('keydown', e=>{
 
 tick(); setInterval(tick, 15000);
 fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=>{
-  if(ix && Array.isArray(ix.dams) && ix.dams.length) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
+  if(window.feedCheck.whole('index.json', ix)) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);
 setInterval(()=>{ if(ids.length) show(); }, 60000); // a reading keeps ageing between loads

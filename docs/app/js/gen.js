@@ -32,7 +32,7 @@ export function nextGeneration(raw, threshold = 0.5) {
     if (w) {
       const run = cells.slice(w[0], w[1] + 1);
       const ps = run.map((c) => c.p).filter(num);
-      return { date, start: w[0], end: w[1], scheduled: run[0].sched, old: run[0].old, units: Math.max(...run.map((c) => c.units ?? 0)) || null,
+      return { date, start: w[0], end: w[1], scheduled: run[0].sched, old: run[0].old, from: delayedFrom(f), units: Math.max(...run.map((c) => c.units ?? 0)) || null,
                p: !run[0].sched && ps.length ? Math.max(...ps) : null, noData, partial, open };
     }
     if (ahead.some((c) => !c.sched || c.old)) open.push({ date, why: scheduleGap(ahead), odds: dayOdds(f, date, first) });
@@ -45,19 +45,21 @@ const scheduleGap = (cells) => (cells.every((c) => !c.sched) ? 'schedule unavail
  *  come from separate models and are never mixed: the hourly one is always named as such. Today's daily figure includes
  *  hours already gone, so today only the hours left count. */
 function dayOdds(f, date, first = 0) {
-  const fc = f.forecast.find((d) => d.date === date);
+  const fc = globalThis.feedCheck.outlook(f, Date.now()).find((d) => d.date === date);
   const ps = (fc?.hourly_p ?? []).slice(first).filter(num);
   const day = date === central().date ? null : fc?.p_generate ?? null;
   if (day === null && !ps.length) return null;
-  return { p: day, top: ps.length ? Math.max(...ps) : null, part: ps.length > 0 && ps.length < 24 - first };
+  return { p: day, top: ps.length ? Math.max(...ps) : null, part: ps.length > 0 && ps.length < 24 - first, from: delayedFrom(f) };
 }
+/** When a forecast more than 3 hours old was made ("noon"), or ''. It stands beside every figure and time taken from that forecast. */
+const delayedFrom = (f) => { const a = forecastAge(f.generated_at); return a.text ? clock(a.made) : ''; };
 const odds100 = (p) => (p > 0 && p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`);
 /** " (highest hour 83%)" when one hour is likelier than the figure for the whole day, which would otherwise hide it. */
 export const topHour = (p, top) => (top !== null && Math.round(top * 100) > Math.round(p * 100) ? `highest hour ${odds100(top)}` : '');
 function oddsText(o) {
   if (o === null) return 'forecast unavailable';
   const high = o.p === null ? '' : topHour(o.p, o.top);
-  return (o.p === null ? `highest hourly forecast probability ${odds100(o.top)}` : `forecast generation probability ${odds100(o.p)}${high && ` (${high})`}`) + (o.part ? ' (hourly forecast incomplete)' : '');
+  return (o.p === null ? `highest hourly forecast probability ${odds100(o.top)}` : `forecast generation probability ${odds100(o.p)}${high && ` (${high})`}`) + (o.part ? ' (hourly forecast incomplete)' : '') + (o.from ? ` (delayed forecast from ${o.from})` : '');
 }
 
 /** "Tomorrow: schedule unavailable; forecast generation probability 20%", or '' when that day has a complete, verified schedule. */
@@ -101,7 +103,7 @@ export function windowSummary(w) {
     const mid = (d) => dayLabel(d).replace(/^To/, 'to'); // "today", "tomorrow" inside a sentence
     return (gap.date === today ? '' : `${none(last)} ${last === today ? 'today' : `through ${mid(last)}`}. `)
       + `${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}`
-      + (top !== gap && chance(top) >= 0.2 ? `. Highest day: ${Math.round(chance(top) * 100)}% ${mid(top.date)}` : '')
+      + (top !== gap && chance(top) >= 0.2 ? `. Highest day: ${Math.round(chance(top) * 100)}% ${mid(top.date)}${top.odds.from && !gap.odds ? ` (delayed forecast from ${top.odds.from})` : ''}` : '')
       + (w.low && w.low >= gap.date ? `. Low output scheduled ${mid(w.low)}` : '');
   }
   const now = central();
@@ -113,7 +115,7 @@ export function windowSummary(w) {
     const unsure = w.open.map((d) => d.date).filter((d) => !w.noData.includes(d) && !w.partial.includes(d));
     return `${base}${u ? ' · ' + u : ''}${w.old ? ' · schedule not verified' : unsure.length ? ` · no confirmed schedule for ${days(unsure)}` : ''}${gap}`;
   }
-  return `${base}${w.units ? ` · likely ${u}` : w.p != null ? ` (${Math.round(w.p * 100)}%)` : ''} · no confirmed schedule${gap}`;
+  return `${base}${w.units ? ` · likely ${u}` : w.p != null ? ` (${Math.round(w.p * 100)}%)` : ''} · no confirmed schedule${w.from ? ` · delayed forecast from ${w.from}` : ''}${gap}`;
 }
 
 /** The shared status (see check.js). A feed that failed its checks is unknown. */
@@ -121,7 +123,7 @@ export function genStatus(raw) {
   const f = checkFeed(raw), now = central();
   return f ? globalThis.feedCheck.status(f, Date.now(), now.date, now.hour) : 'unknown';
 }
-export const { statusText } = globalThis.feedCheck;
+export const { statusText, SAFETY } = globalThis.feedCheck;
 export const UNKNOWN_NOTE = 'Current water conditions cannot be verified.';
 export const statusShort = { off: 'None observed', low: 'Low output', soon: 'Later today', on: 'Generating', unknown: 'Unknown or delayed' };
 export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };
@@ -139,6 +141,27 @@ export function observedText(raw) {
   const o = globalThis.feedCheck.observed(checkFeed(raw), Date.now());
   if (!o) return '';
   return o.late ? `Data delayed · observed at ${clock(o.end)} (${spell(o.min)})` : `Observed: ${clock(o.end)} · ${o.min} min ago`;
+}
+
+/** When a USGS gauge reading (seconds) was measured, and whether it is too old to stand for the water now. */
+export function gaugeSeen(sec) {
+  const late = globalThis.feedCheck.gaugeLate(sec * 1000, Date.now());
+  return { late, text: `${late ? 'Data delayed · measured' : 'Measured'} ${clock(sec * 1000)}` };
+}
+
+/** How old a forecast is, in words: '' while it is fresh, and when it is `gone` and not shown any more (check.js `forecastAge`). */
+export function forecastAge(made) {
+  const a = globalThis.feedCheck.forecastAge(made, Date.now());
+  return { gone: a.gone, late: a.late, made: a.made, text: a.late && !a.gone ? `Data delayed · forecast from ${clock(a.made)}` : '' };
+}
+export const forecastNote = (made) => { const t = forecastAge(made).text; return t ? `<p class="unk">${t}</p>` : ''; };
+/** The days of our generation forecast, the Corps' or the rain forecast that are not over, as long as the file they came in may still be used. */
+export const daysAhead = (f, list) => (forecastAge(f.generated_at).gone ? [] : (list || []).filter((d) => d.date >= central().date));
+
+/** The lake and tailwater level as far as they may be shown now (check.js `levels`), with `lakeNote` = when a late lake level was measured. */
+export function levels(raw) {
+  const l = globalThis.feedCheck.levels(checkFeed(raw), Date.now());
+  return { ...l, lakeNote: l.lakeLate ? gaugeSeen(l.lakeAt / 1000).text : '' };
 }
 
 /** What a reader must know beside the status, or ''. */

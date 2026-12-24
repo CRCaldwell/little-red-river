@@ -1,5 +1,5 @@
 // Map tab: the river map with pan/zoom, tappable points, your location and private saved spots (this device only).
-import { genStatus } from './gen.js';
+import { genStatus, levels } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
 import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_NIGHT, AREA_LABEL } from './map.js';
@@ -221,7 +221,8 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
 
   // ---------- the card ----------
   const ruleBox = (name) => {
-    const rs = name && (getFeed()?.regulations || regs)?.sections?.find((x) => x.name === name);
+    const reg = getFeed()?.regulations || regs;
+    const rs = name && globalThis.feedCheck.rules(reg) && reg.sections.find((x) => x.name === name);
     return rs ? `<div class="ptreg"><b>${icon('shield')} ${esc(rs.name)}</b>${rs.age ? `<p class="age">${icon('person')}${esc(rs.age)}</p>` : ''}${(rs.rules || []).map((r) => `<small>• ${esc(r)}</small>`).join('')}</div>` : '';
   };
   const areaLine = (mile) => areasAt(m, mile).map(({ a, edge, now }) => `<button class="near" data-area="${esc(a.name)}">${areaBar(a.kind)}<span><small>${edge ? 'At or near the edge of' : 'Inside'}${a.season ? (now ? ', in force today' : ', not in force today') : ''}</small>${esc(a.name)}</span></button>`).join('');
@@ -296,9 +297,10 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     // A spot remembers the water at that moment, so only a reading that is still current is saved with it.
     const feed = getFeed();
     const c = feed && !['unknown', 'delayed'].includes(genStatus(feed)) ? feed.current : {};
+    const lv = feed ? levels(feed) : {};
     const pins = store.get(pinsKey, []);
     pins.push({ name: 'My spot', note: '', lat: +lat.toFixed(5), lon: +lon.toFixed(5), at: new Date().toISOString(),
-      mile: loc && loc.meters < 1609 ? +loc.mile.toFixed(2) : null, release: c.release_cfs ?? null, units: c.units_equiv ?? null, lake: c.lake_ft ?? null });
+      mile: loc && loc.meters < 1609 ? +loc.mile.toFixed(2) : null, release: c.release_cfs ?? null, units: c.units_equiv ?? null, lake: lv.lakeLate ? null : lv.lake ?? null });
     store.set(pinsKey, pins); placing = false; setPlacing(); refresh(); showPin(pins.length - 1, true);
   }
   const condLine = (p) => [new Date(p.at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }), p.release != null && `${fmt(p.release)} cfs`, p.units != null && `${fmt(p.units, 1)} units`, p.lake != null && `lake ${fmt(p.lake, 1)} ft`].filter(Boolean).join(' · ');

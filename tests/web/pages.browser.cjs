@@ -164,7 +164,7 @@ srv.listen(0, async () => {
     })),
     leftOpen('open-map', '/app/#/r/greers_ferry/map', 375, 900, async (p) => {
       await p.waitForSelector('#mapbox svg');
-      await p.click('#zin'); await p.click('#zin');
+      await p.click('#zin'); await p.click('#zin'); await p.clock.runFor(1000); // the map draws in the next frame, and this clock stands still
       const view = () => p.evaluate(() => { const s = document.querySelector('#mapbox svg'); s.dataset.same ??= Math.random(); return s.dataset.same + s.outerHTML.length + s.getAttribute('viewBox'); });
       const before = await view();
       await p.clock.fastForward('04:00:00'); await p.waitForTimeout(300);
@@ -177,7 +177,7 @@ srv.listen(0, async () => {
       // B2-R06: a spot saved now remembers the refreshed reading, the one in the header.
       await p.click('#pinmode');
       const box = await p.locator('#mapbox').boundingBox();
-      await p.mouse.click(box.x + box.width / 3, box.y + box.height * 0.8);
+      await p.mouse.click(box.x + box.width / 3, box.y + box.height * 0.6);
       const [spot] = await p.evaluate(() => JSON.parse(localStorage.getItem('at.pins.greers_ferry')));
       assert.deepEqual([spot.release, spot.units], [3400, 1]);
       assert.match(await p.locator('#detail').innerText(), /When saved: .*3,400 cfs · 1\.0 units/);
@@ -233,6 +233,65 @@ srv.listen(0, async () => {
   ]);
   for (const i of [0, 2]) { assert.match(gaps[i], /3 hours have no metered reading \(narrow grey bars\)\. That does not mean zero\./); assert.match(gaps[i], /1 hour is missing from this schedule/); }
   assert.match(gaps[1], /6 hours are missing a generation reading \(shown grey\): .*That does not mean zero\./);
-  console.log('all', gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
+  // R1 Batch 5. W-02: the safety warning is on screen, not only in the page, for a valid zero, a stale and a missing reading.
+  const SAFETY = 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.';
+  const states = { zero: fresh, stale: { ...fresh, greers_ferry: (d) => cur(d, { hour_start: iso(6), gen_mwh: 0, units_equiv: 0, turbine_cfs: 20, spill_cfs: 0, release_cfs: 20 }) }, missing: { ...fresh, greers_ferry: () => null } };
+  const says = { zero: /No generation observed/, stale: /Data delayed/, missing: /unknown|cannot be verified/ };
+  const views = [['landing', '/', 1200, 1000], ['landing-phone', '/', 375, 800], ['home', '/app/', 375, 900], ['home-wide', '/app/', 1200, 900], ['now', '/app/#/r/greers_ferry/now', 375, 900], ['schedule', '/app/#/r/greers_ferry/schedule', 375, 900], ['schedule-wide', '/app/#/r/greers_ferry/schedule', 1200, 900],
+    ['generation', '/app/#/r/greers_ferry/generation', 375, 900], ['lake', '/app/#/r/greers_ferry/lake', 375, 900], ['tv', '/display/?dam=greers_ferry', 1280, 720], ['tv-tall', '/display/?dam=greers_ferry', 720, 1280]];
+  let b5 = 0;
+  for (const [state, feeds] of Object.entries(states)) for (const [name, url, w, h] of views) {
+    const t = await open(`b5-${state}-${name}`, url, w, h, feeds, async (p) => {
+      const line = p.locator('.safety');
+      assert.equal(await line.innerText(), SAFETY, name);
+      if (name.startsWith('landing')) await p.locator('#live').scrollIntoViewIfNeeded();
+      if (name.startsWith('landing')) await p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop));
+      const box = await line.boundingBox();
+      assert.ok(box.y >= 0 && box.y + box.height <= h, `${state} ${name}: the warning is off screen`);
+      if (name === 'tv') assert.ok(await p.evaluate(() => [...document.querySelectorAll('.card,footer')].every((c) => c.scrollHeight <= c.clientHeight + 1 && c.getBoundingClientRect().bottom <= innerHeight)), state + ' TV: something is cut off');
+    });
+    assert.match(t, says[state], `${state} ${name}`); b5++;
+  }
+  // W-01: the website left open takes a new reading at the ten-minute mark, keeps it when the next update fails, and later calls it delayed.
+  await open('b5-w01', '/', 1200, 1000, fresh, async (p) => {
+    const card = () => p.evaluate(() => document.querySelector('.river').innerText), head = () => p.evaluate(() => document.querySelector('#liveAge').textContent);
+    assert.match(await card(), /No generation observed/);
+    const next = cur({ ...greers, generated_at: new Date(now.getTime() + 8 * 60e3).toISOString() }, { hour_start: iso(1), gen_mwh: 48, units_equiv: 1, turbine_cfs: 3400, spill_cfs: 0, release_cfs: 3400 });
+    await p.route(/\/data\/greers_ferry\.json/, (r) => r.fulfill({ json: next }));
+    await p.clock.fastForward('10:01'); await p.waitForTimeout(400);
+    assert.match(await card(), /Generating · 1\.0 units/); assert.doesNotMatch(await head(), /failed/);
+    await p.route(/\/data\//, (r) => r.abort());
+    await p.clock.fastForward('10:01'); await p.waitForTimeout(400);
+    assert.match(await card(), /Generating · 1\.0 units/); assert.match(await head(), /Latest update failed/);
+    await p.clock.fastForward('04:00:00'); await p.waitForTimeout(400);
+    assert.match(await card(), /Data delayed · observed at/); assert.doesNotMatch(await card(), /Generating/);
+    await p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop));
+  });
+  // Levels are judged by the clock, each on its own: a current generation reading beside a lake level from 8 hours ago and a tailwater
+  // level from 6 hours ago (Little Red), and beside levels from two days ago (White River).
+  const lost = (d, col, h) => { d.hourly.rows.filter((r) => now - Date.parse(r[0]) < h * 3600e3).forEach((r) => { r[col] = null; }); d.current.lake_at = null; delete d.current.tailwater_at; return cur(d, { hour_start: iso(2) }); };
+  const levels = { greers_ferry: (d) => lost(lost(d, 5, 8), 6, 6), bull_shoals: (d) => lost(lost(d, 5, 48), 6, 48) };
+  const lv = await Promise.all([
+    open('levels-home', '/app/', 375, 1100, levels),
+    open('levels-now', '/app/#/r/greers_ferry/now', 375, 900, levels),
+    open('levels-landing', '/', 375, 1100, levels, (p) => p.evaluate(() => scrollTo(0, document.querySelector('#live').offsetTop))),
+    open('levels-tv', '/display/?dam=greers_ferry', 1280, 720, levels, async (p) => assert.ok(await p.evaluate(() => [...document.querySelectorAll('.card,footer')].every((c) => c.scrollHeight <= c.clientHeight + 1 && c.getBoundingClientRect().bottom <= innerHeight)), 'levels TV: something is cut off')),
+    open('levels-gone-now', '/app/#/r/bull_shoals/now', 375, 900, levels),
+    open('levels-weather', '/app/#/r/greers_ferry/weather', 375, 900),
+  ]);
+  // A page left open: 4 hours later the forecasts, the weather and the water temperatures say how old they are, without any tap.
+  const leaveOpen = (h) => async (p) => {
+    await p.route(/\/data\//, (r) => r.abort());
+    await p.evaluate(() => scrollTo(0, 300));
+    await p.clock.setSystemTime(new Date(+now + h * 3600e3)); // only the clock; the next minute's check does the rest
+    await p.clock.runFor(61e3); await p.waitForTimeout(500);
+    if (/weather/.test(p.url())) assert.ok(await p.evaluate(() => scrollY) > 200, 'only the old parts are put in again, so the page does not go back to its top');
+  };
+  const open4 = await Promise.all([['now', /\(delayed forecast from[\s\S]*Data delayed · forecast from/], ['generation', /Data delayed · forecast from/], ['weather', /Last observation[\s\S]*Data delayed · forecast from/]].map(async ([t, want]) => {
+    const x = await open('open-4h-' + t, `/app/#/r/greers_ferry/${t}`, 375, 900, null, leaveOpen(4)); assert.match(x, want, t); return x; }));
+  assert.equal(open4.length, 3);
+  for (const t of lv.slice(0, 4)) assert.match(t, /data delayed · measured/i);
+  assert.match(lv[1], /Tailwater[\s\S]{0,20}No recent reading/i); assert.equal(lv[4].match(/No recent reading/g).length, 2);
+  console.log('all', lv.length + open4.length + b5 + 1 + gaps.length + 2 + s3.length + out.length + bad.length + 4 + rr.length + m.length + aged.length, 'pages, 4 tabs and 2 river switches passed');
   await b.close(); srv.close();
 });
