@@ -67,7 +67,7 @@ fun statusIcon(st: GenStatus): ImageVector = when (st) {
     GenStatus.ON -> Icons.Filled.Bolt
     GenStatus.LOW -> Icons.Filled.Bolt
     GenStatus.RELEASE -> Icons.Filled.Waves
-    GenStatus.DUE, GenStatus.SOON -> Icons.Filled.Schedule
+    GenStatus.DUE, GenStatus.RAN, GenStatus.SOON -> Icons.Filled.Schedule
     GenStatus.OFF -> Icons.Filled.Speed
     GenStatus.DELAYED, GenStatus.UNKNOWN -> Icons.Filled.Warning
 }

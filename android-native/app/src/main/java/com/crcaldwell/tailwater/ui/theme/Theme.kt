@@ -101,7 +101,7 @@ fun TailwatersTheme(content: @Composable () -> Unit) {
 fun statusColor(st: GenStatus): Color = when (st) {
     GenStatus.ON, GenStatus.RELEASE -> Tw.on
     GenStatus.LOW -> Tw.gen
-    GenStatus.DUE, GenStatus.SOON -> Tw.soon
+    GenStatus.DUE, GenStatus.RAN, GenStatus.SOON -> Tw.soon
     GenStatus.OFF -> Tw.off
     GenStatus.DELAYED, GenStatus.UNKNOWN -> Tw.unknown
 }

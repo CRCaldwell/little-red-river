@@ -231,6 +231,7 @@ fun DamFeed.caution(): String = when (genStatus()) {
     GenStatus.UNKNOWN -> UNKNOWN_NOTE
     GenStatus.DELAYED -> "These are the last readings received. $UNKNOWN_NOTE"
     GenStatus.RELEASE -> "Water is being released without generation."
+    GenStatus.RAN -> "Generation was scheduled after the last reading, so the water may be up." + if (ranSince().any { it.old }) " The schedule has not been verified." else ""
     GenStatus.DUE, GenStatus.SOON -> {
         val next = dayHours(Clock.today()).drop(Clock.hour()).firstOrNull { it.on }
         "No generation in the last hour observed." + if (next?.scheduled != true) " Later today is our forecast, not a confirmed schedule." else if (next.old) " The schedule has not been verified." else ""
