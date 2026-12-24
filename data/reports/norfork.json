@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-23T20:42:00+00:00",
+ "checked_at": "2026-12-24T09:11:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -42,7 +42,30 @@
   {
    "source": "Flys & Guides quick reports",
    "url": "https://flysandguides.com/fishing-reports/",
-   "posts": []
+   "posts": [
+    {
+     "title": "White River & Norfork River Fly Fishing Report",
+     "url": "https://flysandguides.com/white-river-norfork-river-fly-fishing-report/",
+     "date": "2026-12-19"
+    },
+    {
+     "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
+     "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+     "date": "2026-10-31"
+    },
+    {
+     "title": "December Fishing Report: Browns, Egg Fishing and Some Good News for the Fishery",
+     "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
+     "date": "2026-12-07"
+    }
+   ],
+   "post": {
+    "title": "White River & Norfork River Fly Fishing Report",
+    "url": "https://flysandguides.com/white-river-norfork-river-fly-fishing-report/",
+    "date": "2026-12-19",
+    "reporter": "Jeremy Hunt",
+    "rivers": {}
+   }
   }
  ]
 }
