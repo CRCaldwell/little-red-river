@@ -69,7 +69,7 @@ class Screenshots {
         val data = runBlocking {
             val idx = repo.index().value
             HomeData(idx.dams.map { HomeRiver(it, repo.dam(it.id).value, repo.map(it.id)) },
-                idx.troutWaters.map { w -> val m = repo.map(w.id); HomeWater(w, m, m?.gauges.orEmpty().map { repo.gauge(it.usgs) }) })
+                idx.troutWaters.map { w -> val m = repo.map(w.id); HomeWater(w, m, m?.gauges.orEmpty().map { repo.gauge(it.usgs)?.value }) })
         }
         compose.setContent {
             TailwatersTheme {

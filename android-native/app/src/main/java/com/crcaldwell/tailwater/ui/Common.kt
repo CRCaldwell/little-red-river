@@ -35,13 +35,16 @@ data class Loadable<T>(
     val error: String? = null,
 )
 
+/** The live update failed, or its answer was damaged. The readings keep the time they were measured. */
+const val SAVED = "Saved data — live update unavailable"
+
 @Composable
 fun OfflineBanner() {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CloudOff, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("No connection. Showing the last data saved on this phone.", style = MaterialTheme.typography.bodyMedium)
+            Text(SAVED, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

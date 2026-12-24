@@ -62,6 +62,7 @@ import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.DamRef
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.fmt
+import com.crcaldwell.tailwater.data.levels
 import com.crcaldwell.tailwater.data.flyPicks
 import com.crcaldwell.tailwater.data.UNKNOWN_NOTE
 import com.crcaldwell.tailwater.data.releaseInfo
@@ -77,9 +78,9 @@ import com.crcaldwell.tailwater.ui.components.ValueText
 
 val TITLE = mapOf("greers_ferry" to "Little Red River", "bull_shoals" to "White River", "norfork" to "North Fork River", "beaver" to "Upper White River")
 
-data class HomeRiver(val ref: DamRef, val feed: DamFeed?, val map: RiverMap?)
+data class HomeRiver(val ref: DamRef, val feed: DamFeed?, val map: RiverMap?, val saved: Boolean = false)
 
-data class HomeWater(val water: com.crcaldwell.tailwater.data.TroutWater, val map: RiverMap?, val gauges: List<com.crcaldwell.tailwater.data.GaugeFile?>)
+data class HomeWater(val water: com.crcaldwell.tailwater.data.TroutWater, val map: RiverMap?, val gauges: List<com.crcaldwell.tailwater.data.GaugeFile?>, val saved: Boolean = false)
 
 data class HomeData(val rivers: List<HomeRiver>, val waters: List<HomeWater> = emptyList())
 
@@ -101,16 +102,19 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item { HomeBand(updated, onRefresh, onAbout) }
+            item { SafetyLine() }
             val v = state.value
             when {
                 v != null -> {
-                    if (state.offline) item { OfflineBanner() }
-                    items(v.rivers, key = { it.ref.id }) { RiverCard(it, onOpen) }
+                    // One banner when nothing is live; otherwise a line on each river whose own update failed.
+                    val allSaved = v.rivers.none { it.feed != null && !it.saved } && (state.offline || v.rivers.any { it.saved })
+                    if (allSaved) item { OfflineBanner() }
+                    items(v.rivers, key = { it.ref.id }) { RiverCard(it.copy(saved = it.saved && !allSaved), onOpen) }
                     if (v.waters.isNotEmpty()) item { SectionHeading("More trout water", "No generation schedule · live gauges, weather, maps and regulations") }
-                    items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater) }
+                    items(v.waters, key = { it.water.id }) { TroutCard(it.water, it.map, it.gauges, onOpenWater, it.saved) }
                     item { HomeFooter(onAbout) }
                 }
-                state.error != null -> item { ErrorBox(state.error, onRefresh) }
+                state.error != null -> item { ErrorBox("$UNKNOWN_NOTE\n${state.error}", onRefresh) }
                 else -> item { Box(Modifier.fillMaxWidth().padding(60.dp), contentAlignment = Alignment.Center) { Text("Loading…", color = Tw.mut) } }
             }
         }
@@ -169,10 +173,11 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         }
         val text = Modifier.widthIn(max = if (wide) textMax else fullW)
         Box(text) { StatusChip(st) }
-        if (f == null) { UnknownText("$UNKNOWN_NOTE Release and schedule unavailable.", text); return@Column }
+        if (f == null) { UnsureText("$UNKNOWN_NOTE Release and schedule unavailable.", text); return@Column }
         val c = f.current
         val rel = f.releaseInfo()
         ObservedLine(f, text)
+        SavedLine(r.saved, text)
         CautionLine(f, text)
         f.flyPicks(st)?.let { (k, v) ->
             Column(Modifier.widthIn(max = if (wide) textMax else fullW)) { Overline(k); Text(v, fontSize = 16.sp, color = Tw.ink, modifier = Modifier.padding(top = 2.dp)) }
@@ -181,8 +186,8 @@ fun RiverCard(r: HomeRiver, onOpen: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Bottom) {
             BigStat("Release", fmt(rel.cfs), "cfs", rel.sub.ifEmpty { null })
             BigStat("Units", fmt(c?.unitsEquiv, 1), "of ${fmt(f.dam.units)}")
-            val lv = c?.lakeVsTopConservationFt?.takeIf { c.lakeFt != null }
-            BigStat("Lake", fmt(c?.lakeFt, 1), "ft", lv?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} vs full" })
+            val lv = f.levels()
+            BigStat("Lake", fmt(lv.lake, 1), "ft", lv.lakeNote.ifEmpty { null } ?: lv.vsFull?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} vs full" })
         }
         if (rel.cfs == null && rel.anyKnown) Text(rel.parts, fontSize = 12.5.sp, lineHeight = 17.sp, color = Tw.mut)
         NextLine(windowSummary(f.nextGeneration()))

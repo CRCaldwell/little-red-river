@@ -17,12 +17,12 @@ function add(name, feed, { now = NOW, want = { id: 'greers_ferry', name: 'Greers
   const f = gen.checkFeed(JSON.parse(raw), want);
   let expect = null; // null = the file must be refused
   if (f) {
-    const st = gen.genStatus(f), c = f.current, rel = gen.releaseInfo(f);
+    const st = gen.genStatus(f), c = f.current, lv = gen.levels(f), rel = gen.releaseInfo(f);
     const cells = (d) => gen.dayHours(f, d).map((x) => [x.on, x.low, x.units, x.sched, x.na, x.chance]);
     const outlook = [...river.nowTab(f, f.dam.id).matchAll(/<i class="dot"[^>]*><\/i><span>([^<]*)<\/span>/g)].map((m) => m[1].replaceAll('&amp;', '&'));
     expect = {
       status: st, text: gen.statusText[st], observed: gen.observedText(f), caution: gen.caution(f),
-      release: rel.cfs, releaseSub: rel.sub, releaseParts: rel.parts, gen: c.gen_mwh, units: c.units_equiv, lake: c.lake_ft, tailwater: c.tailwater_ft,
+      release: rel.cfs, releaseSub: rel.sub, releaseParts: rel.parts, gen: c.gen_mwh, units: c.units_equiv, lake: lv.lake, vsFull: lv.vs, lakeNote: lv.lakeNote, tailwater: lv.tailwater,
       next: gen.windowSummary(gen.nextGeneration(f)), lowWater: river.lowWater(f, st), today: cells(day(0)), tomorrow: cells(day(1)),
       calm: [0, 1].map((n) => feedCheck.calmHours(f, day(n))), outlook, gaps: [0, 1].map((n) => gen.dayGap(f, day(n))), oldSchedule: gen.oldScheduleNote(f), check: [0, 1].map((n) => gen.scheduleCheck(f, day(n))?.text ?? null),
       strip: [...river.twoDayStrip(f).matchAll(/<p class="unk">([^<]*)<\/p>/g)].map((m) => m[1]),
@@ -76,6 +76,9 @@ add('zero MWh against 1.5 units', cur({ gen_mwh: 0, units_equiv: 1.5 }));
 add('bad types', cur({ hour_start: 'bad', gen_mwh: '0', units_equiv: false, release_cfs: '', lake_ft: 'low' }));
 add('negative numbers', cur({ gen_mwh: -4, units_equiv: -1, release_cfs: -20, lake_ft: -1 }));
 add('no unit size', { ...makeFeed({ gens: [0, 20], schedule: [{ date: day(0), scheduled_mw: flat(12) }] }), dam: { ...makeFeed().dam, unit_mw: null, units: null } });
+// Bars from an old forecast beside a "Next" line that comes from the schedule.
+for (const h of [0, 4, 26]) add(`scheduled today, only a forecast for tomorrow, ${h} hours old`, makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(48), checked_at: iso(NOW + h * HOUR - 600e3) }], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) }] }), { now: NOW + h * HOUR });
+for (const h of [0, 4]) add(`odds only for a later day, ${h} hours old`, makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.4, hourly_p: flat(0.3), likely_units: flat(0) }] }), { now: NOW + h * HOUR });
 add('a missing hour in the schedule', makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 19 ? null : v)) }, { date: day(1), scheduled_mw: flat(0).map((v, h) => (h === 12 ? 48 : h === 3 ? null : v)) }] }));
 add('a schedule of 23 hours', makeFeed({ schedule: [{ date: day(0), scheduled_mw: Array(23).fill(0) }], forecast: [] }));
 add('scheduled under half a unit', makeFeed({ schedule: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), scheduled_mw: flat(n === 2 ? 10 : 0) })) }));
@@ -114,6 +117,35 @@ add('our forecast names a run later today', makeFeed({ schedule: [], forecast: a
 const last = (...rows) => { const f = makeFeed({ dam: 'norfork', gens: [36, 36, 36], turbine: 2900, spill: null, release: null }), t = f.hourly.rows.at(-2)[0]; f.hourly.rows.splice(-2, 1, ...rows.map((r) => [t, ...r])); return f; };
 add('history total that is only the turbines', last([36, 2903, null, 2903, 552, 370]), { want: river_.norfork });
 add('the same total split over two rows of one hour', last([36, 2903, null, null, 552, 370], [36, null, null, 2903, 552, 370]), { want: river_.norfork });
+// S-04: lake and tailwater levels that are too old, and a time without a time zone
+const blank = (col, n) => { const f = makeFeed(); f.hourly.rows.slice(-n).forEach((r) => { r[col] = null; }); return f; };
+add('tailwater last known 3 hours before the reading', blank(6, 3));
+add('tailwater last known 4 hours before the reading', blank(6, 4));
+add('lake last known 24 hours before the reading', blank(5, 24));
+add('lake last known 25 hours before the reading', blank(5, 25));
+add('levels last known two hours apart', (() => { const f = blank(6, 1); f.hourly.rows.slice(-2).forEach((r) => { r[5] = null; }); return f; })());
+// Each level against the clock, on its own: the reading is from 3 PM (the hour ending 4 PM) and the clock says 5 PM.
+{ const f = blank(6, 3); f.hourly.rows.slice(-24).forEach((r) => { r[5] = null; }); add('5 PM: reading from 3 PM, tailwater from noon, lake from yesterday 3 PM', f); }
+add('tailwater measured at 2 PM', blank(6, 1));
+add('tailwater measured at 1 PM', blank(6, 2));
+add('lake measured at 1 PM', blank(5, 2));
+add('lake measured yesterday at 5 PM', blank(5, 22));
+add('lake measured yesterday at 4 PM', blank(5, 23));
+add('levels at 6 PM, three hours old', makeFeed(), { now: NOW + 60 * 60e3 });
+add('levels at 6:01 PM', makeFeed(), { now: NOW + 61 * 60e3 });
+add('generation reading a day old, levels current', (() => { const f = makeFeed({ hourStart: '2026-12-22T15:00:00-06:00' }); f.current.hour_start = '2026-12-21T15:00:00-06:00'; return f; })());
+add('the feed dates its own levels', cur({ lake_at: '2026-12-21T18:00:00-06:00', tailwater_at: '2026-12-22T12:00:00-06:00' }));
+add('levels from this device\'s future', makeFeed(), { now: NOW - 130 * 60e3 });
+add('levels that nothing dates', { ...makeFeed(), hourly: undefined });
+add('generation time unknown, levels known', cur({ hour_start: null }));
+add('reading time without a time zone', cur({ hour_start: '2026-12-22T15:00:00' }));
+// The forecast's own age: by when the feed was made, whatever the readings say.
+const madeAt = (t, o) => { const f = makeFeed(o); if (t) f.generated_at = t; else delete f.generated_at; return f; };
+const noSchedule = { schedule: [], forecast: ahead({ p_generate: 0.8, likely_units: flat(0).map((v, h) => (h === 19 ? 1 : 0)) }) };
+add('forecast made 4 hours ago', madeAt('2026-12-22T19:00:00Z', noSchedule));
+add('forecast made 24 hours ago', madeAt('2026-12-21T23:00:00Z', noSchedule));
+add('forecast made 25 hours ago', madeAt('2026-12-21T22:00:00Z', noSchedule));
+add('forecast that nothing dates', madeAt(null, noSchedule));
 // S-02: another river's file
 add('wrong river', makeFeed({ dam: 'bull_shoals' }));
 { const f = makeFeed(); f.dam.name = 'Bull Shoals'; add('right id, wrong name', f); }

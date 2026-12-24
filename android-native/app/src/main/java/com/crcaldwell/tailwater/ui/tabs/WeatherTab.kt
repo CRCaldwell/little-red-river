@@ -92,7 +92,9 @@ import com.crcaldwell.tailwater.data.DamFeed
 import com.crcaldwell.tailwater.data.Period
 import com.crcaldwell.tailwater.data.RiverMap
 import com.crcaldwell.tailwater.data.Weather
+import com.crcaldwell.tailwater.data.ahead
 import com.crcaldwell.tailwater.data.c2f
+import com.crcaldwell.tailwater.data.gaugeSeen
 import com.crcaldwell.tailwater.data.hourLabel
 import com.crcaldwell.tailwater.ui.LocalRepo
 import com.crcaldwell.tailwater.ui.NextLine
@@ -127,7 +129,9 @@ fun WeatherTab(f: DamFeed) = WeatherTab(f.dam.id, f.dam.lat, f.dam.lon)
 @Composable
 fun WeatherTab(id: String, lat: Double?, lon: Double?) {
     val repo = LocalRepo.current
-    val w by produceState<Weather?>(null, id) { value = repo?.weather(id) }
+    val w by produceState<com.crcaldwell.tailwater.data.FeedRepository.Read<Weather>?>(null, id) {
+        while (true) { value = repo?.weather(id) ?: value; kotlinx.coroutines.delay(10 * 60_000L) } // an open screen gets the newer reports too
+    }
     val m by produceState<RiverMap?>(null, id) { value = repo?.map(id) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AlertsBanner(lat, lon)
@@ -138,7 +142,8 @@ fun WeatherTab(id: String, lat: Double?, lon: Double?) {
             }
             return@Column
         }
-        WeatherBody(wx, id, m)
+        if (wx.offline) com.crcaldwell.tailwater.ui.OfflineBanner()
+        WeatherBody(wx.value, id, m)
     }
 }
 
@@ -203,9 +208,25 @@ fun wxIcon(t0: String, day: Boolean): ImageVector {
 }
 private fun wxTint(i: ImageVector) = when (i) { Icons.Outlined.WbSunny -> Tw.soon; Icons.Outlined.FilterDrama -> Tw.soon; Icons.Outlined.Umbrella, Icons.Outlined.Thunderstorm -> Tw.min; else -> Tw.ink }
 
+/** Stands on every forecast whose file is more than 3 hours old. */
+@Composable
+fun ForecastNote(made: String?) {
+    com.crcaldwell.tailwater.ui.LocalTick.current
+    val text = com.crcaldwell.tailwater.data.forecastAge(made).text
+    if (text.isNotEmpty()) Text(text, fontSize = 13.sp, color = Tw.warnInk, modifier = Modifier.padding(bottom = 8.dp))
+}
+
 @Composable
 fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
-    val o = w.observation
+    // A saved report can be hours or days old, so everything here is judged by the clock: an observation more than 3 hours old says
+    // so, one from yesterday isn't shown, and hours and days that are over are left out.
+    com.crcaldwell.tailwater.ui.LocalTick.current
+    val seenAt = com.crcaldwell.tailwater.data.FeedCheck.time(w.observation?.timestamp)?.takeIf { it.plusSeconds(86_400) > Clock.now() }
+    val o = w.observation.takeIf { seenAt != null }
+    val seen = seenAt?.let { gaugeSeen(it.epochSecond) }
+    val age = com.crcaldwell.tailwater.data.forecastAge(w.generatedAt)
+    val hourly = if (age.gone) emptyList() else w.hourly.ahead(1)
+    val old: @Composable () -> Unit = { ForecastNote(w.generatedAt) }
     val ctx = LocalContext.current
     val t = c2f(o?.temperature?.value)
     val ws = o?.windSpeed?.value?.div(1.609)
@@ -213,8 +234,7 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
     val dir = o?.windDirection?.value?.let { COMPASS[((it / 22.5).roundToInt()) % 16] + " " } ?: ""
     val wind = when { ws == null -> "Wind –"; ws < 1 -> "Calm"; else -> "$dir${ws.roundToInt()} mph$gust" }
     val st = w.station
-    val obsT = o?.timestamp?.let { runCatching { " · " + OffsetDateTime.parse(it).atZoneSameInstant(CENTRAL).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US)) }.getOrNull() } ?: ""
-    SectionCard("Right now", st?.id?.let { "${st.name} (${st.id}), ${(st.miles ?: 0.0).roundToInt()} mi away$obsT" } ?: st?.name, icon = Icons.Filled.Thermostat) {
+    SectionCard(if (seen?.late == false) "Right now" else "Last observation", st?.id?.let { "${st.name} (${st.id}), ${(st.miles ?: 0.0).roundToInt()} mi away" } ?: st?.name, icon = Icons.Filled.Thermostat) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Text(t?.let { "${it.roundToInt()}°" } ?: "–", fontSize = 54.sp, fontWeight = FontWeight.SemiBold, lineHeight = 56.sp)
@@ -226,7 +246,8 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
                 WxStat(Icons.Filled.Speed, o?.barometricPressure?.value?.let { String.format(Locale.US, "%.2f inHg", it / 3386.39) } ?: "–")
             }
         }
-        w.hourly.firstOrNull()?.let { n -> Box(Modifier.padding(top = 12.dp)) { NextLineHours(n.shortForecast + (rainP(n)?.let { ", $it chance of rain" } ?: "")) } }
+        Text(seen?.text ?: "No recent observation", fontSize = 13.sp, color = if (seen?.late == false) Tw.mut else Tw.warnInk, modifier = Modifier.padding(top = 8.dp))
+        hourly.firstOrNull()?.let { n -> Box(Modifier.padding(top = 12.dp)) { NextLineHours(n.shortForecast + (rainP(n)?.let { ", $it chance of rain" } ?: "")) }; old() }
     }
     SectionCard("Radar", "Latest, or play the last 2 hours", icon = Icons.Outlined.Cloud) {
         RadarView(m)
@@ -248,12 +269,14 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
     // Daytime period paired with the night after it, up to 7 days.
     val pairs = mutableListOf<Pair<Period, Period?>>()
     var i = 0
-    val d = w.daily
+    val d = if (age.gone) emptyList() else w.daily.ahead(12)
     while (i < d.size && pairs.size < 7) {
         if (d[i].isDaytime) { pairs += d[i] to d.getOrNull(i + 1)?.takeIf { !it.isDaytime }; i += 2 } else { pairs += d[i] to null; i += 1 }
     }
     SectionCard("Next 7 days", icon = Icons.Outlined.CalendarMonth) {
+        old()
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (pairs.isEmpty()) Text("Forecast unavailable", color = Tw.mut)
             pairs.forEach { (a, n) ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.03f)).padding(10.dp)) {
                     val ic = wxIcon(a.shortForecast, a.isDaytime)
@@ -269,8 +292,10 @@ fun WeatherBody(w: Weather, id: String, m: RiverMap?) {
         }
     }
     SectionCard("Next 24 hours", "NWS hourly forecast ${when (id) { "spring_river" -> "at Mammoth Spring"; "ouachita" -> "on the river"; else -> "at the dam" }}", icon = Icons.Outlined.Schedule) {
+        old()
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            w.hourly.take(24).forEach { h ->
+            if (hourly.isEmpty()) Text("Forecast unavailable", color = Tw.mut)
+            hourly.take(24).forEach { h ->
                 Column(Modifier.width(52.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.03f)).padding(vertical = 8.dp, horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     val hr = runCatching { OffsetDateTime.parse(h.startTime).atZoneSameInstant(CENTRAL).hour }.getOrDefault(0)
