@@ -125,15 +125,16 @@ private struct RiverMapScreen: View {
     private var box: some View {
         ZStack {
             GeometryReader { g in
-                RiverMapDrawing(model: model, ink: ink, you: location.coord, pins: pinStore.pins(for: map.id).map(\.coord))
+                RiverMapDrawing(model: model, ink: ink, you: location.coord, pins: pinStore.pins(for: map.id).map(\.coord), offered: model.offered)
                     .onAppear { model.resize(g.size) }
                     .onChange(of: g.size) { model.resize(g.size) }
                 MapTouch(model: model, onTap: tap, onHold: save(at:))
             }
         }
         .overlay(alignment: .topLeading) { NorthArrow(ink: ink) }
-        .overlay(alignment: .bottomLeading) { if model.choice == nil { ScaleBar(model: model, ink: ink) } }
-        .overlay(alignment: model.placing && model.choice != nil ? .top : .bottomTrailing) { hint }
+        .overlay(alignment: .topLeading) { saveButton }
+        .overlay(alignment: .bottomLeading) { if model.choice == nil, model.offered == nil { ScaleBar(model: model, ink: ink) } }
+        .overlay(alignment: .bottomTrailing) { hint }
         .overlay(alignment: .topTrailing) { buttons }
         .overlay(alignment: model.cardAtSide ? .bottomLeading : .bottom) { card }
         .background(ink.land)
@@ -167,7 +168,7 @@ private struct RiverMapScreen: View {
         let more = model.layout?.hidden ?? 0, small = model.size.width < 500, places = "\(more) more \(more == 1 ? "place" : "places")"
         let text = model.placing ? "Tap the map where you want to save a spot" : more == 0 ? "Tap a place or creek for details" : small ? "Zoom in for \(places)" : "Tap a place or creek · zoom in for \(more) more"
         return Group {
-            if model.placing || model.choice == nil {
+            if model.placing || model.choice == nil && model.offered == nil {
                 Text(text).font(.system(size: 12)).foregroundStyle(ink.hintText).padding(.horizontal, 9).padding(.vertical, 3).background(ink.hint, in: Capsule())
                     .padding(.horizontal, 10).padding(.vertical, 8).allowsHitTesting(false)
             }
@@ -183,14 +184,47 @@ private struct RiverMapScreen: View {
             MapButton(location.active ? "location.fill" : "location", location.active ? "Stop showing my location" : "Show my location", on: location.active ? RiverPalette.you : nil) {
                 location.active ? location.stop() : location.start()
             }
-            MapButton(model.placing ? "mappin.slash" : "mappin.and.ellipse", model.placing ? "Cancel" : "Save a spot: tap the map", on: model.placing ? RiverPalette.pin : nil) { model.placing.toggle() }
             if let here = location.coord { MapButton("plus.circle.fill", "Save a spot where I am", on: RiverPalette.pin) { newPin(here) } }
         }
         .padding(10)
     }
 
+    /// In words and never under a card: the plain pin looked like the location button.
+    private var saveButton: some View {
+        Button { model.placing.toggle() } label: {
+            Label(model.placing ? "Now tap the map" : "Save a spot", systemImage: "mappin.and.ellipse")
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 13).frame(height: 40)
+                .foregroundStyle(.white)
+                .background(model.placing ? RiverPalette.pin : rgb(0x1E2029, 0.92), in: Capsule())
+                .overlay(Capsule().stroke(.white.opacity(model.placing ? 1 : 0.1)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.placing ? "Press again to cancel" : "Then tap the map where the spot is")
+        .accessibilityIdentifier("save a spot")
+        .padding(.leading, model.cardAtSide && model.card.width > 0 ? model.card.width + 24 : 38).padding(.top, 10)
+    }
+
     @ViewBuilder private var card: some View {
-        if let c = model.choice, model.size.width > 0 {
+        if let at = model.offered {
+            let side = model.cardAtSide
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Save this spot?").font(.system(.title3, design: .serif).weight(.bold))
+                    Text(map.locate(at).flatMap { $0.meters < 1609 ? "About mile \(Words.tenth($0.mile)) below \(scene.damLabel)" : nil } ?? "Off the mapped river").font(.caption).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 0)
+                Button("Save") { newPin(at) }.buttonStyle(.borderedProminent).tint(RiverPalette.pin).accessibilityIdentifier("save this spot")
+                MapButton("xmark", "Close") { model.close() }
+            }
+            .foregroundStyle(.white)
+            .padding(16)
+            .frame(maxWidth: side ? 330 : .infinity)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: side ? 14 : 0))
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { model.card = $0 }
+            .padding(side ? 12 : 0)
+        } else if let c = model.choice, model.size.width > 0 {
             let side = model.cardAtSide, most = side ? model.size.height - 24 : model.size.height * 0.52
             let shape = UnevenRoundedRectangle(topLeadingRadius: side ? 14 : 16, bottomLeadingRadius: side ? 14 : 0, bottomTrailingRadius: side ? 14 : 0, topTrailingRadius: side ? 14 : 16)
             PlaceCard(model: model, choice: c, regs: store.fishing[map.id]?.regulations.flatMap { $0.whole ? $0 : nil }, most: most)
@@ -291,7 +325,7 @@ private struct RiverMapScreen: View {
                 Label("Private to this device", systemImage: "lock.fill").font(.caption2).foregroundStyle(Theme.muted)
             }
             if mine.isEmpty {
-                Text("Tap the pin button on the map, then tap a spot to save it with your notes. When you're on the river with location on, the + button saves where you're standing.")
+                Text("Tap an open part of the map, or hold your finger on any part of it, to save a spot with your notes. The Save a spot button on the map works too. When you're on the river with location on, the + button saves where you're standing.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             ForEach(mine) { p in
@@ -374,6 +408,7 @@ struct RiverMapDrawing: View {
     let ink: Ink
     var you: [Double]?
     var pins: [[Double]] = []
+    var offered: [Double]?
 
     var body: some View {
         let eye = model.eye, placed = model.placed, names = model.layout, choice = model.choice, day = model.day, ground = model.ground
@@ -387,6 +422,7 @@ struct RiverMapDrawing: View {
             }
             func at(_ p: [Double]) -> CGPoint { let q = ground.scene.w(p[0], p[1]); return CGPoint(x: (q.x - eye.x) * eye.s + size.width / 2, y: (q.y - eye.y) * eye.s + size.height / 2) }
             for p in pins where p.count > 1 { c.mapPin(at: at(p)) }
+            if let p = offered { c.mapPin(at: at(p), offered: true) }
             if let you, you.count > 1 {
                 let p = at(you)
                 func dot(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }

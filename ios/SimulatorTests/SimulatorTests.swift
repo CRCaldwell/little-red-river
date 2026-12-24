@@ -289,5 +289,65 @@ final class SimulatorTests: XCTestCase {
         tab("Schedule", has: ["no metered reading (narrow grey bars). That does not mean zero."])
         tab("Lake", has: ["missing a generation reading (shown grey)", "That does not mean zero."])
     }
+
+    /// The river map under real fingers: a place opens its card, a slide moves the map and not the page, and a spot is saved
+    /// with the button, by holding a finger down, and from a tap on open map. A saved spot is still there after the app closes.
+    func testRiverMap() throws {
+        launch()
+        func openMap() -> XCUIElement {
+            let r = rivers[2]
+            open(r); card(r).tap()
+            let tab = app.buttons["Maps"].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 20))
+            for _ in 0..<6 where !tab.isHittable { app.scrollViews.containing(.button, identifier: "Now").firstMatch.swipeLeft() }
+            tab.tap()
+            let map = app.descendants(matching: .any)["river map"].firstMatch
+            XCTAssertTrue(map.waitForExistence(timeout: 20), visible())
+            return map
+        }
+        let map = openMap()
+        func spot(_ x: Double, _ y: Double) -> XCUICoordinate { map.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func has(_ words: String) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.waitForExistence(timeout: 8) }
+        func keep(_ name: String) {
+            XCTAssertTrue(has("Save this spot"), visible())
+            let field = app.textFields.firstMatch
+            field.tap(); field.typeText(name)
+            picture("saving \(name)")
+            let save = app.buttons["Save"].firstMatch
+            XCTAssertTrue(save.isHittable, "Save is out of reach")
+            save.tap(); sleep(2)
+        }
+        picture("map")
+        let top = map.frame.minY
+        spot(0.4, 0.4).press(forDuration: 0.05, thenDragTo: spot(0.4, 0.7))
+        sleep(1)
+        XCTAssertEqual(map.frame.minY, top, accuracy: 1, "the page scrolled instead of the map")
+        app.buttons["Show the whole river"].tap()
+        map.pinch(withScale: 2, velocity: 2); sleep(1); picture("map, after a pinch")
+        app.buttons["Show the whole river"].tap()
+
+        app.buttons["save a spot"].tap()
+        spot(0.3, 0.75).tap()
+        keep("By button")
+        spot(0.3, 0.6).press(forDuration: 1)
+        keep("By holding")
+        spot(0.12, 0.9).tap()
+        XCTAssertTrue(app.buttons["save this spot"].waitForExistence(timeout: 8), visible())
+        picture("map, save this spot?")
+        app.buttons["save this spot"].tap()
+        keep("From a tap")
+
+        launch()
+        _ = openMap()
+        for name in ["By button", "By holding", "From a tap"] {
+            for _ in 0..<4 where !app.staticTexts[name].exists { app.swipeUp() }
+            XCTAssertTrue(app.staticTexts[name].exists, "\(name) is gone: \(visible())")
+        }
+        let access = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Quarry Park'")).firstMatch
+        for _ in 0..<8 where !access.isHittable { app.swipeUp() }
+        access.tap(); sleep(2)
+        XCTAssertTrue(has("river miles below Norfork Dam"), visible())
+        picture("map, a place from the list")
+    }
     #endif
 }

@@ -121,7 +121,8 @@ targets:
       - Tailwater/Model
       - Tailwater/Data
       - Tailwater/Shared
-      - Tailwater/Resources
+      - path: Tailwater/Resources   # the Watch shows only an outline, not the drawn map
+        excludes: [Ground]
       - IconsWatch
     settings:
       base:
@@ -148,7 +149,8 @@ targets:
       - Tailwater/Model
       - Tailwater/Data
       - Tailwater/Shared
-      - Tailwater/Resources
+      - path: Tailwater/Resources   # the Watch shows only an outline, not the drawn map
+        excludes: [Ground]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crcaldwell.Tailwater.watch.widget

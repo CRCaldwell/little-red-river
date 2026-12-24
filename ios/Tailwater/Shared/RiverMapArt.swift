@@ -134,9 +134,10 @@ extension GraphicsContext {
     }
 
     /// A saved spot, its point at `p`.
-    func mapPin(at p: CGPoint) {
-        let c = moved(to: p, 1)
-        c.fill(Symbols.pin, with: .color(rgb(0x8A3FD1))); c.stroke(Symbols.pin, with: .color(.white), lineWidth: 1.5)
+    /// A saved spot; `offered` = one that isn't saved yet.
+    func mapPin(at p: CGPoint, offered: Bool = false) {
+        let c = moved(to: p, 1), violet = rgb(0x8A3FD1)
+        c.fill(Symbols.pin, with: .color(offered ? .white : violet)); c.stroke(Symbols.pin, with: .color(offered ? violet : .white), lineWidth: offered ? 2.5 : 1.5)
     }
 }
 

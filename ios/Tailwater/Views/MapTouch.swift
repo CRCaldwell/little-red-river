@@ -33,6 +33,7 @@ struct MapTouch: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(target: f, action: #selector(Fingers.pan)), hold = UILongPressGestureRecognizer(target: f, action: #selector(Fingers.hold))
         pan.maximumNumberOfTouches = 2
         hold.minimumPressDuration = 0.65
+        hold.allowableMovement = 16   // a finger held on the water is never quite still
         for g in [pan, hold, UIPinchGestureRecognizer(target: f, action: #selector(Fingers.pinch)), UITapGestureRecognizer(target: f, action: #selector(Fingers.tap))] {
             g.delegate = f
             v.addGestureRecognizer(g)

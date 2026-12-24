@@ -145,7 +145,18 @@ struct PinEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isNew ? "Save this spot" : "Edit spot").font(.system(.title2, design: .serif).weight(.bold))
+            // At the top, where the keyboard can't cover them.
+            HStack(spacing: 14) {
+                Text(isNew ? "Save this spot" : "Edit spot").font(.system(.title2, design: .serif).weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    if pin.name.trimmingCharacters(in: .whitespaces).isEmpty { pin.name = "My spot" }
+                    PinStore.shared.save(pin); dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+            }
             TextField("Name (e.g. Riffle below the island)", text: $pin.name)
                 .textFieldStyle(.roundedBorder)
             Text("Notes").font(.caption).foregroundStyle(Theme.muted)
@@ -161,22 +172,12 @@ struct PinEditor: View {
             .font(.caption).foregroundStyle(Theme.muted)
             Label("Saved only on this device. Nobody else can see your spots.", systemImage: "lock.fill")
                 .font(.caption2).foregroundStyle(Theme.muted)
-            HStack {
-                if !isNew {
-                    Button("Delete", role: .destructive) { PinStore.shared.delete(pin); dismiss() }
-                }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    if pin.name.trimmingCharacters(in: .whitespaces).isEmpty { pin.name = "My spot" }
-                    PinStore.shared.save(pin); dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-            }
+            if !isNew { Button("Delete", role: .destructive) { PinStore.shared.delete(pin); dismiss() } }
         }
         .padding(22)
+        #if os(macOS)
         .frame(minWidth: 380)
+        #endif
         .background(Theme.bg)
     }
 }

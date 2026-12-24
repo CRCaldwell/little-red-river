@@ -4,17 +4,22 @@ import SwiftUI
 @testable import Tailwater   // only in the Mac test bundle, which draws this screen to check it
 #endif
 
-/// Full-screen, glanceable river display for Apple TV. Swipe left/right on the remote to change rivers.
+/// Full-screen, glanceable river display for Apple TV. Swipe left/right on the remote to change rivers, press Select for the river map.
 struct RiverDisplayView: View {
     @Environment(FeedStore.self) private var store
     @AppStorage("tv.damId") private var damId = "greers_ferry"
     @State private var clock = Date()
+    /// The river map fills the screen; 0 = the whole river, then its stretches.
+    @State var mapUp = false
+    @State private var stretch = 0
     private let timer = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
             TVTheme.bg.ignoresSafeArea()
-            if let f = store.feeds[damId] {
+            if mapUp, let ground = TVMap.ground(damId) {
+                TVMap(ground: ground, stretch: stretch, day: RiverChart.riverDay(store.now))
+            } else if let f = store.feeds[damId] {
                 content(f)
             } else if store.attempted.contains(damId) {
                 unavailable
@@ -25,9 +30,21 @@ struct RiverDisplayView: View {
         .onReceive(timer) { clock = $0 }
         .focusable()
         .onMoveCommand { dir in
+            if mapUp, dir == .up || dir == .down {
+                let all = (TVMap.ground(damId)?.scene.sections.count ?? 0) + 1
+                stretch = (stretch + (dir == .down ? 1 : all - 1)) % all
+                return
+            }
             guard let ids = store.index?.dams.map(\.id), ids.count > 1, let i = ids.firstIndex(of: damId) else { return }
-            if dir == .right { damId = ids[(i + 1) % ids.count] }
-            if dir == .left { damId = ids[(i - 1 + ids.count) % ids.count] }
+            if dir == .right { damId = ids[(i + 1) % ids.count]; stretch = 0 }
+            if dir == .left { damId = ids[(i - 1 + ids.count) % ids.count]; stretch = 0 }
+        }
+        .onTapGesture { mapUp.toggle(); stretch = 0 }
+        .onExitCommand(perform: mapUp ? { mapUp = false } : nil)
+        // The conditions are what this screen is for: a map nobody is looking at gives way to them.
+        .task(id: "\(mapUp) \(damId) \(stretch)") {
+            guard mapUp, (try? await Task.sleep(for: .seconds(120))) != nil else { return }
+            mapUp = false
         }
     }
 
@@ -65,12 +82,14 @@ struct RiverDisplayView: View {
             }
             .lineLimit(1).fixedSize()
             Spacer(minLength: 40)
-            // Our own river map (USGS outline, C&R areas in red, access points as dots).
-            if let map = RiverMap.load(damId) {
-                RiverMapCanvas(map: map, labels: false, markerSize: 10)
+            if let ground = TVMap.ground(damId) {
+                RiverMapPicture(ground: ground, names: false, ink: .slate, day: RiverChart.riverDay(store.now))
                     .frame(maxWidth: .infinity)
                     .frame(height: 100)
-                    .background(TVTheme.card.opacity(0.6))
+                    .overlay(alignment: .bottomTrailing) {
+                        Text("Select: river map").font(.tvSmall.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 3)
+                            .background(TVTheme.bg.opacity(0.8), in: Capsule()).padding(8)
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 20))   // the lake is larger than the box
             }
             Spacer(minLength: 40)
@@ -190,6 +209,55 @@ struct RiverDisplayView: View {
         .padding(.horizontal, 80)
         .padding(.vertical, 44)
         .ignoresSafeArea()   // these are the margins; the Apple TV's own would be added to them
+    }
+}
+
+/// The river map, filling the screen, drawn at twice its size to be read across the room.
+struct TVMap: View {
+    let ground: RiverGround
+    let stretch: Int
+    let day: String
+
+    /// The last river's drawing, kept: preparing one takes a moment, and this screen redraws every few seconds.
+    @MainActor private static var kept: (id: String, ground: RiverGround)?
+    @MainActor static func ground(_ id: String) -> RiverGround? {
+        guard let scene = RiverMap.chart(id) else { return nil }
+        if let k = kept, k.id == id, k.ground.scene === scene { return k.ground }
+        let g = RiverGround(scene)
+        kept = (id, g)
+        return g
+    }
+
+    var body: some View {
+        let scene = ground.scene, part = scene.sections.indices.contains(stretch - 1) ? scene.sections[stretch - 1] : nil
+        RiverMapPicture(ground: ground, stretch: part, scale: 2, ink: .slate, day: day)
+            .ignoresSafeArea()
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(scene.riverName).font(.system(size: 44, weight: .bold))
+                    Text(part?.name ?? "Whole river").font(.tvText).foregroundStyle(TVTheme.muted)
+                    ForEach(RiverChart.closedNow(scene, day), id: \.i) { a in
+                        Text("Closed today: \(reach(a, scene.damLabel)). No fishing or wading.")
+                            .font(.tvNote.weight(.semibold)).foregroundStyle(RiverPalette.warnInk).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(24).frame(maxWidth: 560, alignment: .leading)
+                .background(TVTheme.bg.opacity(0.88), in: RoundedRectangle(cornerRadius: 20))
+            }
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 24) {
+                    Text(DamFeed.safetyNote).foregroundStyle(RiverPalette.warnInk).lineLimit(1).minimumScaleFactor(0.7)
+                    Text((scene.sections.isEmpty ? "" : "Up or down: next stretch · ") + "Back: conditions").foregroundStyle(TVTheme.muted).lineLimit(1).fixedSize()
+                }
+                .font(.tvSmall).padding(.horizontal, 24).padding(.vertical, 12)
+                .background(TVTheme.bg.opacity(0.88), in: Capsule())
+            }
+    }
+
+    private func reach(_ a: RiverChart.Area, _ dam: String) -> String {
+        if a.toMile <= 0 { return "below \(dam)" }
+        func mile(_ m: Double) -> String { m.formatted(.number.precision(.fractionLength(0...1))) }
+        return a.toMile < 0.1 ? "the first 100 yards below \(dam)" : "about mile \(mile(a.fromMile))–\(mile(a.toMile)) below \(dam)"
     }
 }
 

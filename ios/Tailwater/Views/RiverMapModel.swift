@@ -24,7 +24,10 @@ final class RiverMapModel {
     private(set) var choice: RiverChart.Choice?
     /// How much of the map the card covers.
     var card = CGSize.zero
-    var placing = false
+    /// The "Save a spot" button is on: the next tap saves, whatever is under it.
+    var placing = false { didSet { if placing { close() } } }
+    /// Where a tap found nothing to open: the card offers to save the spot. Nothing is kept until its button is pressed.
+    private(set) var offered: [Double]?
     var day: String
 
     /// A place to bring into the open part of the map once its card is up. `length` = metres of water it covers.
@@ -105,7 +108,7 @@ final class RiverMapModel {
         // Names stay clear of the buttons, the scale, the hint, the north arrow and the card.
         var clear: [RiverChart.Box] = [
             .init(x0: w - RiverChart.buttonsW, y0: 0, x1: w, y1: min(h, RiverChart.buttonsH)), .init(x0: 0, y0: h - 34, x1: w < 500 ? w : 150, y1: h),
-            .init(x0: w - 290, y0: h - 32, x1: w, y1: h), .init(x0: 0, y0: 0, x1: 34, y1: 44),
+            .init(x0: w - 290, y0: h - 32, x1: w, y1: h), .init(x0: 0, y0: 0, x1: 34, y1: 44), .init(x0: 34, y0: 0, x1: 190, y1: 54),
         ]
         if card.height > 0 {
             let edge = cardAtSide ? 12.0 : 0
@@ -118,12 +121,12 @@ final class RiverMapModel {
 
     // MARK: - choosing
 
-    func close() { choice = nil; target = nil; card = .zero }
+    func close() { choice = nil; target = nil; offered = nil; card = .zero }
 
     /// `closer` = from a list, where the place may be only a speck on the map.
     func choose(_ c: RiverChart.Choice, closer: Bool = false) {
         var pts: [RiverChart.P] = [], length = 0.0
-        choice = c
+        choice = c; offered = nil
         switch c {
         case .place(let n): pts = scene.places.first { $0.name == n }?.at.map { [$0] } ?? []
         case .creek(let n):
@@ -142,7 +145,13 @@ final class RiverMapModel {
     func tap(_ p: CGPoint) {
         // Judged by the view the names were placed for, which is the one on the screen once the fingers are still.
         guard let e = placed, let l = layout else { return }
-        if let c = RiverChart.hit(scene, e, w, h, l, p.x, p.y) { choose(c) } else { close() }
+        if let c = RiverChart.hit(scene, e, w, h, l, p.x, p.y) { choose(c) } else if choice != nil || offered != nil { close() } else { offer(p) }
+    }
+
+    private func offer(_ p: CGPoint) {
+        guard let g = ground(at: p) else { return }
+        offered = scene.lonLat(g); turn += 1
+        target = Target(at: g, closer: false, length: 0, turn: turn)   // not left under its own card
     }
 
     /// Brings the chosen place into the open part of the map, beside its card, and closer in when it is only a speck.

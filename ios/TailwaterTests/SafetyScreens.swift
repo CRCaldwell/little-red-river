@@ -1025,7 +1025,7 @@ final class SafetyScreens: XCTestCase {
     }
 }
 
-private extension XCTAttachment {
+extension XCTAttachment {
     convenience init(image: CGImage, name: String) {
         #if os(macOS)
         self.init(image: NSImage(cgImage: image, size: .zero))
