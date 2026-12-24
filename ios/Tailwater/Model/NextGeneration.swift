@@ -171,6 +171,9 @@ extension DamFeed {
         case .unknown: return Self.unknownNote
         case .delayed: return "These are the last readings received. \(Self.unknownNote)"
         case .release: return "Water is being released without generation."
+        case .ran:
+            return "Generation was scheduled after the last reading, so the water may be up."
+                + (ranSince(now: now).contains { $0.old } ? " The schedule has not been verified." : "")
         case .due, .soon:
             let next = dayHours(Dates.add(0, to: now), now: now)[Dates.hour(now)...].first { $0.on }
             let from = forecastAge(now: now).from.map { "delayed forecast from \($0)" } ?? "forecast"

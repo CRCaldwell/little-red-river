@@ -238,7 +238,7 @@ extension DamFeed {
 
 /// One status for every screen, the Watch and the watch face. None of them means the river is safe.
 enum GenStatus: String, CaseIterable {
-    case on, low, release, due, soon, off, delayed, unknown
+    case on, low, release, due, ran, soon, off, delayed, unknown
 
     /// Nothing is known about the water now: the reading is missing or too old.
     var unsure: Bool { self == .unknown || self == .delayed }
@@ -249,6 +249,7 @@ enum GenStatus: String, CaseIterable {
         case .low: return "Generating at low output"
         case .release, .off: return "No generation observed"
         case .due: return "Scheduled to be running now"
+        case .ran: return "Scheduled since the last reading"
         case .soon: return "Generation later today"
         case .delayed: return "Data delayed"
         case .unknown: return "Generation status unknown"
@@ -261,6 +262,7 @@ enum GenStatus: String, CaseIterable {
         case .release: return "Water released"
         case .off: return "None observed"
         case .due: return "Scheduled now"
+        case .ran: return "May have run"
         case .soon: return "Later today"
         case .delayed, .unknown: return "Unknown or delayed"
         }
@@ -320,7 +322,19 @@ extension DamFeed {
         if flow > (dam.unitCfs ?? 3000) * 0.1 { return .release }
         let cells = dayHours(Dates.day.string(from: now), now: now), hour = Dates.hour(now)
         if cells[hour].on && cells[hour].scheduled { return .due }
+        if !ranSince(now: now).isEmpty { return .ran }
         return cells[hour...].contains { $0.on } ? .soon : .off
+    }
+
+    /// The hours between the newest reading and this one that SWPA scheduled a run for. Nothing has been observed for them yet,
+    /// so a zero from before them says nothing about the water now.
+    func ranSince(now: Date) -> [HourCell] {
+        guard let end = observed(now: now)?.end else { return [] }
+        let thisHour = (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600
+        return stride(from: end.timeIntervalSince1970, to: thisHour, by: 3600).map {
+            let t = Date(timeIntervalSince1970: $0)
+            return dayHours(Dates.day.string(from: t), now: now)[Dates.hour(t)]
+        }.filter { $0.on && $0.scheduled }
     }
 
     /// SWPA's hours always win. An hour missing from a posted schedule can still be "likely on" from our forecast, but a

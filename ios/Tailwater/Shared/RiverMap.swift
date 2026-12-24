@@ -261,7 +261,7 @@ extension GenStatus {
         switch self {
         case .on, .release: RiverPalette.statusOn
         case .low: RiverPalette.statusLow
-        case .due, .soon: RiverPalette.statusSoon
+        case .due, .ran, .soon: RiverPalette.statusSoon
         case .off: RiverPalette.statusOff
         case .delayed, .unknown: RiverPalette.unknown
         }
@@ -270,7 +270,7 @@ extension GenStatus {
         switch self {
         case .on, .low: "bolt.fill"
         case .release: "water.waves"
-        case .due, .soon: "clock.fill"
+        case .due, .ran, .soon: "clock.fill"
         case .off: "gauge.with.dots.needle.0percent"
         case .delayed, .unknown: "exclamationmark.triangle.fill"
         }
