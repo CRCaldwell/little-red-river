@@ -181,6 +181,7 @@ object FeedCheck {
         "norfork" to mapOf("name" to "Norfork", "river" to "North Fork River"),
         "beaver" to mapOf("name" to "Beaver", "river" to "White River (Beaver tailwater)"),
     )
+    val RIVERS = IDENTITY.map { (id, n) -> DamRef(id, n.getValue("name"), n.getValue("river")) }
 }
 
 enum class Reading { RUNNING, ZERO, UNKNOWN }

@@ -148,7 +148,7 @@ fun windowSummary(w: NextGen): String {
         val p = top.odds?.p ?: 0.0
         return (if (gap.date == today) "" else "${none(last)} ${if (last == today) "today" else "through ${mid(last)}"}. ") +
             "${dayLabel(gap.date)}: ${gap.why}; ${oddsText(gap.odds)}" +
-            (if (top != gap && p >= 0.2) ". Highest day: ${pct(p)} ${mid(top.date)}" else "") +
+            (if (top != gap && p >= 0.2) ". Highest day: ${pct(p)} ${mid(top.date)}" + (if (gap.odds == null && top.odds!!.from.isNotEmpty()) " (delayed forecast from ${top.odds.from})" else "") else "") +
             if (w.low != null && w.low >= gap.date) ". Low output scheduled ${mid(w.low)}" else ""
     }
     val running = w.scheduled && w.date == today && w.start <= Clock.hour()

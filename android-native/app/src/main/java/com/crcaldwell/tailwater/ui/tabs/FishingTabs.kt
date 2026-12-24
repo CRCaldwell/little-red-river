@@ -430,7 +430,6 @@ private fun GuideList(g: JsonObject?, riverName: String) {
 fun RegulationsTab(reg: JsonObject?, id: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TabHead("Regulations", id, "regulations")
-        if (reg == null) { NoteText("Regulations for this river are loading or not published yet."); return@Column }
         // Rules with a part missing are not shown at all: what is left could read as all there is.
         if (!com.crcaldwell.tailwater.data.FeedWhole.rules(reg)) {
             NoteText("These regulations could not be read completely, so they are not shown. Use AGFC's official regulations.")

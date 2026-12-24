@@ -154,7 +154,7 @@ private fun WaterNow(id: String, fi: JsonObject, onTab: (String) -> Unit) {
             fontSize = 14.sp, color = Color(0xFFCFE8FB),
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.min.copy(alpha = 0.10f))
                 .border(1.dp, Tw.min.copy(alpha = 0.30f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp))
-        fi.o("regulations").s("summary")?.let { sum ->
+        fi.o("regulations")?.takeIf(com.crcaldwell.tailwater.data.FeedWhole::rules).s("summary")?.let { sum ->
             SectionCard("On the water", icon = Icons.Outlined.Phishing) {
                 Text(sum, fontSize = 15.sp, color = Tw.ink)
                 Text("Full regulations ›", color = Tw.lakeEdge, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp).clickable { onTab("regulations") })

@@ -78,6 +78,7 @@ add('negative numbers', cur({ gen_mwh: -4, units_equiv: -1, release_cfs: -20, la
 add('no unit size', { ...makeFeed({ gens: [0, 20], schedule: [{ date: day(0), scheduled_mw: flat(12) }] }), dam: { ...makeFeed().dam, unit_mw: null, units: null } });
 // Bars from an old forecast beside a "Next" line that comes from the schedule.
 for (const h of [0, 4, 26]) add(`scheduled today, only a forecast for tomorrow, ${h} hours old`, makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(48), checked_at: iso(NOW + h * HOUR - 600e3) }], forecast: [{ date: day(1), p_generate: 0.9, hourly_p: flat(0.9), likely_units: flat(1) }] }), { now: NOW + h * HOUR });
+for (const h of [0, 4]) add(`odds only for a later day, ${h} hours old`, makeFeed({ schedule: [], forecast: [{ date: day(2), p_generate: 0.4, hourly_p: flat(0.3), likely_units: flat(0) }] }), { now: NOW + h * HOUR });
 add('a missing hour in the schedule', makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(0).map((v, h) => (h === 19 ? null : v)) }, { date: day(1), scheduled_mw: flat(0).map((v, h) => (h === 12 ? 48 : h === 3 ? null : v)) }] }));
 add('a schedule of 23 hours', makeFeed({ schedule: [{ date: day(0), scheduled_mw: Array(23).fill(0) }], forecast: [] }));
 add('scheduled under half a unit', makeFeed({ schedule: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ date: day(n), scheduled_mw: flat(n === 2 ? 10 : 0) })) }));

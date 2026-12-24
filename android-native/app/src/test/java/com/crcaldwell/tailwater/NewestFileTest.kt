@@ -167,7 +167,7 @@ class NewestFileTest {
         var next = JsonObject(whole + ("regulations" to JsonObject(whole.getValue("regulations").jsonObject - "sections"))).toString()
         val repo = FeedRepository(cache, { next })
         val f = repo.jsonFile("fishing/ouachita.json")!!.value
-        assertEquals(whole["water"], f["water"]); assertNull(f["regulations"])
+        assertEquals(whole["water"], f["water"]); assertEquals("left empty, so the screen says they could not be read", JsonObject(emptyMap()), f["regulations"])
         next = json("feed/fishing/spring_river.json").toString()
         assertNull("another river's file", FeedRepository(java.io.File(cache, "b"), { next }).jsonFile("fishing/ouachita.json"))
     }
@@ -179,7 +179,7 @@ class NewestFileTest {
         fun damaged(minute: Int) = JsonObject(whole + mapOf("regulations" to rules, "generated_at" to JsonPrimitive("2026-12-22T22:$minute:00+00:00"))).toString()
         var next: String? = damaged(50)
         val repo = FeedRepository(File(cache, "c"), { next ?: throw java.io.IOException("offline") })
-        suspend fun made() = repo.jsonFile("fishing/ouachita.json")!!.let { assertNull(it.value["regulations"]); (it.value.getValue("generated_at") as JsonPrimitive).content.substring(14, 16) to it.offline }
+        suspend fun made() = repo.jsonFile("fishing/ouachita.json")!!.let { assertEquals(JsonObject(emptyMap()), it.value["regulations"]); (it.value.getValue("generated_at") as JsonPrimitive).content.substring(14, 16) to it.offline }
         assertEquals("50" to false, made())
         for (n in listOf(damaged(40), "<html>", null, json("feed/fishing/spring_river.json").toString())) { next = n; assertEquals("50" to true, made()) }
         next = damaged(55)
@@ -221,8 +221,16 @@ class NewestFileTest {
         for (r in listOf(less, JsonObject(less - "parts"))) {
             assertTrue(FeedWhole.rules(rules)); assertFalse(FeedWhole.rules(r))
             val shown = FeedRepository(File(cache, "r${r.size}"), { seal(JsonObject(good + ("regulations" to JsonPrimitive("x")))).let { o -> JsonObject(o + ("regulations" to r)) }.toString() }).jsonFile("fishing/bull_shoals.json")!!.value
-            assertNull(shown["regulations"])
+            assertEquals(JsonObject(emptyMap()), shown["regulations"])
         }
+        // A copy saved by an earlier version has no number of parts: without a network the river still opens, without its rules.
+        val old = File(cache, "o").apply { mkdirs() }
+        File(old, "fishing_bull_shoals.json").writeText(JsonObject(good + ("regulations" to JsonObject(rules - "parts")) - "parts").toString())
+        val offline = FeedRepository(old, { throw java.io.IOException("offline") }).jsonFile("fishing/bull_shoals.json")!!
+        assertTrue(offline.offline); assertEquals(good["dam"], offline.value["dam"]); assertEquals(JsonObject(emptyMap()), offline.value["regulations"])
+        // A list of rivers that lost one still names all four.
+        val list = json("feed/index.json"); val short = JsonObject(list + ("dams" to JsonArray((list.getValue("dams") as JsonArray).drop(1))))
+        assertEquals(FeedWhole.DAMS, FeedRepository(File(cache, "i"), { short.toString() }).index().value.dams.map { it.id }.toSet())
         // A map without its count is not shown while nothing is saved.
         assertNull(FeedRepository(File(cache, "m"), { JsonObject(json("feed/maps/bull_shoals.json") - "parts").toString() }).jsonFile("maps/bull_shoals.json"))
     }

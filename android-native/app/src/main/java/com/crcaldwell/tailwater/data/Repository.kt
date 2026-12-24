@@ -83,19 +83,20 @@ class FeedRepository(
 
     /** One feed file. An answer replaces the saved copy only if it is not older and it is whole: valid JSON that [FeedWhole] finds complete and
      *  [read] accepts. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
-     *  make of the newest answer is shown (missing parts are then unknown) but not saved. A map or a file of fishing rules that lost a
-     *  part is not even shown: what is left could read as all there is. */
+     *  make of the newest answer is shown (missing parts are then unknown) but not saved. A map that lost a part is not even shown,
+     *  and neither are fishing rules: what is left could read as all there is. */
     private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
         val f = File(cacheDir, path.replace('/', '_'))
         val turn = turnFor(f)
         val strict = path.startsWith("maps/") || path.startsWith("fishing/")
         fun json(t: String) = runCatching { parse(t) }.getOrNull()
         fun complete(t: String) = !strict || json(t)?.let { FeedWhole.complete(path, it, rivers) } == true
-        /** What a damaged answer can still show. Of incomplete fishing rules, only the rest of the file. */
-        fun rest(t: String): String? = if (!strict || json(t)?.let { FeedWhole.check(path, it, rivers) } == true) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") }?.let { JsonObject(it - "regulations").toString() }
+        /** What a damaged answer can still show. Fishing rules that are not whole are left empty, and the screen then says that they
+         *  could not be read. The same goes for a copy saved before the rules said how many parts they have. */
+        fun rest(t: String): String? = if (!strict || json(t)?.let { FeedWhole.check(path, it, rivers) } == true) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") }?.let { if (FeedWhole.rules(it["regulations"])) t else JsonObject(it + ("regulations" to JsonObject(emptyMap()))).toString() }
         /** The copy to use when an answer brings nothing better. */
-        fun saved(): Read<T>? = runCatching { (turn.unsaved?.let(::rest) ?: f.readText().takeIf(::complete))?.let { Read(read(it), true) } }.getOrNull()
-        if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
+        fun saved(): Read<T>? = runCatching { (turn.unsaved?.let(::rest) ?: f.readText().let { if (complete(it)) it else if (path.startsWith("fishing/")) rest(it) else null })?.let { Read(read(it), true) } }.getOrNull()
+        if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs && runCatching { complete(f.readText()) }.getOrDefault(false)) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
         val before = turn.saves
         /** The saved copy, for when this request brought nothing better. It is marked as such, unless another request saved it
          *  while this one was under way: then it is up to date. */
@@ -140,7 +141,10 @@ class FeedRepository(
         t.renameTo(f).also { if (!it) t.delete() }
     }.getOrDefault(false)
 
-    suspend fun index(preferCache: Boolean = false) = file("index.json", preferCache) { json.decodeFromString<FeedIndex>(it) }
+    suspend fun index(preferCache: Boolean = false) = file("index.json", preferCache) { t ->
+        // A damaged list could leave a river out without a word: the four with a feed are always there.
+        json.decodeFromString<FeedIndex>(t).let { i -> i.copy(dams = i.dams + FeedCheck.RIVERS.filter { r -> r.id in rivers && i.dams.none { it.id == r.id } }) }
+    }
     suspend fun dam(id: String, preferCache: Boolean = false) = file("$id.json", preferCache) { FeedCheck.parse(it, id) }
 
     /** The river's outline, for drawing only. The map tab reads the same file with [jsonFile]. */
