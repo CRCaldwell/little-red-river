@@ -5,6 +5,7 @@
   'use strict';
   var HOUR = 3600e3;
   var LATE_MIN = 180; // a reading more than 3 hours old is "delayed" (owner's decision, 12/22/2026)
+  var CENTRAL = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
   var HALF_UNIT = 0.5; // a "unit running" starts at half a unit, as in the Apple apps
 
   // As in backend/dams.json (a test keeps the two the same).
@@ -285,10 +286,27 @@
     return null;
   }
 
+  /** The hours between the newest reading and this one that SWPA scheduled a run for. Nothing has been observed for them yet,
+   *  so a zero from before them says nothing about the water now. Each is looked up by its own Central time, because the
+   *  clock skips or repeats an hour twice a year. */
+  function ranSince(f, now) {
+    var o = observed(f, now), out = [];
+    for (var t = o ? o.end : now; t < Math.floor(now / HOUR) * HOUR; t += HOUR) {
+      var p = {};
+      CENTRAL.formatToParts(new Date(t)).forEach(function (x) { p[x.type] = x.value; });
+      var c = dayHours(f, p.year + '-' + p.month + '-' + p.day)[Number(p.hour)];
+      if (c.on && c.sched) out.push(c);
+    }
+    return out;
+  }
+  function ranNote(f, now) {
+    return 'Generation was scheduled after the last reading, so the water may be up.' + (ranSince(f, now).some(function (c) { return c.old; }) ? ' The schedule has not been verified.' : '');
+  }
+
   /**
    * One status for every page. `today` and `hour` are Central time.
    * unknown | delayed | on | low (under half a unit) | release (no generation, but water is being let out)
-   * | due (none observed yet, scheduled now) | soon (none observed, expected later today) | off (a measured zero)
+   * | due (none observed yet, scheduled now) | ran (none observed, but a scheduled run has passed since) | soon (none observed, expected later today) | off (a measured zero)
    * None of them means the river is safe. "low" is not called minimum flow: most such hours at Greers Ferry and
    * Beaver are the first hour of a start-up.
    */
@@ -303,9 +321,10 @@
     if (known > (f.dam.unit_cfs || 3000) * 0.1) return 'release';
     var cells = dayHours(f, today);
     if (cells[hour].on && cells[hour].sched) return 'due';
+    if (ranSince(f, now).length) return 'ran';
     return cells.slice(hour).some(function (x) { return x.on; }) ? 'soon' : 'off';
   }
-  var statusText = { on: 'Generating', low: 'Generating at low output', release: 'No generation observed', due: 'Scheduled to be running now', soon: 'Generation later today', off: 'No generation observed', delayed: 'Data delayed', unknown: 'Generation status unknown' };
+  var statusText = { on: 'Generating', low: 'Generating at low output', release: 'No generation observed', due: 'Scheduled to be running now', ran: 'Scheduled since the last reading', soon: 'Generation later today', off: 'No generation observed', delayed: 'Data delayed', unknown: 'Generation status unknown' };
 
   /** Was this day's schedule read from SWPA in the last 3 hours? An older copy may have been changed since. A check that
    *  lies in this device's future proves nothing (5 minutes are allowed for a slow clock, as for readings). */
@@ -352,5 +371,5 @@
     return best && best[1] - best[0] >= 2 ? best : null;
   }
 
-  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, ours: ours, forecastAge: forecastAge, outlook: outlook, replaces: replaces, notOlder: notOlder, rules: rules, levels: levels, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
+  root.feedCheck = { RIVERS: RIVERS, num: num, checkFeed: checkFeed, whole: whole, ours: ours, forecastAge: forecastAge, outlook: outlook, replaces: replaces, notOlder: notOlder, rules: rules, levels: levels, gaugeLate: gaugeLate, reading: reading, observed: observed, lastRelease: lastRelease, status: status, statusText: statusText, ranNote: ranNote, dayHours: dayHours, verified: verified, SAFETY: 'Generation and river levels can change without notice. This app does not establish that it is safe to enter the river.', OLD_SCHEDULE: 'Previously published schedule — verification unavailable', calmHours: calmHours, known: known, sum: sum };
 })(typeof window !== 'undefined' ? window : globalThis);
