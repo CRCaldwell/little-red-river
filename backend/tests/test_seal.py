@@ -1,12 +1,13 @@
 """Every published file says how many parts it has, so the apps can refuse one that lost something."""
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-import pandas as pd
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-import collect  # noqa: E402
 import seal  # noqa: E402
 
 
@@ -34,20 +35,39 @@ def test_a_damaged_file_stops_nothing(tmp_path):
     assert (tmp_path / "a_history.json").read_text() == '{"dam": "a", "rows": ['
 
 
-def test_a_damaged_kept_file_is_only_left_out(tmp_path, monkeypatch):
-    """One typo in a file kept by hand must not stop every river's readings from being published."""
-    monkeypatch.setattr(collect, "ROOT", tmp_path)
-    monkeypatch.setattr(collect, "REPORTS", tmp_path / "data" / "reports")
-    now = pd.Timestamp("2026-12-22T23:00:00Z")
-    for kind in ("regulations", "flies", "reports"):
-        (tmp_path / "data" / kind).mkdir(parents=True)
-        for bad in ('{"a": [', "[]", ""):
-            (tmp_path / "data" / kind / "norfork.json").write_text(bad)
-            assert collect.kept(tmp_path / "data" / kind / "norfork.json") is None
-    assert collect.curated("regulations", "norfork") is None
-    assert collect.fly_report("norfork", now) is None
-    monkeypatch.setattr(collect, "get", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
-    collect.river_report("norfork", now, {})  # looked for again instead of stopping the run
+OFFLINE = """
+import sys, urllib.request
+sys.path.insert(0, "backend")
+def offline(*a, **k): raise OSError("offline")
+urllib.request.urlopen = offline
+import pandas as pd, cwms, collect
+def series(path, key, begin, end, chunk_years=2):
+    at = pd.date_range(pd.Timestamp(begin).ceil("h"), pd.Timestamp(end).floor("h"), freq="D" if key in ("inflow", "precip", "fcout") else "h")
+    return pd.Series({"elev": 455.2, "tw": 266.0}.get(key, 0.0), index=at, dtype=float)
+cwms.series = series
+collect.main()
+"""
+
+
+@pytest.mark.parametrize("broken", ['{"a": [', "[]", "{}", '{"id": 5, "waters": [{}], "shops": [{}], "seasons": [{}], "versions": [{}], "gauges": [5], "items": 5}'])
+def test_damaged_files_never_stop_the_readings(tmp_path, broken):
+    """Every kind of file kept by hand or by this project is damaged at once: the four dams' readings are published all the
+    same (simulated, no network), and a damaged archive is left as it is."""
+    root = Path(__file__).parents[2]
+    shutil.copytree(root / "backend", tmp_path / "backend", ignore=shutil.ignore_patterns("tests", "__pycache__", "cache"))
+    shutil.copytree(root / "data", tmp_path / "data")
+    files = [f for f in (tmp_path / "data").rglob("*.json") if "swpa-archive" not in str(f)]
+    files += sorted((tmp_path / "data" / "swpa-archive").glob("*.json"))[-3:]
+    for f in files:
+        f.write_text(broken)
+    run = subprocess.run([sys.executable, "-c", OFFLINE], cwd=tmp_path, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr[-2000:]
+    for dam in ("greers_ferry", "bull_shoals", "norfork", "beaver"):
+        doc = json.loads((tmp_path / "docs" / "data" / f"{dam}.json").read_text())
+        assert doc["current"]["lake_ft"] == 455.2 and doc["parts"] == seal.size({k: v for k, v in doc.items() if k != "parts"})
+        assert not (doc["river_report"] or {}).get("items")
+    assert not (tmp_path / "docs" / "data" / "index.json").exists()  # the apps keep the whole list they have
+    assert files[-1].read_text() == broken
 
 
 def test_every_file_in_the_folder_is_sealed_and_otherwise_unchanged(tmp_path):

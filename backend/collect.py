@@ -38,7 +38,44 @@ def get(url: str, accept: str = "*/*") -> bytes:
     return urllib.request.urlopen(req, timeout=60).read()
 
 
+# ---------- files kept in this repository ----------
+def kept(path: Path) -> dict | None:
+    """A JSON file kept in this repository, or None when it is absent or damaged: one bad file must not stop the rest from
+    being published. The apps say so where a part is missing."""
+    try:
+        doc = json.loads(path.read_text()) if path.exists() else None
+        if doc is not None and not isinstance(doc, dict):
+            raise ValueError("not an object")
+        return doc
+    except (ValueError, OSError) as e:
+        print(f"warn: {path.name} can't be read: {e}")
+        return None
+
+
+def without(what: str, make, instead=None):
+    """`make()`, or `instead` with a warning when a file it uses lost a part."""
+    try:
+        return make()
+    except Exception as e:
+        print(f"warn: {what} left out: {type(e).__name__} {e}")
+        return instead
+
+
 # ---------- SWPA ----------
+def archived(path: Path) -> dict | None:
+    """One date of the schedule archive, or None when it is absent or damaged."""
+    rec = kept(path)
+    if rec is None:
+        return None
+    try:
+        if rec["date"] != path.stem or not all(isinstance(v["projects"], dict) and pd.Timestamp(v["fetched_at"]).tzinfo for v in rec["versions"]):
+            raise ValueError("wrong date or time")
+        return rec
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        print(f"warn: {path.name} is damaged: {type(e).__name__} {e}")
+        return None
+
+
 def last_checks(url: str | None = None) -> dict:
     """The feed we published last time: {"checked_at": {date: time}, "pages": {...}}. It is the only place that remembers
     when an unchanged schedule was last confirmed (the archive only gets a line when SWPA changes something)."""
@@ -77,15 +114,15 @@ def archive_swpa(now: pd.Timestamp) -> dict:
             print(f"warn: swpa {day}: {e}")
             continue
         f = ARCHIVE / f"{s['date']}.json"
-        rec = kept(f) or {"date": s["date"], "weekday": s["weekday"], "versions": []}
+        rec = archived(f) or {"date": s["date"], "weekday": s["weekday"], "versions": []}
         if not rec["versions"] or rec["versions"][-1]["projects"] != s["projects"]:
             rec["versions"].append({"fetched_at": now.isoformat(timespec="seconds"), "projects": s["projects"]})
-            if not f.exists() or kept(f):  # a damaged file is left for a person to repair
+            if not f.exists() or archived(f):  # a damaged file is left for a person to repair
                 json.dump(rec, open(f, "w"), separators=(",", ":"))
         latest[s["date"]] = dict(rec, checked_at=now.isoformat(timespec="seconds"))  # not archived: it changes every run
     # also include archived dates from the last 14 days that are no longer on SWPA's site
     for f in sorted(ARCHIVE.glob("*.json"))[-21:]:
-        rec = kept(f)
+        rec = archived(f)
         if not rec:
             continue
         missed.setdefault(rec["date"], rec)
@@ -138,19 +175,6 @@ def _iso_dur(d: str) -> str:
     m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?", d)
     days, hours, mins = (int(x) if x else 0 for x in m.groups())
     return f"{days * 24 + hours}h{mins}m"
-
-
-def kept(path: Path):
-    """A JSON file kept in this repository, or None when it is absent or damaged: one bad file must not stop the rest from
-    being published. The apps say so where a part is missing."""
-    try:
-        doc = json.loads(path.read_text()) if path.exists() else None
-        if doc is not None and not isinstance(doc, dict):
-            raise ValueError("not an object")
-        return doc
-    except (ValueError, OSError) as e:
-        print(f"warn: {path.name} can't be read: {e}")
-        return None
 
 
 # ---------- river reports (refreshed at most twice a day) ----------
@@ -417,8 +441,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         if fmeta and (tested := kept(bt)):
             fmeta["backtest"] = tested
 
-    river = river_report(dam["id"], now, agfc_page if agfc_page is not None else {})
-    flies = fly_report(dam["id"], now, river)
+    river = without(f"river report {dam['id']}", lambda: river_report(dam["id"], now, agfc_page if agfc_page is not None else {}))
+    flies = without(f"flies {dam['id']}", lambda: fly_report(dam["id"], now, river))
     return {
         "schema": 1,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -430,7 +454,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
-        "river_report": reports.recent_report(river, now.tz_convert(TZ).date()),  # last 60 days, newest first
+        "river_report": without(f"river report {dam['id']}", lambda: reports.recent_report(river, now.tz_convert(TZ).date())),  # last 60 days, newest first
         "flies": (flies or {}).get("top", []),
         "regulations": curated("regulations", dam["id"]),
         "research": curated("research", dam["id"]),
@@ -504,9 +528,12 @@ def main():
     print("gauges:", ", ".join(gauges.publish(ROOT, OUT / "gauges")) or "none")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
-    trout_waters = (kept(tw_path) or {}).get("waters") or []
-    for w in trout_waters:
+    listed = ("id", "name", "subtitle", "kind", "season", "lat", "lon")
+    trout_waters = without("trout waters", lambda: [dict(w, **{k: w[k] for k in listed}) for w in (kept(tw_path) or {})["waters"]])
+    for w in trout_waters or []:
         mp = ROOT / "data" / "maps" / f"{w['id']}.json"
+        if mp.exists() and not kept(mp):
+            continue  # its phone numbers and gauges would be gone without a word: the apps keep the copy they have
         publish("fishing", f"{w['id']}.json", {"water": w, "regulations": curated("regulations", w["id"]),
                 "map": kept(mp)}, now)
     for dam in dams:
@@ -515,8 +542,9 @@ def main():
         index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
         c = doc["current"]
         print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
-    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
-               "trout_waters": [{k: w[k] for k in ("id", "name", "subtitle", "kind", "season", "lat", "lon")} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
+    if trout_waters:  # a list that lost a river must not take the place of the whole one the apps have
+        json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
+                   "trout_waters": [{k: w[k] for k in listed} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
     seal.seal_folder(OUT)
 
 

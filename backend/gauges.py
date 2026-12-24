@@ -46,14 +46,12 @@ def _get(url: str) -> dict:
 def sites(root: Path) -> list[str]:
     """Every USGS site the apps show: river-map gauges plus water-temperature sites."""
     out: list[str] = []
-    for f in sorted((root / "data" / "rivermaps").glob("*.json")):
-        for g in json.loads(f.read_text()).get("gauges") or []:
-            if g.get("usgs"):
-                out.append(g["usgs"])
-    for f in sorted((root / "data" / "water_temp").glob("*.json")):
-        for s in json.loads(f.read_text()).get("sites") or []:
-            if s.get("usgs"):
-                out.append(s["usgs"])
+    for kind, part in (("rivermaps", "gauges"), ("water_temp", "sites")):
+        for f in sorted((root / "data" / kind).glob("*.json")):
+            try:
+                out += [g["usgs"] for g in json.loads(f.read_text()).get(part) or [] if g.get("usgs")]
+            except (ValueError, AttributeError, TypeError) as e:  # one damaged file must not stop the rest
+                print(f"warn: gauges of {kind} {f.name}: {e}")
     return list(dict.fromkeys(out))
 
 
