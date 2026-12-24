@@ -20,7 +20,7 @@ h1{margin:0;font-size:5.2vh;line-height:1.05}
 .label{color:var(--mut);font-size:2vh}
 .status{font-size:7vh;font-weight:800;line-height:1}
 /* No status is green: a measured zero is not an all-clear. */
-.status.on,.status.low{color:var(--gen)}.status.off{color:#b9cbe0}.status.release{color:#f25c5c}.status.due,.status.soon{color:#fabd40}
+.status.on,.status.low{color:var(--gen)}.status.off{color:#b9cbe0}.status.release{color:#f25c5c}.status.due,.status.ran,.status.soon{color:#fabd40}
 .status.unknown,.status.delayed{color:#dfe5ee}.status:not(.on){font-size:5.4vh}
 .stats.old .big{opacity:.55}
 .seen{font-size:2.3vh}.unk:empty,.seen:empty,.parts:empty{display:none}
@@ -176,12 +176,12 @@ function ahead(f, now){
 }
 /** Fills in the screen from a checked feed (feedCheck.checkFeed). blank() has already named the river; the feed never renames it. */
 function render(f){
-  const { status, statusText, observed, lastRelease, levels, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
+  const { status, statusText, ranNote, observed, lastRelease, levels, dayHours, calmHours, verified, OLD_SCHEDULE, num, known, sum } = window.feedCheck;
   const c = f.current, now = partsNow(), lv = levels(f, Date.now()), st = status(f, Date.now(), now.date, now.hour), o = observed(f, Date.now());
   $('status').textContent = statusText[st];
   $('status').className = 'status ' + st;
   $('note').textContent = st === 'unknown' ? NOTE : st === 'delayed' ? 'These are the last readings received. ' + NOTE
-    : st === 'release' ? 'Water is being released without generation.' : st === 'due' || st === 'soon' ? 'No generation in the last hour observed.' + ahead(f, now) : '';
+    : st === 'release' ? 'Water is being released without generation.' : st === 'ran' ? ranNote(f, Date.now()) : st === 'due' || st === 'soon' ? 'No generation in the last hour observed.' + ahead(f, now) : '';
   if (o) $('seen').textContent = o.late ? `Data delayed · observed at ${at(o.end)} (${spell(o.min)})` : `Observed: ${at(o.end)} · ${o.min} min ago`;
   $('stats').className = st === 'delayed' ? 'stats old' : 'stats';
   $('gen').innerHTML = esc(fmt(c.gen_mwh)) + '<small>MWh</small>';
@@ -345,7 +345,8 @@ addEventListener('keydown', e=>{
 });
 
 tick(); setInterval(tick, 15000);
-fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null).then(ix=>{
+// The list of rivers only updates names, so a list that never arrives must not hold up the readings.
+Promise.race([fetch(`../data/index.json?t=${Date.now()}`).then(r=>r.ok?r.json():null), new Promise((_, no)=>setTimeout(no, 20000))]).then(ix=>{
   if(window.feedCheck.whole('index.json', ix)) DAMS = ix.dams.map(d=>({id:d.id, name:d.name, river:d.river}));
 }).catch(()=>{}).finally(()=>start(choice));
 setInterval(()=>{ if(ids.length) load(); }, 5*60000);

@@ -9,7 +9,7 @@ import { landing, makeFeed, seal, tv } from './helpers.mjs';
 const docs = new URL('../../docs/', import.meta.url);
 /** The file published at `minute` past 4 PM, with a release that tells it apart. */
 const file = (minute, o = {}) => ({ ...makeFeed({ release: 1000 + minute }), generated_at: `2026-12-22T22:${minute}:00+00:00`, ...o });
-const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), clone: () => answer(body) });
+const answer = (body) => ({ ok: true, body, json: async () => JSON.parse(body), arrayBuffer: async () => 0, clone: () => answer(body) });
 /** A network that answers only when told to: `net.send(n, file)` answers request number n; an Error makes it fail. */
 function slow() {
   const asked = [];
@@ -36,7 +36,7 @@ for (const [name, sent, want] of ORDERS) {
     for (const locks of [false, true]) {
       const net = slow(), store = new Map(), on = {}, tick = () => new Promise((r) => setImmediate(r));
       let held = Promise.resolve();
-      const ctx = vm.createContext({ URL, Date, Response: { error: () => ({ body: null }) }, fetch: net.ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
+      const ctx = vm.createContext({ URL, Date, setTimeout, clearTimeout, Response: { error: () => ({ body: null }) }, fetch: net.ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
         // Reading and writing the saved copy takes a moment, so two answers could slip past each other there as well.
         caches: { open: async () => ({ put: async (k, r) => { await tick(); await tick(); store.set(k, r); }, match: async (k) => { const r = store.get(k)?.clone(); await tick(); return r; } }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx),
         navigator: locks ? { locks: { request: (_, job) => (held = held.then(job, job)) } } : {} });

@@ -381,6 +381,17 @@ def _hourly_list(s: pd.Series, shift_end_stamp=False, nd=1):
     return {t: (None if pd.isna(v) else round(float(v), nd)) for t, v in s.items()}
 
 
+def metered(gen: dict, date: str) -> list[float | None]:
+    """The metered MWh of one day by clock hour (hour h = h:00 to h+1:00), to stand beside SWPA's 24 scheduled hours. The clock
+    skips 2 AM on one day a year, which stays unknown, and repeats 1 AM on another, where the larger of the two readings counts."""
+    out: list[float | None] = [None] * 24
+    for t in pd.date_range(date, pd.Timestamp(date) + pd.Timedelta(days=1), freq="h", tz=TZ, inclusive="left"):
+        v = gen.get(t)
+        if v is not None:
+            out[t.hour] = v if out[t.hour] is None else max(out[t.hour], v)
+    return out
+
+
 def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str | None]:
     """(Total release for hour h, where it came from). See release.py."""
     return total_release(out.get(h), plant.get(h), spill.get(h)) if h is not None else (None, None)
@@ -441,8 +452,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         v = rec["versions"][-1]["projects"].get(code)
         if v is None:
             continue
-        day0 = pd.Timestamp(date, tz=TZ)
-        actual = [gen.get(day0 + pd.Timedelta(hours=h)) for h in range(24)]  # hour h = h:00-(h+1):00
+        actual = metered(gen, date)
         schedule.append({"date": date, "weekday": rec["weekday"], "scheduled_mw": v,
                          "scheduled_mwh": int(sum(v)), "actual_mwh": actual,
                          "versions": len(rec["versions"]), "fetched_at": rec["versions"][-1]["fetched_at"], "checked_at": rec["checked_at"]})

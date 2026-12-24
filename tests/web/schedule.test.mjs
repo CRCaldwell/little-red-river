@@ -167,3 +167,16 @@ test('S-09: a saved warning is dropped after its own end time; damaged storage i
   for (const v of ['{', 'null', '{"at":"x","al":3}', '{"at":1,"al":[null]}']) { for (const k of saved.keys()) saved.set(k, v); assert.match(await alerts(FAILURES.offline), /^Weather alerts unavailable/); }
   assert.match(await alerts(ok({ features: [] }), null), /^Weather alerts unavailable/); // no location to ask about
 });
+
+test('a scheduled run that goes on past midnight says when it really ends', () => {
+  const mw = (on) => flat(0).map((_, h) => (on(h) ? 41 : 0)), plan = (...days) => next(makeFeed({ dam: 'norfork', forecast: [], schedule: days.map((d, n) => ({ date: day(n), scheduled_mw: d })) }));
+  const evening = mw((h) => h >= 17), morning = mw((h) => h < 3);
+  assert.match(plan(evening, morning), /^Scheduled until tomorrow 3am · 1 unit$/);
+  assert.match(plan(evening, flat(0)), /^Scheduled until 12am · 1 unit$/); // the next day is posted, and off
+  assert.match(plan(evening), /^Scheduled until at least 12am · 1 unit$/); // nobody has posted the next day
+  assert.match(plan(evening, flat(41)), /^Scheduled until at least Thu, Dec 24 12am · 1 unit$/);
+  assert.match(plan(evening, flat(41), morning), /^Scheduled until Thu, Dec 24 3am · 1 unit$/);
+  assert.match(plan(evening, morning.map((v) => v * 2)), /^Scheduled until tomorrow 3am · up to 2 units$/);
+  assert.match(plan(mw((h) => h >= 20), morning), /^Today 8pm–tomorrow 3am · 1 unit$/);
+  assert.match(plan(mw((h) => h >= 20)), /^Today 8pm–12am or later · 1 unit$/);
+});

@@ -31,13 +31,26 @@ export function nextGeneration(raw, threshold = 0.5) {
     const w = firstRun(cells, first);
     if (w) {
       const run = cells.slice(w[0], w[1] + 1);
-      const ps = run.map((c) => c.p).filter(num);
-      return { date, start: w[0], end: w[1], scheduled: run[0].sched, old: run[0].old, from: delayedFrom(f), units: Math.max(...run.map((c) => c.units ?? 0)) || null,
+      const ps = run.map((c) => c.p).filter(num), later = pastMidnight(f, off, w[1], run[0], threshold);
+      return { date, start: w[0], end: w[1], ...later, scheduled: run[0].sched, old: run[0].old || later.old, from: delayedFrom(f), units: Math.max(...run.map((c) => c.units ?? 0)) || null,
                p: !run[0].sched && ps.length ? Math.max(...ps) : null, noData, partial, open };
     }
     if (ahead.some((c) => !c.sched || c.old)) open.push({ date, why: scheduleGap(ahead), odds: dayOdds(f, date, first) });
   }
   return { none: true, low, noData, partial, open };
+}
+/** Where a run that is still on at midnight ends. `last` = the day and the hour (1-24) it stops, or null when it stops the same day.
+ *  `more` = the schedule itself stops there, so nobody has said whether the water does. `most` = the most units after midnight. */
+function pastMidnight(f, off, end, first, threshold) {
+  const out = { last: null, more: false, most: 0, old: false };
+  if (end !== 23) return out;
+  for (let n = off + 1; ; n++) {
+    const date = addDays(central().date, n), cells = dayHours(f, date, threshold);
+    let h = 0;
+    while (h < 24 && cells[h].on && cells[h].sched === first.sched) { out.most = Math.max(out.most, cells[h].units ?? 0); out.old ||= cells[h].old; h++; }
+    if (h) out.last = { date, hour: h };
+    if (h < 24) { out.more = first.sched && !cells[h].sched; return out; }
+  }
 }
 const scheduleGap = (cells) => (cells.every((c) => !c.sched) ? 'schedule unavailable' : cells.some((c) => c.old) ? 'schedule not verified' : 'schedule incomplete');
 
@@ -108,8 +121,11 @@ export function windowSummary(w) {
   }
   const now = central();
   const running = w.scheduled && w.date === now.date && w.start <= now.hour;
-  const base = running ? `Scheduled until ${hourLabel(w.end + 1)}` : `${dayLabel(w.date)} ${hourLabel(w.start)}–${hourLabel(w.end + 1)}`;
-  const u = w.units ? `${w.units} unit${w.units === 1 ? '' : 's'}` : '';
+  // "3am", "tomorrow 3am", "Sat, Dec 26 12am": a run can go on past midnight. A full day ends at 12am of the next one.
+  const to = w.last && (w.last.hour === 24 ? { date: addDays(w.last.date, 1), hour: 0 } : w.last);
+  const stop = to ? `${dayLabel(to.date).replace(/^To/, 'to')} ${hourLabel(to.hour)}` : hourLabel(w.end + 1);
+  const base = running ? `Scheduled until ${w.more ? 'at least ' : ''}${stop}` : `${dayLabel(w.date)} ${hourLabel(w.start)}–${stop}${w.more ? ' or later' : ''}`;
+  const units = Math.max(w.units ?? 0, w.most ?? 0), u = w.units ? `${units > w.units ? 'up to ' : ''}${units} unit${units === 1 ? '' : 's'}` : '';
   const gap = (w.noData.length ? ` · no data for ${days(w.noData)}` : '') + (w.partial.length ? ` · some hours missing for ${days(w.partial)}` : '');
   if (w.scheduled) {
     const unsure = w.open.map((d) => d.date).filter((d) => !w.noData.includes(d) && !w.partial.includes(d));
@@ -126,7 +142,7 @@ export function genStatus(raw) {
 export const { statusText, SAFETY } = globalThis.feedCheck;
 export const UNKNOWN_NOTE = 'Current water conditions cannot be verified.';
 export const statusShort = { off: 'None observed', low: 'Low output', soon: 'Later today', on: 'Generating', unknown: 'Unknown or delayed' };
-export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };
+export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', ran: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };
 
 /** "4:00 PM", "noon", or "Dec 21, 4:00 PM" when it wasn't today. */
 export function clock(ms) {
@@ -170,6 +186,7 @@ export function caution(raw) {
   if (st === 'unknown') return UNKNOWN_NOTE;
   if (st === 'delayed') return `These are the last readings received. ${UNKNOWN_NOTE}`;
   if (st === 'release') return 'Water is being released without generation.';
+  if (st === 'ran') return globalThis.feedCheck.ranNote(f, Date.now());
   if (st === 'due' || st === 'soon') {
     const now = central(), next = dayHours(f, now.date).slice(now.hour).find((c) => c.on);
     return `No generation in the last hour observed.${!next?.sched ? ' Later today is our forecast, not a confirmed schedule.' : next.old ? ' The schedule has not been verified.' : ''}`;

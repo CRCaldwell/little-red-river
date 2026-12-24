@@ -1,5 +1,5 @@
 // Map tab: the river map with pan/zoom, tappable points, your location and private saved spots (this device only).
-import { genStatus, levels } from './gen.js';
+import { genStatus, levels, clock as clockAt } from './gen.js';
 import { esc, panel, note, link, store, fmt } from './util.js';
 import { icon } from './icons.js';
 import { badge, symbol, POINT_LABEL, POINT_COLOR, AREA_COLOR, AREA_NIGHT, AREA_LABEL } from './map.js';
@@ -47,7 +47,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   const scene = buildScene(m, ground);
   const pinsKey = `pins.${id}`;
   const damTitle = m.damLabel || `${m.name} Dam`;
-  let you = null, placing = false, offered = null, selected = {}, reopen = null, fitted = true, full = false, day = riverDay();
+  let you = null, lost = false, placing = false, offered = null, selected = {}, reopen = null, fitted = true, full = false, day = riverDay();
   let view = null, size = [0, 0], lay = null, section = 0, frame = 0;
   const places = (m.points || []).map((p, i) => ({ p, i }));
   const reach = (a) => (a.toMile == null ? `Below ${esc(damTitle)}` : a.toMile < 0.1 ? `The first 100 yards below ${esc(damTitle)}` : `About mile ${mi(a.fromMile)}–${mi(a.toMile)} below ${esc(damTitle)}`);
@@ -376,10 +376,10 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   }
   function locLine() {
     const el = root.querySelector('#locline');
-    if (!you) { el.innerHTML = watchId != null ? '<p class="locl">Finding your location…</p>' : ''; return; }
+    if (!you) { el.innerHTML = watchId != null ? `<p class="locl">${lost ? 'No GPS signal yet. Still looking…' : 'Finding your location…'}</p>` : ''; return; }
     const l = locate(m, you.lon, you.lat);
     const near = l && nearestPlace(m, l.mile);
-    el.innerHTML = `<p class="locl">${icon('pin')}${l && l.meters < 1609 ? `You're at about mile ${fmt(l.mile, 1)} below ${esc(damTitle)}${near ? ` · near ${esc(near.name)}` : ''}` : `You're ${fmt((l?.meters || 0) / 1609.34)} mi from the mapped ${esc(m.river)}, so you're off this map.`}<small>Stays on this device</small></p>`;
+    el.innerHTML = `<p class="locl">${icon('pin')}${l && l.meters < 1609 ? `You're at about mile ${fmt(l.mile, 1)} below ${esc(damTitle)}${near ? ` · near ${esc(near.name)}` : ''}` : `You're ${fmt((l?.meters || 0) / 1609.34)} mi from the mapped ${esc(m.river)}, so you're off this map.`}<small>${lost ? `GPS signal lost. This is where you were at ${clockAt(you.at)}. Still looking…` : 'Stays on this device'}</small></p>`;
   }
   const alertNoLoc = () => { root.querySelector('#locline').innerHTML = '<p class="locl">Location is off for Arkansas Tailwaters. Turn it on in your phone\'s settings for this app.</p>'; };
   root.querySelector('#zin').onclick = () => zoom(1.5);
@@ -390,8 +390,11 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   root.querySelector('#loc').onclick = () => {
     if (!navigator.geolocation) return alertNoLoc();
     if (watchId != null) { stopLocation(); you = null; root.querySelector('#loc').classList.remove('on'); root.querySelector('#pinhere').hidden = true; locLine(); draw(); return; }
-    root.querySelector('#loc').classList.add('on');
-    watchId = navigator.geolocation.watchPosition((p) => { you = { lat: p.coords.latitude, lon: p.coords.longitude }; root.querySelector('#pinhere').hidden = false; locLine(); draw(); }, () => { stopLocation(); root.querySelector('#loc').classList.remove('on'); alertNoLoc(); }, { enableHighAccuracy: true, maximumAge: 15000 });
+    root.querySelector('#loc').classList.add('on'); lost = false;
+    watchId = navigator.geolocation.watchPosition((p) => { lost = false; you = { lat: p.coords.latitude, lon: p.coords.longitude, at: Date.now() }; root.querySelector('#pinhere').hidden = false; locLine(); draw(); }, (e) => {
+      if (e?.code !== 1) { lost = true; locLine(); return; } // no fix this time: the phone keeps trying, so the button stays on
+      stopLocation(); you = null; root.querySelector('#loc').classList.remove('on'); root.querySelector('#pinhere').hidden = true; alertNoLoc(); draw(); // the person turned location off
+    }, { enableHighAccuracy: true, maximumAge: 15000 });
     locLine();
   };
   root.querySelector('#pinmode').onclick = () => { placing = !placing; if (placing) close(); setPlacing(); };

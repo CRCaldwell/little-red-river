@@ -126,6 +126,39 @@ test('Norfork, 12/22 at 6:18 PM: idle at the last reading but scheduled now', as
   assert.equal(t.text('note'), 'No generation in the last hour observed.');
 });
 
+test('a scheduled run that ended after the last reading is not "none observed"', async () => {
+  const mw = flat(0); mw[16] = 41; // 4 to 5 PM. The newest reading ends at 4 PM and it is 5 PM now.
+  const f = makeFeed({ dam: 'norfork', schedule: [{ date: day(0), scheduled_mw: mw }] });
+  f.fly_report = { low_water: [{ name: 'Low fly' }], generation: [{ name: 'High fly' }] };
+  const { t, now } = await both(f, 'ran');
+  assert.equal(t.text('status'), 'Scheduled since the last reading');
+  assert.match(t.text('note'), /the water may be up/);
+  assert.match(now, /the water may be up/);
+  assert.doesNotMatch(now, /Low fly/);
+  const old = await both(makeFeed({ dam: 'norfork', schedule: [{ date: day(0), scheduled_mw: mw, checked_at: '2026-12-22T11:00:00-06:00' }] }), 'ran');
+  assert.match(old.t.text('note') + old.now, /may be up\. The schedule has not been verified[^]*may be up\. The schedule has not been verified/);
+  const early = flat(0); early[15] = 41; // the reading itself covers this hour, and it was a measured zero
+  await both(makeFeed({ dam: 'norfork', schedule: [{ date: day(0), scheduled_mw: early }] }), 'off');
+});
+
+test('a scheduled run just before midnight still counts after midnight', () => {
+  const mw = flat(0); mw[23] = 41;
+  const made = '2026-12-23T05:50:00+00:00', at = Date.parse('2026-12-23T00:20:00-06:00');
+  const f = globalThis.feedCheck.checkFeed({ ...makeFeed({ dam: 'norfork', hourStart: '2026-12-22T22:00:00-06:00' }), generated_at: made,
+    schedule: [{ date: day(0), scheduled_mw: mw, actual_mwh: flat(null), checked_at: made }, { date: day(1), scheduled_mw: flat(0), actual_mwh: flat(null), checked_at: made }] });
+  assert.equal(globalThis.feedCheck.status(f, at, day(1), 0), 'ran');
+});
+
+test('a scheduled run since the last reading, on the nights the clock changes', () => {
+  const status = (date, hourStart, run, now, hour) => {
+    const made = new Date(Date.parse(now) - 600e3).toISOString(), mw = flat(0); mw[run] = 41;
+    const f = globalThis.feedCheck.checkFeed({ ...makeFeed({ dam: 'norfork', hourStart, forecast: [] }), generated_at: made, schedule: [{ date, scheduled_mw: mw, actual_mwh: flat(null), checked_at: made }] });
+    return globalThis.feedCheck.status(f, Date.parse(now), date, hour);
+  };
+  assert.equal(status('2027-03-14', '2027-03-14T00:00:00-06:00', 1, '2027-03-14T03:20:00-05:00', 3), 'ran'); // 2 AM never happens
+  assert.equal(status('2027-11-07', '2027-11-07T00:00:00-05:00', 0, '2027-11-07T01:20:00-06:00', 1), 'off'); // 1 AM happens twice; the midnight run was read as zero
+});
+
 test('S-05: a posted total below the turbine flow is not believed (real Norfork reading, 12/18 6 AM)', async () => {
   const { t } = await both(makeFeed({ dam: 'norfork', gens: [0, 36.6], turbine: 2903, spill: 0, release: 823 }), 'on');
   assert.equal(t.text('rel'), '2,903 cfs, calculated');
@@ -217,4 +250,26 @@ test('B2-R06: a spot saved on an open map records the refreshed reading, or none
     mock.timers.setTime(NOW); globalThis.localStorage = real.storage;
     if (real.nav) Object.defineProperty(globalThis, 'navigator', real.nav); else delete globalThis.navigator;
   }
+});
+
+test('one missed GPS fix does not turn the location off; a refusal does', async () => {
+  const els = {}, real = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const el = () => { const on = new Set(); return { innerHTML: '', on, classList: { add: (c) => on.add(c), remove: (c) => on.delete(c), toggle() {} }, addEventListener() {}, setAttribute() {}, scrollIntoView() {}, querySelectorAll: () => [], querySelector: (s) => (els[s] ??= el()) }; };
+  let fix, fail, cleared = 0;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { watchPosition: (a, b) => { fix = a; fail = b; return 1; }, clearWatch() { cleared++; } } } });
+  try {
+    const { mapTab, stopLocation } = await import(new URL('../../docs/app/js/maptab.js', import.meta.url));
+    stopLocation(); cleared = 0;
+    mapTab(el(), JSON.parse(readFileSync(new URL('../../data/rivermaps/greers_ferry.json', import.meta.url))), 'greers_ferry', { getFeed: () => null });
+    const line = () => els['#locline'].innerHTML, here = { coords: { latitude: 35.51, longitude: -91.99 } };
+    els['#loc'].onclick(); fail({ code: 3 });
+    assert.match(line(), /No GPS signal yet/);
+    fix(here); assert.match(line(), /Stays on this device/);
+    fail({ code: 2 });
+    assert.match(line(), /GPS signal lost\. This is where you were at 5:00 PM/);
+    assert.ok(els['#loc'].on.has('on') && cleared === 0);
+    fix(here); assert.match(line(), /Stays on this device/);
+    fail({ code: 1 });
+    assert.match(line(), /Location is off/); assert.ok(!els['#loc'].on.has('on') && cleared === 1);
+  } finally { if (real) Object.defineProperty(globalThis, 'navigator', real); else delete globalThis.navigator; }
 });

@@ -46,6 +46,13 @@ test('feeds that never answer: the river is named with no readings, and the requ
   assert.match(t.text('note'), /Data unavailable/);
 });
 
+test('a list of rivers that never arrives does not hold up the readings', async () => {
+  const t = await tv('?dam=greers_ferry', { index: 'hang', greers_ferry: GF() });
+  t.timeouts.filter((x) => x.ms === 20000).forEach((x) => x.f());
+  await t.settle();
+  assert.equal(t.text('status'), 'No generation observed');
+});
+
 test('a later failed refresh keeps that river\'s own last reading', async () => {
   const feeds = { greers_ferry: GF() };
   const t = await tv('?dam=greers_ferry', feeds);
