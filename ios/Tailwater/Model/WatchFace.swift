@@ -65,6 +65,7 @@ struct WatchFace: Equatable {
         case .low: return "LOW"
         case .release: return "FLOW"
         case .due: return "DUE"
+        case .ran: return "RAN?"
         case .soon: return doubtful ? "LATER?" : "LATER"
         case .off: return "NONE"
         case .delayed: return age.map { "\($0) old" } ?? "OLD"
