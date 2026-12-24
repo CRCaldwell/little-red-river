@@ -92,7 +92,7 @@ class FeedRepository(
         fun json(t: String) = runCatching { parse(t) }.getOrNull()
         fun complete(t: String) = !strict || json(t)?.let { FeedWhole.complete(path, it, rivers) } == true
         /** What a damaged answer can still show. Of incomplete fishing rules, only the rest of the file. */
-        fun rest(t: String): String? = if (complete(t)) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") }?.let { JsonObject(it - "regulations").toString() }
+        fun rest(t: String): String? = if (!strict || json(t)?.let { FeedWhole.check(path, it, rivers) } == true) t else (json(t) as? JsonObject)?.takeIf { path.startsWith("fishing/") }?.let { JsonObject(it - "regulations").toString() }
         /** The copy to use when an answer brings nothing better. */
         fun saved(): Read<T>? = runCatching { (turn.unsaved?.let(::rest) ?: f.readText().takeIf(::complete))?.let { Read(read(it), true) } }.getOrNull()
         if (preferCache && f.exists() && System.currentTimeMillis() - f.lastModified() in 0 until maxAgeMs) saved()?.let { return@withContext it.copy(offline = mark(f).exists()) }
@@ -117,7 +117,7 @@ class FeedRepository(
                     // Only while there is no whole copy: the newest damaged one.
                     val shown = turn.unsaved
                     val none = held == null || (shown != null && !FeedWhole.check(path, held, rivers))
-                    val part = if (good == null && none && FeedCheck.notOlder(json(t), held)) rest(t) else null
+                    val part = if (good == null && (held == null || none && FeedCheck.notOlder(json(t), held))) rest(t) else null
                     if (part != null) Read(read(part), false).also { turn.unsaved = t } else keep() ?: error("incomplete file")
                 }
             }

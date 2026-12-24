@@ -9,6 +9,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -41,7 +42,7 @@ class NewestFileTest {
     private fun file(minute: Int, vararg gone: String): String = JsonObject(river + mapOf(
         "generated_at" to JsonPrimitive("2026-12-22T22:${"%02d".format(minute)}:00+00:00"),
         "current" to JsonObject(river.getValue("current").jsonObject + ("release_cfs" to JsonPrimitive(90_000 + minute))),
-    ) - gone.toSet()).toString()
+    ) - gone.toSet()).let(::seal).toString()
 
     /** A network that answers request number n only when told to. */
     private val asked = CopyOnWriteArrayList<CompletableFuture<String>>()
@@ -96,10 +97,10 @@ class NewestFileTest {
     @Test fun aFileWithoutAPublicationTimeIsNeverSaved() {
         val dir = java.io.File(javaClass.classLoader!!.getResource("feed/index.json")!!.toURI()).parentFile!!
         val all = dir.walkTopDown().filter { it.extension == "json" }.associate { it.relativeTo(dir).path to Json.parseToJsonElement(it.readText()).jsonObject } +
-            ("norfork_history.json" to Json.parseToJsonElement("""{"dam":"norfork","columns":["date","lake_ft","gen_mwh"],"rows":[["2026-12-21",553.0,120.5]],"generated_at":"2026-12-22T09:00:00+00:00"}""").jsonObject)
+            ("norfork_history.json" to Json.parseToJsonElement("""{"dam":"norfork","columns":["date","lake_ft","gen_mwh"],"rows":[["2026-12-21",553.0,120.5]],"generated_at":"2026-12-22T09:00:00+00:00"}""").jsonObject.let(::seal))
         for ((path, f) in all) {
             assertTrue(path, FeedWhole.check(path, f))
-            assertFalse(path, FeedWhole.check(path, JsonObject(f - "generated_at")))
+            assertFalse(path, FeedWhole.check(path, seal(JsonObject(f - "generated_at"))))
             for (bad in listOf("", "yesterday", "2026-12-22T09:00:00")) assertFalse("$path $bad", FeedWhole.check(path, JsonObject(f + ("generated_at" to JsonPrimitive(bad)))))
         }
     }
@@ -114,20 +115,20 @@ class NewestFileTest {
         fun put(k: String, v: String) = JsonObject(map + (k to Json.parseToJsonElement(v)))
         val bad = listOf("areas", "closures").flatMap { k -> listOf(JsonObject(map - k)) + listOf("null", "[]", "{}", "[\"x\"]", "[{}]", "[${JsonObject(one - "line")}]", "[${JsonObject(one - "toMile")}]").map { put(k, it) } } +
             JsonObject(map - "areas" - "closures") + put("closures", "[${JsonObject(one + ("season" to JsonPrimitive("winter")))}]")
-        for (b in bad) { served[path] = b.toString(); assertNull("nothing saved yet", repo.jsonFile(path)); assertNull(repo.map("bull_shoals")); assertFalse(java.io.File(cache, "maps_bull_shoals.json").exists()) }
+        for (b in bad) for (sealed in listOf(b, seal(b))) { served[path] = sealed.toString(); assertNull("nothing saved yet", repo.jsonFile(path)); assertNull(repo.map("bull_shoals")); assertFalse(java.io.File(cache, "maps_bull_shoals.json").exists()) }
         served[path] = map.toString()
         assertEquals(map, repo.jsonFile(path)!!.value)
-        for (b in bad) {
+        for (b in bad.map(::seal)) {
             served[path] = b.toString()
             java.io.File(cache, "maps_bull_shoals.json").setLastModified(1)
             assertEquals(map, repo.jsonFile(path)!!.let { assertTrue(it.offline); it.value })
         }
         // A river without closed water says so with an empty list.
         assertTrue(FeedWhole.check("maps/ouachita.json", json("feed/maps/ouachita.json")))
-        assertFalse(FeedWhole.check("maps/ouachita.json", JsonObject(json("feed/maps/ouachita.json") - "closures")))
+        assertFalse(FeedWhole.check("maps/ouachita.json", seal(JsonObject(json("feed/maps/ouachita.json") - "closures"))))
         val rules = json("feed/fishing/ouachita.json").getValue("regulations").jsonObject
         assertTrue(FeedWhole.rules(rules))
-        for (s in listOf("[]", "[{}]", "[{\"name\":\"Trout\"}]", "[{\"name\":\"Trout\",\"rules\":[]}]", "[{\"rules\":[\"Five a day\"]}]", "[{\"name\":\"Trout\",\"rules\":[null]}]")) assertFalse(s, FeedWhole.rules(JsonObject(rules + ("sections" to Json.parseToJsonElement(s)))))
+        for (s in listOf("[]", "[{}]", "[{\"name\":\"Trout\"}]", "[{\"name\":\"Trout\",\"rules\":[]}]", "[{\"rules\":[\"Five a day\"]}]", "[{\"name\":\"Trout\",\"rules\":[null]}]")) assertFalse(s, FeedWhole.rules(seal(JsonObject(mapOf("regulations" to JsonObject(rules + ("sections" to Json.parseToJsonElement(s)))))).getValue("regulations")))
     }
 
     /** With nothing whole saved, a damaged file is shown as far as it goes, but never an older one after a newer one. */
@@ -139,6 +140,12 @@ class NewestFileTest {
         for (late in listOf(file(40, "hourly"), file(55, "hourly", "generated_at"), file(40), "<html>")) assertEquals(90_050.0, shown(late)!!, 0.0)
         assertEquals(90_052.0, shown(file(52, "hourly"))!!, 0.0)
         assertFalse(java.io.File(cache, "greers_ferry.json").exists())
+        // None of them says when it was made: the first one stays.
+        val undated = FeedRepository(File(cache, "undated"), { next })
+        suspend fun seen(t: String): Double? { next = t; return undated.dam("greers_ferry").value.current?.releaseCfs }
+        assertEquals(90_050.0, seen(file(50, "hourly", "generated_at"))!!, 0.0)
+        assertEquals(90_050.0, seen(file(55, "hourly", "generated_at"))!!, 0.0)
+        assertEquals("one that does say it", 90_040.0, seen(file(40, "hourly"))!!, 0.0)
         assertEquals("a whole file ends it", 90_055.0, shown(file(55))!!, 0.0)
         assertEquals(90_055.0, shown(file(57, "hourly"))!!, 0.0)
         assertEquals(file(55), savedFile)
@@ -183,24 +190,41 @@ class NewestFileTest {
     @Test fun anotherRiversFileIsNoAnswer() {
         val good = mapOf("greers_ferry.json" to "{'dam':{'id':'greers_ferry'}}", "greers_ferry_history.json" to "{'dam':'greers_ferry'}", "maps/ouachita.json" to "{'id':'ouachita'}", "gauges/07076000.json" to "{'site':'07076000'}",
             "fishing/greers_ferry.json" to "{'dam':{'id':'greers_ferry'}}", "fishing/ouachita.json" to "{'water':{'id':'ouachita'}}", "guides/norfork.json" to "{'dam_id':'norfork'}",
-            "local/norfork.json" to "{'river':'norfork'}", "hatches/norfork.json" to "{'river':'norfork'}", "water_temp/norfork.json" to "{'river':'norfork'}")
+            "local/norfork.json" to "{'river':'norfork'}", "hatches/norfork.json" to "{'river':'norfork'}", "water_temp/norfork.json" to "{'river':'norfork'}", "weather/norfork.json" to "{'river':'norfork'}")
         fun ours(path: String, t: String) = FeedWhole.ours(path, Json.parseToJsonElement(t.replace('\'', '"')))
         for ((path, t) in good) {
             assertTrue(path, ours(path, t))
-            for (bad in listOf(t.replace(Regex(":'(greers_ferry|ouachita|norfork|07076000)'"), ":'beaver'"), "{}", "null", "[]")) assertFalse("$path $bad", ours(path, bad))
+            for (bad in listOf(t.replace(Regex(":'(greers_ferry|ouachita|norfork|07076000)'"), ":'beaver'"), "{}", "null", "[]").filter { it != "{}" || !path.startsWith("weather/") }) assertFalse("$path $bad", ours(path, bad))
         }
         assertTrue(ours("index.json", "{'dams':[]}")); assertFalse(ours("index.json", "null"))
     }
 
-    /** The collector says how many areas and closures it wrote, so losing one of several shows. */
-    @Test fun aMapThatLostOneClosureIsRefused() {
-        val map = json("feed/maps/bull_shoals.json")
-        val closures = map.getValue("closures") as kotlinx.serialization.json.JsonArray
-        fun counted(n: Int) = JsonObject(map + ("counts" to Json.parseToJsonElement("{\"areas\":${(map.getValue("areas") as kotlinx.serialization.json.JsonArray).size},\"closures\":$n}")))
-        assertTrue(FeedWhole.check("maps/bull_shoals.json", map))
-        assertTrue(FeedWhole.check("maps/bull_shoals.json", counted(closures.size)))
-        assertFalse(FeedWhole.check("maps/bull_shoals.json", counted(closures.size + 1)))
-        assertFalse(FeedWhole.check("maps/bull_shoals.json", JsonObject(map + ("counts" to JsonPrimitive(3)))))
+    /** The collector writes how many parts a file has. Whatever is lost after that shows, whether or not the number is lost with it. */
+    @Test fun aFileThatLostOneEntryIsRefused() = runBlocking {
+        val dir = File(javaClass.classLoader!!.getResource("feed/index.json")!!.toURI()).parentFile!!
+        /** Copies of [e] in which one list has lost its last entry. */
+        fun shorter(e: kotlinx.serialization.json.JsonElement): List<kotlinx.serialization.json.JsonElement> = when (e) {
+            is JsonObject -> e.flatMap { (k, v) -> shorter(v).map { JsonObject(e + (k to it)) } }
+            is JsonArray -> (if (e.isEmpty()) emptyList() else listOf(JsonArray(e.dropLast(1)))) + (if (e.size > 40) emptyList() else e.flatMapIndexed { i, v -> shorter(v).take(2).map { n -> JsonArray(e.toMutableList().also { it[i] = n }) } })
+            else -> emptyList()
+        }
+        var tried = 0
+        for (path in listOf("index.json", "norfork.json", "maps/bull_shoals.json", "fishing/bull_shoals.json", "local/norfork.json", "hatches/bull_shoals.json", "guides/bull_shoals.json", "water_temp/norfork.json", "weather/bull_shoals.json")) {
+            val f = Json.parseToJsonElement(File(dir, path).readText()).jsonObject
+            assertTrue(path, FeedWhole.check(path, f)); assertFalse("$path without its count", FeedWhole.check(path, JsonObject(f - "parts")))
+            for (bad in shorter(f)) { tried++; assertFalse(path, FeedWhole.check(path, bad)) }
+        }
+        assertTrue("$tried", tried > 100)
+        // With nothing saved yet, rules that lost one area are not shown either, with or without the number.
+        val good = json("feed/fishing/bull_shoals.json"); val rules = good.getValue("regulations").jsonObject
+        val less = JsonObject(rules + ("sections" to JsonArray((rules.getValue("sections") as JsonArray).filterNot { "Seasonal Brown Trout" in it.toString() })))
+        for (r in listOf(less, JsonObject(less - "parts"))) {
+            assertTrue(FeedWhole.rules(rules)); assertFalse(FeedWhole.rules(r))
+            val shown = FeedRepository(File(cache, "r${r.size}"), { seal(JsonObject(good + ("regulations" to JsonPrimitive("x")))).let { o -> JsonObject(o + ("regulations" to r)) }.toString() }).jsonFile("fishing/bull_shoals.json")!!.value
+            assertNull(shown["regulations"])
+        }
+        // A map without its count is not shown while nothing is saved.
+        assertNull(FeedRepository(File(cache, "m"), { JsonObject(json("feed/maps/bull_shoals.json") - "parts").toString() }).jsonFile("maps/bull_shoals.json"))
     }
 
     /** National Weather Service answers can overlap too. */

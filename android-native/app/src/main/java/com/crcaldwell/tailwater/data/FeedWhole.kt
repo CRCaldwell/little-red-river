@@ -14,7 +14,7 @@ import java.time.LocalDate
  *
  * The rule: everything backend/collect.py always writes must be there and have the right shape. A reading may be null,
  * because that is how the collector says "unknown". A reading that is missing, negative or not a number is damage. Every kind
- * of file must also say when it was published, or nothing could tell an old copy from a new one.
+ * of file must also say when it was published, or nothing could tell an old copy from a new one, and hold as many parts as were written.
  */
 object FeedWhole {
     val DAMS = setOf("greers_ferry", "bull_shoals", "norfork", "beaver")
@@ -22,11 +22,23 @@ object FeedWhole {
 
     /** [path] is the feed path ("maps/norfork.json"). [rivers] are the rivers the list of rivers must name. A kind of file
      *  this doesn't know is never whole, so a new one can't be saved unchecked. */
-    fun check(path: String, e: JsonElement, rivers: Set<String> = DAMS + WATERS): Boolean = (e as? JsonObject)?.time("generated_at") == true && complete(path, e, rivers)
+    fun check(path: String, e: JsonElement, rivers: Set<String> = DAMS + WATERS): Boolean = (e as? JsonObject)?.time("generated_at") == true && sealed(e) &&
+        ("river" in e || !path.startsWith("weather/")) && complete(path, e, rivers)
 
-    /** Every part is there and sound. A copy saved by an earlier version of the app can be complete and still have no time. */
+    /** How many named values and list entries [e] holds at every depth. backend/seal.py writes this number as `parts`. */
+    private fun size(e: JsonElement): Int = when (e) {
+        is JsonObject -> e.entries.sumOf { (k, v) -> if (k == "parts") 0 else 1 + size(v) }
+        is JsonArray -> e.sumOf { 1 + size(it) }
+        else -> 0
+    }
+    /** Whether nothing was lost: a file, or its fishing rules, holds exactly as many parts as it says. */
+    private fun sealed(o: JsonObject) = o["parts"].num() == size(o).toDouble()
+
+    /** Every part is there and sound. A copy saved by an earlier version of the app can be complete and still have no time and
+     *  no number of parts. */
     fun complete(path: String, e: JsonElement, rivers: Set<String> = DAMS + WATERS): Boolean {
         val f = e as? JsonObject ?: return false
+        if ("parts" in f && !sealed(f)) return false
         val id = path.substringAfterLast('/').removeSuffix(".json")
         return when (path.substringBefore('/', "")) {
             "" -> when {
@@ -35,7 +47,7 @@ object FeedWhole {
                 else -> dam(f, id)
             }
             "maps" -> map(f, id)
-            "weather" -> weather(f)
+            "weather" -> ours(path, f) && weather(f)
             "water_temp" -> f.text("river") == id && f.list("sites") { s -> s.text("usgs") != null && s.text("name") != null && normals(s["normal_by_doy"]) }
             "gauges" -> f.text("site") == id &&
                 (f["series"] as? JsonObject).let { s -> !s.isNullOrEmpty() && s.values.all { l -> l is JsonArray && l.isNotEmpty() && l.all { pair(it) } } }
@@ -58,6 +70,7 @@ object FeedWhole {
             "fishing" -> fishingId(f) == id
             "guides" -> f.text("dam_id") == id
             "local", "hatches", "water_temp" -> f.text("river") == id
+            "weather" -> "river" !in f || f.text("river") == id // older weather files don't name it
             else -> true
         }
     }
@@ -129,8 +142,7 @@ object FeedWhole {
         f.text("id") == id && f.text("river") != null && pair(f["dam"]) && listOf("bbox", "mapBbox").all { k -> (f[k] as? JsonArray).let { b -> b?.size == 4 && b.all { number(it) } } } &&
             (f["riverLine"] as? JsonArray).let { l -> l != null && l.size > 10 && l.all { pair(it) } } &&
             listOf("lake", "lakeOutline").all { k -> (f[k] as? JsonArray)?.all { l -> l is JsonArray && l.all { pair(it) } } == true } &&
-            // `counts` says how many the collector wrote, so that losing one of them shows too.
-            listOf("areas", "closures").all { k -> (f[k] as? JsonArray).let { l -> l != null && (l.isNotEmpty() || id !in DAMS) && l.all { it is JsonObject && area(it) } && f.absentOr("counts") { c -> (c as? JsonObject)?.get(k).num() == l.size.toDouble() } } } &&
+            listOf("areas", "closures").all { k -> (f[k] as? JsonArray).let { l -> l != null && (l.isNotEmpty() || id !in DAMS) && l.all { it is JsonObject && area(it) } } } &&
             f.list("points") { it.text("name") != null && pair(it["coord"]) } &&
             (f["gauges"] == null || (f["gauges"] as? JsonArray)?.all { it is JsonObject && it.text("usgs") != null } == true)
 
@@ -153,6 +165,6 @@ object FeedWhole {
 
     private fun texts(e: JsonElement?) = e is JsonArray && e.isNotEmpty() && e.all { !it.str().isNullOrBlank() }
 
-    /** A river's fishing rules: the summary, and sections that each have a name and at least one rule. */
-    fun rules(e: JsonElement?) = e is JsonObject && e.text("summary") != null && e.list("sections") { it.text("name") != null && texts(it["rules"]) }
+    /** A river's fishing rules: all that was written, with a summary, and sections that each have a name and at least one rule. */
+    fun rules(e: JsonElement?) = e is JsonObject && sealed(e) && e.text("summary") != null && e.list("sections") { it.text("name") != null && texts(it["rules"]) }
 }

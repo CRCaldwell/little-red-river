@@ -88,10 +88,10 @@ class SafetyScreens {
 
     private fun resource(p: String) = javaClass.classLoader!!.getResource(p)?.readText()
     /** A shared case with the parts the collector always writes and the cases leave out, because no conclusion depends on them. */
-    private fun case(name: String) = (cases[name] ?: error("no test case $name"))
+    private fun case(name: String) = seal((cases[name] ?: error("no test case $name"))
         .replaceFirst("\"schema\":1,", "\"schema\":1,\"regulations\":null,\"research\":null,\"fly_report\":null,\"river_report\":null,")
         .replaceFirst("\"current\":{", "\"current\":{\"lake_at\":null,")
-        .replaceFirst("\"hourly\":{\"rows\"", "\"hourly\":{\"columns\":[\"hour_start\",\"gen_mwh\",\"turbine_cfs\",\"spill_cfs\",\"release_cfs\",\"lake_ft\",\"tailwater_ft\"],\"rows\"")
+        .replaceFirst("\"hourly\":{\"rows\"", "\"hourly\":{\"columns\":[\"hour_start\",\"gen_mwh\",\"turbine_cfs\",\"spill_cfs\",\"release_cfs\",\"lake_ft\",\"tailwater_ft\"],\"rows\""))
 
     /** The app's feed reader on this test's files, for a list of just the test's rivers. A second one on the same folder is a restart. */
     private fun repo(vararg rivers: String = arrayOf("greers_ferry")) =
@@ -100,7 +100,7 @@ class SafetyScreens {
 
     @Before fun setUp() {
         Clock.now = { now }
-        served["index.json"] = """{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"}],"trout_waters":[]}"""
+        served["index.json"] = seal("""{"schema":1,"generated_at":"2026-12-22T22:50:00+00:00","dams":[{"id":"greers_ferry","name":"Greers Ferry","river":"Little Red River"}],"trout_waters":[]}""")
     }
 
     @After fun clock() { Clock.now = { Instant.now() } }
@@ -453,10 +453,11 @@ class SafetyScreens {
     }
 
     /** As backend/gauges.py and backend/train.py write them. */
-    private val gauge = """{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","source":"USGS","series":{"00060":[[1797976800,812.0],[1797977700,815.0]],"00010":[[1797977700,9.5]]}}"""
-    private val history = """{"dam":"norfork","columns":["date","lake_ft","gen_mwh"],"rows":[["2026-12-20",553.1,null],["2026-12-21",553.0,120.5]],"generated_at":"2026-12-22T09:00:00+00:00"}"""
+    private val gauge = seal("""{"site":"07359002","generated_at":"2026-12-22T22:50:00+00:00","source":"USGS","series":{"00060":[[1797976800,812.0],[1797977700,815.0]],"00010":[[1797977700,9.5]]}}""")
+    private val history = seal("""{"dam":"norfork","columns":["date","lake_ft","gen_mwh"],"rows":[["2026-12-20",553.1,null],["2026-12-21",553.0,120.5]],"generated_at":"2026-12-22T09:00:00+00:00"}""")
 
-    private fun edit(text: String, f: (MutableMap<String, JsonElement>) -> Unit) = JsonObject(Json.parseToJsonElement(text).jsonObject.toMutableMap().also(f)).toString()
+    /** A change to a file that counts its parts is counted again, so that what the change damaged is what gets it refused. */
+    private fun edit(text: String, f: (MutableMap<String, JsonElement>) -> Unit) = JsonObject(Json.parseToJsonElement(text).jsonObject.toMutableMap().also(f)).let { if ("parts" in it) seal(it) else it }.toString()
     private fun reading(text: String, f: (MutableMap<String, JsonElement>) -> Unit) = edit(text) { it["current"] = JsonObject(it["current"]!!.jsonObject.toMutableMap().also(f)) }
     private fun json(t: String) = Json.parseToJsonElement(t)
 

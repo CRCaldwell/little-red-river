@@ -283,6 +283,10 @@ fun DamFeed.stripNotes(): List<String> {
             val ahead = if (name == "today") c.drop(Clock.hour()) else c
             odds[name]?.takeIf { d != said && ahead.any { it.chance || it.unknown } }?.let { add("$it.") }
         }
+        // Bars that come from an old forecast say so, unless the "Next" line or a note above already does.
+        val told = (this + windowSummary(w)).any { "delayed forecast" in it }
+        val old = forecastAge(generatedAt).text
+        if (!told && old.isNotEmpty() && cells.drop(Clock.hour()).any { !it.scheduled && !it.unknown }) add(old)
         oldScheduleNote().takeIf { it.isNotEmpty() }?.let { add(it) }
     }
 }

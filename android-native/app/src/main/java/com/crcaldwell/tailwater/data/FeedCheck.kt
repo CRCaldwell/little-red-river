@@ -91,13 +91,13 @@ object FeedCheck {
     /** Whether a whole file should take the place of the good copy [saved]: not when it was made earlier, as when a server in
      *  between hands out an old copy, and not when it doesn't say when it was made. A saved copy without a time comes from an
      *  earlier version of the app; a saved time in the future comes from a wrong clock. Neither holds anything back. */
-    fun replaces(answer: JsonElement, saved: JsonElement?): Boolean = made(answer) != null && notOlder(answer, saved)
+    fun replaces(answer: JsonElement, saved: JsonElement?): Boolean = notOlder(answer, saved)
 
-    /** The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one, but never of
-     *  one that was made later, or that says when it was made when this one doesn't. */
+    /** The same for a screen that has nothing whole to show: a damaged file may still take the place of a damaged one that is
+     *  [shown], but never of one that was made later, and never without saying when it was made. */
     fun notOlder(answer: JsonElement?, shown: JsonElement?): Boolean {
         val a = made(answer); val b = made(shown)
-        return b == null || (a != null && (a >= b || b > Clock.now().plusSeconds(300)))
+        return a != null && (b == null || a >= b || b > Clock.now().plusSeconds(300))
     }
     private fun made(e: JsonElement?) = time((e as? JsonObject)?.get("generated_at").str())
 
