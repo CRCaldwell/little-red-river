@@ -951,6 +951,18 @@ final class SafetyScreens: XCTestCase {
         expect(try words(ScheduleView(feed: try XCTUnwrap(late.feeds[lid]), damId: lid), late, "schedule, 171 min later"), has: ["verification unavailable", "4:50 PM"], never: ["Checked with SWPA"])
     }
 
+    /// The feed's days are Central days. On a phone further west, midnight in Arkansas is still the evening before.
+    func testDayNamesOnAPhoneWestOfTheRiver() throws {
+        setenv("TZ", "America/Los_Angeles", 1); NSTimeZone.resetSystemTimeZone() // setting NSTimeZone.default doesn't reach .formatted()
+        defer { unsetenv("TZ"); NSTimeZone.resetSystemTimeZone() }
+        let day = try XCTUnwrap(Dates.day.date(from: "2026-12-24"))
+        XCTAssertEqual(day.formatted(.dateTime.weekday(.wide).month().day()), "Wednesday, Dec 23") // the phone really is there
+        XCTAssertEqual(day.formatted(Dates.style.weekday(.wide).month().day()), "Thursday, Dec 24")
+        XCTAssertEqual(day.formatted(Dates.style.weekday(.abbreviated)), "Thu")
+        let (s, id) = try store("old schedule, rechecked now")
+        expect(try words(ScheduleView(feed: try XCTUnwrap(s.feeds[id]), damId: id), s, "schedule, phone in Los Angeles"), has: ["Tuesday, Dec 22", "WED"], never: ["Monday, Dec 21"])
+    }
+
     /// S-08: 20% for tomorrow with no schedule, and one hour at 40%.
     func testForecastIsNeverAQuietDay() throws {
         let name = "20% for the day, 40% in one hour", gap = ["schedule unavailable", "forecast generation probability 20%", "highest hour 40%"]

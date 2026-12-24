@@ -267,7 +267,7 @@ struct GenChart: View {
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: stride)) { _ in
                 AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                AxisValueLabel(format: .dateTime.weekday(.abbreviated).hour(), collisionResolution: .greedy)
+                AxisValueLabel(format: Dates.style.weekday(.abbreviated).hour(), collisionResolution: .greedy)
             }
         }
     }

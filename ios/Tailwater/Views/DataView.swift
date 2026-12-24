@@ -83,7 +83,7 @@ struct DataView: View {
             .font(.caption.bold()).foregroundStyle(Theme.muted).padding(.vertical, 6)
             ForEach(Array(rows)) { r in
                 HStack {
-                    Text(r.start.formatted(.dateTime.month(.defaultDigits).day().hour())).frame(width: 92, alignment: .leading)
+                    Text(r.start.formatted(Dates.style.month(.defaultDigits).day().hour())).frame(width: 92, alignment: .leading)
                     Text(fmt(r.genMwh, 0)).frame(maxWidth: .infinity, alignment: .trailing)
                         .foregroundStyle((r.genMwh ?? 0) >= 10 ? Theme.gen : .primary)
                     Text(fmt(r.turbineCfs, 0)).frame(maxWidth: .infinity, alignment: .trailing)
