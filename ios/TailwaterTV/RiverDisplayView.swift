@@ -41,6 +41,13 @@ struct RiverDisplayView: View {
         }
         .onTapGesture { mapUp.toggle(); stretch = 0 }
         .onExitCommand(perform: mapUp ? { mapUp = false } : nil)
+        // The rules change at midnight on the river, not a minute later.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(RiverChart.untilMidnight(Dates.now()) + 0.05))
+                store.tick()
+            }
+        }
         // The conditions are what this screen is for: a map nobody is looking at gives way to them.
         .task(id: "\(mapUp) \(damId) \(stretch)") {
             guard mapUp, (try? await Task.sleep(for: .seconds(120))) != nil else { return }

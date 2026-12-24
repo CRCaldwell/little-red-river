@@ -96,15 +96,8 @@ private struct RiverMapScreen: View {
         .onChange(of: ObjectIdentifier(scene)) { model.use(scene) }
         .onChange(of: day) { model.day = day }
         .onChange(of: store.now) { ink = .forDevice }
-        .onChange(of: phase) { ink = .forDevice; model.day = RiverChart.riverDay(Dates.now()) }
-        // The rules change at midnight on the river, not a minute later.
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(RiverChart.untilMidnight(Dates.now()) + 0.05))
-                model.day = RiverChart.riverDay(Dates.now())
-            }
-        }
-        .onDisappear { if location.active { location.stop() } }
+        .onChange(of: phase) { ink = .forDevice; pinStore.readAgain(); model.day = RiverChart.riverDay(Dates.now()) }
+        .onDisappear { if location.active, !full { location.stop() } }
         #if os(iOS)
         .fullScreenCover(isPresented: $full) { whole }
         #else
@@ -113,7 +106,7 @@ private struct RiverMapScreen: View {
     }
 
     private var whole: some View {
-        VStack(spacing: 6) { closedToday.padding(.horizontal, 8); box }.background(Theme.bg)
+        VStack(spacing: 6) { closedToday.padding(.horizontal, 8); box; locationLine.padding(.horizontal, 8) }.background(Theme.bg)
     }
 
     /// From a list: the place, brought close, and the page back up to the map.
@@ -136,11 +129,18 @@ private struct RiverMapScreen: View {
         .overlay(alignment: .topLeading) { NorthArrow(ink: ink) }
         .overlay(alignment: .topLeading) { saveButton }
         .overlay(alignment: .bottomLeading) { if model.choice == nil, model.offered == nil { ScaleBar(model: model, ink: ink) } }
-        .overlay(alignment: .bottomTrailing) { hint }
+        .overlay(alignment: .bottomTrailing) { HintLine(model: model, ink: ink) }
         .overlay(alignment: .topTrailing) { buttons }
         .overlay(alignment: model.cardAtSide ? .bottomLeading : .bottom) { card }
         .background(ink.land)
         .clipped()
+        // The rules change at midnight on the river, not a minute later.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(RiverChart.untilMidnight(Dates.now()) + 0.05))
+                model.day = RiverChart.riverDay(Dates.now())
+            }
+        }
         .task(id: model.target) {
             guard model.target != nil else { return }
             guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }   // the card has its new height now
@@ -166,17 +166,6 @@ private struct RiverMapScreen: View {
                              releaseCfs: cur?.releaseCfs, units: cur?.unitsEquiv, lakeFt: lv?.lakeNote.isEmpty == true ? lv?.lake : nil)
     }
 
-    private var hint: some View {
-        let more = model.layout?.hidden ?? 0, small = model.size.width < 500, places = "\(more) more \(more == 1 ? "place" : "places")"
-        let text = model.placing ? "Tap the map where you want to save a spot" : more == 0 ? "Tap a place or creek for details" : small ? "Zoom in for \(places)" : "Tap a place or creek · zoom in for \(more) more"
-        return Group {
-            if model.placing || model.choice == nil && model.offered == nil {
-                Text(text).font(.system(size: 12)).foregroundStyle(ink.hintText).padding(.horizontal, 9).padding(.vertical, 3).background(ink.hint, in: Capsule())
-                    .padding(.horizontal, 10).padding(.vertical, 8).allowsHitTesting(false)
-            }
-        }
-    }
-
     private var buttons: some View {
         VStack(spacing: 6) {
             MapButton("plus", "Zoom in") { model.zoom(1.5) }
@@ -186,7 +175,8 @@ private struct RiverMapScreen: View {
             MapButton(location.active ? "location.fill" : "location", location.active ? "Stop showing my location" : "Show my location", on: location.active ? RiverPalette.you : nil) {
                 location.active ? location.stop() : location.start()
             }
-            if let here = location.coord { MapButton("plus.circle.fill", "Save a spot where I am", on: RiverPalette.pin) { newPin(here) } }
+            // On this river only, or a spot would be kept with the wrong one.
+            if let here = location.coord, let spot = map.locate(here), spot.meters < 1609 { MapButton("plus.circle.fill", "Save a spot where I am", on: RiverPalette.pin) { newPin(here) } }
         }
         .padding(10)
     }
@@ -327,7 +317,12 @@ private struct RiverMapScreen: View {
                 Label("Private to this device", systemImage: "lock.fill").font(.caption2).foregroundStyle(Theme.muted)
             }
             if mine.isEmpty {
-                Text("Tap an open part of the map, or hold your finger on any part of it, to save a spot with your notes. The Save a spot button on the map works too. When you're on the river with location on, the + button saves where you're standing.")
+                #if os(macOS)
+                let how = "Click an open part of the map, or press Save a spot and click where you want it, to save a spot with your notes."
+                #else
+                let how = "Tap an open part of the map, or hold your finger on any part of it, to save a spot with your notes. The Save a spot button on the map works too."
+                #endif
+                Text("\(how) When you're on the river with location on, the + button saves where you're standing.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             ForEach(mine) { p in
@@ -446,6 +441,20 @@ private struct NorthArrow: View {
 }
 
 /// The longest round distance that fits.
+/// What a tap does, or how many places need a closer look. Apart, so that only it follows every step of a pinch, not the whole page.
+private struct HintLine: View {
+    let model: RiverMapModel
+    let ink: Ink
+    var body: some View {
+        if model.placing || model.choice == nil && model.offered == nil {
+            let more = model.layout?.hidden ?? 0, small = model.size.width < 500, places = "\(more) more \(more == 1 ? "place" : "places")"
+            let text = model.placing ? "Tap the map where you want to save a spot" : more == 0 ? "Tap a place or creek for details" : small ? "Zoom in for \(places)" : "Tap a place or creek · zoom in for \(more) more"
+            Text(text).font(.system(size: 12)).foregroundStyle(ink.hintText).padding(.horizontal, 9).padding(.vertical, 3).background(ink.hint, in: Capsule())
+                .padding(.horizontal, 10).padding(.vertical, 8).allowsHitTesting(false)
+        }
+    }
+}
+
 private struct ScaleBar: View {
     let model: RiverMapModel
     let ink: Ink

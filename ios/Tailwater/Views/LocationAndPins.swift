@@ -85,9 +85,19 @@ final class PinStore {
         return dir.appendingPathComponent("my-spots.json")
     }
 
-    init() {
-        if let url, let data = try? Data(contentsOf: url),
-           let p = try? JSONDecoder().decode([FishingPin].self, from: data) { pins = p }
+    /// The saved file is there but can't be read, as while the phone is locked: saving over it would lose every spot in it.
+    private var unread = false
+
+    init() { read() }
+
+    /// Again when the app comes back to the front, if it couldn't be read before.
+    func readAgain() { if unread { read() } }
+
+    private func read() {
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { unread = false; return }
+        guard let data = try? Data(contentsOf: url), let p = try? JSONDecoder().decode([FishingPin].self, from: data) else { unread = true; return }
+        pins = p + pins.filter { new in !p.contains { $0.id == new.id } }
+        unread = false
     }
 
     func pins(for river: String) -> [FishingPin] { pins.filter { $0.river == river }.sorted { ($0.mile ?? 0) < ($1.mile ?? 0) } }
@@ -103,7 +113,12 @@ final class PinStore {
     }
 
     private func persist() {
+        if unread { read() }
         guard let url, let data = try? JSONEncoder().encode(pins) else { return }
+        if unread {   // damaged: it is kept beside the new one
+            try? FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970)).json"))
+            unread = false
+        }
         try? data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 }
@@ -157,6 +172,21 @@ struct PinEditor: View {
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
             }
+            #if os(macOS)
+            details
+            #else
+            ScrollView { details }.scrollBounceBehavior(.basedOnSize)   // a phone on its side has little room above the keyboard
+            #endif
+        }
+        .padding(22)
+        #if os(macOS)
+        .frame(minWidth: 380)
+        #endif
+        .background(Theme.bg)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 14) {
             TextField("Name (e.g. Riffle below the island)", text: $pin.name)
                 .textFieldStyle(.roundedBorder)
             Text("Notes").font(.caption).foregroundStyle(Theme.muted)
@@ -174,10 +204,5 @@ struct PinEditor: View {
                 .font(.caption2).foregroundStyle(Theme.muted)
             if !isNew { Button("Delete", role: .destructive) { PinStore.shared.delete(pin); dismiss() } }
         }
-        .padding(22)
-        #if os(macOS)
-        .frame(minWidth: 380)
-        #endif
-        .background(Theme.bg)
     }
 }

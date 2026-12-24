@@ -52,7 +52,8 @@ struct MapTouch: UIViewRepresentable {
             if g.state == .began || g.state == .changed { map.model.slide(t.x, t.y) } else { map.model.settle() }
         }
         @objc func pinch(_ g: UIPinchGestureRecognizer) {
-            if g.state == .changed, g.numberOfTouches > 1 { map.model.zoom(g.scale, about: g.location(in: g.view)) }
+            // One touch: a finger has already left. A trackpad's pinch has none.
+            if g.state == .changed, g.numberOfTouches != 1 { map.model.zoom(g.scale, about: g.location(in: g.view)) }
             g.scale = 1
             if g.state == .ended || g.state == .cancelled { map.model.settle() }
         }
