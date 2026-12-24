@@ -376,8 +376,8 @@ a.small{font-size:13px;font-weight:600}a.small .ic{width:13px;height:13px}
 
 /* Unknown and delayed are grey and dashed. No status is green: a measured zero is not an all-clear. */
 .s-unknown,.s-delayed{color:#dfe5ee;background:rgba(223,229,238,.14);border-style:dashed}.s-unknownx{color:#aeb7c4}
-.s-release{color:var(--on);background:rgba(242,92,92,.2)}.s-due{color:var(--soon);background:rgba(250,189,64,.2)}
-.card.st-release{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-due{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}
+.s-release{color:var(--on);background:rgba(242,92,92,.2)}.s-due,.s-ran{color:var(--soon);background:rgba(250,189,64,.2)}
+.card.st-release{--tint:rgba(242,92,92,.22);--edge:rgba(242,92,92,.35)}.card.st-due,.card.st-ran{--tint:rgba(250,189,64,.22);--edge:rgba(250,189,64,.35)}
 .st-delayed .bs b{opacity:.55}
 .card.st-unknown,.card.st-delayed{--tint:rgba(174,183,196,.16);--edge:rgba(174,183,196,.45)}
 .seen{margin:6px 0 0;font-size:12.5px;line-height:1.35;color:var(--mut)}.card>.seen,.card>.unk{margin-top:0}

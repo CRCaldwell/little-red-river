@@ -126,7 +126,7 @@ export function genStatus(raw) {
 export const { statusText, SAFETY } = globalThis.feedCheck;
 export const UNKNOWN_NOTE = 'Current water conditions cannot be verified.';
 export const statusShort = { off: 'None observed', low: 'Low output', soon: 'Later today', on: 'Generating', unknown: 'Unknown or delayed' };
-export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };
+export const statusIcon = { off: 'gauge', low: 'bolt', release: 'waves', due: 'clockFill', ran: 'clockFill', soon: 'clockFill', on: 'bolt', delayed: 'alert', unknown: 'alert' };
 
 /** "4:00 PM", "noon", or "Dec 21, 4:00 PM" when it wasn't today. */
 export function clock(ms) {
@@ -170,6 +170,7 @@ export function caution(raw) {
   if (st === 'unknown') return UNKNOWN_NOTE;
   if (st === 'delayed') return `These are the last readings received. ${UNKNOWN_NOTE}`;
   if (st === 'release') return 'Water is being released without generation.';
+  if (st === 'ran') return globalThis.feedCheck.ranNote(f, Date.now());
   if (st === 'due' || st === 'soon') {
     const now = central(), next = dayHours(f, now.date).slice(now.hour).find((c) => c.on);
     return `No generation in the last hour observed.${!next?.sched ? ' Later today is our forecast, not a confirmed schedule.' : next.old ? ' The schedule has not been verified.' : ''}`;
