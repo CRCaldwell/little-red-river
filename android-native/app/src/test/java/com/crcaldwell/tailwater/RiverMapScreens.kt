@@ -13,6 +13,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.crcaldwell.tailwater.data.Clock
 import com.crcaldwell.tailwater.data.FeedRepository
+import com.crcaldwell.tailwater.data.RiverChart
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import com.crcaldwell.tailwater.ui.RiverData
 import com.crcaldwell.tailwater.ui.LocalRepo
 import com.crcaldwell.tailwater.ui.Loadable
@@ -127,5 +130,57 @@ class RiverMapScreens {
     @Test fun theClosureEndsAtMidnightItself() {
         open(now = "2027-02-01T05:59:58Z"); assert(has("Closed today"))
         Clock.now = { Instant.parse("2027-02-01T06:00:00Z") }; compose.mainClock.advanceTimeBy(3000); compose.waitForIdle(); assert(!has("Closed today"))
+    }
+
+    // ---------- real taps on the drawing itself ----------
+    private fun chart(id: String): RiverChart.Scene {
+        fun json(p: String) = Json.parseToJsonElement(javaClass.classLoader!!.getResource(p)!!.readText()).jsonObject
+        return RiverChart.scene(json("feed/maps/$id.json"), Json.parseToJsonElement(java.io.File("src/main/assets/rivers/$id.json").readText()).jsonObject)!!
+    }
+    /** Where a spot of the river is drawn, in the map's own pixels, when a whole river or stretch is showing. */
+    private fun drawn(s: RiverChart.Scene, p: RiverChart.P, line: List<RiverChart.P>): Offset {
+        val box = map.fetchSemanticsNode().size; val d = compose.density.density; val w = box.width / d.toDouble(); val h = box.height / d.toDouble()
+        val v = RiverChart.fit(line, w, h)
+        return Offset((((p.x - v.x) * v.s + w / 2) * d).toFloat(), (((p.y - v.y) * v.s + h / 2) * d).toFloat())
+    }
+    /** As a person would: scroll until the map is on the screen, then touch it. */
+    private fun tap(at: Offset) { map.performScrollTo(); settle(); map.performTouchInput { click(at) }; settle() }
+
+    private fun card() = compose.onAllNodesWithContentDescription("Close").fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun aTapOnTheMapOpensWhatIsThereAndATapOnLandClosesIt() {
+        open(); val s = chart("bull_shoals"); val part = s.sections.first { it.name == "Dam to Cotter" }; val line = RiverChart.stretch(s, part.from, part.to)
+        compose.onNodeWithText("Dam to Cotter").performClick(); settle()
+        val ramp = s.places.first { it.name == "Wildcat Shoals Access" }
+        tap(drawn(s, ramp.at!!, line)); shot("tap_ramp"); assert(card() && has("Boat ramp ·") && has("Wildcat Shoals Access")) { "a tap on a ramp opened nothing" }
+        val d = compose.density.density; tap(Offset(100 * d, 210 * d)); shot("tap_land"); assert(!card()) { "a tap on land did not close the card" }
+        compose.onNodeWithText("Dam to Cotter").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle()   // it has scrolled out of sight by now
+        val shut = s.areas.first { it.kind == "closed" && it.season != null }
+        // Just below the dam, where no ramp's symbol covers the band at this scale.
+        val dam = drawn(s, s.dam!!, line); tap(shut.pts.map { drawn(s, it, line) }.first { (it - dam).getDistance() > 14 * d }); shot("tap_closure"); assert(card() && has("Seasonal closure ·") && has("In force today, through January 31.")) { "a tap on the closure opened nothing" }
+    }
+    private fun tapCreek(name: String) {
+        val s = chart("norfork"); val pts = s.creeks.first { it.name == name }.pts; val box = s.river
+        // The spot on the creek that is farthest from the river, inside the map and clear of its buttons.
+        val at = pts.map { it to drawn(s, it, box) }.filter { (_, o) -> o.x > 30 && o.x < map.fetchSemanticsNode().size.width * 0.8f && o.y > 100 && o.y < map.fetchSemanticsNode().size.height * 0.9f }
+            .maxBy { (p, _) -> s.river.minOf { kotlin.math.hypot(it.x - p.x, it.y - p.y) } }.second
+        tap(at)
+    }
+    @Test fun aTapOnACreekOpensIt() { open("norfork"); tapCreek("Otter Creek"); shot("tap_creek"); assert(card() && has("Creek · meets the North Fork River")) { "a tap on a creek opened nothing" } }
+    @Test fun aTapOnDryRunCreekShowsItsYouthRule() {
+        open("norfork"); shot("norfork"); assert(compose.onAllNodesWithText("Dry Creek").fetchSemanticsNodes().isEmpty())
+        tapCreek("Dry Run Creek"); shot("tap_dry_run"); assert(card() && has("Youth and mobility-impaired anglers only.") && has("Youth")) { "a tap on Dry Run Creek did not show its rule" }
+    }
+    @Test fun theClosedTodayNoteBringsTheClosureClose() {
+        open(); assert(has("5 mi")); compose.onNodeWithText("Closed today:", substring = true).performClick(); settle(); shot("tap_closed_today")
+        assert(card() && has("In force today, through January 31."))
+        compose.onNodeWithContentDescription("Close").performClick(); settle(); assert(has("0.25 mi") || has("0.5 mi")) { "still showing the whole river" }
+    }
+    @Test fun aLongPressSavesTheSpotUnderTheFinger() {
+        open(); val s = chart("bull_shoals"); val want = s.places.first { it.name == "Buffalo City Access" }.at!!
+        map.performScrollTo(); settle(); map.performTouchInput { longClick(drawn(s, want, s.river), 900) }; settle()
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val pin = com.crcaldwell.tailwater.ui.tabs.loadPins(ctx, "bull_shoals").last(); val got = s.w(pin.lon, pin.lat)
+        assert(kotlin.math.hypot(got.x - want.x, got.y - want.y) < 400) { "saved ${kotlin.math.hypot(got.x - want.x, got.y - want.y)} m from the finger" }
     }
 }

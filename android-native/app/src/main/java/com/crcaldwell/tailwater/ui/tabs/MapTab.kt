@@ -70,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -171,7 +172,7 @@ data class Pin(
     val at: String? = null, val mile: Double? = null, val release: Double? = null, val units: Double? = null, val lake: Double? = null,
 )
 
-private fun loadPins(ctx: Context, id: String): List<Pin> = runCatching {
+internal fun loadPins(ctx: Context, id: String): List<Pin> = runCatching {
     val t = ctx.getSharedPreferences("pins", Context.MODE_PRIVATE).getString(id, null) ?: return emptyList()
     com.crcaldwell.tailwater.data.FeedRepository.json.parseToJsonElement(t).arr().objs().map {
         Pin(it.s("name") ?: "My spot", it.s("note") ?: "", it.d("lat") ?: 0.0, it.d("lon") ?: 0.0, it.s("at"), it.d("mile"), it.d("release"), it.d("units"), it.d("lake"))
@@ -316,7 +317,10 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     fun close() { selected = RiverChart.Selected(); openPin = null; toShow = null; card = Size.Zero }
     fun choose(i: Int) { section = i; close(); if (W > 0) showHome() }
     fun showPoint(p: RiverChart.Place, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(point = p.name); long = 0.0; toShow = p.at?.let { it to closer } }
-    fun showCreek(name: String, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(creek = name); long = 0.0; toShow = scene.creeks.firstOrNull { it.name == name }?.pts?.firstOrNull()?.let { it to closer } }
+    fun showCreek(name: String, closer: Boolean = false) {
+        scene.creeks.firstOrNull { it.name == name }?.point?.takeIf { !it.isMouth }?.let { return showPoint(it, closer) }   // its own rules come first
+        openPin = null; selected = RiverChart.Selected(creek = name); long = 0.0; toShow = scene.creeks.firstOrNull { it.name == name }?.pts?.firstOrNull()?.let { it to closer }
+    }
     fun showArea(name: String, closer: Boolean = false) { openPin = null; selected = RiverChart.Selected(area = name); long = scene.areas.firstOrNull { it.name == name }?.pts?.zipWithNext { a, b -> kotlin.math.hypot(a.x - b.x, a.y - b.y) }?.sum() ?: 0.0; toShow = scene.areas.firstOrNull { it.name == name }?.pts?.let { it.getOrNull(it.size / 2) }?.let { it to closer } }
     fun fromList(go: () -> Unit) { go(); scope.launch { toMap.bringIntoView() } }
     // The card sits along the bottom of the map, which may be below the screen's edge when the first tap lands.
@@ -371,7 +375,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     val lay = remember(scene, placedAt, size, selected, card, day, density) {
         val at = placedAt
         if (at == null || W <= 0) null else RiverChart.layout(scene, at, W, H, selected, buildList {
-            add(RiverChart.Box(W - 58, 0.0, W, min(H, 292.0))); add(RiverChart.Box(0.0, H - 34, if (W < 500) W else 150.0, H)); add(RiverChart.Box(W - 290, H - 32, W, H)); add(RiverChart.Box(0.0, 0.0, 34.0, 44.0))
+            add(RiverChart.Box(W - RiverChart.BUTTONS_W, 0.0, W, min(H, RiverChart.BUTTONS_H))); add(RiverChart.Box(0.0, H - 34, if (W < 500) W else 150.0, H)); add(RiverChart.Box(W - 290, H - 32, W, H)); add(RiverChart.Box(0.0, 0.0, 34.0, 44.0))
             if (card.height > 0) { val side = card.width < W * 0.6; val b = if (side) 12.0 else 0.0; add(RiverChart.Box(b, H - b - card.height, b + card.width, H - b)) }
         }, day) { t, f -> text(t, f).size.width / density.density.toDouble() }
     }
@@ -384,7 +388,12 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
         val h = RiverChart.hit(scene, v, W, H, l, x, y)
         when { h?.point != null -> scene.points.firstOrNull { it.name == h.point }?.let { showPoint(it) }; h?.creek != null -> showCreek(h.creek); h?.area != null -> showArea(h.area); else -> close() }
     }
-    val onTap by rememberUpdatedState(::tapAt); val onHold by rememberUpdatedState(::savePinAt); val zoomTo by rememberUpdatedState(::zoomed); val clampTo by rememberUpdatedState(::clamp)
+    // The fingers must use today's view and size. References such as ::tapAt all count as equal, so the first one, made before the
+    // map had a size, would be kept for good and every tap would do nothing: a fresh lambda each time is what replaces it.
+    val onTap by rememberUpdatedState(@DontMemoize { x: Double, y: Double -> tapAt(x, y) })
+    val onHold by rememberUpdatedState(@DontMemoize { x: Double, y: Double -> savePinAt(x, y) })
+    val zoomTo by rememberUpdatedState(@DontMemoize { v: RiverChart.View, f: Double, cx: Double, cy: Double -> zoomed(v, f, cx, cy) })
+    val clampTo by rememberUpdatedState(@DontMemoize { v: RiverChart.View -> clamp(v) })
 
     val mapBox: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.background(ink.land).onSizeChanged { px ->
@@ -438,7 +447,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
             }
             if (placing || !hasCard) {
                 val more = lay?.hidden ?: 0
-                Text(if (placing) "Tap the map where you want to save a spot" else if (more > 0) (if (W < 500) "Zoom in for $more more places" else "Tap a place or creek · zoom in for $more more") else "Tap a place or creek for details",
+                Text(if (placing) "Tap the map where you want to save a spot" else if (more > 0) (if (W < 500) "Zoom in for $more more ${if (more == 1) "place" else "places"}" else "Tap a place or creek · zoom in for $more more") else "Tap a place or creek for details",
                     fontSize = 12.sp, color = ink.hintText, modifier = Modifier.align(if (placing && hasCard) Alignment.TopCenter else Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp, top = 8.dp).clip(CircleShape).background(ink.hint).padding(horizontal = 9.dp, vertical = 3.dp))
             }
             Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,7 +496,7 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     }
     // From far out the closed water is only a speck on the map, so it is said here too.
     @Composable fun Shut(mod: Modifier = Modifier) = RiverChart.closedNow(scene, day).forEach { a ->
-        Row(mod.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.card).border(1.dp, Color(0xFFA5283A), RoundedCornerShape(12.dp)).clickable(role = Role.Button) { showArea(a.name) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(mod.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Tw.card).border(1.dp, Color(0xFFA5283A), RoundedCornerShape(12.dp)).clickable(role = Role.Button) { showArea(a.name, true) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             AreaBar(a.kind, 6.dp, 32.dp); Spacer(Modifier.width(10.dp))
             Column { Text("Closed today: ${reach(a, damTitle).replaceFirst("About", "about")}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Tw.ink); Text((a.season?.let { "No fishing or wading through ${longDay(it.second)}." } ?: "We could not read its dates, so treat it as closed.") + " Tap to see the rule.", fontSize = 12.sp, color = Tw.mut) }
         }
