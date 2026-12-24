@@ -195,6 +195,27 @@ test('web app: the page and the offline copy keep the newer file, and a refresh 
   } finally { globalThis.fetch = real; }
 });
 
+test('web app: a request that never answers is given up, and the saved copy is used', async () => {
+  const docs = new URL('../../docs/', import.meta.url), util = await import(new URL('app/js/util.js', docs)), real = [globalThis.fetch, AbortSignal.timeout];
+  const on = {}, body = JSON.stringify(seal(makeFeed())), answer = () => ({ ok: true, json: async () => JSON.parse(body), clone: answer });
+  let hang = false;
+  const ask = (_, { signal } = {}) => (hang ? new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason))) : Promise.resolve(answer()));
+  const store = new Map(), now = { timeout: () => { const c = new AbortController(); setTimeout(() => c.abort(), 1); return c.signal; } }; // one millisecond instead of eight seconds
+  const ctx = vm.createContext({ URL, Date, AbortSignal: now, Response: { error: () => 'error' }, fetch: ask, addEventListener: (k, f) => { on[k] = f; }, location: { origin: 'https://example.test' },
+    caches: { open: async () => ({ put: async (k, r) => store.set(k, r), match: async (k) => store.get(k)?.clone() }) }, importScripts: (p) => vm.runInContext(readFileSync(new URL('app/' + p, docs), 'utf8'), ctx) });
+  ctx.self = ctx;
+  vm.runInContext(readFileSync(new URL('app/sw.js', docs), 'utf8'), ctx);
+  const sw = async () => { let r; on.fetch({ request: { method: 'GET', url: 'https://example.test/data/greers_ferry.json' }, respondWith: (x) => { r = x; } }); return (await r).json(); };
+  globalThis.fetch = ask; AbortSignal.timeout = now.timeout;
+  try {
+    util.clearFeedMemo(); await sw(); await util.feed('greers_ferry.json');
+    hang = true; util.clearFeedMemo();
+    const late = new Promise((_, no) => { setTimeout(() => no(new Error('still waiting')), 500); });
+    assert.equal((await Promise.race([sw(), late])).dam.id, 'greers_ferry');
+    assert.equal((await Promise.race([util.feed('greers_ferry.json'), late])).dam.id, 'greers_ferry');
+  } finally { [globalThis.fetch, AbortSignal.timeout] = real; }
+});
+
 test('whole: a supporting file that lost a part its screen needs is refused', () => {
   const line = Array.from({ length: 12 }, (_, i) => [-92 + i / 100, 35.5]);
   const stretch = { name: 'Quarry Park', kind: 'catch_release', fromMile: 0, toMile: 1, line: line.slice(0, 3) };
