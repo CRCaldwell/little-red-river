@@ -3,6 +3,9 @@ package com.crcaldwell.tailwater
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import com.crcaldwell.tailwater.ui.LocalTick
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +49,12 @@ class RiverMapScreens {
 
     private var tick by mutableLongStateOf(0L)
     private val restore = StateRestorationTester(compose)
+    /** A page on a real phone scrolls after 8 dp; the test phone waits for 16, which hides a map that gives its slides away. */
+    private fun realFinger(c: ViewConfiguration) = object : ViewConfiguration by c { override val touchSlop = compose.density.run { 8.dp.toPx() } }
     private fun open(id: String = "bull_shoals", now: String = "2026-12-23T18:00:00Z", map: Boolean = true) {
         Clock.now = { Instant.parse(now) }
         val d = runBlocking { RiverData(repo.dam(id).value, repo.map(id)) }
-        restore.setContent { TailwatersTheme { CompositionLocalProvider(LocalRepo provides repo, LocalTick provides tick) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, "map", Loadable(d), {}, {}, {}) } } } }
+        restore.setContent { TailwatersTheme { CompositionLocalProvider(LocalRepo provides repo, LocalTick provides tick, LocalViewConfiguration provides realFinger(LocalViewConfiguration.current)) { Surface(color = MaterialTheme.colorScheme.surface) { RiverScreen(id, "map", Loadable(d), {}, {}, {}) } } } }
         if (map) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("map. The places", substring = true).fetchSemanticsNodes().isNotEmpty() }
         settle()
     }
@@ -197,6 +202,15 @@ class RiverMapScreens {
         finger(land, 13f, 60); shot("save_button"); assert(saved().size == 1); compose.onNodeWithText("Done").assertIsDisplayed()
     }
     @Test fun aHoldThatDriftsSavesASpot() { open("norfork"); finger(land, 8f, 900); assert(saved().size == 1) }
+    /** A slide slower than the slack and longer than a hold: the page must not take it, nor the hold save a spot. */
+    private fun slowSlide() {
+        map.performScrollTo(); settle(); val d = compose.density.density; val before = map.fetchSemanticsNode().positionInRoot
+        map.performTouchInput { down(land); repeat(40) { advanceEventTime(25); moveBy(Offset(0f, -1.5f * d)) }; up() }; settle()
+        assert(map.fetchSemanticsNode().positionInRoot == before) { "the page moved instead of the map" }
+        assert(saved().isEmpty() && !has("Save this spot?")) { "a slide saved a spot" }
+    }
+    @Test fun aSlowSlideMovesOnlyTheMap() { open("norfork"); slowSlide() }
+    @Test fun aSlowSlideWithTheButtonOnMovesOnlyTheMap() { open("norfork"); compose.onNodeWithText("Save a spot").performClick(); settle(); slowSlide(); assert(has("Now tap the map")) }
     @Test fun aSlideSavesNothing() { open("norfork"); finger(land, 60f, 900); assert(saved().isEmpty()); assert(!has("Save this spot?")) }
     @Test fun aTapOnOpenMapOffersAndTheNoteIsKeptAsTyped() {
         open("norfork"); finger(land, 0f, 60); shot("save_offer"); assert(has("Save this spot?") && saved().isEmpty())

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -115,6 +116,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -290,11 +292,11 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     var full by rememberSaveable { mutableStateOf(false) }
     var pins by remember(id) { mutableStateOf(loadPins(ctx, id)) }
     var you by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    var openPin by remember { mutableStateOf<Int?>(null) }
+    var openPin by rememberSaveable(id) { mutableStateOf<Int?>(null) }
     var newPin by remember { mutableStateOf(false) }
-    var placing by remember { mutableStateOf(false) }
+    var placing by rememberSaveable(id) { mutableStateOf(false) }
     /** Where a tap found nothing to open: the card offers to save the spot. Nothing is kept until its button is pressed. */
-    var offered by remember(id) { mutableStateOf<Pair<Double, Double>?>(null) }
+    var offered by rememberSaveable(id) { mutableStateOf<Pair<Double, Double>?>(null) }
     var locMsg by remember { mutableStateOf<String?>(null) }
     val toMap = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
@@ -375,13 +377,17 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
     val tm = rememberTextMeasurer(0)
     val words = remember(density) { HashMap<String, TextLayoutResult>() }
     /** Map names keep the size they were placed for, whatever the phone's text size; the card and lists below follow it. */
+    // The save button is never under the card, and no name is ever under the button.
+    val beside = if (W >= 640 && card.width > 0) card.width + 24.0 else 38.0
+    var saveWidth by remember { mutableStateOf(152f) }
+
     fun text(t: String, f: RiverChart.Font, bold: Boolean = false) = words.getOrPut("${f.name}|$bold|$t") {
         tm.measure(t, TextStyle(fontSize = with(density) { f.size.dp.toSp() }, fontWeight = FontWeight(if (bold) 700 else f.weight), fontFamily = if (f.serif) Serif else null, fontStyle = if (f.italic) FontStyle.Italic else FontStyle.Normal), softWrap = false, maxLines = 1)
     }
-    val lay = remember(scene, placedAt, size, selected, card, day, density) {
+    val lay = remember(scene, placedAt, size, selected, card, saveWidth, day, density) {
         val at = placedAt
         if (at == null || W <= 0) null else RiverChart.layout(scene, at, W, H, selected, buildList {
-            add(RiverChart.Box(W - RiverChart.BUTTONS_W, 0.0, W, min(H, RiverChart.BUTTONS_H))); add(RiverChart.Box(0.0, H - 34, if (W < 500) W else 150.0, H)); add(RiverChart.Box(W - 290, H - 32, W, H)); add(RiverChart.Box(0.0, 0.0, 34.0, 44.0)); add(RiverChart.Box(34.0, 0.0, 190.0, 54.0))
+            add(RiverChart.Box(W - RiverChart.BUTTONS_W, 0.0, W, min(H, RiverChart.BUTTONS_H))); add(RiverChart.Box(0.0, H - 34, if (W < 500) W else 150.0, H)); add(RiverChart.Box(W - 290, H - 32, W, H)); add(RiverChart.Box(0.0, 0.0, 34.0, 44.0)); add(RiverChart.Box(beside - 4, 0.0, beside + saveWidth, 54.0))
             if (card.height > 0) { val side = card.width < W * 0.6; val b = if (side) 12.0 else 0.0; add(RiverChart.Box(b, H - b - card.height, b + card.width, H - b)) }
         }, day) { t, f -> text(t, f).size.width / density.density.toDouble() }
     }
@@ -420,7 +426,8 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                         if (fingers == 0) { if (!moved) { e.changes.forEach { it.consume() }; onTap((down.position.x / this.density).toDouble(), (down.position.y / this.density).toDouble()) }; break }
                         if (e.changes.any { it.isConsumed }) break
                         if (fingers > 1 || e.changes.any { (it.position - down.position).getDistance() > slack.toPx() }) moved = true
-                        if (!moved) continue
+                        // The page would scroll once it had seen 8 dp, and the hold would then save a spot that nobody asked for.
+                        if (!moved) { e.changes.forEach { it.consume() }; continue }
                         e.changes.forEach { it.consume() }
                         val v = view
                         if (held || v == null) continue
@@ -472,12 +479,11 @@ private fun RiverMapView(m: JsonObject, id: String, scene: RiverChart.Scene, loc
                 }) { Icon(Icons.Outlined.Place, null, tint = if (watching) Color(0xFF3385FF) else Tw.ink, modifier = Modifier.size(20.dp)) }
                 you?.let { (lon, lat) -> MapButton("Save a spot where I am", onClick = { addPin(lon, lat) }) { Text("⊕", fontSize = 22.sp, color = Tw.pin) } }
             }
-            // In words and never under a card: the plain pin looked like the location button.
-            val beside = if (W >= 640 && card.width > 0) card.width + 24f else 38f
-            Row(Modifier.padding(start = beside.dp, top = 10.dp).height(40.dp).clip(CircleShape).background(if (placing) PIN_INK else Color(0xEB1E2029)).border(1.dp, if (placing) Color.White else Tw.line, CircleShape)
+            // In words: the plain pin looked like the location button.
+            Row(Modifier.padding(start = beside.dp, top = 10.dp).widthIn(max = max(120.0, W - beside - 58).dp).onSizeChanged { px -> saveWidth = px.width / density.density }.height(40.dp).clip(CircleShape).background(if (placing) PIN_INK else Color(0xEB1E2029)).border(1.dp, if (placing) Color.White else Tw.line, CircleShape)
                 .clickable(role = Role.Button) { placing = !placing; if (placing) close() }.padding(start = 10.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Outlined.Place, null, tint = if (placing) Color.White else Color(0xFFC48CFF), modifier = Modifier.size(18.dp))
-                Text(if (placing) "Now tap the map" else "Save a spot", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                Text(if (placing) "Now tap the map" else "Save a spot", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // The card: along the bottom on a phone, at the left on a tablet.
             if (hasCard && W > 0) {
