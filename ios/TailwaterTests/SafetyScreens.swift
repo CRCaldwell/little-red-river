@@ -46,11 +46,15 @@ final class SafetyScreens: XCTestCase {
         let shot = XCTAttachment(image: image, name: picture)
         add(shot)
         // The text reader can skip part of a picture as large as a TV screen, so that one is also read in overlapping quarters.
+        // It garbles small words in a very tall one, so that is also read in overlapping thirds.
         let w = Double(image.width), h = Double(image.height)
         var parts: [CGImage] = [image]
         if w > 2000 {
             let corners: [(Double, Double)] = [(0, 0), (0.4, 0), (0, 0.4), (0.4, 0.4)]
             for (x, y) in corners { parts.append(try XCTUnwrap(image.cropping(to: CGRect(x: w * x, y: h * y, width: w * 0.6, height: h * 0.6)))) }
+        }
+        if h > 3000 {
+            for y in [0, 0.3, 0.6] { parts.append(try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: h * y, width: w, height: h * 0.4)))) }
         }
         return try parts.map { (part: CGImage) -> String in
             let read = VNRecognizeTextRequest()

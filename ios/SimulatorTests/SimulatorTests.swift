@@ -294,12 +294,14 @@ final class SimulatorTests: XCTestCase {
     /// with the button, by holding a finger down, and from a tap on open map. A saved spot is still there after the app closes.
     func testRiverMap() throws {
         launch()
+        // iOS 27 fails a test that asks whether something off the screen can be tapped, so where it is comes first.
+        func inReach(_ e: XCUIElement) -> Bool { e.exists && app.frame.contains(e.frame) && e.isHittable }
         func openMap() -> XCUIElement {
             let r = rivers[2]
             open(r); card(r).tap()
             let tab = app.buttons["Maps"].firstMatch
             XCTAssertTrue(tab.waitForExistence(timeout: 20))
-            for _ in 0..<6 where !tab.isHittable { app.scrollViews.containing(.button, identifier: "Now").firstMatch.swipeLeft() }
+            for _ in 0..<6 where !inReach(tab) { app.scrollViews.containing(.button, identifier: "Now").firstMatch.swipeLeft() }
             tab.tap()
             let map = app.descendants(matching: .any)["river map"].firstMatch
             XCTAssertTrue(map.waitForExistence(timeout: 20), visible())
@@ -352,7 +354,7 @@ final class SimulatorTests: XCTestCase {
             XCTAssertTrue(row.exists, "\(name) is gone: \(visible())")
         }
         let access = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Quarry Park'")).firstMatch
-        for _ in 0..<12 where !access.isHittable { scroll() }
+        for _ in 0..<12 where !inReach(access) { scroll() }
         access.tap(); sleep(2)
         XCTAssertTrue(has("river miles below Norfork Dam"), visible())
         picture("map, a place from the list")
