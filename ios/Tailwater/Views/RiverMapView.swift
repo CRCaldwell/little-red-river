@@ -77,7 +77,7 @@ private struct RiverMapScreen: View {
                 .containerRelativeFrame(.vertical) { room, _ in min(max(room * 0.72, 280), 680) }
                 .id("map")
                 // The card lies along the map's lower edge, which may be below the screen's when the first tap lands.
-                .onChange(of: model.target) { if model.target != nil, !full { withAnimation { page.scrollTo("map") } } }
+                .onChange(of: model.target) { if let t = model.target, !t.again, !full { withAnimation { page.scrollTo("map") } } }
                 locationLine
                 key
                 if let info = store.local[map.id] { KnowBeforeYouGoSection(info: info) }

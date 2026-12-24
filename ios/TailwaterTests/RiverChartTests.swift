@@ -149,21 +149,24 @@ final class RiverChartTests: XCTestCase {
 
     /// Opening a card slides the map aside. The phone is then unfolded: no part of the river may stay cut off, and the place is not under its card.
     func testUnfoldingWithACardOpenShowsTheWholeRiver() throws {
-        for id in ["norfork", "bull_shoals"] {
+        for id in rivers {
+          for open in [CGSize(width: 760, height: 560), CGSize(width: 700, height: 680), CGSize(width: 1000, height: 680)] {
             let m = try model(id, CGSize(width: 393, height: 400))
-            for p in m.scene.places.prefix(12) {
+            for p in m.scene.places where !p.isMouth {
                 m.choose(.place(p.name)); m.card = CGSize(width: 393, height: 200); m.showTarget()
-                m.resize(CGSize(width: 760, height: 560)); m.card = CGSize(width: 330, height: 300)
+                m.resize(open); m.card = CGSize(width: 330, height: 300)
                 XCTAssertTrue(try shows(m, m.scene.river), "\(id), \(p.name)")
                 XCTAssertNotNil(m.target, "the card's place is looked for again")
                 m.showTarget()
                 XCTAssertTrue(try shows(m, m.scene.river), "\(id), \(p.name), beside its card")
                 let at = try XCTUnwrap(m.screen(XCTUnwrap(p.coord)))
-                XCTAssertTrue(at.x > 342 || at.y < 260, "\(id): \(p.name) is under its card")
-                m.close()
+                XCTAssertTrue(at.x > 342 || at.y < open.height - 312, "\(id): \(p.name) is under its card")
+                XCTAssertEqual(m.target?.again, nil); m.close()
+                XCTAssertTrue(m.fitted, "without the card the river has the whole map")
                 m.resize(CGSize(width: 393, height: 400))
                 XCTAssertTrue(try shows(m, m.scene.river), "\(id) folded again")
             }
+          }
         }
     }
 
@@ -174,6 +177,22 @@ final class RiverChartTests: XCTestCase {
         let before = try XCTUnwrap(m.eye)
         m.resize(CGSize(width: 760, height: 600))
         XCTAssertEqual(try XCTUnwrap(m.eye).x, before.x, accuracy: 1); XCTAssertEqual(try XCTUnwrap(m.eye).s, before.s, accuracy: before.s * 0.01)
+        // The river at the edge of a wide window is still there.
+        let i = m.scene.river.count / 2, wide = try model("bull_shoals", CGSize(width: 1000, height: 600))
+        wide.zoom(8)
+        let at: CGPoint = try XCTUnwrap(wide.screen(wide.scene.lonLat(m.scene.river[i])))
+        wide.slide(960 - at.x, 300 - at.y)
+        let kept = try XCTUnwrap(wide.eye).s
+        wide.resize(CGSize(width: 1010, height: 600))
+        XCTAssertEqual(try XCTUnwrap(wide.eye).s, kept, accuracy: kept * 0.001)
+        // A window drawn a little larger keeps a map that was slid; a phone that is opened shows all of the river.
+        let slid = try model()
+        slid.slide(100, 40)
+        let there = try XCTUnwrap(slid.eye).x
+        slid.resize(CGSize(width: 400, height: 560))
+        XCTAssertEqual(try XCTUnwrap(slid.eye).x, there, accuracy: 1)
+        slid.resize(CGSize(width: 760, height: 560))
+        XCTAssertTrue(try shows(slid, slid.scene.river))
         for _ in 0..<40 { m.slide(-300, 0) }   // off to dry land
         m.resize(CGSize(width: 393, height: 560))
         XCTAssertTrue(try shows(m, m.scene.river))

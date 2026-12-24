@@ -21,6 +21,8 @@ final class RiverMapModel {
     private(set) var fitted = true
     /// Nobody has moved the map by hand: at most it slid aside for a card. A new size then shows the whole river again too.
     @ObservationIgnored private var untouched = true
+    /// The whole river is drawn in the room beside the open card: once the card is gone it gets the whole map.
+    @ObservationIgnored private var beside = false
     /// How many buttons stand at the right: one more once a spot can be saved where the person is.
     var buttons = 5
     /// 0 = the whole river, then its stretches.
@@ -35,7 +37,7 @@ final class RiverMapModel {
     var day: String
 
     /// A place to bring into the open part of the map once its card is up. `length` = metres of water it covers.
-    struct Target: Equatable { let at: RiverChart.P, closer: Bool, length: Double, turn: Int }
+    struct Target: Equatable { let at: RiverChart.P, closer: Bool, length: Double, turn: Int; var again = false }
     private(set) var target: Target?
     /// What the open card is about, to find it again when the map's size changes.
     @ObservationIgnored private var aim: Target?
@@ -70,8 +72,11 @@ final class RiverMapModel {
 
     func resize(_ new: CGSize) {
         guard new != size, new.width > 0, new.height > 0 else { return }
-        // Showing all of it before, moved or not: all of it again. Otherwise the same spot stays in the middle.
-        let whole = untouched || eye.map { e in w > 0 && e.s <= home.s * 1.02 } ?? true
+        // Showing all of it before: all of it again. Otherwise the same spot stays in the middle, unless the phone was opened
+        // or turned while the map was only slid, not zoomed: then a part of the river would be cut off.
+        let wide: Double = new.width, high: Double = new.height
+        let turned = w > 0 && (wide > w * 1.25 || w > wide * 1.25 || high > h * 1.25 || h > high * 1.25)
+        let whole = untouched || eye.map { turned && $0.s <= home.s * 1.02 } ?? true
         size = new
         if let e = eye, !whole { show(clamp(e)) } else {
             showHome()
@@ -80,20 +85,27 @@ final class RiverMapModel {
             if aim != nil, cardAtSide, w - card >= 280 {
                 let f = RiverChart.fit(homeLine, w - card, h, corners: true)
                 show(RiverChart.Eye(x: f.x - card / 2 / f.s, y: f.y, s: f.s))
+                beside = true
             }
         }
         if let a = aim {   // the card has a new place: what it is about must not be under it
             turn += 1
-            target = Target(at: a.at, closer: false, length: a.length, turn: turn)
+            target = Target(at: a.at, closer: false, length: a.length, turn: turn, again: true)
         } else if !riverShows { showHome() }
     }
     private var riverShows: Bool {
         guard let e = eye else { return false }
-        let far = min(w, h) / 2 / e.s
+        let x = w / 2 / e.s, y = h / 2 / e.s
         return zip(scene.river, scene.river.dropFirst()).contains { a, b in
-            let dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy
-            let t = len == 0 ? 0 : min(1, max(0, ((e.x - a.x) * dx + (e.y - a.y) * dy) / len))
-            return hypot(a.x + t * dx - e.x, a.y + t * dy - e.y) < far
+            // The part of this piece that lies between the left and right edges, then between the top and the bottom.
+            var from = 0.0, to = 1.0
+            for (p, d, far) in [(a.x - e.x, b.x - a.x, x), (a.y - e.y, b.y - a.y, y)] {
+                if d == 0 { if abs(p) > far { return false } } else {
+                    let s = (-far - p) / d, t = (far - p) / d
+                    from = max(from, min(s, t)); to = min(to, max(s, t))
+                }
+            }
+            return from <= to
         }
     }
 
@@ -103,6 +115,7 @@ final class RiverMapModel {
     var buttonRows: Int { h == 0 ? buttons : min(buttons, max(1, Int(((cardAtSide ? h : h - card.height) - 6) / 46))) }
     private var buttonColumns: Int { (buttons + buttonRows - 1) / buttonRows }
     private var buttonsW: Double { RiverChart.buttonsW + 46 * Double(buttonColumns - 1) }
+    private var toolsH: Double { buttonColumns == 1 ? RiverChart.buttonsH : 16 + 46 * Double(buttonRows) }
     /// Where the "Save a spot" button starts: beside a card at the left, or after the north arrow.
     var saveX: Double { cardAtSide && card.width > 0 ? card.width + 24 : 38 }
     /// The tallest card along the bottom that leaves three buttons above it.
@@ -125,7 +138,7 @@ final class RiverMapModel {
     func showHome() {
         guard w > 0 else { return }
         show(home)
-        fitted = true; untouched = true
+        fitted = true; untouched = true; beside = false
     }
     func choose(section i: Int) { section = i; close(); showHome() }
 
@@ -138,14 +151,14 @@ final class RiverMapModel {
     /// One finger slides the map.
     func slide(_ dx: Double, _ dy: Double) {
         guard let e = eye else { return }
-        eye = clamp(RiverChart.Eye(x: e.x - dx / e.s, y: e.y - dy / e.s, s: e.s)); fitted = false; untouched = false
+        eye = clamp(RiverChart.Eye(x: e.x - dx / e.s, y: e.y - dy / e.s, s: e.s)); fitted = false; untouched = false; beside = false
     }
     /// Zooms about a point of the screen, which stays where it is.
     func zoom(_ f: Double, about p: CGPoint) {
         guard let e = eye, let g = ground(at: p) else { return }
         let s = clamp(RiverChart.Eye(x: e.x, y: e.y, s: e.s * f)).s
         show(clamp(RiverChart.Eye(x: g.x - (p.x - w / 2) / s, y: g.y - (p.y - h / 2) / s, s: s)))
-        untouched = false
+        untouched = false; beside = false
     }
     func zoom(_ f: Double) { zoom(f, about: CGPoint(x: w / 2, y: h / 2)) }
     /// The fingers have left: the names are placed again.
@@ -161,7 +174,7 @@ final class RiverMapModel {
         if let n = names, n.key == key { return n.layout }
         // Names stay clear of the buttons, the scale, the hint, the north arrow and the card.
         var clear: [RiverChart.Box] = [
-            .init(x0: w - buttonsW, y0: 0, x1: w, y1: min(h, buttonColumns == 1 ? RiverChart.buttonsH : 16 + 46 * Double(buttonRows))), .init(x0: 0, y0: h - 34, x1: w < 500 ? w : 150, y1: h),
+            .init(x0: w - buttonsW, y0: 0, x1: w, y1: min(h, toolsH)), .init(x0: 0, y0: h - 34, x1: w < 500 ? w : 150, y1: h),
             .init(x0: w - 290, y0: h - 32, x1: w, y1: h), .init(x0: 0, y0: 0, x1: 34, y1: 44), .init(x0: saveX - 4, y0: 0, x1: saveX + (placing ? RiverChart.saveW : 152), y1: RiverChart.saveH),
         ]
         if card.height > 0 {
@@ -175,7 +188,7 @@ final class RiverMapModel {
 
     // MARK: - choosing
 
-    func close() { choice = nil; target = nil; aim = nil; offered = nil; card = .zero }
+    func close() { choice = nil; target = nil; aim = nil; offered = nil; card = .zero; if beside { showHome() } }
 
     /// `closer` = from a list, where the place may be only a speck on the map.
     func choose(_ c: RiverChart.Choice, closer: Bool = false) {
@@ -215,11 +228,19 @@ final class RiverMapModel {
         guard let t = target, let e = eye, w > 0 else { return }
         target = nil
         let s = t.closer ? min(Self.closest, max(e.s, 110 / RiverChart.mile, t.length > 0 ? 60 / t.length : 0)) : e.s
-        let left = cardAtSide && card.width > 0 ? 12 + card.width : 0, right = w - buttonsW, bottom = cardAtSide ? h : h - card.height
+        let left = cardAtSide && card.width > 0 ? 12 + card.width : 0, bottom = cardAtSide ? h : h - card.height
         let x = (t.at.x - e.x) * s + w / 2, y = (t.at.y - e.y) * s + h / 2
-        let underSave = y < RiverChart.saveH + 20 && x > saveX - 20 && x < saveX + 172
-        guard t.closer || underSave || x < left + 30 || x > right - 30 || y < 30 || y > bottom - 30 else { return }
-        if t.closer { untouched = false }
-        show(clamp(RiverChart.Eye(x: t.at.x - ((left + right) / 2 - w / 2) / s, y: t.at.y - (bottom / 2 - h / 2) / s, s: s)))
+        if t.closer {
+            untouched = false; beside = false
+            let right = w - buttonsW
+            return show(clamp(RiverChart.Eye(x: t.at.x - ((left + right) / 2 - w / 2) / s, y: t.at.y - (bottom / 2 - h / 2) / s, s: s)))
+        }
+        // Only as far as it takes, so that the rest of the river stays on the screen.
+        func hold(_ v: Double, _ lo: Double, _ hi: Double) -> Double { v < lo ? lo + 12 : v > hi ? hi - 12 : v }
+        var toX = hold(x, left + 30, w - 30), toY = hold(y, 30, bottom - 30)
+        if toY < toolsH { toX = min(toX, w - buttonsW - 12) }
+        if toY < RiverChart.saveH + 12, toX > saveX - 20, toX < saveX + 172 { toY = RiverChart.saveH + 24 }
+        guard toX != x || toY != y else { return }
+        show(clamp(RiverChart.Eye(x: e.x + (x - toX) / s, y: e.y + (y - toY) / s, s: s)))
     }
 }
