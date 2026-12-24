@@ -574,6 +574,25 @@ final class SafetyScreens: XCTestCase {
         expect(try card(minutes: 26 * 60), has: ["815", "Data delayed", "Dec 21, 3:00 PM"])
     }
 
+    /// The gauge and lake cards stay within a phone's width: 402 points on an iPhone 16 Pro, less the screen's 16 on each side.
+    func testGaugesFitAPhone() throws {
+        let (s, _) = try store("fresh zero")
+        for id in Rivers.troutWaterIds {
+            let sites = try XCTUnwrap(RiverMap.load(id)?.gauges).map(\.usgs)
+            let gauges = sites.flatMap { site in
+                [("00060", 12815.0), ("00065", 400.25), ("00010", 9.5)].map { p in
+                    GaugeSeries(site: site, siteName: site, param: p.0, points: (0..<48).map { (s.now.addingTimeInterval(Double($0 - 47) * 3600), p.1) })
+                }
+            }
+            for width in [343.0, 370, 700] {
+                let r = ImageRenderer(content: TroutNowView(id: id, gauges: gauges).environment(s).environment(\.colorScheme, .dark))
+                r.proposedSize = .init(width: width, height: nil)
+                let image = try XCTUnwrap(r.cgImage)
+                XCTAssertLessThanOrEqual(Double(image.width), width, "\(id) at \(width)")
+            }
+        }
+    }
+
     /// Levels are judged by the clock, each on its own. At 5 PM the reading is from 3 PM, the tailwater from noon and the lake from
     /// yesterday: neither level may stand beside it as if it were current.
     func testOldLevelsDoNotStandBesideACurrentReading() throws {

@@ -225,30 +225,30 @@ struct TroutWaterView: View {
         let map = RiverMap.load(id)
         let w = store.troutWaters[id]
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: Spacing.m) {
+            // Wide: name and season on the left, the outline on the right. Narrow (phones): a smaller outline and the season
+            // below, so no word breaks.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: Spacing.m) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        title(w?.name ?? map?.river ?? id, 30)
+                        HStack(spacing: 10) { subtitle(w); season(w) }
+                    }
+                    Spacer()
+                    if let map { outline(map, width: 190, height: 76) }
+                }
+                .padding(.horizontal, Spacing.l)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(w?.name ?? map?.river ?? id).font(.system(size: 30, weight: .bold, design: .serif))
-                    HStack(spacing: 10) {
-                        Text(w?.subtitle ?? "").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
-                        if let s = w?.season {
-                            Label(s, systemImage: "calendar")
-                                .font(.system(.caption, design: .rounded).bold())
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(Theme.water.opacity(0.18), in: Capsule())
-                                .foregroundStyle(RiverPalette.lakeEdge)
-                        }
+                    HStack(alignment: .center, spacing: Spacing.s) {
+                        title(w?.name ?? map?.river ?? id, 26).lineLimit(1).minimumScaleFactor(0.6).layoutPriority(1)
+                        Spacer(minLength: 0)
+                        if let map { outline(map, width: 96, height: 40) }
                     }
+                    subtitle(w)
+                    season(w)
                 }
-                Spacer()
-                if let map {
-                    Button { tab = .maps } label: {
-                        RiverOutline(map: map, lineWidth: 2.2).frame(width: 190, height: 76)
-                            .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
-                    }
-                    .buttonStyle(.plain).focusEffectDisabled().help("Open the river map")
-                }
+                .padding(.horizontal, Spacing.m)
             }
-            .padding(.horizontal, Spacing.l).padding(.vertical, 12)
+            .padding(.vertical, 12)
             .background {
                 ZStack {
                     LinearGradient(colors: [Color(red: 0.06, green: 0.16, blue: 0.22), Color(red: 0.07, green: 0.10, blue: 0.15)],
@@ -259,21 +259,24 @@ struct TroutWaterView: View {
             }
             .padding(.horizontal).padding(.top, 8)
 
-            HStack(spacing: 8) {
-                ForEach(TroutTab.allCases) { t in
-                    Button { tab = t } label: {
-                        Text(t.rawValue).font(.system(.subheadline, design: .rounded).weight(tab == t ? .semibold : .medium))
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(tab == t ? AnyShapeStyle(LinearGradient(colors: [RiverPalette.lakeEdge, Theme.water], startPoint: .top, endPoint: .bottom))
-                                                 : AnyShapeStyle(Color.white.opacity(0.06)), in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(tab == t ? 0 : 0.08), lineWidth: 1))
-                            .foregroundStyle(tab == t ? Color.black : Color.white.opacity(0.85))
+            // A scrolling row, as on the dam screens: five tabs don't fit a phone without breaking a word.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(TroutTab.allCases) { t in
+                        Button { tab = t } label: {
+                            Text(t.rawValue).font(.system(.subheadline, design: .rounded).weight(tab == t ? .semibold : .medium))
+                                .padding(.horizontal, 14).padding(.vertical, 7)
+                                .background(tab == t ? AnyShapeStyle(LinearGradient(colors: [RiverPalette.lakeEdge, Theme.water], startPoint: .top, endPoint: .bottom))
+                                                     : AnyShapeStyle(Color.white.opacity(0.06)), in: Capsule())
+                                .overlay(Capsule().stroke(.white.opacity(tab == t ? 0 : 0.08), lineWidth: 1))
+                                .foregroundStyle(tab == t ? Color.black : Color.white.opacity(0.85))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-                Spacer()
+                .padding(.horizontal)
             }
-            .padding(.horizontal).padding(.top, 8)
+            .padding(.top, 8)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -295,14 +298,45 @@ struct TroutWaterView: View {
         .task { await store.loadFishing() }
         .navigationTitle(w?.name ?? map?.river ?? "")
     }
+
+    private func title(_ name: String, _ size: CGFloat) -> some View {
+        Text(name).font(.system(size: size, weight: .bold, design: .serif))
+    }
+
+    private func subtitle(_ w: TroutWater?) -> some View {
+        Text(w?.subtitle ?? "").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.muted)
+    }
+
+    @ViewBuilder private func season(_ w: TroutWater?) -> some View {
+        if let s = w?.season {
+            Label(s, systemImage: "calendar")
+                .font(.system(.caption, design: .rounded).bold())
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Theme.water.opacity(0.18), in: Capsule())
+                .foregroundStyle(RiverPalette.lakeEdge)
+        }
+    }
+
+    private func outline(_ map: RiverMap, width: CGFloat, height: CGFloat) -> some View {
+        Button { tab = .maps } label: {
+            RiverOutline(map: map, lineWidth: 2.2).frame(width: width, height: height)
+                .shadow(color: RiverPalette.lakeEdge.opacity(0.35), radius: 8)
+        }
+        .buttonStyle(.plain).focusEffectDisabled().help("Open the river map")
+    }
 }
 
 /// Now: NWS alerts, live gauges with a 48-hour chart, the dams along the way, and links.
 struct TroutNowView: View {
     @Environment(FeedStore.self) private var store
     let id: String
-    @State private var gauges: [GaugeSeries] = []
+    @State private var gauges: [GaugeSeries]
     @State private var failed = false
+
+    init(id: String, gauges: [GaugeSeries] = []) {
+        self.id = id
+        _gauges = State(initialValue: gauges)
+    }
 
     var body: some View {
         let map = RiverMap.load(id)
@@ -323,7 +357,7 @@ struct TroutNowView: View {
             let lakes = (map?.gauges ?? []).filter { $0.params?.contains("lake_level_ft") == true }
             if !lakes.isEmpty {
                 Panel("Lake levels", subtitle: "Change over the last 48 hours", symbol: "water.waves") {
-                    HStack(spacing: Spacing.m) {
+                    StatRow {
                         ForEach(lakes) { g in
                             let s = gauges.first { $0.site == g.usgs && $0.param == "00065" }
                             // Only from (nearly) two days of readings: a short or missing history says nothing.
@@ -397,7 +431,7 @@ struct TroutNowView: View {
                 Text(g.note ?? (gauges.isEmpty && !failed ? "Loading…" : "No recent readings."))
                     .font(.callout).foregroundStyle(Theme.muted)
             } else {
-                HStack(spacing: Spacing.m) {
+                StatRow {
                     if let f = flow?.latest { StatCard(label: "Flow", value: Int(f.1).formatted(), unit: "cfs", symbol: "water.waves") }
                     if let s = stage?.latest {
                         StatCard(label: isLake ? "Lake level" : "Gauge height", value: String(format: isLake ? "%.1f" : "%.2f", s.1),
@@ -428,6 +462,19 @@ struct TroutNowView: View {
                 if let n = g.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
             }
         }
+    }
+}
+
+/// Stat cards side by side when they fit, otherwise in one column (phones).
+private struct StatRow<Cards: View>: View {
+    @ViewBuilder let cards: Cards
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.m) { cards }
+            VStack(spacing: Spacing.m) { cards }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
