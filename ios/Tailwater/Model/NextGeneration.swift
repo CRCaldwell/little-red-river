@@ -162,6 +162,9 @@ extension DamFeed {
                       : "Observed: \(Dates.clock(o.end, now: now)) · \(o.minutes) min ago"
     }
 
+    /// "Later today" that rests on a forecast more than 3 hours old.
+    func laterIsOldForecast(now: Date = Dates.now()) -> Bool { genStatus(now: now) == .soon && nextGeneration(now: now).window?.from != nil }
+
     /// What a reader must know beside the status, or empty.
     func caution(now: Date = Dates.now()) -> String {
         switch genStatus(now: now) {

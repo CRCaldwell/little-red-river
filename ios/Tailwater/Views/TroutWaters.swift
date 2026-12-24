@@ -326,7 +326,8 @@ struct TroutNowView: View {
                     HStack(spacing: Spacing.m) {
                         ForEach(lakes) { g in
                             let s = gauges.first { $0.site == g.usgs && $0.param == "00065" }
-                            let change = s.flatMap { s in s.points.first.map { s.points.last!.1 - $0.1 } }
+                            // Only from (nearly) two days of readings: a short or missing history says nothing.
+                            let change = s.flatMap { s in s.points.first.flatMap { a in s.points.last.flatMap { $0.0.timeIntervalSince(a.0) > 44 * 3600 ? $0.1 - a.1 : nil } } }
                             StatCard(label: g.name, value: s?.latest.map { String(format: "%.1f", $0.1) } ?? "–", unit: "ft",
                                      symbol: "ruler", note: change.map { abs($0) < 0.05 ? "Steady over 48 h" : String(format: "%+.1f ft in 48 h", $0) })
                         }

@@ -63,7 +63,7 @@ struct DamView: View {
                     VStack(alignment: .leading, spacing: Spacing.m) {
                         SafetyCard()
                         // The Now tab has its own banner for old and missing readings.
-                        if tab != .now && feed.genStatus(now: store.now).unsure { WarnCard("\(feed.genStatus(now: store.now).label). \(feed.caution(now: store.now))") }
+                        if tab != .now && (feed.genStatus(now: store.now).unsure || feed.laterIsOldForecast(now: store.now)) { WarnCard("\(feed.genStatus(now: store.now).label). \(feed.caution(now: store.now))") }
                         switch tab {
                         case .now:
                             NowView(feed: feed, damId: damId)

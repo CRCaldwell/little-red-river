@@ -304,7 +304,7 @@ final class SafetyScreens: XCTestCase {
         XCTAssertEqual(faces.first?.word, "NONE")
         XCTAssertEqual(faces.first { $0.status == .delayed }?.date, s.now.addingTimeInterval(2 * 3600 + 1))
         XCTAssertEqual(faces.first { $0.status == .delayed }?.line, "Delayed · 3h old")
-        XCTAssertEqual(faces.last?.word, "13h old")
+        XCTAssertEqual(faces.last?.word, "24h old")
         XCTAssertNil(faces.last?.releaseCfs)
         XCTAssertEqual(WatchFace.timeline(nil, damId: id, now: s.now).map(\.word), ["?"])
         // Water released without generation is never just "None observed", on the face or in the Watch's list of rivers.
@@ -778,6 +778,15 @@ final class SafetyScreens: XCTestCase {
         let face = WatchFace(date: later, feed: f)
         XCTAssertEqual([face.word, face.line], ["LATER?", "Later today?"])
         XCTAssertEqual(face.nextStart, "Today 10pm (delayed forecast from 4:50 PM)")
+        // The face is made in advance: it marks the forecast from the moment it is 3 hours old, not from the next hour on.
+        f.schedule = []
+        let made = try XCTUnwrap(f.generatedAt.flatMap(Dates.time))
+        let faces = WatchFace.timeline(f, damId: id, now: made.addingTimeInterval(2.9 * 3600))
+        XCTAssertEqual(faces.first { $0.nextStart?.contains("delayed") == true }?.date, made.addingTimeInterval(3 * 3600 + 1))
+        XCTAssertTrue(faces.contains { $0.date == made.addingTimeInterval(24 * 3600 + 1) && $0.nextStart == nil })
+        // Every tab of the river says so, not only Now.
+        XCTAssertTrue(f.laterIsOldForecast(now: later))
+        XCTAssertFalse(f.laterIsOldForecast(now: made))
     }
     private func edited(_ feed: String, _ change: (inout [String: Any]) -> Void) throws -> String {
         var f = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(feed.utf8)) as? [String: Any])

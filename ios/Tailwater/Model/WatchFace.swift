@@ -30,7 +30,7 @@ struct WatchFace: Equatable {
         let n = f.nextGeneration(now: date)
         next = n.summary(now: date)
         nextStart = n.window.map { "\(Dates.dayLabel($0.date, now: date)) \(Dates.hourLabel($0.startHour))" + (!$0.scheduled ? " (\($0.from.map { "delayed forecast from \($0)" } ?? "forecast"))" : $0.old ? " (not verified)" : "") }
-        doubtful = status == .soon && n.window?.from != nil
+        doubtful = f.laterIsOldForecast(now: date)
     }
 
     /// The newest answer or, when it fails or is damaged, the last good one saved here, which keeps its own time. Nil when
@@ -46,13 +46,16 @@ struct WatchFace: Equatable {
     private static let damaged = NewestAnswer<DamFeed>()
 
     /// The system may not ask again for hours, so the face gets every change in advance: the moment this reading becomes
-    /// too old to trust, and each new hour of the schedule.
+    /// too old to trust, the moments its forecast or a schedule gets old, and each new hour of the schedule.
     static func timeline(_ feed: DamFeed?, damId: String, now: Date) -> [WatchFace] {
         guard let f = feed else { return [WatchFace(date: now, damId: damId)] }
         let nextHour = (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600 + 3600
         var dates = [now] + (0..<12).map { Date(timeIntervalSince1970: nextHour + Double($0) * 3600) }
         if let o = f.observed(now: now), !o.late { dates.append(o.end.addingTimeInterval(Double(FeedCheck.lateMinutes) * 60 + 1)) }
-        return dates.sorted().map { WatchFace(date: $0, feed: f) }
+        let late = Double(FeedCheck.lateMinutes) * 60 + 1
+        if let made = f.generatedAt.flatMap(Dates.time) { dates += [made.addingTimeInterval(late), made.addingTimeInterval(24 * 3600 + 1)] }
+        dates += Set(f.schedule.compactMap { $0.checked.flatMap(Dates.time) }).map { $0.addingTimeInterval(late) }
+        return Set(dates).filter { $0 >= now }.sorted().map { WatchFace(date: $0, feed: f) }
     }
 
     /// The one word that fits a round complication. None of them says the river is off or safe.
