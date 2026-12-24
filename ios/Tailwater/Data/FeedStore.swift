@@ -94,11 +94,13 @@ final class FeedStore {
         return d
     }()
 
-    private var cacheDir: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed", isDirectory: true)
-    }
+    /// Where the files of the feed are saved. The app always uses the default; a test passes a folder of its own, because the app it
+    /// runs in saves its own downloads in the default one.
+    let cacheDir: URL
 
-    init(everyMinute wait: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: FeedStore.clockInterval) }) {
+    init(cacheDir: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("feed", isDirectory: true),
+         everyMinute wait: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: FeedStore.clockInterval) }) {
+        self.cacheDir = cacheDir
         #if DEBUG
         SimulatedFeed.start()
         #endif
