@@ -118,13 +118,16 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   function draw() {
     slid = [0, 0];   // the names are about to be placed afresh, so nothing is left to slide
     size = [box.clientWidth || 360, box.clientHeight || 420];
+    // Filling the screen, the closed-today banner lies on the map: the button and the card start below it, however tall it is.
+    const banner = full ? root.querySelector('#shut').offsetHeight || 0 : 0;
+    wrap.style?.setProperty?.('--shut', `${banner}px`);
     const [W, H] = size;
     if (!view || fitted) view = home();
     clampView();
     drawGround(canvas, scene, view, W, H, { selected, ...tone() });
     const card = root.querySelector('#detail');
     const covered = card.innerHTML && card.offsetHeight ? [[card.offsetLeft, card.offsetTop, card.offsetLeft + card.offsetWidth, card.offsetTop + card.offsetHeight]] : [];
-    lay = layout(scene, view, W, H, measure, { selected, keepClear: [[34, full && closedNow(m).length ? 70 : 0, 190, full && closedNow(m).length ? 118 : 50], [W - 58, 0, W, Math.min(H, (root.querySelector('.map-ctl').offsetHeight || 280) + 14)], [0, H - 34, W < 500 ? W : 150, H], [W - 290, H - 32, W, H], [0, 0, 34, 44], ...(full && closedNow(m).length ? [[0, 0, W - 58, 62]] : []), ...covered] });
+    lay = layout(scene, view, W, H, measure, { selected, keepClear: [[34, banner, 190, banner + 50], [W - 58, 0, W, Math.min(H, (root.querySelector('.map-ctl').offsetHeight || 280) + 14)], [0, H - 34, W < 500 ? W : 150, H], [W - 290, H - 32, W, H], [0, 0, 34, 44], ...(banner ? [[0, 0, W - 58, banner + 4]] : []), ...covered] });
     const S = toScreen(view, W, H), pins = store.get(pinsKey, []);
     const out = lay.labels.filter((l) => l.leader).map((l) => `<path class="lead" d="M${n1(l.leader[0])} ${n1(l.leader[1])}L${n1(l.leader[2])} ${n1(l.leader[3])}"/>`);
     for (const t of lay.towns) out.push(`<circle class="towndot" cx="${n1(t.x)}" cy="${n1(t.y)}" r="4"/>`);
@@ -179,14 +182,15 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   const slack = (e) => (e.pointerType === 'mouse' ? 6 : placing ? 16 : 11);
   svg.addEventListener('contextmenu', (e) => e.preventDefault());   // a held finger saves a spot, it doesn't open the browser's menu
   // A card can open right under the finger that asked for it: the late click of that same touch must not press its buttons.
-  let fromMap = false;
+  let fromMap = false, guardT = null;
   const cardEl = root.querySelector('#detail');
   cardEl.addEventListener?.('pointerdown', () => { fromMap = false; });
+  cardEl.addEventListener?.('mousedown', (e) => { if (fromMap) e.preventDefault(); });   // nor open the keyboard
   cardEl.addEventListener?.('click', (e) => { if (fromMap && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
   svg.addEventListener('pointerdown', (e) => {
     // The first finger down means no other finger is: forget any whose lifting was never reported, or every tap after it is lost.
     if (e.isPrimary) pts.clear();
-    fromMap = true; globalThis.document?.activeElement?.blur?.();
+    clearTimeout(guardT); fromMap = true; globalThis.document?.activeElement?.blur?.();
     pts.set(e.pointerId, local(e));
     try { svg.setPointerCapture?.(e.pointerId); } catch { /* the finger is already gone */ }
     clearTimeout(pressT);
@@ -214,7 +218,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     if (!pts.delete(e.pointerId)) return;
     clearTimeout(pressT); last = null;
     if (pts.size) return;
-    setTimeout(() => { fromMap = false; }, 400);
+    guardT = setTimeout(() => { fromMap = false; }, 400);
     slid = [0, 0];
     if (moved) { redraw(); return; }
     if (tap) tapAt(...from);
@@ -229,7 +233,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     if (placing) return savePinAt([x, y]);
     const S = toScreen(view, ...size), pins = store.get(pinsKey, []);
     const pin = pins.findIndex((p) => { const q = S(scene.w([p.lon, p.lat])); return Math.hypot(q[0] - x, q[1] - 14 - y) < 18; });
-    if (pin >= 0) return showPin(pin);
+    if (pin >= 0) { showPin(pin); return draw(); }
     const h = hit(scene, view, ...size, lay, x, y);
     if (h?.point) showPoint(h.point); else if (h?.creek) showCreek(h.creek); else if (h?.area) showArea(h.area); else if (root.querySelector('#detail').innerHTML) close(); else offerSpot([x, y]);
   }
@@ -316,7 +320,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
     d.innerHTML = `<section class="panel pinedit"><div class="pinhead"><h3 class="plain">Save this spot?</h3><button id="pinyes" class="go">Save</button><button class="x" aria-label="Close">×</button></div><p class="note">${whereLine(mileAt(lat, lon))}</p></section>`;
     d.querySelector('.x').onclick = () => close();
     d.querySelector('#pinyes').onclick = () => addPin(lat, lon);
-    reveal(scene.w([lon, lat])); onScreen();
+    d.scrollTop = 0; reveal(scene.w([lon, lat])); onScreen();
   }
   function addPin(lat, lon) {
     // A spot remembers the water at that moment, so only a reading that is still current is saved with it.
@@ -331,7 +335,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
       const d = root.querySelector('#detail');
       d.innerHTML = `<section class="panel pinedit"><div class="pinhead"><h3 class="plain">Spot not saved</h3><button class="x" aria-label="Close">×</button></div><p class="note">This browser isn't letting the app keep anything on your device. Turn off private browsing and try again.</p></section>`;
       d.querySelector('.x').onclick = () => close();
-      return refresh();
+      d.scrollTop = 0; return refresh();
     }
     refresh(); showPin(pins.length - 1, true); reveal(scene.w([lon, lat])); onScreen();
   }
@@ -345,6 +349,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
       <p class="note">${whereLine(pin.mile)}<br>${icon('waves')} When saved: ${esc(condLine(pin))}</p>
       <textarea id="pinnote" rows="2" placeholder="Notes (flies, flows, what worked)">${esc(pin.note || '')}</textarea>
       <p class="links"><button id="pindel" class="danger">Delete spot</button> ${link(`https://www.google.com/maps/dir/?api=1&destination=${pin.lat},${pin.lon}`, 'Directions')}</p></section>`;
+    d.scrollTop = 0;
     // Kept as it is typed, so closing the card or touching the map never loses a note.
     const keep = () => { const pins = store.get(pinsKey, []); if (!pins[i]) return; pins[i].note = d.querySelector('#pinnote').value.slice(0, 2000); pins[i].name = d.querySelector('#pinname').value.trim().slice(0, 60) || 'My spot'; store.set(pinsKey, pins); renderPins(); };
     d.querySelector('#pinname').oninput = d.querySelector('#pinnote').oninput = keep;
