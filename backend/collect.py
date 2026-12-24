@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import cwms  # noqa: E402
 import model  # noqa: E402
 import reports  # noqa: E402
+import seal  # noqa: E402
 import swpa  # noqa: E402
 import weather  # noqa: E402
 import gauges  # noqa: E402
@@ -37,7 +38,65 @@ def get(url: str, accept: str = "*/*") -> bytes:
     return urllib.request.urlopen(req, timeout=60).read()
 
 
+# ---------- files kept in this repository ----------
+def not_json(word: str):
+    raise ValueError(f"{word} is not JSON")  # Python reads NaN and Infinity, browsers and phones don't
+
+
+def depth(v) -> int:
+    inside = v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()
+    return 1 + max(map(depth, inside), default=0)
+
+
+def kept(path: Path) -> dict | None:
+    """A JSON file kept in this repository, or None when it is absent or damaged: one bad file must not stop the rest from
+    being published. The apps say so where a part is missing."""
+    try:
+        doc = json.loads(path.read_text(), parse_constant=not_json) if path.exists() else None
+        if doc is not None and not isinstance(doc, dict):
+            raise ValueError("not an object")
+        if depth(doc) > 40:
+            raise ValueError("nested too deep")
+        json.dumps(doc, ensure_ascii=False, allow_nan=False).encode()  # half a character can be read, but not published
+        return doc
+    except (ValueError, OSError, RecursionError) as e:
+        print(f"warn: {path.name} can't be read: {e}")
+        return None
+
+
+def without(what: str, make, instead=None):
+    """`make()`, or `instead` with a warning when a file it uses lost a part."""
+    try:
+        return make()
+    except Exception as e:
+        print(f"warn: {what} left out: {type(e).__name__} {e}")
+        return instead
+
+
 # ---------- SWPA ----------
+ISO_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)")  # what the apps can read
+
+
+def archived(path: Path) -> dict | None:
+    """One date of the schedule archive, or None when it is absent or damaged."""
+    rec = kept(path)
+    if rec is None:
+        return None
+    ours = {d["swpa_code"] for d in json.loads((ROOT / "backend" / "dams.json").read_text())["dams"]}  # a pump-back dam elsewhere may be below 0
+    try:
+        if rec["date"] != path.stem or not isinstance(rec["weekday"], str) or not isinstance(rec["versions"], list):
+            raise ValueError("wrong date, weekday or versions")
+        for v in rec["versions"]:
+            if not v["projects"] or not ISO_TIME.fullmatch(v["fetched_at"]) or pd.isna(pd.Timestamp(v["fetched_at"])):
+                raise ValueError("no schedule or no time")
+            if not all(len(h) == 24 and all(type(x) in (int, float) and (0 if code in ours else -10_000) <= x <= 10_000 for x in h) for code, h in v["projects"].items()):
+                raise ValueError("a schedule without 24 hours")
+        return rec
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        print(f"warn: {path.name} is damaged: {type(e).__name__} {e}")
+        return None
+
+
 def last_checks(url: str | None = None) -> dict:
     """The feed we published last time: {"checked_at": {date: time}, "pages": {...}}. It is the only place that remembers
     when an unchanged schedule was last confirmed (the archive only gets a line when SWPA changes something)."""
@@ -76,14 +135,17 @@ def archive_swpa(now: pd.Timestamp) -> dict:
             print(f"warn: swpa {day}: {e}")
             continue
         f = ARCHIVE / f"{s['date']}.json"
-        rec = json.load(open(f)) if f.exists() else {"date": s["date"], "weekday": s["weekday"], "versions": []}
+        rec = archived(f) or {"date": s["date"], "weekday": s["weekday"], "versions": []}
         if not rec["versions"] or rec["versions"][-1]["projects"] != s["projects"]:
             rec["versions"].append({"fetched_at": now.isoformat(timespec="seconds"), "projects": s["projects"]})
-            json.dump(rec, open(f, "w"), separators=(",", ":"))
+            if not f.exists() or archived(f):  # a damaged file is left for a person to repair
+                json.dump(rec, open(f, "w"), separators=(",", ":"))
         latest[s["date"]] = dict(rec, checked_at=now.isoformat(timespec="seconds"))  # not archived: it changes every run
     # also include archived dates from the last 14 days that are no longer on SWPA's site
     for f in sorted(ARCHIVE.glob("*.json"))[-21:]:
-        rec = json.load(open(f))
+        rec = archived(f)
+        if not rec:
+            continue
         missed.setdefault(rec["date"], rec)
     missed = {d: r for d, r in missed.items() if d not in latest and r["versions"]}
     today = now.tz_convert(TZ).strftime("%Y-%m-%d")
@@ -143,7 +205,10 @@ REPORTS = ROOT / "data" / "reports"
 def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None:
     REPORTS.mkdir(parents=True, exist_ok=True)
     f = REPORTS / f"{dam_id}.json"
-    old = json.load(open(f)) if f.exists() else None
+    old = without(f"last report {dam_id}", lambda: {**o, "items": list(o["items"]), "checked_at": pd.Timestamp(o["checked_at"]).tz_convert("UTC").isoformat()} if (o := kept(f)) else None)
+    if old and not pd.Timedelta(0) <= now - pd.Timestamp(old["checked_at"]):
+        print(f"warn: last report {dam_id} says it was checked in the future: looked for again")
+        old = None
     if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
         return old
     out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
@@ -202,7 +267,7 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
 # ---------- flies ----------
 def _shops() -> list[dict]:
     f = ROOT / "data" / "flies" / "shops.json"
-    return json.load(open(f))["shops"] if f.exists() else []
+    return (kept(f) or {}).get("shops") or []
 
 
 def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dict | None:
@@ -210,9 +275,9 @@ def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dic
     a hot fly (hidden when no report is recent), which listed flies recent reports also name, flies reports
     name that aren't on the list, and "See it" links to fly shops' own online stores."""
     f = ROOT / "data" / "flies" / f"{dam_id}.json"
-    if not f.exists():
+    d = kept(f)
+    if not d:
         return None
-    d = json.load(open(f))
     month = now.tz_convert(TZ).month
     season = next((s for s in d["seasons"] if month in s["months"]), None)
     if season is None:
@@ -263,13 +328,25 @@ def fly_report(dam_id: str, now: pd.Timestamp, river: dict | None = None) -> dic
 
 
 # ---------- regulations & research (hand-curated, reviewed on a schedule) ----------
+def whole_rules(d: dict) -> bool:
+    """The same demands as `rules` in docs/app/js/check.js: a summary, and sections that each have a name and at least one rule."""
+    def text(s) -> bool:
+        return isinstance(s, str) and bool(s.strip())
+    parts = d.get("sections")
+    return text(d.get("summary")) and isinstance(parts, list) and bool(parts) and all(
+        isinstance(s, dict) and text(s.get("name")) and isinstance(s.get("rules"), list) and bool(s["rules"]) and all(map(text, s["rules"])) for s in parts)
+
+
 def curated(kind: str, dam_id: str) -> dict | None:
     """data/<kind>/<dam>.json, minus the internal 'watch' list."""
     f = ROOT / "data" / kind / f"{dam_id}.json"
-    if not f.exists():
+    d = kept(f)
+    if not d:
         return None
-    d = json.load(open(f))
     d.pop("watch", None)
+    if kind == "regulations" and not whole_rules(d):  # the apps would refuse the file they are in; without rules they point to AGFC
+        print(f"warn: regulations {dam_id} lost a part and are left out")
+        return None
     return d
 
 
@@ -287,9 +364,9 @@ def archive_usace_forecast(dam: dict, fD: pd.Series, now: pd.Timestamp) -> list[
     if rows:
         USACE_ARCHIVE.mkdir(parents=True, exist_ok=True)
         f = USACE_ARCHIVE / f"{dam['id']}-{today:%Y-%m}.json"
-        arc = json.load(open(f)) if f.exists() else {}
+        arc = kept(f) if f.exists() else {}
         key = str(today.date())
-        if key not in arc:  # first issue seen each day
+        if arc is not None and key not in arc:  # first issue seen each day; a damaged file is left for a person to repair
             arc[key] = {"fetched_at": now.isoformat(timespec="minutes"), "forecast": {r["date"]: r["release_cfs"] for r in rows}}
             json.dump(arc, open(f, "w"), indent=0, sort_keys=True)
     return rows
@@ -340,6 +417,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
 
     tg, g = last(gen)
     te, e = last(elev)
+    ttw = last(tw)
     release, release_source = _release(tg, out, plant, spill)
     current = {
         "hour_start": tg.isoformat() if tg is not None else None,
@@ -351,7 +429,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "release_source": release_source,  # "reported" by the Corps, "calculated" (turbine + spillway), or null
         "lake_ft": e,
         "lake_at": te.isoformat() if te is not None else None,
-        "tailwater_ft": last(tw)[1],
+        "tailwater_ft": ttw[1],
+        "tailwater_at": ttw[0].isoformat() if ttw[0] is not None else None,  # each level says when it was measured
         "lake_vs_top_conservation_ft": round(e - dam["top_conservation_ft"], 2) if e is not None and dam.get("top_conservation_ft") else None,
     }
 
@@ -395,11 +474,11 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         except Exception as e:
             print(f"warn: forecast {dam['id']}: {e}")
         bt = OUT / f"{dam['id']}_backtest.json"
-        if bt.exists() and fmeta:
-            fmeta["backtest"] = json.load(open(bt))
+        if fmeta and (tested := kept(bt)):
+            fmeta["backtest"] = tested
 
-    river = river_report(dam["id"], now, agfc_page if agfc_page is not None else {})
-    flies = fly_report(dam["id"], now, river)
+    river = without(f"river report {dam['id']}", lambda: river_report(dam["id"], now, agfc_page if agfc_page is not None else {}))
+    flies = without(f"flies {dam['id']}", lambda: fly_report(dam["id"], now, river)) or without(f"flies {dam['id']}", lambda: fly_report(dam["id"], now))
     return {
         "schema": 1,
         "generated_at": now.isoformat(timespec="seconds"),
@@ -411,7 +490,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "usace_release_forecast": usace_fc,
         "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
         "fly_report": flies,
-        "river_report": reports.recent_report(river, now.tz_convert(TZ).date()),  # last 60 days, newest first
+        "river_report": without(f"river report {dam['id']}", lambda: reports.recent_report(river, now.tz_convert(TZ).date())),  # last 60 days, newest first
         "flies": (flies or {}).get("top", []),
         "regulations": curated("regulations", dam["id"]),
         "research": curated("research", dam["id"]),
@@ -425,6 +504,23 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
     }
 
 
+def publish(kind: str, name: str, data: dict, now: pd.Timestamp):
+    """Writes one of the supporting files with the time it was published. The apps never let a file without that time, or an
+    older one, take the place of the copy they have saved."""
+    (OUT / kind).mkdir(parents=True, exist_ok=True)
+    (OUT / kind / name).write_text(json.dumps({**data, "generated_at": now.isoformat(timespec="seconds")}, separators=(",", ":"), ensure_ascii=False))
+
+
+def river_map(mp: dict, river_id: str, dams: set[str]) -> dict:
+    """A river map ready to publish: `areas` (special regulations) and `closures` (closed water) are always there, as an empty
+    list for a river that has none. A dam always has both, so a map that lost them is refused (the apps refuse it too)."""
+    for ok, what in [(mp.get("id") == river_id, "wrong id"), (len(mp.get("riverLine", [])) > 10, "no river line"), (mp.get("points"), "no points"),
+                     (river_id not in dams or (mp.get("areas") and mp.get("closures")), "regulation areas or closures missing")]:
+        if not ok:
+            raise ValueError(what)
+    return {**mp, **{k: mp.get(k) or [] for k in ("areas", "closures")}}
+
+
 def main():
     now = pd.Timestamp.now(tz="UTC").floor("min")
     dams = [d for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"] if d["enabled"]]
@@ -433,45 +529,28 @@ def main():
     index = []
     agfc_page: dict = {}  # fetched once per run, shared by all dams
     # Regulations/research for every river, including dams whose live feed isn't enabled yet.
-    (OUT / "fishing").mkdir(parents=True, exist_ok=True)
     for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"]:
-        json.dump({"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
-                   "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])},
-                  open(OUT / "fishing" / f"{d['id']}.json", "w"), separators=(",", ":"))
-    # Guides & lodges directory (built by tools/build_guides.py), so listing changes go live without an app update.
-    (OUT / "guides").mkdir(parents=True, exist_ok=True)
-    for g in sorted((ROOT / "data" / "guides").glob("*.json")):
-        if g.name != "directory.json":
-            (OUT / "guides" / g.name).write_text(g.read_text())
-    # Know before you go: emergency contacts, safety, rise times and flow notes per river (hand-curated, sourced).
-    (OUT / "local").mkdir(parents=True, exist_ok=True)
-    for g in sorted((ROOT / "data" / "local").glob("*.json")):
-        try:
-            (OUT / "local" / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
-        except Exception as e:
-            print(f"warn: local {g.name}: {e}")
-    # Hatch calendars and water-temperature normals: bundled in the Apple apps, published here for the web app
-    # (Android/Windows), which has no bundle of its own.
-    for sub in ("hatches", "water_temp"):
-        (OUT / sub).mkdir(parents=True, exist_ok=True)
-        for g in sorted((ROOT / "data" / sub).glob("*.json")):
+        publish("fishing", f"{d['id']}.json", {"dam": {"id": d["id"], "name": d["name"], "river": d["river"]},
+                "regulations": curated("regulations", d["id"]), "research": curated("research", d["id"])}, now)
+    # Files kept by hand or built by tools/: the guides & lodges directory; "know before you go" (emergency contacts, safety, rise
+    # times and flow notes); hatch calendars and water-temperature normals, which the Apple apps also bundle. Published here so
+    # changes go live without an app update.
+    for kind in ("guides", "local", "hatches", "water_temp"):
+        for g in sorted((ROOT / "data" / kind).glob("*.json")):
+            if g.name == "directory.json":
+                continue
             try:
-                (OUT / sub / g.name).write_text(json.dumps(json.loads(g.read_text()), separators=(",", ":"), ensure_ascii=False))
+                publish(kind, g.name, kept(g), now)
             except Exception as e:
-                print(f"warn: {sub} {g.name}: {e}")
+                print(f"warn: {kind} {g.name}: {e}")
     # River maps (built geometry + points from data/maps via tools/sync_map_points.py). The apps prefer this copy
-    # over their bundled one, so access points, docks and notes go live without an app update. Only files that
-    # parse and still have a river line and points are published.
-    (OUT / "maps").mkdir(parents=True, exist_ok=True)
+    # over their bundled one, so access points, docks and notes go live without an app update.
+    with_dam = {d["id"] for d in dams}
     for m in sorted((ROOT / "data" / "rivermaps").glob("*.json")):
         try:
-            mp = json.loads(m.read_text())
-            if mp.get("id") == m.stem and len(mp.get("riverLine", [])) > 10 and mp.get("points"):
-                (OUT / "maps" / m.name).write_text(json.dumps(mp, separators=(",", ":")))
-            else:
-                print(f"warn: map {m.name} failed checks; not published")
+            publish("maps", m.name, river_map(kept(m), m.stem, with_dam), now)
         except Exception as e:
-            print(f"warn: map {m.name}: {e}")
+            print(f"warn: map {m.name} not published: {e}")
     # Every SWPA page we hold (all dams, latest version per date), so phones read SWPA from here and only go to
     # energy.gov themselves if this copy is stale. Same shape as the apps' own page reader: {date: {code: [24 MW]}}.
     cutoff = (now.tz_convert(TZ) - pd.Timedelta(days=14)).strftime("%Y-%m-%d")
@@ -481,24 +560,28 @@ def main():
                "pages": {d: r["versions"][-1]["projects"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]}},
               open(OUT / "swpa.json", "w"), separators=(",", ":"))
     # Weather per river from NWS, fetched once here for every user instead of by each phone (alerts stay live).
-    print("weather:", ", ".join(weather.publish(ROOT / "data" / "rivermaps", OUT / "weather")) or "none")
-    print("gauges:", ", ".join(gauges.publish(ROOT, OUT / "gauges")) or "none")
+    print("weather:", ", ".join(without("weather", lambda: weather.publish(ROOT / "data" / "rivermaps", OUT / "weather"), [])) or "none")
+    print("gauges:", ", ".join(without("gauges", lambda: gauges.publish(ROOT, OUT / "gauges"), [])) or "none")
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
-    trout_waters = json.load(open(tw_path))["waters"] if tw_path.exists() else []
-    for w in trout_waters:
+    listed = ("id", "name", "subtitle", "kind", "season", "lat", "lon")
+    trout_waters = without("trout waters", lambda: [dict(w, **{k: w[k] for k in listed}) for w in (kept(tw_path) or {})["waters"]])
+    for w in trout_waters or []:
         mp = ROOT / "data" / "maps" / f"{w['id']}.json"
-        json.dump({"water": w, "regulations": curated("regulations", w["id"]),
-                   "map": json.load(open(mp)) if mp.exists() else None},
-                  open(OUT / "fishing" / f"{w['id']}.json", "w"), separators=(",", ":"))
+        if mp.exists() and not kept(mp):
+            continue  # its phone numbers and gauges would be gone without a word: the apps keep the copy they have
+        without(f"fishing {w['id']}", lambda: publish("fishing", f"{w['id']}.json", {"water": w, "regulations": curated("regulations", w["id"]),
+                                                                                    "map": kept(mp)}, now))
     for dam in dams:
         doc = build(dam, sched, now, agfc_page)
         json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))
         index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
         c = doc["current"]
         print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
-    json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
-               "trout_waters": [{k: w[k] for k in ("id", "name", "subtitle", "kind", "season", "lat", "lon")} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
+    if trout_waters:  # a list that lost a river must not take the place of the whole one the apps have
+        json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
+                   "trout_waters": [{k: w[k] for k in listed} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)
+    seal.seal_folder(OUT)
 
 
 if __name__ == "__main__":

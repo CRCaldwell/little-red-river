@@ -42,14 +42,14 @@ async function hatchCalendar(id) {
   const now = file.hatches.filter((h) => h.months.includes(month));
   let water = null;
   const wt = await tryFeed(`water_temp/${id}.json`, 3600);
-  if (wt?.sites?.[0]) { const g = await tryFeed(`gauges/${wt.sites[0].usgs}.json`, 600); const v = g?.series?.['00010']; if (v?.length) water = v[v.length - 1][1] * 9 / 5 + 32; }
+  if (wt?.sites?.[0]) { const g = await tryFeed(`gauges/${wt.sites[0].usgs}.json`, 600); const v = g?.series?.['00010']; if (v?.length && !globalThis.feedCheck.gaugeLate(v[v.length - 1][0] * 1000, Date.now())) water = v[v.length - 1][1] * 9 / 5 + 32; }
   const tagOf = (c) => (['single report', 'single source', 'general'].includes(c) ? c : '');
   const rows = file.hatches.map((h) => `<details class="hrow"><summary><span class="hn">${icon('back')}${esc(h.name)}${tagOf(h.confidence) ? `<em>${esc(tagOf(h.confidence))}</em>` : ''}</span>${MONTHS.map((_, i) => `<i class="${h.peak?.includes(i + 1) ? 'pk' : h.months.includes(i + 1) ? 'on' : ''}${i + 1 === month ? ' cur' : ''}"></i>`).join('')}</summary>
     <div class="hdet"><p>${h.size ? `${icon('ruler')} Size ${esc(h.size)}` : ''}${h.time_of_day ? ` &nbsp; ${icon('clock')} ${esc(h.time_of_day)}` : ''}</p>
     ${h.flies?.subsurface ? `<p><b>Nymph / subsurface:</b> ${esc(h.flies.subsurface)}</p>` : ''}${h.flies?.emerger ? `<p><b>Emerger:</b> ${esc(h.flies.emerger)}</p>` : ''}${h.flies?.surface ? `<p><b>Dry / surface:</b> ${esc(h.flies.surface)}</p>` : ''}
     ${h.note ? note(h.note) : ''}<p class="note">${(h.sources || []).map((k) => file.sources?.[k]).filter(Boolean).map((s) => (s.url ? link(s.url, s.title) : esc(s.title))).join(' &nbsp; ')}</p></div></details>`).join('');
   return panel('Hatch calendar', `<div class="hnow"><div><small>HATCHING NOW</small><p>${esc(now.length ? now.map((h) => h.name).join(' · ') : 'Nothing listed for this month')}</p></div>
-    ${water != null ? `<div class="r"><small>WATER NOW</small><p><b>${Math.round(water)}°F water</b></p></div>` : file.water_temp_note ? `<p class="note r">${esc(file.water_temp_note)}</p>` : ''}</div>
+    <div class="hwater r">${water != null ? `<small>WATER NOW</small><p><b>${Math.round(water)}°F water</b></p>` : file.water_temp_note ? `<p class="note">${esc(file.water_temp_note)}</p>` : ''}</div></div>
     <div class="hrow head"><span class="hn"></span>${MONTHS.map((l, i) => `<i class="${i + 1 === month ? 'cur' : ''}">${l}</i>`).join('')}</div>${rows}
     ${note('Shaded: active · darker: peak · outlined: this month. Tap an insect for sizes and flies.')}`,
     file.status?.startsWith('DRAFT') ? 'Draft · planning guide, not a forecast' : '', 'hatch');
@@ -83,7 +83,8 @@ function picker(damIds, id, names, tab) {
 /** Regulations, as on the Apple apps: verified banner, summary, one card per section with youth ages. */
 export function regulationsTab(reg, id = '', damIds = null, names = {}) {
   let out = `<div class="tabhead"><h2 class="tabtitle">Regulations</h2>${picker(damIds, id, names, 'regulations')}</div>`;
-  if (!reg) return out + '<p class="note">Regulations for this river are loading or not published yet.</p>';
+  // Rules with a part missing are not shown at all: what is left could read as all there is. This is only drawn once the file has arrived.
+  if (!globalThis.feedCheck.rules(reg)) return out + `<p class="banner">These regulations could not be read completely, so they are not shown. Use ${link('https://www.agfc.com/regulations/', 'AGFC\'s official regulations')}.</p>`;
   const day = reg.updated ? new Date(reg.updated + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const vt = day && reg.verified_against ? `Verified ${day} against the ${reg.verified_against}` : day ? `Last verified ${day}` : reg.verified_against ? `Verified against the ${reg.verified_against}` : '';
   if (vt) out += `<div class="verified"><p class="vt">${icon('check')}${esc(vt)}</p><p>${reg.quoted ? 'Rules are quoted word for word from AGFC. AGFC\'s official regulations take precedence over this app.' : 'AGFC\'s official regulations take precedence over this app.'}</p>${reg.source_url ? `<p>${link(reg.source_url, 'Read the official AGFC regulations')}</p>` : ''}</div>`;
