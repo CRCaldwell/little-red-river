@@ -213,6 +213,13 @@ final class RiverChartTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(slid.eye).x, there, accuracy: 1)
         slid.resize(CGSize(width: 760, height: 560))
         XCTAssertTrue(try shows(slid, slid.scene.river))
+        // The line with the person's place comes or goes below the map: a map moved away from its open card stays there.
+        let read = try model("bull_shoals", CGSize(width: 393, height: 650))
+        read.choose(.place(try XCTUnwrap(read.scene.places.first { $0.type == "ramp" }).name)); read.card = CGSize(width: 393, height: 300); read.showTarget()
+        read.zoom(4); read.slide(-250, -200)
+        let seen = try XCTUnwrap(read.eye)
+        read.resize(CGSize(width: 393, height: 600)); read.showTarget()
+        XCTAssertEqual(try XCTUnwrap(read.eye).x, seen.x, accuracy: 1); XCTAssertEqual(try XCTUnwrap(read.eye).y, seen.y, accuracy: 1)
         for _ in 0..<40 { m.slide(-300, 0) }   // off to dry land
         m.resize(CGSize(width: 393, height: 560))
         XCTAssertTrue(try shows(m, m.scene.river))

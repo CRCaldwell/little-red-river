@@ -63,8 +63,8 @@ final class RiverMapModel {
         case nil: kept = true
         }
         scene = new
-        if !kept { close() }
         if section > new.sections.count { section = 0 }
+        if !kept { close() }
         if fitted { showHome() } else if let e = eye { show(clamp(e)) }
     }
 
@@ -74,7 +74,8 @@ final class RiverMapModel {
         // or turned while the map was only slid, not zoomed: then a part of the river would be cut off.
         let wide: Double = new.width, high: Double = new.height
         let turned = w > 0 && (wide > w * 1.25 || w > wide * 1.25 || high > h * 1.25 || h > high * 1.25)
-        let whole = untouched || eye.map { turned && $0.s <= home.s * 1.02 } ?? true
+        let slid = eye.map { turned && $0.s <= home.s * 1.02 } ?? true
+        let whole = slid || untouched && (aim == nil || turned)   // a line of text that comes or goes must not move the map under a card
         size = new
         if let e = eye, !whole { show(clamp(e)) } else {
             showHome()
@@ -85,10 +86,10 @@ final class RiverMapModel {
                 show(RiverChart.Eye(x: f.x - card / 2 / f.s, y: f.y, s: f.s))
             }
         }
-        if let a = aim {   // the card has a new place: what it is about must not be under it
+        if let a = aim, untouched || turned {   // the card has a new place: what it is about must not be under it
             turn += 1
             target = Target(at: a.at, closer: false, length: a.length, turn: turn, again: true)
-        } else if !riverShows { showHome() }
+        } else if aim == nil, !riverShows { showHome() }
     }
     private var riverShows: Bool {
         guard let e = eye else { return false }
@@ -120,8 +121,13 @@ final class RiverMapModel {
 
     private func clamp(_ e: RiverChart.Eye) -> RiverChart.Eye {
         let whole = RiverChart.fit(scene.river, w, h)
-        func hold(_ v: Double, _ all: [Double]) -> Double { min(max(v, (all.min() ?? v) - 1500), (all.max() ?? v) + 1500) }
-        return RiverChart.Eye(x: hold(e.x, scene.river.map(\.x)), y: hold(e.y, scene.river.map(\.y)), s: min(Self.closest, max(min(whole.s * 0.8, eye?.s ?? .infinity), e.s)))
+        let s: Double = min(Self.closest, max(min(whole.s * 0.8, eye?.s ?? .infinity), e.s))
+        // Far enough past the river's ends that a place there can stand clear of its card.
+        func hold(_ v: Double, _ all: [Double], _ room: Double) -> Double {
+            let past = max(1500, room / 4 / s)
+            return min(max(v, (all.min() ?? v) - past), (all.max() ?? v) + past)
+        }
+        return RiverChart.Eye(x: hold(e.x, scene.river.map(\.x), w), y: hold(e.y, scene.river.map(\.y), h), s: s)
     }
     private static let closest = 700 / RiverChart.mile
 
