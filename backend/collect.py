@@ -50,9 +50,9 @@ def kept(path: Path) -> dict | None:
         doc = json.loads(path.read_text(), parse_constant=not_json) if path.exists() else None
         if doc is not None and not isinstance(doc, dict):
             raise ValueError("not an object")
-        json.dumps(doc, ensure_ascii=False).encode()  # half a character can be read, but not published
+        json.dumps(doc, ensure_ascii=False, allow_nan=False).encode()  # half a character can be read, but not published
         return doc
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, RecursionError) as e:
         print(f"warn: {path.name} can't be read: {e}")
         return None
 
@@ -67,6 +67,9 @@ def without(what: str, make, instead=None):
 
 
 # ---------- SWPA ----------
+ISO_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)")  # what the apps can read
+
+
 def archived(path: Path) -> dict | None:
     """One date of the schedule archive, or None when it is absent or damaged."""
     rec = kept(path)
@@ -76,9 +79,9 @@ def archived(path: Path) -> dict | None:
         if rec["date"] != path.stem or not isinstance(rec["weekday"], str) or not isinstance(rec["versions"], list):
             raise ValueError("wrong date, weekday or versions")
         for v in rec["versions"]:
-            if not v["projects"] or not pd.Timestamp(v["fetched_at"]).tzinfo:
+            if not v["projects"] or not ISO_TIME.fullmatch(v["fetched_at"]) or pd.isna(pd.Timestamp(v["fetched_at"])):
                 raise ValueError("no schedule or no time")
-            if not all(len(h) == 24 and all(type(x) in (int, float) and x >= 0 for x in h) for h in v["projects"].values()):
+            if not all(len(h) == 24 and all(type(x) in (int, float) for x in h) for h in v["projects"].values()):  # a pump-back dam elsewhere may be below 0
                 raise ValueError("a schedule without 24 hours")
         return rec
     except (KeyError, TypeError, ValueError, AttributeError) as e:
@@ -194,7 +197,9 @@ REPORTS = ROOT / "data" / "reports"
 def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None:
     REPORTS.mkdir(parents=True, exist_ok=True)
     f = REPORTS / f"{dam_id}.json"
-    old = without(f"last report {dam_id}", lambda: {**o, "items": list(o["items"]), "checked_at": pd.Timestamp(o["checked_at"]).isoformat()} if (o := kept(f)) else None)
+    old = without(f"last report {dam_id}", lambda: {**o, "items": list(o["items"]), "checked_at": pd.Timestamp(o["checked_at"]).tz_convert("UTC").isoformat()} if (o := kept(f)) else None)
+    if old and not pd.Timedelta(0) <= now - pd.Timestamp(old["checked_at"]):
+        old = None  # checked in the future: a damaged time
     if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
         return old
     out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
