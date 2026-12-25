@@ -157,6 +157,17 @@ final class RadarModel: ObservableObject {
     @Published private(set) var index = 0
     @Published private(set) var playing = false
     @Published private(set) var status: String? = "Loading radar…"
+    /// The newest picture NOAA has did not load, so the one on screen is an older one.
+    @Published private(set) var missedNewest = false
+
+    static let didNotLoad = "This radar picture did not load. That does not mean no rain."
+
+    /// "Latest", or how old the newest picture is once it no longer shows the present. Same rule as the Android app.
+    static func age(_ time: Date, newest: Bool, now: Date) -> String {
+        let min = Int(now.timeIntervalSince(time) / 60)
+        if newest && min <= 30 { return "Latest" }
+        return (min < 120 ? "\(min) min" : "\(min / 60) h") + (newest ? " old" : " ago")
+    }
 
     /// Two hours of past radar in 10-minute steps (13 frames, one request each); NOAARadar already picks them.
     static let loopFrames = 13
@@ -182,39 +193,49 @@ final class RadarModel: ObservableObject {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refresh()
-                try? await Task.sleep(nanoseconds: 5 * 60 * 1_000_000_000)
+                let whole = await self?.refresh() ?? true
+                try? await Task.sleep(nanoseconds: (whole ? 300 : 30) * 1_000_000_000) // what failed is asked for again soon
             }
         }
     }
 
     func pause() { refreshTask?.cancel(); refreshTask = nil; stop() }
 
-    private func refresh() async {
-        guard let grid else { return }
+    /// False when anything did not load.
+    private func refresh() async -> Bool {
+        guard let grid else { return true }
         do {
             let f = try await RadarFetcher.shared.frames()
             let past = Array(f.radar.past)
-            guard let newest = past.last else { status = "No radar available right now"; return }
+            guard let newest = past.last else {
+                if frames.isEmpty { status = "No radar available right now. That does not mean no rain." }
+                return false
+            }
             // Every second frame counting back from the newest.
             let wanted: [RainViewerFrames.Frame] = Array(stride(from: past.count - 1, through: 0, by: -Self.step)
                 .prefix(Self.loopFrames).map { past[$0] }.reversed())
             // The newest frame first, so something useful is on screen within a second or two.
             var loaded: [Date: CGImage] = Dictionary(uniqueKeysWithValues: frames.map { ($0.time, $0.image) })
+            var whole = true
             for frame in [newest] + wanted.dropLast() {
                 let t = Date(timeIntervalSince1970: TimeInterval(frame.time))
                 if loaded[t] != nil { continue }
-                guard let img = await RadarFetcher.shared.image(host: f.host, path: frame.path, grid: grid) else { continue }
-                if Task.isCancelled || grid != self.grid { return }
+                guard let img = await RadarFetcher.shared.image(host: f.host, path: frame.path, grid: grid) else { whole = false; continue }
+                if Task.isCancelled || grid != self.grid { return true }
                 loaded[t] = img
                 apply(wanted.compactMap { w in
                     let t = Date(timeIntervalSince1970: TimeInterval(w.time))
                     return loaded[t].map { RadarFrame(time: t, image: $0) }
                 })
             }
-            status = frames.isEmpty ? "Radar didn't load. It will try again in a few minutes." : nil
+            if Task.isCancelled || grid != self.grid { return true } // the screen was left: that is not a failure
+            status = frames.isEmpty ? Self.didNotLoad : nil
+            missedNewest = !frames.isEmpty && loaded[Date(timeIntervalSince1970: TimeInterval(newest.time))] == nil
+            return whole
         } catch {
-            if frames.isEmpty { status = "Radar didn't load. It will try again in a few minutes." }
+            if Task.isCancelled || grid != self.grid { return true }
+            if frames.isEmpty { status = Self.didNotLoad }
+            return false
         }
     }
 
@@ -441,6 +462,13 @@ struct RadarControls: View {
     @ObservedObject var model: RadarModel
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            strip
+            if model.missedNewest { Text("The newest radar picture did not load. That does not mean no rain.").font(.caption).foregroundStyle(FreshnessLabel.amber) }
+        }
+    }
+
+    private var strip: some View {
         HStack(spacing: 10) {
             Button { model.togglePlay() } label: {
                 Image(systemName: model.playing ? "pause.fill" : "play.fill")
@@ -466,9 +494,11 @@ struct RadarControls: View {
             Spacer(minLength: 4)
             if let f = model.current {
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(f.time.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                    Text(model.isLatest ? "Latest" : "\(Int(Date().timeIntervalSince(f.time) / 60)) min ago")
-                        .font(.caption2).foregroundStyle(Theme.muted)
+                    Text(Dates.clock(f.time)).monospacedDigit()
+                    // Without a signal no new picture comes, so the age goes on by itself.
+                    TimelineView(.periodic(from: .now, by: 60)) { ctx in
+                        Text(RadarModel.age(f.time, newest: model.isLatest, now: ctx.date)).font(.caption2).foregroundStyle(Theme.muted)
+                    }
                 }
                 .font(.system(.subheadline, design: .rounded).weight(.semibold))
             } else if let s = model.status {

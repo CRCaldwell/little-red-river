@@ -162,7 +162,7 @@ struct RiverDisplayView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Tomorrow").font(.tvText).foregroundStyle(TVTheme.muted)
                     let fc = f.outlook(now: now).first(where: { $0.date == tomorrow })
-                    Text(tomorrowLine(f.scheduledMw(tomorrow), old: f.scheduleCheck(tomorrow, now: now)?.old == true, f.dayOdds(tomorrow, now: now)))
+                    Text(tomorrowLine(f.scheduledMw(tomorrow), unitMw: f.dam.unitMw, old: f.scheduleCheck(tomorrow, now: now)?.old == true, f.dayOdds(tomorrow, now: now)))
                         .font(.system(size: 36, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     oldSchedule(f, tomorrow)
@@ -281,12 +281,14 @@ private func todayTitle(_ mw: [Double?]?, _ hours: [HourCell], _ from: String?) 
     return hours.contains { $0.p != nil } ? "Today: schedule unavailable (bars show forecast odds)" + (from.map { " (delayed forecast from \($0))" } ?? "") : "Today: schedule and forecast unavailable"
 }
 
-private func tomorrowLine(_ mw: [Double?]?, old: Bool, _ odds: Odds?) -> String {
+func tomorrowLine(_ mw: [Double?]?, unitMw: Double?, old: Bool, _ odds: Odds?) -> String {
     let forecast = odds?.text ?? "forecast unavailable"
     guard let mw else { return odds == nil ? "Schedule and forecast unavailable" : "Schedule unavailable; \(forecast)" }
-    let holes = mw.contains { $0 == nil }, runs = mw.indices.filter { (mw[$0] ?? 0) > 0 }
+    let holes = mw.contains { $0 == nil }, low = mw.contains { ($0 ?? 0) > 0 }
+    // Bull Shoals' minimum flow is not a run: it would make every day "12am–12am". Same rule as dayHours.
+    let runs = mw.indices.filter { (mw[$0] ?? 0) > 0 && (mw[$0] ?? 0) >= (unitMw ?? 0) * FeedCheck.halfUnit }
     if !runs.isEmpty { return "Scheduled: \(NextGen.stretches(runs))\(holes ? " (some hours missing)" : "")" }
-    return holes ? "Schedule incomplete; \(forecast)" : old ? "Schedule not verified; \(forecast)" : "No generation scheduled"
+    return holes ? "Schedule incomplete; \(forecast)" : old ? "Schedule not verified; \(forecast)" : low ? "Low output scheduled" : "No generation scheduled"
 }
 
 private struct TVStat: View {

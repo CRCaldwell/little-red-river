@@ -152,7 +152,8 @@ final class SimulatorTests: XCTestCase {
         // The Watch is read in several glances, and the screen may change between two of them. Then only a second reading counts.
         var waited = false
         while !missing(text).isEmpty && Date() < end { sleep(1); text = words(r); waited = true }
-        if waited { text = words(r) }
+        // It may also change during the very first reading: a word that must not be there has to be there twice.
+        if waited || never.contains(where: { n in n.split(separator: "|").contains { text.localizedCaseInsensitiveContains($0) } }) { text = words(r) }
         #else
         while !missing(text).isEmpty && Date() < end { sleep(1); text = words(r) }
         #endif

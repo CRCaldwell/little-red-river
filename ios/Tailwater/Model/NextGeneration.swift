@@ -33,6 +33,18 @@ struct NextGen: Equatable {
         let units: Int?         // scheduled units, or the forecast's likely units
         let probability: Double? // forecast odds (peak hour) when not scheduled
         var from: String?       // when a forecast more than 3 hours old was made
+        var later = PastMidnight()
+    }
+    /// Where a run that is still on at midnight ends (web: pastMidnight).
+    struct PastMidnight: Equatable {
+        var end: (date: String, hour: Int)? // the day and the hour (1-24) it stops; nil when it stops the same day
+        var more = false        // the schedule itself stops there, so nobody has said whether the water does
+        var units = 0           // the most units after midnight
+        var old = false
+
+        static func == (a: Self, b: Self) -> Bool {
+            a.end?.date == b.end?.date && a.end?.hour == b.end?.hour && a.more == b.more && a.units == b.units && a.old == b.old
+        }
     }
     /// A day without a complete, verified schedule: why, and what our forecast says. A forecast never closes such a day.
     struct OpenDay: Equatable { let date: String, why: String, odds: Odds? }
@@ -45,15 +57,15 @@ struct NextGen: Equatable {
     /// "No generation scheduled" only covers days with a complete, verified SWPA schedule.
     func summary(now: Date = Dates.now()) -> String {
         func days(_ a: [String]) -> String { a.map { Dates.dayLabel($0, now: now) }.joined(separator: ", ") }
+        func mid(_ d: String) -> String { // "today", "tomorrow" inside a sentence
+            let l = Dates.dayLabel(d, now: now)
+            return l.hasPrefix("To") ? "to" + l.dropFirst(2) : l
+        }
         let today = Dates.add(0, to: now)
         guard let w = window else {
             if noData.count == 7 { return "Schedule unavailable · forecast unavailable" }
             func none(_ d: String) -> String { low.map { $0 <= d } ?? false ? "Only low output (under half a unit) scheduled" : "No generation scheduled" }
             guard let gap = open.first else { return "\(none(Dates.add(6, to: now))) in the next 7 days" }
-            func mid(_ d: String) -> String { // "today", "tomorrow" inside a sentence
-                let l = Dates.dayLabel(d, now: now)
-                return l.hasPrefix("To") ? "to" + l.dropFirst(2) : l
-            }
             let last = (0..<7).map { Dates.add($0, to: now) }.last { $0 < gap.date }
             let top = open.reduce(gap) { ($1.odds?.p ?? 0) > ($0.odds?.p ?? 0) ? $1 : $0 }, p = top.odds?.p ?? 0 // the first of the likeliest
             return (last.map { "\(none($0)) \($0 == today ? "today" : "through \(mid($0))"). " } ?? "")
@@ -62,15 +74,18 @@ struct NextGen: Equatable {
                 + (low.map { $0 >= gap.date ? ". Low output scheduled \(mid($0))" : "" } ?? "")
         }
         let running = w.scheduled && w.date == today && w.startHour <= Dates.hour(now)
-        let base = running ? "Scheduled until \(Dates.hourLabel(w.endHour + 1))"
-                           : "\(Dates.dayLabel(w.date, now: now)) \(Dates.hourLabel(w.startHour))–\(Dates.hourLabel(w.endHour + 1))"
+        // "3am", "tomorrow 3am", "Sat, Dec 26 12am": a run can go on past midnight. A full day ends at 12am of the next one.
+        let stop = w.later.end.map { "\(mid($0.hour == 24 ? Dates.dayAfter($0.date) : $0.date)) \(Dates.hourLabel($0.hour))" } ?? Dates.hourLabel(w.endHour + 1)
+        let base = running ? "Scheduled until \(w.later.more ? "at least " : "")\(stop)"
+                           : "\(Dates.dayLabel(w.date, now: now)) \(Dates.hourLabel(w.startHour))–\(stop)\(w.later.more ? " or later" : "")"
+        let units = w.units.map { (w.later.units > $0 ? "up to " : "") + Self.units(max($0, w.later.units)) }
         let gap = (noData.isEmpty ? "" : " · no data for \(days(noData))") + (partial.isEmpty ? "" : " · some hours missing for \(days(partial))")
         if w.scheduled {
             let unsure = open.map(\.date).filter { !noData.contains($0) && !partial.contains($0) }
-            return base + (w.units.map { " · " + Self.units($0) } ?? "")
+            return base + (units.map { " · " + $0 } ?? "")
                 + (w.old ? " · schedule not verified" : unsure.isEmpty ? "" : " · no confirmed schedule for \(days(unsure))") + gap
         }
-        return base + (w.units.map { " · likely \(Self.units($0))" } ?? w.probability.map { " (\(Dates.percent($0)))" } ?? "") + " · no confirmed schedule"
+        return base + (units.map { " · likely \($0)" } ?? w.probability.map { " (\(Dates.percent($0)))" } ?? "") + " · no confirmed schedule"
             + (w.from.map { " · delayed forecast from \($0)" } ?? "") + gap
     }
 
@@ -105,15 +120,36 @@ extension DamFeed {
                 var e = s
                 while e + 1 < 24 && cells[e + 1].on && cells[e + 1].scheduled == cells[s].scheduled { e += 1 }
                 let run = cells[s...e], units = run.map { $0.units ?? 0 }.max() ?? 0
-                out.window = .init(date: date, startHour: s, endHour: e, scheduled: cells[s].scheduled, old: cells[s].old, units: units > 0 ? units : nil,
+                let later = pastMidnight(date, end: e, scheduled: cells[s].scheduled, likelyAt: threshold, now: now)
+                out.window = .init(date: date, startHour: s, endHour: e, scheduled: cells[s].scheduled, old: cells[s].old || later.old, units: units > 0 ? units : nil,
                                    probability: cells[s].scheduled ? nil : run.compactMap(\.p).max(),
-                                   from: cells[s].scheduled ? nil : forecastAge(now: now).from)
+                                   from: cells[s].scheduled ? nil : forecastAge(now: now).from, later: later)
                 out.low = nil
                 return out
             }
             if let why = Self.scheduleGap(ahead) { out.open.append(.init(date: date, why: why, odds: odds)) }
         }
         return out
+    }
+
+    /// Follows a run that is still on in the last hour of a day into the days after it.
+    private func pastMidnight(_ day: String, end: Int, scheduled: Bool, likelyAt threshold: Double, now: Date) -> NextGen.PastMidnight {
+        var out = NextGen.PastMidnight()
+        guard end == 23 else { return out }
+        var date = Dates.dayAfter(day)
+        while true {
+            let cells = dayHours(date, likelyAt: threshold, now: now), on = cells.prefix { $0.on && $0.scheduled == scheduled }
+            if !on.isEmpty {
+                out.end = (date, on.count)
+                out.units = max(out.units, on.map { $0.units ?? 0 }.max() ?? 0)
+                out.old = out.old || on.contains { $0.old }
+            }
+            if on.count < cells.count {
+                out.more = scheduled && !cells[on.count].scheduled
+                return out
+            }
+            date = Dates.dayAfter(date)
+        }
     }
 
     /// Why these hours don't add up to a complete, verified schedule, or nil when they do.
@@ -171,6 +207,9 @@ extension DamFeed {
         case .unknown: return Self.unknownNote
         case .delayed: return "These are the last readings received. \(Self.unknownNote)"
         case .release: return "Water is being released without generation."
+        case .ran:
+            return "Generation was scheduled after the last reading, so the water may be up."
+                + (ranSince(now: now).contains { $0.old } ? " The schedule has not been verified." : "")
         case .due, .soon:
             let next = dayHours(Dates.add(0, to: now), now: now)[Dates.hour(now)...].first { $0.on }
             let from = forecastAge(now: now).from.map { "delayed forecast from \($0)" } ?? "forecast"
@@ -231,11 +270,20 @@ extension DamFeed {
     /// SWPA's hours for a day, or nil when none are posted. Single hours can still be nil.
     func scheduledMw(_ date: String) -> [Double?]? { schedule.first { $0.date == date }.flatMap { $0.isPosted ? $0.scheduledMw : nil } }
 
-    /// The last 48 hours, with hours the feed doesn't have kept as gaps, so 40 readings are never "the last 48 hours".
-    var last48: [HourObs] {
-        let got = Array(hours.suffix(48))
-        guard let first = got.first?.start else { return [] }
-        return (0..<(48 - got.count)).map { HourObs(start: first.addingTimeInterval(Double(got.count - 48 + $0) * 3600)) } + got
+    /// The last 48 hours, with hours the feed doesn't have kept as gaps, so 40 readings are never "the last 48 hours". The Corps
+    /// posts an hour or two late, so they end at the newest reading, until that is late itself: then they end at the last full
+    /// hour, and the hours since that reading are gaps too.
+    func last48(now: Date = Dates.now()) -> [HourObs] {
+        let got = hours.suffix(48)
+        guard var end = got.last?.start else { return [] }
+        if now.timeIntervalSince(end) > Double(60 + FeedCheck.lateMinutes) * 60 {
+            end = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 3600)
+        }
+        let known = Dictionary(got.map { ($0.start, $0) }, uniquingKeysWith: { $1 })
+        return (0..<48).map { n in
+            let t = end.addingTimeInterval(Double(n - 47) * 3600)
+            return known[t] ?? HourObs(start: t)
+        }
     }
 
     /// The lake and tailwater level as far as they may be shown now. `lakeNote` says when a late lake level was measured.

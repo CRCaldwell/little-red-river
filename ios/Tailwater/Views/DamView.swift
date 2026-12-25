@@ -142,7 +142,7 @@ struct NowView: View {
 
     private var lastHours: some View {
         Panel("Last 48 hours", subtitle: "Generation, MWh per hour", symbol: "bolt.fill") {
-            GenChart(hours: feed.last48, fullLoadMwh: feed.dam.fullLoad)
+            GenChart(hours: feed.last48(now: store.now), fullLoadMwh: feed.dam.fullLoad)
                 .frame(minHeight: 200)
             Text("Metered hourly by the Corps. Readings usually post about an hour late.")
                 .font(.caption).foregroundStyle(Theme.muted)
@@ -267,7 +267,7 @@ struct GenChart: View {
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: stride)) { _ in
                 AxisGridLine().foregroundStyle(.white.opacity(0.05))
-                AxisValueLabel(format: .dateTime.weekday(.abbreviated).hour(), collisionResolution: .greedy)
+                AxisValueLabel(format: Dates.style.weekday(.abbreviated).hour(), collisionResolution: .greedy)
             }
         }
     }

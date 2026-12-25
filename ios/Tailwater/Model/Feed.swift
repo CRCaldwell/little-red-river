@@ -270,6 +270,8 @@ enum Dates {
     }
     static func hour(_ t: Date) -> Int { calendar.component(.hour, from: t) }
     static func add(_ days: Int, to t: Date) -> String { day.string(from: calendar.date(byAdding: .day, value: days, to: t) ?? t) }
+    /// The day after a "yyyy-MM-dd" day.
+    static func dayAfter(_ date: String) -> String { day.date(from: date).map { add(1, to: $0) } ?? date }
     static func todayString() -> String { day.string(from: now()) }
     static func currentHour() -> Int { hour(now()) }
 
@@ -281,6 +283,9 @@ enum Dates {
         f.dateFormat = pattern
         return f
     }
+    /// For printing the feed's days and hours. Plain `.dateTime` uses the phone's time zone, where midnight in Arkansas can still
+    /// be the day before.
+    static let style = Date.FormatStyle(timeZone: central)
     private static let weekdayDate = formatter("EEE, MMM d"), monthDay = formatter("MMM d"), clockTime = formatter("h:mm a")
 
     /// "Today", "Tomorrow", "Yesterday" or "Tue, Dec 29".

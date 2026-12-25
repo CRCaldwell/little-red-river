@@ -105,7 +105,7 @@ struct ForecastDayCard: View {
     private var title: String {
         guard let d = Dates.day.date(from: day.date) else { return day.date }
         if day.date == Dates.add(0, to: store.now) { return "Today" }
-        return d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+        return d.formatted(Dates.style.weekday(.wide).month(.abbreviated).day())
     }
 }
 
@@ -164,7 +164,7 @@ struct CorpsReleaseCard: View {
     private func label(_ date: String) -> String {
         if date == Dates.todayString() { return "Today" }
         guard let d = Dates.day.date(from: date) else { return date }
-        return d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        return d.formatted(Dates.style.weekday(.abbreviated).month(.abbreviated).day())
     }
 }
 
