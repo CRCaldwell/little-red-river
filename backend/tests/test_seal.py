@@ -41,10 +41,10 @@ sys.path.insert(0, "backend")
 def offline(*a, **k): raise OSError("offline")
 urllib.request.urlopen = offline
 import pandas as pd, cwms, collect
-def series(path, key, begin, end, chunk_years=2):
+def series(key, begin, end):
     at = pd.date_range(pd.Timestamp(begin).ceil("h"), pd.Timestamp(end).floor("h"), freq="D" if key in ("inflow", "precip", "fcout") else "h")
     return pd.Series({"elev": 455.2, "tw": 266.0}.get(key, 0.0), index=at, dtype=float)
-cwms.series = series
+cwms.live = lambda wanted, within: {k: series(*v[1:]) for k, v in wanted.items()}
 collect.main()
 """
 

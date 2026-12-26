@@ -1,7 +1,7 @@
 // Offline support: the app shell is cached on install; feed files are network-first with the last good copy
 // kept for when there is no signal on the river.
 importScripts('js/check.js'); // feedCheck.whole
-const VERSION = 'at-web-32';
+const VERSION = 'at-web-34';
 const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'js/main.js', 'js/util.js', 'js/gen.js', 'js/check.js', 'js/map.js', 'js/rivermap.js', 'js/mapdraw.js', 'js/maptab.js', 'js/river.js', 'js/fishing.js', 'js/icons.js', 'js/schedule.js', 'js/radar.js', 'basemap.json', ...['greers_ferry', 'bull_shoals', 'norfork', 'beaver', 'ouachita', 'spring_river'].map((r) => `rivers/${r}.json`), 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -19,11 +19,11 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.pathname.startsWith('/app/')) {
     // App shell: network first (bypassing the browser's HTTP cache) so a new version shows on the next open;
-    // the cached copy is used only when there is no signal.
+    // the cached copy is used when there is no signal, and when the server answers with an error instead of the file.
     const answer = arrived(fetch(e.request, { cache: 'no-cache' }));
     const kept = Promise.all([caches.open(VERSION), answer]).then(([c, r]) => (r.ok ? c.put(e.request, r.clone()) : null)).catch(() => {});
     e.waitUntil?.(kept);
-    e.respondWith(caches.open(VERSION).then((c) => inTime(answer)
+    e.respondWith(caches.open(VERSION).then((c) => inTime(answer).then((r) => (r.ok ? r : Promise.reject(r)))
       .catch(() => c.match(e.request, { ignoreSearch: true }).then((hit) => hit || answer)).catch(() => Response.error())));
   }
 });

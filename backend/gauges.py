@@ -9,7 +9,7 @@ api.waterdata.usgs.gov and publishes one small file per gauge:
      "series": {"00060": [[epoch_seconds, value], ...], "00010": [...], ...}}
 
 Points are 15-minute for the last 48 hours and hourly before that, 7 days in all. A gauge that fails is
-skipped (its previous file is left alone if one exists), and the apps fall back to asking USGS directly.
+skipped here, and collect.py then publishes the last good copy again.
 
 The API key comes from the USGS_API_KEY environment variable (a repo secret). Without it the API still
 answers, at a much lower rate limit. The key is only ever sent to api.waterdata.usgs.gov.
@@ -21,7 +21,10 @@ import os
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
+
+import net
 
 UA = "ArkansasTailwaters/1.0 (arkansastailwaters.com; github.com/CRCaldwell/little-red-river)"
 API = "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items"
@@ -33,14 +36,12 @@ DAYS = 7
 FINE_HOURS = 48
 
 
-def _get(url: str) -> dict:
+def _get(url: str, within: net.Deadline | None = None) -> dict:
     headers = {"User-Agent": UA, "Accept": "application/geo+json"}
     key = os.environ.get("USGS_API_KEY", "").strip()
     if key and urllib.parse.urlsplit(url).hostname == KEY_HOST and url.startswith("https://"):
         headers["X-Api-Key"] = key
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    return json.loads(net.fetch(urllib.request.Request(url, headers=headers), 30, within))
 
 
 def sites(root: Path) -> list[str]:
@@ -104,8 +105,9 @@ def fetch(site: str, now: datetime, get=_get) -> dict[str, list[list[float]]]:
     return {code: [[int(t.timestamp()), v] for t, v in thin(pts, now)] for code, pts in raw.items() if pts}
 
 
-def publish(root: Path, out_dir: Path, now: datetime | None = None, get=_get) -> list[str]:
+def publish(root: Path, out_dir: Path, now: datetime | None = None, get=None) -> list[str]:
     now = now or datetime.now(timezone.utc)
+    get = get or partial(_get, within=net.Deadline("USGS gauges", 120))
     out_dir.mkdir(parents=True, exist_ok=True)
     done = []
     for site in sites(root):

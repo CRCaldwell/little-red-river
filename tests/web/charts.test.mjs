@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { river, schedule, makeFeed, tv, day, flat } from './helpers.mjs';
+const { radarLabel } = await import(new URL('../../docs/app/js/radar.js', import.meta.url));
 
 // Today at 5 PM: hour 5 a measured zero, hour 6 without a reading, hour 7 a run.
 const mixed = flat(0).map((v, h) => (h === 6 ? null : h === 7 ? 96 : h < 17 ? 0 : null));
@@ -68,4 +69,34 @@ test('history: a total that only repeats the turbines is not a total, also when 
   const a = [T, 10, 752, null, null, 455, 270], b = [T, null, null, null, 752, 455, 270], c = [T, null, null, 0, 752, 455, 270];
   assert.equal(last(a, b), null); assert.equal(last(b, a), null);
   assert.equal(last(a, c), 752); assert.equal(last(c, a), 752);
+});
+
+test('Last 48 hours: ends at the newest reading, but at the last full hour once that reading is late', () => {
+  const at = (hourStart) => river.nowTab({ ...makeFeed({ hourStart }), generated_at: '2026-12-22T22:50:00+00:00' }, 'greers_ferry');
+  for (const start of ['15', '13']) { // the hours ending 4 PM and 2 PM: at 5 PM neither is over 3 hours old
+    assert.match(at(`2026-12-22T${start}:00:00-06:00`), /No generation in the last 48 hours/);
+  }
+  const late = at('2026-12-22T12:00:00-06:00'); // the hour ending 1 PM: the four hours since then are missing, not zero
+  assert.doesNotMatch(late, /No generation in the last/);
+  assert.equal(count(late, /: no reading</g), 4);
+  assert.match(late, /4 hours have no reading/);
+  assert.match(at('2026-12-18T12:00:00-06:00'), /No generation readings available/);
+});
+
+test('Radar: "Latest" only while the newest picture shows the present', () => {
+  const now = Date.parse('2026-12-22T23:00:00Z'), ago = (min, newest = true) => radarLabel(new Date(now - min * 60e3).toISOString(), newest, now);
+  assert.equal(ago(4), 'Latest · 4:56 PM');
+  assert.equal(ago(30), 'Latest · 4:30 PM');
+  assert.equal(ago(31), '4:29 PM · 31 min old');
+  assert.equal(ago(119), '3:01 PM · 119 min old');
+  assert.equal(ago(185), '1:55 PM · 3 h old');
+  assert.equal(ago(20, false), '4:40 PM');
+});
+
+test("browser TV, tomorrow: Bull Shoals' minimum flow is not a run, a real run beside it is", async () => {
+  const text = async (scheduled_mw) => (await tv('?dam=bull_shoals', { bull_shoals: makeFeed({ dam: 'bull_shoals', schedule: [{ date: day(1), scheduled_mw }] }) })).text('tomorrow');
+  assert.equal(await text(flat(7)), 'Low output scheduled');
+  assert.equal(await text(flat(0)), 'No generation scheduled');
+  assert.equal(await text(flat(7).map((v, h) => (h === 6 || h === 7 ? 86 : v))), 'Scheduled: 6a, 7a');
+  assert.match(await text(flat(7).map((v, h) => (h === 3 ? null : v))), /^Schedule incomplete; /);
 });

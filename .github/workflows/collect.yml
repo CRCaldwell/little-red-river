@@ -18,33 +18,40 @@ on:
         description: "Run even if the feed was rebuilt in the last 20 minutes"
         type: boolean
         default: false
+  pull_request:   # a trial of the "collect" job when its code changes: nothing is published, archived or reported
+    paths: [.github/workflows/collect.yml, "backend/*.py", backend/dams.json, backend/requirements.txt]
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-  issues: write
+permissions: {}   # each job below asks for only what it needs
 
 concurrency:
-  group: collect
+  group: collect${{ github.event_name == 'pull_request' && '-pr' || '' }}   # a trial never makes the feed wait
   cancel-in-progress: false
 
+# The jobs, in order: gate > collect > publish > alerts and archive; alarm runs when collect or publish did not succeed.
+# "collect" is the only one that installs packages and reads outside sites, and it can write to neither the
+# repository nor the site: it hands its files on.
+# "publish", "alerts" and "archive" may each change one thing (the site, the issues, the archive) and install nothing.
 jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      contents: read
     outputs:
       run: ${{ steps.age.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: backend/feed_health.py
           sparse-checkout-cone-mode: false
+          persist-credentials: false
       - id: age
+        env:
+          ALWAYS: ${{ inputs.force || inputs.retrain || github.event_name == 'pull_request' }}
         run: |
           age="$(python3 backend/feed_health.py age || true)"
           echo "Live feed age: ${age:-unreadable} min"
-          if [ "${{ inputs.force }}" != "true" ] && [ "${{ inputs.retrain }}" != "true" ] && [ -n "$age" ] && [ "$age" -lt 20 ]; then
+          if [ "$ALWAYS" != "true" ] && [ -n "$age" ] && [ "$age" -lt 20 ]; then
             echo "Feed rebuilt ${age} min ago; skipping this run."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
@@ -55,60 +62,103 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment:
-      name: github-pages
+    timeout-minutes: 42
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
     steps:
       # The branch as it is now, not as it was when this run was requested: a run that waited behind another one would
       # otherwise miss the archive commit that run just pushed.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.ref }}
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - run: pip install -r backend/requirements.txt
-      # Not the regulation tests: a slip in a rule file or the regulation watch must never stop dam data. They run
-      # in regulation-watch.yml when those files change.
-      # The river-reading alert's, schedule-check and archive-push tests are left out for the same reason; they run in web-tests.yml.
-      - run: python -m pytest -q backend/tests --ignore=backend/tests/test_watch.py --ignore=backend/tests/test_regulations.py --ignore=backend/tests/test_data_health.py --ignore=backend/tests/test_schedule_check.py --ignore=backend/tests/test_push_archive.py --ignore=backend/tests/test_publish.py --ignore=backend/tests/test_seal.py
+      - run: pip install --require-hashes -r backend/requirements.txt
+      # Only the tests of reading the sources. The rest run in web-tests.yml and regulation-watch.yml when something
+      # changes, so that a slip in a rule file, the alerts or the archive can never stop dam data.
+      - run: python -m pytest -q backend/tests/test_swpa.py backend/tests/test_reports.py backend/tests/test_weather.py backend/tests/test_gauges.py backend/tests/test_feed_health.py
 
-      - name: Week number (model cache key)
-        id: week
-        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      # The forecast model is trained once a week, and when its code changes. That takes about 5 minutes and must not hold back
+      # the readings: if it fails or takes over 12 minutes, last week's model stays in use and the next run tries again.
+      - name: Names for the saved model
+        id: model
+        env:
+          CODE: ${{ hashFiles('backend/model.py', 'backend/dams.json') }}
+        run: echo "code=model2-$CODE" >> "$GITHUB_OUTPUT"; echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - name: Restore model + history
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             backend/models
             docs/data/*_history.json
             docs/data/*_backtest.json
-          key: model-${{ steps.week.outputs.week }}-${{ hashFiles('backend/model.py', 'backend/dams.json') }}
-      - name: Train (weekly, or when the model code changes)
+          key: ${{ steps.model.outputs.code }}-${{ steps.model.outputs.week }}
+          restore-keys: ${{ steps.model.outputs.code }}-
+      - name: Train
+        id: train
         if: steps.cache.outputs.cache-hit != 'true' || inputs.retrain
+        continue-on-error: true
+        timeout-minutes: 12
         run: python backend/train.py
+      - name: Save model + history
+        if: steps.train.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            backend/models
+            docs/data/*_history.json
+            docs/data/*_backtest.json
+          key: ${{ steps.model.outputs.code }}-${{ steps.model.outputs.week }}
 
       - name: Collect
-        id: collect
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
+        timeout-minutes: 20
         run: python backend/collect.py
 
-      - name: Build site
+      - name: Pack the site and the archive
         run: |
-          mkdir -p site
-          cp -r docs/. site/
-      - uses: actions/upload-pages-artifact@v3
+          tar --dereference --hard-dereference --directory docs -cf "$RUNNER_TEMP/artifact.tar" .
+          tar -cf "$RUNNER_TEMP/run-data.tar" docs/data/*.json data/swpa-archive data/reports data/usace-forecast-archive
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          path: site
+          name: github-pages   # the name deploy-pages looks for
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: run-data
+          path: ${{ runner.temp }}/run-data.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: collect
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
       # About 1 deploy in 20 fails within a second because GitHub doesn't list the upload above yet ("Found 0
       # artifacts"), so try up to three times. Only the last try can fail the run.
       - name: Publish
         id: publish1
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         timeout-minutes: 6
         continue-on-error: true
         with:
@@ -118,7 +168,7 @@ jobs:
       - name: Publish (second try)
         id: publish2
         if: steps.publish1.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         timeout-minutes: 6
         continue-on-error: true
         with:
@@ -127,39 +177,48 @@ jobs:
         run: sleep 45
       - name: Publish (last try)
         if: steps.publish2.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         timeout-minutes: 6
         with:
           timeout: 300000
 
-      # Publishing on time doesn't prove each river has readings. This opens an issue (which emails the owner) while any
-      # river's readings are missing or more than 3 hours old, and closes it when they return. It never fails the run.
-      - name: Check each river's readings
-        if: success()
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: bash backend/data_alert.sh docs/data
-
       # Dead-man's switch: Healthchecks.io emails Charles if these pings stop (feed older than ~90 min).
       # Set the repo secret HEALTHCHECK_PING_URL to enable; harmless when unset.
       - name: Ping Healthchecks.io
-        if: success()
         env:
           PING: ${{ secrets.HEALTHCHECK_PING_URL }}
         run: |
           if [ -n "$PING" ]; then curl -fsS -m 10 --retry 3 "$PING" > /dev/null || echo "ping failed"; fi
-      - name: Report failure to Healthchecks.io
-        if: failure()
-        env:
-          PING: ${{ secrets.HEALTHCHECK_PING_URL }}
-        run: |
-          if [ -n "$PING" ]; then curl -fsS -m 10 --retry 3 "$PING/fail" > /dev/null || true; fi
 
+  # Publishing on time doesn't prove each river has readings. This opens an issue (which emails the owner) while any
+  # river's readings are missing or more than 3 hours old, and closes it when they return. It never fails the run.
+  alerts:
+    needs: [collect, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.collect.outputs.commit }}
+          sparse-checkout: backend
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: run-data
+          path: ${{ runner.temp }}/run
+      - name: Check each river's readings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tar -xf "$RUNNER_TEMP/run/run-data.tar" -C "$RUNNER_TEMP/run" docs/data
+          bash backend/data_alert.sh "$RUNNER_TEMP/run/docs/data"
       - name: Close any open "feed is stale" issue
-        if: success()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -168,11 +227,42 @@ jobs:
             gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed > /dev/null
           done
 
-      # Last, so that a refused push can never hold back fresh readings or set off the feed alarm above. It still runs
-      # when publishing failed. If it fails, the run is marked failed, which emails the owner.
+  # Also when a job above ran out of time, which a step inside that job could not report.
+  alarm:
+    needs: [gate, collect, publish]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.gate.outputs.run == 'true' && needs.publish.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Report failure to Healthchecks.io
+        env:
+          PING: ${{ secrets.HEALTHCHECK_PING_URL }}
+        run: |
+          if [ -n "$PING" ]; then curl -fsS -m 10 --retry 3 "$PING/fail" > /dev/null || true; fi
+
+  # Apart from publishing, so that a refused push can never hold back fresh readings or set off the feed alarm above. It still
+  # runs when publishing failed. If it fails, the run is marked failed, which emails the owner.
+  archive:
+    needs: [collect, publish]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.collect.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # The commit that "collect" worked from: push_archive.sh replays the new files on the branch's tip if that has moved.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.collect.outputs.commit }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: run-data
+          path: ${{ runner.temp }}/run
       - name: Commit new SWPA schedules to the archive
-        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
-        timeout-minutes: 3
         env:
           BRANCH: ${{ github.ref_name }}
-        run: bash backend/push_archive.sh "$BRANCH"
+        run: |
+          python3 backend/take_archive.py "$RUNNER_TEMP/run/run-data.tar" . || refused=1
+          bash backend/push_archive.sh "$BRANCH"
+          [ -z "$refused" ]   # the rest is archived all the same, but the owner hears about it

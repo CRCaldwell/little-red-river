@@ -10,6 +10,7 @@ import os
 import pickle
 import re
 import sys
+import traceback
 import urllib.request
 from pathlib import Path
 
@@ -19,6 +20,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import cwms  # noqa: E402
 import model  # noqa: E402
+import net  # noqa: E402
 import reports  # noqa: E402
 import seal  # noqa: E402
 import swpa  # noqa: E402
@@ -33,9 +35,40 @@ TZ = model.TZ
 UA = cwms.UA
 
 
-def get(url: str, accept: str = "*/*") -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
-    return urllib.request.urlopen(req, timeout=60).read()
+def get(url: str, accept: str = "*/*", within: net.Deadline | None = None) -> bytes:
+    return net.fetch(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept}), 30, within)
+
+
+# ---------- what we published last time ----------
+FEED = os.environ.get("FEED_URL", "https://data.arkansastailwaters.com/data/").rstrip("/") + "/"
+
+
+def published(name: str, within: net.Deadline | None = None) -> dict | None:
+    """A file of the feed as it is online now, or None unless every part of it arrived (seal.py)."""
+    try:
+        doc = json.loads(get(FEED + name, within=within), parse_constant=not_json)
+        if not isinstance(doc, dict) or doc.get("parts") != seal.size(doc):
+            raise ValueError("not whole")
+        return doc
+    except Exception as e:
+        print(f"warn: last published {name}: {type(e).__name__} {e}")
+        return None
+
+
+def carry_over(names: list[str], now: pd.Timestamp, hours: float = 24):
+    """Publishing replaces the whole site, so a file this run could not make would vanish, and every phone would then ask the
+    agency itself. The last published copy goes out again instead, unchanged and with its own times, so that readers see how old
+    it is. Not after a day: by then it is no use."""
+    within = net.Deadline("last published files", 60)
+    for name in names:
+        doc = published(name, within)
+        try:
+            if doc and pd.Timedelta(0) <= now - pd.Timestamp(doc["generated_at"]) <= pd.Timedelta(hours=hours):
+                (OUT / name).parent.mkdir(parents=True, exist_ok=True)
+                (OUT / name).write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
+                print(f"warn: {name} is the copy from {doc['generated_at']}")
+        except (KeyError, TypeError, ValueError) as e:
+            print(f"warn: last published {name}: {type(e).__name__} {e}")
 
 
 # ---------- files kept in this repository ----------
@@ -101,7 +134,7 @@ def last_checks(url: str | None = None) -> dict:
     """The feed we published last time: {"checked_at": {date: time}, "pages": {...}}. It is the only place that remembers
     when an unchanged schedule was last confirmed (the archive only gets a line when SWPA changes something)."""
     try:
-        doc = json.loads(get(url or os.environ.get("FEED_URL", "https://data.arkansastailwaters.com/data/").rstrip("/") + "/swpa.json"))
+        doc = json.loads(get(url or FEED + "swpa.json", within=net.Deadline("last published schedules", 45)))
         return doc if isinstance(doc, dict) else {}
     except Exception as e:
         print(f"warn: last published schedule check: {e}")
@@ -128,9 +161,10 @@ def archive_swpa(now: pd.Timestamp) -> dict:
     `checked_at`: when SWPA's page last showed this schedule (S-07)."""
     ARCHIVE.mkdir(parents=True, exist_ok=True)
     latest, missed = {}, {}
-    for day in swpa.DAY_FILES:
+    within, first = net.Deadline("SWPA", 90), now.tz_convert(TZ).dayofweek
+    for day in swpa.DAY_FILES[first:] + swpa.DAY_FILES[:first]:  # today's page first, in case time runs out
         try:
-            s = swpa.parse(get(swpa.URL.format(day=day)).decode("utf-8", "replace"))
+            s = swpa.parse(get(swpa.URL.format(day=day), within=within).decode("utf-8", "replace"))
         except Exception as e:
             print(f"warn: swpa {day}: {e}")
             continue
@@ -156,11 +190,11 @@ def archive_swpa(now: pd.Timestamp) -> dict:
 
 
 # ---------- NWS ----------
-def nws_rain(lat: float, lon: float) -> list[dict]:
+def nws_rain(lat: float, lon: float, within: net.Deadline | None = None) -> list[dict]:
     """Daily forecast rain (inches) and chance, from the NWS gridpoint forecast."""
     try:
-        pt = json.loads(get(f"https://api.weather.gov/points/{lat},{lon}", "application/geo+json"))
-        grid = json.loads(get(pt["properties"]["forecastGridData"], "application/geo+json"))["properties"]
+        pt = json.loads(get(f"https://api.weather.gov/points/{lat},{lon}", "application/geo+json", within))
+        grid = json.loads(get(pt["properties"]["forecastGridData"], "application/geo+json", within))["properties"]
     except Exception as e:
         print(f"warn: nws: {e}")
         return []
@@ -212,9 +246,13 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
     if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
         return old
     out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
+    within = agfc_page.setdefault("within", net.Deadline("fishing reports", 120))  # one limit for all rivers together
+
+    def page(url: str) -> str:
+        return get(url, within=within).decode("utf-8", "replace")
     if dam_id in reports.ROUSE_RIVERS:  # the guide's own site: richest report, listed first when it has one
         try:
-            r = reports.parse_rouse(get(reports.ROUSE).decode("utf-8", "replace"), dam_id)
+            r = reports.parse_rouse(page(reports.ROUSE), dam_id)
             if r:
                 out["items"].append(r)
             elif dam_id == "greers_ferry":  # he always has a Little Red post: none parsed means the page changed
@@ -223,15 +261,15 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
             print(f"warn: rouse {dam_id}: {e}")
     if dam_id in reports.ORVIS:
         try:
-            o = reports.parse_orvis(get(reports.ORVIS[dam_id]).decode("utf-8", "replace"), reports.ORVIS[dam_id])
+            o = reports.parse_orvis(page(reports.ORVIS[dam_id]), reports.ORVIS[dam_id])
             if o:
                 out["items"].append(o)
         except Exception as e:
             print(f"warn: orvis {dam_id}: {e}")
     try:
         if "url" not in agfc_page:
-            agfc_page["url"] = reports.agfc_latest_url(get(reports.AGFC_INDEX).decode("utf-8", "replace"))
-            agfc_page["html"] = get(agfc_page["url"]).decode("utf-8", "replace") if agfc_page["url"] else ""
+            agfc_page["url"] = reports.agfc_latest_url(page(reports.AGFC_INDEX))
+            agfc_page["html"] = page(agfc_page["url"]) if agfc_page["url"] else ""
         a = reports.parse_agfc(agfc_page["html"], agfc_page["url"], dam_id) if agfc_page.get("html") else None
         if a:
             out["items"].append(a)
@@ -239,12 +277,12 @@ def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None
         print(f"warn: agfc {dam_id}: {e}")
     if dam_id in ("bull_shoals", "norfork"):
         try:
-            posts = reports.parse_flys_and_guides(get(reports.FLYS_AND_GUIDES).decode("utf-8", "replace"))
+            posts = reports.parse_flys_and_guides(page(reports.FLYS_AND_GUIDES))
             fg = {"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES, "posts": posts}
             parsed = []  # the newest full report: date, author and which flies are working, per river
             for post in posts[:3]:  # the page doesn't list posts newest-first, so read a few and keep the newest
                 try:
-                    pp = reports.parse_flys_and_guides_post(get(post["url"]).decode("utf-8", "replace"), post["url"])
+                    pp = reports.parse_flys_and_guides_post(page(post["url"]), post["url"])
                     if pp:
                         parsed.append(pp)
                 except Exception as e:
@@ -397,16 +435,43 @@ def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str 
     return total_release(out.get(h), plant.get(h), spill.get(h)) if h is not None else (None, None)
 
 
-def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = None) -> dict:
-    p = dam["cwms_prefix"]
-    begin = now - pd.Timedelta(days=45)
-    raw = {k: cwms.series(p, k, begin, now) for k in ("gen", "plant", "spill", "out", "elev", "tw", "precip", "inflow")}
-    try:
-        fc_raw = cwms.series(p, "fcout", now - pd.Timedelta(days=3), now + pd.Timedelta(days=10))
-    except Exception as e:
-        print(f"warn: usace forecast {dam['id']}: {e}")
-        fc_raw = None
-    fD = model.usace_forecast(fc_raw)
+OBSERVED = {"gen": "gen_mwh", "plant": "turbine_cfs", "spill": "spill_cfs", "out": "release_cfs", "elev": "lake_ft", "tw": "tailwater_ft"}
+
+
+def corps(dams: list[dict], now: pd.Timestamp) -> dict[str, dict]:
+    """The Corps' series for every dam: {dam id: {key: series, or None when it could not be read}}. For an observed series that
+    failed, the readings we published last time are used: they are the Corps' own, each with its own hour."""
+    begin, wanted = now - pd.Timedelta(days=45), {}
+    for d in dams:
+        wanted |= {(d["id"], k): (d["cwms_prefix"], k, begin, now) for k in (*OBSERVED, "precip", "inflow")}
+        wanted[d["id"], "fcout"] = (d["cwms_prefix"], "fcout", now - pd.Timedelta(days=3), now + pd.Timedelta(days=10))
+    got = cwms.live(wanted, net.Deadline("Corps readings", 240))
+    out, within = {}, net.Deadline("last published readings", 60)
+    for d in dams:
+        raw = {k: got[d["id"], k] for k in (*OBSERVED, "precip", "inflow", "fcout")}
+        lost = [k for k in OBSERVED if raw[k] is None]
+        if lost and (doc := published(f"{d['id']}.json", within)):
+            raw |= {k: without(f"last {k} of {d['id']}", lambda: last_readings(doc, d["id"], k, now)) for k in lost}
+        out[d["id"]] = raw
+    return out
+
+
+def last_readings(doc: dict, dam_id: str, key: str, now: pd.Timestamp) -> pd.Series:
+    """One series out of a published river file, stamped the way the Corps stamps it."""
+    if doc["dam"]["id"] != dam_id:
+        raise ValueError("the file of another river")
+    at = doc["hourly"]["columns"].index(OBSERVED[key])
+    ended = pd.Timedelta(hours=0 if key in ("elev", "tw") else 1)  # flows and generation carry the hour's end, levels its start
+    vals = {pd.Timestamp(r[0]).tz_convert("UTC") + ended: r[at] for r in doc["hourly"]["rows"] if r[at] is not None}
+    s = pd.Series(vals, index=pd.DatetimeIndex(list(vals), tz="UTC"), dtype=float).sort_index()
+    return s[s.index <= now]
+
+
+def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict | None = None, nws: net.Deadline | None = None) -> dict:
+    """The river's file. `read` = its series from corps()."""
+    nothing = pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
+    raw = {k: nothing if v is None else v for k, v in read.items()}
+    fD = model.usace_forecast(read["fcout"])
     usace_fc = archive_usace_forecast(dam, fD, now)
 
     gen = _hourly_list(raw["gen"], shift_end_stamp=True)
@@ -462,10 +527,16 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
     forecast, fmeta = [], None
     mp = ROOT / "backend" / "models" / f"{dam['id']}.pkl"
     if mp.exists():
-        m = pickle.load(open(mp, "rb"))
-        hist = cwms.series(p, "gen", now - pd.Timedelta(days=40), now)
-        fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"])
         try:
+            m = pickle.loads(mp.read_bytes())
+            # Without one of these the model would take "not read" for "no rain" or "no water", so there is no forecast instead.
+            if gone := [k for k in ("gen", "elev", "precip", "inflow") if raw[k].empty]:
+                raise ValueError(f"no {', '.join(gone)}")
+            # Kept from an earlier run for a day: a forecast made from it now would look new.
+            if raw["gen"].index.max() < now - pd.Timedelta(hours=24):
+                raise ValueError("the newest generation reading is over a day old")
+            hist = raw["gen"][raw["gen"].index >= now - pd.Timedelta(days=40)]
+            fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"])
             forecast = model.predict(m, fr, now.tz_convert(TZ))
             fmeta = {"trained_through": m["trained_through"]}
             if "units_model" in m:
@@ -498,7 +569,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, agfc_page: dict | None = No
         "forecast": forecast,
         "forecast_meta": fmeta,
         "usace_release_forecast": usace_fc,
-        "rain_forecast": nws_rain(dam["lat"], dam["lon"]),
+        "rain_forecast": without(f"rain {dam['id']}", lambda: nws_rain(dam["lat"], dam["lon"], nws), []),
         "fly_report": flies,
         "river_report": without(f"river report {dam['id']}", lambda: reports.recent_report(river, now.tz_convert(TZ).date())),  # last 60 days, newest first
         "flies": (flies or {}).get("top", []),
@@ -570,8 +641,12 @@ def main():
                "pages": {d: r["versions"][-1]["projects"] for d, r in sorted(sched.items()) if d >= cutoff and r["versions"]}},
               open(OUT / "swpa.json", "w"), separators=(",", ":"))
     # Weather per river from NWS, fetched once here for every user instead of by each phone (alerts stay live).
-    print("weather:", ", ".join(without("weather", lambda: weather.publish(ROOT / "data" / "rivermaps", OUT / "weather"), [])) or "none")
-    print("gauges:", ", ".join(without("gauges", lambda: gauges.publish(ROOT, OUT / "gauges"), [])) or "none")
+    got = without("weather", lambda: weather.publish(ROOT / "data" / "rivermaps", OUT / "weather"), [])
+    print("weather:", ", ".join(got) or "none")
+    missed = [f"weather/{m.name}" for m in sorted((ROOT / "data" / "rivermaps").glob("*.json")) if m.stem not in got]
+    got = without("gauges", lambda: gauges.publish(ROOT, OUT / "gauges"), [])
+    print("gauges:", ", ".join(got) or "none")
+    missed += [f"gauges/{g}.json" for g in gauges.sites(ROOT) if g not in got]
     # Trout waters with no SWPA schedule (Ouachita, Spring River): curated data only.
     tw_path = ROOT / "data" / "trout_waters.json"
     listed = ("id", "name", "subtitle", "kind", "season", "lat", "lon")
@@ -582,12 +657,24 @@ def main():
             continue  # its phone numbers and gauges would be gone without a word: the apps keep the copy they have
         without(f"fishing {w['id']}", lambda: publish("fishing", f"{w['id']}.json", {"water": w, "regulations": curated("regulations", w["id"]),
                                                                                     "map": kept(mp)}, now))
+    readings, nws = corps(dams, now), net.Deadline("NWS rain", 60)
     for dam in dams:
-        doc = build(dam, sched, now, agfc_page)
-        json.dump(doc, open(OUT / f"{dam['id']}.json", "w"), separators=(",", ":"))
         index.append({"id": dam["id"], "name": dam["name"], "river": dam["river"]})
+        name = f"{dam['id']}.json"
+        try:  # one river that can't be put together must not hold back the other three
+            doc = build(dam, sched, now, readings[dam["id"]], agfc_page, nws)
+            whole = json.dumps(doc, separators=(",", ":"), allow_nan=False)
+        except Exception:
+            traceback.print_exc()
+            print(f"::warning::{name} could not be made")
+            missed.insert(0, name)
+            continue
+        (OUT / name).write_text(whole)
         c = doc["current"]
         print(dam["id"], c["hour_start"], c["gen_mwh"], c["lake_ft"], "forecast days", len(doc["forecast"]))
+    # The yearly charts are only made by train.py, once a week.
+    carry_over(missed, now)
+    carry_over([f"{d['id']}_history.json" for d in dams if not (OUT / f"{d['id']}_history.json").exists()], now, hours=60 * 24)
     if trout_waters:  # a list that lost a river must not take the place of the whole one the apps have
         json.dump({"generated_at": now.isoformat(timespec="seconds"), "dams": index,
                    "trout_waters": [{k: w[k] for k in listed} for w in trout_waters]}, open(OUT / "index.json", "w"), indent=1)

@@ -23,7 +23,7 @@ def run(tmp_path, monkeypatch):
         if archived:
             (tmp_path / "2026-12-22.json").write_text(json.dumps(archived))
 
-        def get(url, accept="*/*"):
+        def get(url, accept="*/*", within=None):
             if url.endswith("swpa.json"):
                 if prior is None:
                     raise OSError("503")

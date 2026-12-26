@@ -204,7 +204,7 @@ WEIGHTS = [0.0, 0.25, 0.5, 0.75, 1.0]
 def usace_forecast(fcout: pd.Series | None) -> pd.Series:
     """USACE daily release forecast (cfs), indexed by local day."""
     if fcout is None or len(fcout) == 0:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz=TZ))
     f = fcout.copy()
     # daily values are stamped at the END of the day (local midnight that follows it)
     f.index = f.index.tz_convert(TZ).normalize() - pd.Timedelta(days=1)
