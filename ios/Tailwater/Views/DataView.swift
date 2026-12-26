@@ -161,7 +161,7 @@ struct AboutView: View {
                     }
 
                     section("Privacy") {
-                        Text("No ads, no accounts, no tracking. Your location is used only to show where you are on the river map and never leaves your device. Your saved spots stay on your device too.")
+                        Text("No ads, no accounts, no tracking. Your location is used only to show where you are on the river map and never leaves your device. Your saved spots are kept on your device and never sent to us; a backup of the device may include them. Directions hands the place to a maps app.")
                         Link("Privacy policy", destination: URL(string: "https://data.arkansastailwaters.com/privacy/")!)
                     }
 

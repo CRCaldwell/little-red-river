@@ -53,6 +53,8 @@ final class FeedStore {
     /// When each date's page was last read from SWPA, by our server or by this device.
     private var livePagesChecked: [String: Date] = [:]
     private var livePagesAt: Date?
+    /// Keeps this device from asking the Corps and SWPA too often itself.
+    @ObservationIgnored private let asks = DirectAsk()
     /// Regulations + research per river (all four tailwaters), from fishing/<id>.json.
     var guides: [String: GuideDirectory] = [:]
     var fishing: [String: FishingInfo] = [:]
@@ -145,7 +147,7 @@ final class FeedStore {
         if let new { show(new, id) }
         // If our feed's reading is missing or over 3 hours old, read current conditions straight from the Corps. Another refresh may
         // have finished meanwhile, so they are put into the feed that is here when they arrive.
-        if let f = feeds[id], let live = await CorpsLive.fresher(than: f), let f = feeds[id] { feeds[id] = CorpsLive.merged(f, live: live) }
+        if let f = feeds[id], let live = await CorpsLive.fresher(than: f, asks: asks), let f = feeds[id] { feeds[id] = CorpsLive.merged(f, live: live) }
         if feeds[id] != nil { await refreshLivePages() }
         if let f = feeds[id] { feeds[id] = withPages(f) }
         return new != nil
@@ -178,11 +180,12 @@ final class FeedStore {
         }
         #if os(watchOS)
         // The Watch only shows today: one page, not seven.
-        let pages = await SWPAClient.allPages([SWPAClient.days[Dates.calendar.component(.weekday, from: Date()) - 1]])
+        let which = [SWPAClient.days[Dates.calendar.component(.weekday, from: Date()) - 1]]
         #else
-        let pages = await SWPAClient.allPages()
+        let which = SWPAClient.days
         #endif
         livePagesAt = Date()
+        guard let pages = await asks.ask("swpa", { try await SWPAClient.allPages(which) }) else { return }
         let read = Dates.now()
         addPages(pages, checked: pages.mapValues { _ in read })
     }

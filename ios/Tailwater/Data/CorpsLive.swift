@@ -17,11 +17,18 @@ enum CorpsLive {
         "beaver": "Beaver_Dam",
     ]
 
-    /// The Corps' own readings, asked for only when the feed's are missing or stale. Nil when they aren't needed or can't be had.
-    static func fresher(than feed: DamFeed) async -> Current? {
-        let feedHour = feed.current.hourStart.flatMap(Dates.time)
-        guard feed.reading == .unknown || Dates.now().timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
-        return try? await current(for: feed.dam)
+    /// The Corps' own readings, asked for only when the feed's are missing or stale, and no more often than `asks` allows. Nil when
+    /// they aren't needed, can't be had or are no newer. When our feed was made just now and its reading is old all the same, the Corps
+    /// itself is most likely late, and asking it once an hour is enough.
+    static func fresher(than feed: DamFeed, asks: DirectAsk = DirectAsk()) async -> Current? {
+        let now = Dates.now(), feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
+        guard now.timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
+        let madeNow = feed.generatedAt.flatMap(Dates.time).map { now.timeIntervalSince($0) < 45 * 60 } ?? false
+        return await asks.ask("corps \(feed.dam.id)", wait: madeNow ? DirectAsk.longest : DirectAsk.first) {
+            let live = try await current(for: feed.dam)
+            guard live.genMwh != nil, let hour = live.hourStart.flatMap(Dates.time), hour > (feedHour ?? .distantPast) else { return nil }
+            return live
+        }
     }
 
     /// Use the live block only if it says whether the dam is generating and is newer than what the feed can tell us.
@@ -48,10 +55,13 @@ enum CorpsLive {
         async let out = series("\(p).Flow-Res Out.Ave.1Hour.1Hour.Regi-Comp")
         async let elev = series("\(p)-Headwater.Elev.Inst.1Hour.0.Decodes-rev")
         async let tw = series("\(p)-Tailwater.Elev-Downstream.Inst.1Hour.0.Decodes-rev")
-        let g = (try? await gen) ?? [:], pl = (try? await plant) ?? [:], sp = (try? await spill) ?? [:]
+        var failure: Error = URLError(.zeroByteResource)
+        var g = [Date: Double]()
+        do { g = try await gen } catch { failure = error }
+        let pl = (try? await plant) ?? [:], sp = (try? await spill) ?? [:]
         let o = (try? await out) ?? [:], e = (try? await elev) ?? [:], t = (try? await tw) ?? [:]
         guard let c = build(dam: dam, gen: g, plant: pl, spill: sp, out: o, elev: e, tail: t) else {
-            throw URLError(.zeroByteResource)
+            throw failure
         }
         return c
     }

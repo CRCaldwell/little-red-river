@@ -43,6 +43,41 @@ final class TailwaterTests: XCTestCase {
         XCTAssertTrue(ScheduleShare.text(damName: "N", river: "R", longDate: "D", mw: late, unitMw: 41).contains("11pm–12am"))
     }
 
+    func testHoursInWords() {
+        XCTAssertEqual(NextGen.stretches(Array(0..<24)), "all day")
+        XCTAssertEqual(NextGen.stretches(Array(0..<23)), "12am–11pm")
+        XCTAssertEqual(NextGen.stretches([6, 7, 23]), "6am–8am, 11pm–12am")
+        var off = HourCell(), on = HourCell(), none = HourCell()
+        off.scheduled = true
+        (on.on, on.units, on.scheduled, on.old) = (true, 1, true, true)
+        none.unknown = true
+        XCTAssertEqual(NextGen.words(Array(repeating: off, count: 24)), "no generation scheduled")
+        XCTAssertEqual(NextGen.words((0..<24).map { (14..<16).contains($0) ? on : off }), "generation scheduled 2pm–4pm (schedule not verified)")
+        XCTAssertEqual(NextGen.words(Array(repeating: none, count: 24)), "no schedule or forecast all day")
+    }
+
+    /// A device asks an agency itself at most every 10 minutes, less and less often while that brings nothing, and at least hourly.
+    func testDirectQuestionsWaitLongerEachTime() async {
+        let start = Date(timeIntervalSince1970: 1_800_000_000), before = Dates.now
+        defer { Dates.now = before }
+        let asks = DirectAsk(chance: { 0 })
+        func asked(_ minute: Double, _ answer: Result<Int?, Error> = .success(nil)) async -> Bool {
+            Dates.now = { start.addingTimeInterval(minute * 60) }
+            var did = false
+            _ = await asks.ask("corps") { did = true; return try answer.get() }
+            return did
+        }
+        for (minute, want) in [(0, true), (9, false), (10, true), (29, false), (30, true), (69, false), (70, true), (129, false), (130, true), (189, false), (190, true)] as [(Double, Bool)] {
+            let did = await asked(minute)
+            XCTAssertEqual(did, want, "minute \(minute)")
+        }
+        // After an answer it is 10 minutes again; without a signal nobody was asked; a clock moved back holds nothing up.
+        for (minute, answer, want) in [(250, .success(5), true), (259, .success(5), false), (260, .failure(URLError(.notConnectedToInternet)), true), (261, .success(5), true), (100, .success(5), true)] as [(Double, Result<Int?, Error>, Bool)] {
+            let did = await asked(minute, answer)
+            XCTAssertEqual(did, want, "minute \(minute)")
+        }
+    }
+
     /// Bull Shoals always lets a minimum flow through, on part of one unit. That is not a run from 12am to 12am.
     func testMinimumFlowIsNotARun() {
         func text(_ mw: [Double?]) -> String { ScheduleShare.text(damName: "Bull Shoals", river: "White River", longDate: "Sunday", mw: mw, unitMw: 49) }

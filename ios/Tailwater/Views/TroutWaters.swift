@@ -19,6 +19,7 @@ struct GaugeSeries: Identifiable {
 
 enum USGSClient {
     private static let answers = NewestAnswer<[GaugeSeries]>()
+    private static let asks = DirectAsk()
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
@@ -43,6 +44,12 @@ enum USGSClient {
         // First choice: our server's copy (gauges/<site>.json, 7 days, from the new USGS API). The old
         // waterservices.usgs.gov service below shuts down in early 2027 and is only the fallback now.
         if let (s, made) = await fromFeed(sites: sites, period: period, params: params) { return answers.keep(key, s, made: made) }
+        if let s = await asks.ask(key, { try await direct(key, sites, period, params) }) ?? answers.recent(key, .infinity) { return s }
+        throw URLError(.badServerResponse)
+    }
+
+    /// USGS itself. An answer without anything asked for is no answer.
+    private static func direct(_ key: String, _ sites: [String], _ period: String, _ params: String) async throws -> [GaugeSeries]? {
         let asked = Dates.now()
         var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
         c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: sites.joined(separator: ",")),
@@ -75,8 +82,7 @@ enum USGSClient {
                   let p = ts.variable.variableCode.first?.value, sites.contains(site), wanted.contains(p) else { return nil }
             return GaugeSeries(site: site, siteName: ts.sourceInfo.siteName, param: p, points: pts)
         }
-        guard let use = answers.join(key, out, made: asked, joined) else { throw URLError(.zeroByteResource) }
-        return use
+        return answers.join(key, out, made: asked, joined)
     }
 
     /// USGS can leave out a gauge, or one of its values. What was read earlier stays, with its own times, for each list that is

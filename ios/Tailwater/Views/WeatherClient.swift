@@ -133,6 +133,7 @@ extension [NWSPeriod] {
 enum WeatherClient {
     private static let agent = "Tailwater/0.1 (github.com/CRCaldwell/little-red-river)"
     private static let reports = NewestAnswer<DamWeather>()
+    private static let asks = DirectAsk()
     private static let alertAnswers = NewestAnswer<WeatherAlerts>()
 
     private static func get<T: Decodable>(_ url: String) async throws -> T {
@@ -158,6 +159,12 @@ enum WeatherClient {
         // First choice: our server's copy (weather/<river>.json, fetched from NWS once per collector run for
         // everyone). Asking NWS ourselves is the fallback when that copy is missing or over 75 minutes old.
         if let w = await fromFeed(key: key) { return reports.keep(key, w, made: w.made) }
+        if let w = await asks.ask(key, { try await direct(c, key) }) ?? reports.recent(key, .infinity) { return w }
+        throw URLError(.badServerResponse)
+    }
+
+    /// The National Weather Service itself.
+    private static func direct(_ c: [Double], _ key: String) async throws -> DamWeather? {
         let asked = Dates.now()
         let lat = String(format: "%.4f", c[1]), lon = String(format: "%.4f", c[0])
         let point: NWSPoint = try await get("https://api.weather.gov/points/\(lat),\(lon)")

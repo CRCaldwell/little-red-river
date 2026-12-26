@@ -21,17 +21,26 @@ enum SWPAClient {
     /// Every weekday page, keyed by the date printed in each page's own header (yyyy-MM-dd), all projects.
     /// SWPA reuses one page per weekday and overwrites it when it posts the next one, so until then the
     /// "sun" page still holds LAST Sunday. Keying by the printed date means a stale page lands on its old
-    /// date and is never shown as the upcoming day. Pages that fail to load or parse are left out.
-    static func allPages(_ which: [String] = days) async -> [String: [String: [Int?]]] {
-        await withTaskGroup(of: (String, [String: [Int?]])?.self) { group in
+    /// date and is never shown as the upcoming day. Pages that fail to load or parse are left out; when none
+    /// came, it throws the reason.
+    static func allPages(_ which: [String] = days) async throws -> [String: [String: [Int?]]] {
+        try await withThrowingTaskGroup(of: Result<(String, [String: [Int?]]), Error>.self) { group in
             for d in which {
                 group.addTask {
-                    guard let page = try? await fetch(d), let p = try? parseAll(page: page) else { return nil }
-                    return (p.date, p.columns)
+                    do {
+                        let p = try parseAll(page: try await fetch(d))
+                        return .success((p.date, p.columns))
+                    } catch { return .failure(error) }
                 }
             }
-            var out: [String: [String: [Int?]]] = [:]
-            for await r in group { if let r { out[r.0] = r.1 } }
+            var out: [String: [String: [Int?]]] = [:], failure: Error?
+            for try await r in group {
+                switch r {
+                case .success(let p): out[p.0] = p.1
+                case .failure(let e): failure = e
+                }
+            }
+            if out.isEmpty, let failure { throw failure }
             return out
         }
     }

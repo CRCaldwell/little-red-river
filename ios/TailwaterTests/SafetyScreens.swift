@@ -775,9 +775,9 @@ final class SafetyScreens: XCTestCase {
             let point = value.map { #"{"value":"\#($0)","dateTime":"\#(Dates.iso.string(from: start.addingTimeInterval(minutes * 60)))"}"# } ?? ""
             return #"{"sourceInfo":{"siteName":"A gauge","siteCode":[{"value":"\#(site)"}]},"variable":{"variableCode":[{"value":"\#(param)"}],"noDataValue":-999999},"values":[{"value":[\#(point)]}]}"#
         }
-        /// The answer six minutes after the last one, as "site param value".
+        /// The answer an hour and a half after the last one, when the app may ask USGS again, as "site param value".
         func ask(_ lists: [String]) async -> [String]? {
-            now.addTimeInterval(360)
+            now.addTimeInterval(5400)
             let at = now
             Dates.now = { at }
             SimulatedServer.files = ["iv": Data(#"{"value":{"timeSeries":[\#(lists.joined(separator: ","))]}}"#.utf8)]
@@ -801,6 +801,22 @@ final class SafetyScreens: XCTestCase {
             SimulatedServer.files = ["timeseries": Data(#"{"name":"\#(name)","values":[[\#(Int(start.timeIntervalSince1970 - 3600) * 1000),3000,0]]}"#.utf8)]
             let got = try? await CorpsLive.series(series)
             XCTAssertEqual(got?.count, count, name)
+        }
+    }
+
+    /// R-01: with our server gone, a phone asks the Corps itself, but not on every refresh.
+    func testAgenciesAreAskedSparingly() async throws {
+        let c = try XCTUnwrap(try ParityTests.cases().first { $0.name == "stale zero" }), start = try XCTUnwrap(Dates.time(c.now)).addingTimeInterval(3 * 3600)
+        URLProtocol.registerClass(SimulatedServer.self)
+        defer { URLProtocol.unregisterClass(SimulatedServer.self); SimulatedServer.files = [:] }
+        let s = ownStore()
+        SimulatedServer.files = ["\(c.id).json": Data(c.feed.utf8), "timeseries": Data("{}".utf8)]
+        // Waits of 10 and then 20 minutes, each up to a quarter longer.
+        for (minute, want) in [(0, true), (5, false), (13, true), (30, false), (39, true)] as [(Double, Bool)] {
+            Dates.now = { start.addingTimeInterval(minute * 60) }
+            SimulatedServer.served = []
+            await s.refresh(dam: c.id)
+            XCTAssertEqual(SimulatedServer.served.contains("timeseries"), want, "minute \(minute)")
         }
     }
 
