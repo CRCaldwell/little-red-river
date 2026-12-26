@@ -18,11 +18,13 @@ on:
         description: "Run even if the feed was rebuilt in the last 20 minutes"
         type: boolean
         default: false
+  pull_request:   # a trial of the "collect" job when its code changes: nothing is published, archived or reported
+    paths: [.github/workflows/collect.yml, "backend/*.py", backend/dams.json, backend/requirements.txt]
 
 permissions: {}   # each job below asks for only what it needs
 
 concurrency:
-  group: collect
+  group: collect${{ github.event_name == 'pull_request' && '-pr' || '' }}   # a trial never makes the feed wait
   cancel-in-progress: false
 
 # The jobs, in order: gate > collect > publish > alerts and archive; alarm runs when collect or publish did not succeed.
@@ -45,7 +47,7 @@ jobs:
           persist-credentials: false
       - id: age
         env:
-          ALWAYS: ${{ inputs.force || inputs.retrain }}
+          ALWAYS: ${{ inputs.force || inputs.retrain || github.event_name == 'pull_request' }}
         run: |
           age="$(python3 backend/feed_health.py age || true)"
           echo "Live feed age: ${age:-unreadable} min"
@@ -143,6 +145,7 @@ jobs:
 
   publish:
     needs: collect
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -227,7 +230,7 @@ jobs:
   # Also when a job above ran out of time, which a step inside that job could not report.
   alarm:
     needs: [gate, collect, publish]
-    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' && needs.publish.result != 'success' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.gate.outputs.run == 'true' && needs.publish.result != 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions: {}
@@ -242,7 +245,7 @@ jobs:
   # runs when publishing failed. If it fails, the run is marked failed, which emails the owner.
   archive:
     needs: [collect, publish]
-    if: ${{ !cancelled() && needs.collect.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.collect.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

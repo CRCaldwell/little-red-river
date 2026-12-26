@@ -157,7 +157,14 @@ def jobs():
 def test_the_feed_is_published_before_the_archive_is_pushed():
     j = jobs()
     assert "deploy-pages@" in j["publish"] and "archive" not in j["publish"] and "archive" not in j["alarm"].split("runs-on")[0]
-    assert "push_archive.sh" in j["archive"] and "needs: [collect, publish]" in j["archive"] and "!cancelled() && needs.collect.result == 'success'" in j["archive"]
+    assert "push_archive.sh" in j["archive"] and "needs: [collect, publish]" in j["archive"]
+    assert "!cancelled()" in j["archive"] and "needs.collect.result == 'success'" in j["archive"] and "needs.publish.result" not in j["archive"]
+
+
+def test_a_pull_request_only_tries_the_collect_job():
+    for name, text in jobs().items():
+        off = "github.event_name != 'pull_request'" in text.split("runs-on")[0]
+        assert off == (name in ("publish", "alarm", "archive")), name  # "alerts" needs "publish", so it is skipped with it
 
 
 def test_the_job_that_reads_outside_sites_can_not_write():
