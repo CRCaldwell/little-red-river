@@ -6,6 +6,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -405,6 +406,19 @@ fun DamFeed.hours(): List<HourRow> = hourly?.rows?.mapNotNull { r ->
         HourRow(OffsetDateTime.parse((r[0] as kotlinx.serialization.json.JsonPrimitive).content), d(1), d(2), d(3), d(4), d(5), d(6))
     }.getOrNull()
 } ?: emptyList()
+
+/** The last 48 hours, with hours the feed doesn't have kept as gaps, so 40 readings are never "the last 48 hours". The Corps posts
+ *  an hour or two late, so they end at the newest reading, until that is late itself: then they end at the last full hour, and the
+ *  hours since that reading are gaps too. Same rule as `lastHours` on the web and `last48` in the Apple apps. */
+fun DamFeed.last48(now: Instant = Clock.now()): List<HourRow> {
+    val got = hours().takeLast(48)
+    var end = got.lastOrNull()?.start ?: return emptyList()
+    if (now.toEpochMilli() - end.toInstant().toEpochMilli() > (60 + FeedCheck.LATE_MIN) * 60_000L) {
+        end = now.truncatedTo(ChronoUnit.HOURS).minus(1, ChronoUnit.HOURS).atOffset(end.offset)
+    }
+    val byHour = got.associateBy { it.start.toInstant() }
+    return List(48) { i -> end.minusHours(47L - i).let { byHour[it.toInstant()] ?: HourRow(it, null, null, null, null, null, null) } }
+}
 
 fun fmt(v: Double?, digits: Int = 0): String =
     if (v == null || v.isNaN()) "–" else String.format(Locale.US, "%,.${digits}f", v)
