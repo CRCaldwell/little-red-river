@@ -3,12 +3,16 @@
 // from Natural Earth and Census data, drawn here, so no map service or API key can break it), with our own lake
 // and river on top. Same source and frame steps as the iPhone and Android apps.
 // Latest frame by default; Play steps through the last two hours.
+// NOAA answers a time it no longer has with an empty picture, which looks like a clear sky. So the list of times is
+// read again every few minutes, and only times from a new enough list are asked for.
 import { esc } from './util.js';
 
 const WMS = 'https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows';
 const LAYER = 'conus_bref_qcd';
 const STEP_MIN = 10;              // minutes between frames when playing
 const FRAMES = 13;                // two hours of frames
+const LIST_AGE = 5 * 60e3;        // read the list of times again after this long
+const LIST_MAX = 10 * 60e3;       // never ask for a picture from a list older than this (at 20 minutes past its end NOAA sent empty ones, 12/25/2026)
 const Z = 7;                      // reference Web Mercator zoom for our own pixel maths
 const R = 20037508.342789244;     // half the Web Mercator world, metres
 const merc = (lon, lat) => {
@@ -18,14 +22,23 @@ const merc = (lon, lat) => {
 };
 const toMetres = (px, py) => { const n = 256 * 2 ** Z; return [(px / n) * 2 * R - R, R - (py / n) * 2 * R]; };
 
-let timer = null;
+let timer = null, tick = null, started = 0;
 let basemap = null;
 const loadBasemap = () => basemap || (basemap = fetch(new URL('../basemap.json', import.meta.url)).then((r) => r.json()).catch(() => null));
-export function stopRadar() { if (timer) clearInterval(timer); timer = null; }
+const stopPlay = () => { clearInterval(timer); timer = null; };
+export function stopRadar() { started++; stopPlay(); clearInterval(tick); tick = null; }
+
+/** "Latest · 4:00 PM", or how old the newest picture is once it no longer shows the present. Same rule as the Apple and Android apps. */
+export function radarLabel(time, newest, now = Date.now()) {
+  const t = new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
+  const min = Math.floor((now - Date.parse(time)) / 60e3);
+  return !newest ? t : min <= 30 ? `Latest · ${t}` : `${t} · ${min < 120 ? `${min} min` : `${Math.floor(min / 60)} h`} old`;
+}
 
 /** Frame times published by the WMS (ISO strings), newest last. */
 async function frameTimes() {
   const r = await fetch(`${WMS}?service=WMS&version=1.1.1&request=GetCapabilities`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`radar ${r.status}`);
   const xml = await r.text();
   const dim = xml.match(/<(?:Dimension|Extent)\b[^>]*name="time"[^>]*>\s*(\d[^<]+)</);   // 1.1.1 lists times in <Extent>
   const all = (dim ? dim[1] : '').split(',').map((t) => t.trim()).filter(Boolean).sort();
@@ -46,9 +59,11 @@ async function frameTimes() {
 export async function startRadar(box, m) {
   stopRadar();
   if (!box || !m) return;
-  let frames;
+  const mine = started;
+  let frames, listed = Date.now();   // when this list of times was asked for
   let bm;
   try { [frames, bm] = await Promise.all([frameTimes(), loadBasemap()]); } catch { frames = []; }
+  if (mine !== started) return; // the page has moved on
   if (!frames.length) { box.innerHTML = '<p class="muted">Radar is unavailable right now. Use the NWS radar link below.</p>'; return; }
 
   const [x0, y0, x1, y1] = m.bbox;
@@ -72,21 +87,20 @@ export async function startRadar(box, m) {
   }
   const radarUrl = (t) => `${WMS}?service=WMS&version=1.1.1&request=GetMap&layers=${LAYER}&styles=&srs=EPSG:3857`
     + `&bbox=${view.bbox}&width=${view.pw}&height=${view.ph}&format=image/png&transparent=true&time=${encodeURIComponent(t)}`;
-  const timeLabel = () => {
-    const t = new Date(frames[idx]).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
-    return idx === frames.length - 1 ? `Latest · ${t}` : t;
-  };
+  const timeLabel = () => radarLabel(frames[idx], idx === frames.length - 1);
   /** Says when the picture for this time is missing. Without it the map looks like clear sky. */
   const said = () => {
-    const el = box.querySelector('.rv-none'), im = cache.get(idx);
+    const el = box.querySelector('.rv-none'), im = cache.get(frames[idx]);
     if (el) { el.hidden = !!im?.naturalWidth; el.textContent = im?.failed ? 'This radar picture did not load. That does not mean no rain.' : 'Loading radar…'; }
   };
   // Frames load once per view and are kept, so playback swaps finished images and the map never flickers.
   let cache = new Map();
   const frameImg = (i) => {
-    let im = cache.get(i);
+    const t = frames[i];
+    let im = cache.get(t);
     if (im?.failed && Date.now() - im.asked > 15e3) im = null; // ask again
-    if (!im) { im = new Image(); im.asked = Date.now(); im.alt = ''; im.className = 'rv-rain'; im.decoding = 'async'; im.onload = said; im.onerror = () => { im.failed = true; said(); }; im.src = radarUrl(frames[i]); cache.set(i, im); }
+    if (!im && Date.now() - listed > LIST_MAX) { im = new Image(); im.alt = ''; im.failed = true; im.asked = Date.now(); cache.set(t, im); renewList(); return im; }
+    if (!im) { im = new Image(); im.asked = Date.now(); im.alt = ''; im.className = 'rv-rain'; im.decoding = 'async'; im.onload = said; im.onerror = () => { im.failed = true; said(); }; im.src = radarUrl(t); cache.set(t, im); }
     return im;
   };
   function showFrame() {
@@ -95,6 +109,24 @@ export async function startRadar(box, m) {
     const r = box.querySelector('input[type=range]'); if (r) r.value = idx;
     const l = box.querySelector('.rv-time'); if (l) l.textContent = timeLabel();
     said();
+  }
+
+  /** Reads the list of times again. The picture on screen stays, or moves on to the newest if it was the newest. */
+  let renewing = false;
+  async function renewList() {
+    if (renewing) return;
+    renewing = true;
+    try {
+      const asked = Date.now(), next = await frameTimes();
+      if (!next.length || !box.isConnected) return;
+      const shown = frames[idx], newest = idx === frames.length - 1, at = next.indexOf(shown);
+      listed = asked;
+      for (const [t, im] of cache) if (im.failed || !next.includes(t)) cache.delete(t);
+      frames = next;
+      idx = newest ? next.length - 1 : at >= 0 ? at : Math.max(0, next.findIndex((t) => t > shown));
+      const r = box.querySelector('input[type=range]'); if (r) r.max = next.length - 1;
+      showFrame();
+    } catch { showFrame(); /* the old picture stays, and its label says how old it is */ } finally { renewing = false; }
   }
 
   function draw() {
@@ -136,7 +168,7 @@ export async function startRadar(box, m) {
     const play = box.querySelector('#rplay');
     const setPlay = () => { play.textContent = timer ? 'Pause' : 'Play'; play.setAttribute('aria-label', timer ? 'Pause' : 'Play the last 2 hours'); };
     play.onclick = () => {
-      if (timer) { stopRadar(); setPlay(); return; }
+      if (timer) { stopPlay(); setPlay(); return; }
       frames.forEach((_, i) => frameImg(i));            // start loading every frame
       timer = setInterval(() => {
         if (!box.isConnected) return stopRadar();
@@ -146,9 +178,16 @@ export async function startRadar(box, m) {
       }, 700);
       setPlay();
     };
-    box.querySelector('input').oninput = (e) => { stopRadar(); setPlay(); idx = +e.target.value; showFrame(); };
+    box.querySelector('input').oninput = (e) => { stopPlay(); setPlay(); idx = +e.target.value; showFrame(); };
     box.querySelectorAll('[data-z]').forEach((b) => { b.onclick = () => { span = Math.min(8, Math.max(0.8, span * (b.dataset.z === 'in' ? 0.7 : 1.4))); draw(); }; });
   }
   draw();
-  window.addEventListener('resize', () => box.isConnected && draw(), { once: true });
+  tick = setInterval(() => {
+    if (!box.isConnected) return stopRadar();
+    if (document.hidden) return;
+    const l = box.querySelector('.rv-time'); if (l) l.textContent = timeLabel();
+    if (Date.now() - listed > LIST_AGE && !timer) renewList();
+  }, 60e3);
+  const resized = () => { if (box.isConnected) draw(); else window.removeEventListener('resize', resized); };
+  window.addEventListener('resize', resized);
 }
