@@ -9,14 +9,17 @@ in that path. This page is how it stays up.
 
 | What users see | Where it comes from | Needs our server? |
 |---|---|---|
-| Current generation, units, release, lake, tailwater | Feed (Corps CWMS). The iPhone, iPad, Mac, TV, Watch and Android apps can read the Corps directly when the feed itself is out of date or can't be reached; the web app and web TV page can't | Apps: no. Web: yes |
-| SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). The apps read energy.gov themselves only when that copy is stale | Apps: no. Web: yes |
+| Current generation, units, release, lake, tailwater | Feed (Corps CWMS). The Apple apps can read the Corps directly when the feed itself is out of date or can't be reached; the Android app, the web app and the web TV page can't: they show the last copy with its age | Apple: no. Android and web: yes |
+| SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). The Apple apps read energy.gov themselves only when that copy is stale | Apple: no. Android and web: yes |
 | Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows the last saved copy with its age |
 | River reports, hot fly (hidden when no report is under 14 days old), "See it" fly-shop links (data/flies/shops.json), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
-| Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). The apps fall back to api.weather.gov | Apps: no. Web: yes |
+| Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). The Apple apps fall back to api.weather.gov | Apple: no. Android and web: yes |
 | Weather alerts | api.weather.gov, straight from the device, on purpose (a warning shouldn't wait for the next run) | No |
 | Radar | NOAA's radar pictures (opengeo.ncep.noaa.gov), straight from the device | No |
-| River gauges: flow, stage, water temperature, lake levels | Feed (`gauges/<site>.json`, 7 days, from the USGS API at api.waterdata.usgs.gov using repo secret `USGS_API_KEY`). The apps' own fallback still asks the old waterservices.usgs.gov, which shuts down in early 2027; after that they show the last copy with its age | Yes |
+| River gauges: flow, stage, water temperature, lake levels | Feed (`gauges/<site>.json`, 7 days, from the USGS API at api.waterdata.usgs.gov using repo secret `USGS_API_KEY`). The Apple apps' own fallback still asks the old waterservices.usgs.gov, which shuts down in early 2027; after that they show the last copy with its age | Yes |
+
+When the Apple apps ask an agency themselves, they wait 10 minutes before asking again, longer each time it brings nothing, at most about an
+hour (`ios/Tailwater/Model/DirectAsk.swift`, in the next Apple build).
 
 Every app keeps the last feed it got. How old a reading may be is judged by the clock on the device, not by when it was downloaded:
 

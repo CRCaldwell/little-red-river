@@ -188,6 +188,11 @@ export async function startRadar(box, m) {
     const l = box.querySelector('.rv-time'); if (l) l.textContent = timeLabel();
     if (Date.now() - listed > LIST_AGE && !timer) renewList();
   }, 60e3);
-  const resized = () => { if (box.isConnected) draw(); else window.removeEventListener('resize', resized); };
+  // A phone also reports a new size when its address bar hides; the pictures are only asked for again when the width changed.
+  let drawn = box.clientWidth;
+  const resized = () => {
+    if (!box.isConnected) return window.removeEventListener('resize', resized);
+    if (box.clientWidth !== drawn) { drawn = box.clientWidth; draw(); }
+  };
   window.addEventListener('resize', resized);
 }

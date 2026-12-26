@@ -140,6 +140,8 @@ def test_no_forecast_when_an_input_was_not_read(monkeypatch, tmp_path, capsys):
     assert collect.build(GF, {}, NOW, series())["forecast"] == [{"date": "2026-12-26"}]
     assert collect.build(GF, {}, NOW, series(precip=None))["forecast"] == []
     assert "no precip" in capsys.readouterr().out
+    assert collect.build(GF, {}, NOW, series(gen=hours(0, "2026-12-24T20:00Z")))["forecast"] == []  # kept from an earlier run
+    assert "over a day old" in capsys.readouterr().out
 
 
 def test_one_river_that_fails_leaves_the_others_and_its_own_last_copy(monkeypatch, tmp_path):

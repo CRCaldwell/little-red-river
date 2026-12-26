@@ -532,6 +532,9 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict
             # Without one of these the model would take "not read" for "no rain" or "no water", so there is no forecast instead.
             if gone := [k for k in ("gen", "elev", "precip", "inflow") if raw[k].empty]:
                 raise ValueError(f"no {', '.join(gone)}")
+            # Kept from an earlier run for a day: a forecast made from it now would look new.
+            if raw["gen"].index.max() < now - pd.Timedelta(hours=24):
+                raise ValueError("the newest generation reading is over a day old")
             hist = raw["gen"][raw["gen"].index >= now - pd.Timedelta(days=40)]
             fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"])
             forecast = model.predict(m, fr, now.tz_convert(TZ))
