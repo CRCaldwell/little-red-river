@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import io
 import json
 
 import gauges
@@ -36,18 +37,12 @@ def test_fetch_filters_thins_and_pages():
 def test_key_only_sent_to_usgs(monkeypatch):
     seen = {}
 
-    class R:
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def read(self): return b"{}"
-
     def fake(req, timeout):
         seen[req.full_url] = req.get_header("X-api-key")
-        return R()
+        return io.BytesIO(b"{}")
 
     monkeypatch.setenv("USGS_API_KEY", "k")
     monkeypatch.setattr(gauges.urllib.request, "urlopen", fake)
-    monkeypatch.setattr(gauges.json, "load", lambda r: {})
     gauges._get("https://api.waterdata.usgs.gov/x")
     gauges._get("https://example.com/x")
     assert seen["https://api.waterdata.usgs.gov/x"] == "k"

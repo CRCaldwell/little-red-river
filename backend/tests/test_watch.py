@@ -273,7 +273,9 @@ def test_the_watch_never_touches_a_branch_it_already_made(tmp_path):
 # F06-F: the watch can't hold up dam data
 def test_regulation_tests_do_not_run_in_the_dam_data_job():
     cmd = next(x for x in (ROOT / ".github/workflows/collect.yml").read_text().splitlines() if "pytest" in x)
-    assert "--ignore=backend/tests/test_watch.py" in cmd and "--ignore=backend/tests/test_regulations.py" in cmd
+    run = cmd.split("pytest -q ")[1].split()
+    assert run and all(re.fullmatch(r"backend/tests/test_\w+\.py", f) for f in run)  # named one by one, never the folder
+    assert not {"backend/tests/test_watch.py", "backend/tests/test_regulations.py"} & set(run)
 
 
 def test_publishing_dam_data_does_not_involve_the_watch():

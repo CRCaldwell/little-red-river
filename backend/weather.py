@@ -15,7 +15,10 @@ import json
 import math
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
+
+import net
 
 UA = "ArkansasTailwaters/1.0 (arkansastailwaters.com; github.com/CRCaldwell/little-red-river)"
 API = "https://api.weather.gov"
@@ -27,10 +30,8 @@ PERIOD_FIELDS = ("number", "name", "startTime", "endTime", "isDaytime", "tempera
                  "windSpeed", "windDirection", "shortForecast", "detailedForecast", "probabilityOfPrecipitation", "icon")
 
 
-def _get(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/geo+json"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+def _get(url: str, within: net.Deadline | None = None) -> dict:
+    return json.loads(net.fetch(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/geo+json"}), 20, within))
 
 
 def miles(a: list[float], b: list[float]) -> float:
@@ -85,10 +86,11 @@ def fetch(site: list[float], now: datetime, get=_get) -> dict:
     }
 
 
-def publish(rivermaps_dir: Path, out_dir: Path, now: datetime | None = None, get=_get) -> list[str]:
+def publish(rivermaps_dir: Path, out_dir: Path, now: datetime | None = None, get=None) -> list[str]:
     """Write weather/<id>.json for every river map. A river that fails is skipped (the apps then ask NWS
     directly), so one NWS hiccup never breaks the feed. Returns the ids written."""
     now = now or datetime.now(timezone.utc)
+    get = get or partial(_get, within=net.Deadline("NWS weather", 120))
     out_dir.mkdir(parents=True, exist_ok=True)
     done = []
     for m in sorted(rivermaps_dir.glob("*.json")):

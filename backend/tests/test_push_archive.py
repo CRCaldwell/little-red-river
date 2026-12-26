@@ -1,6 +1,10 @@
 """The archive push must survive another run or a merge landing first (2026-12-23: a refused push stopped the feed)."""
+import io
 import os
+import re
 import subprocess
+import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,6 +112,63 @@ def test_gives_up_when_every_push_is_refused(tmp_path):
     assert r.returncode == 1 and "after 5 tries" in r.stdout
 
 
+def tar_of(tmp_path, files, links=()):
+    out = tmp_path / "run-data.tar"
+    with tarfile.open(out, "w") as t:
+        for name, text in files.items():
+            m = tarfile.TarInfo(name)
+            m.size = len(text.encode())
+            t.addfile(m, io.BytesIO(text.encode()))
+        for name, to in links:
+            m = tarfile.TarInfo(name)
+            m.type, m.linkname = tarfile.SYMTYPE, to
+            t.addfile(m)
+    return out
+
+
+def take(tar, checkout):
+    return subprocess.run([sys.executable, str(ROOT / "backend" / "take_archive.py"), str(tar), str(checkout)], capture_output=True, text=True)
+
+
+def test_the_archive_job_takes_the_new_files(tmp_path):
+    remote, other, run = setup(tmp_path)
+    commit(other, "feature.txt", "x")  # merged while the collector was busy
+    git(other, "push", "-q", "origin", "main")
+    r = take(tar_of(tmp_path, {"data/swpa-archive/a.json": "1\n", "data/swpa-archive/b.json": "2", "docs/data/norfork.json": "{}"}), run)
+    assert r.returncode == 0 and "b.json" in r.stdout and "a.json" not in r.stdout, r.stdout + r.stderr
+    assert push(run).returncode == 0
+    assert git(remote, "diff", "--name-only", "main~1", "main") == "data/swpa-archive/b.json"
+
+
+def test_the_archive_job_takes_nothing_else(tmp_path):
+    run = tmp_path / "run"
+    put(run, "data/reports/old.json", "1")
+    bad = [".github/workflows/x.yml", "data/swpa-archive/../../code.json", "/tmp/evil.json", "data/regulations/beaver.json", "data/reports/run.sh", "data/reports/cut.json"]
+    r = take(tar_of(tmp_path, {**{n: "{" if "cut" in n else "1" for n in bad}, "data/reports/good.json": "2"}, [("data/reports/link.json", "/etc/passwd")]), run)
+    assert r.returncode == 1 and r.stdout.count("::warning::") == len(bad) + 1
+    assert sorted(str(f.relative_to(run)) for f in run.rglob("*") if f.is_file()) == ["data/reports/good.json", "data/reports/old.json"]
+
+
+def jobs():
+    text = (ROOT / ".github" / "workflows" / "collect.yml").read_text().split("\njobs:\n")[1]
+    return {j.split(":")[0].strip(): j for j in re.split(r"\n(?=  [a-z]+:\n)", "\n" + text) if j.strip()}
+
+
 def test_the_feed_is_published_before_the_archive_is_pushed():
-    steps = (ROOT / ".github" / "workflows" / "collect.yml").read_text().split("\n  collect:\n")[1]
-    assert steps.index("deploy-pages@") < steps.index("Report failure to Healthchecks.io") < steps.index("push_archive.sh")
+    j = jobs()
+    assert "deploy-pages@" in j["publish"] and "archive" not in j["publish"] and "archive" not in j["alarm"].split("runs-on")[0]
+    assert "push_archive.sh" in j["archive"] and "needs: [collect, publish]" in j["archive"] and "!cancelled() && needs.collect.result == 'success'" in j["archive"]
+
+
+def test_the_job_that_reads_outside_sites_can_not_write():
+    """SEC-02: packages and outside pages only where nothing can be changed, and every action and package fixed to one version."""
+    j = jobs()
+    assert set(j) == {"gate", "collect", "publish", "alerts", "alarm", "archive"}
+    for name, text in j.items():
+        assert "permissions:" in text and (name == "collect" or "pip install" not in text)
+    assert ": write" not in j["collect"] + j["gate"] + j["alarm"]
+    assert {n for n in j if "contents: write" in j[n]} == {"archive"}
+    for f in (ROOT / ".github" / "workflows").glob("*.yml"):
+        for use in re.findall(r"uses: (.*)", f.read_text()):
+            assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v[\d.]+", use), f"{f.name}: {use}"
+        assert "pip install" not in f.read_text().replace("pip install --require-hashes", "")

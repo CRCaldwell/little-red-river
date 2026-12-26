@@ -1,0 +1,5 @@
+# Edit this file, then run: pip-compile --generate-hashes --strip-extras backend/requirements.in -o backend/requirements.txt  (with Python 3.13)
+numpy==2.5.3
+pandas==3.0.5
+scikit-learn==1.10.0
+pytest==9.0.2
