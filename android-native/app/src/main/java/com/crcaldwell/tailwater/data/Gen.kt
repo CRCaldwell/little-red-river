@@ -207,8 +207,9 @@ fun gaugeSeen(epochSeconds: Long): GaugeSeen {
     return FeedCheck.gaugeLate(t).let { GaugeSeen(it, "${if (it) "Data delayed · measured" else "Measured"} ${clock(t)}") }
 }
 
-/** The lake and tailwater level as far as they may be shown now. [lakeNote] says when a late lake level was measured. */
-data class Levels(val lake: Double?, val vsFull: Double?, val lakeNote: String, val tailwater: Double?)
+/** The lake and tailwater level as far as they may be shown now. [lakeNote] says when a late lake level was measured, [lakeSeen] and
+ *  [tailwaterSeen] when any level was. */
+data class Levels(val lake: Double?, val vsFull: Double?, val lakeNote: String, val tailwater: Double?, val lakeSeen: String = "", val tailwaterSeen: String = "")
 
 /** Each level's age is measured against the clock, on its own, whatever the age of the generation reading beside it. A tailwater
  *  level more than 3 hours old, or one that nothing dates, is unknown. The lake moves slowly: after 3 hours it is only shown with
@@ -217,10 +218,12 @@ fun DamFeed.levels(): Levels {
     fun at(s: String?, hours: Long) = FeedCheck.time(s)?.takeIf { t -> (Clock.now().toEpochMilli() - t.toEpochMilli()) in -5 * 60_000L..hours * 3_600_000L }
     val c = current
     val lakeAt = at(c?.lakeAt, 24)?.takeIf { c?.lastLake != null }
+    val tailwaterAt = at(c?.tailwaterAt, FeedCheck.LATE_MIN / 60)?.takeIf { c?.lastTailwater != null }
     return Levels(
         lake = c?.lastLake.takeIf { lakeAt != null }, vsFull = c?.lastLakeVsFull.takeIf { lakeAt != null },
         lakeNote = if (lakeAt != null && FeedCheck.gaugeLate(lakeAt)) gaugeSeen(lakeAt.epochSecond).text else "",
-        tailwater = c?.lastTailwater.takeIf { at(c?.tailwaterAt, FeedCheck.LATE_MIN / 60) != null },
+        tailwater = c?.lastTailwater.takeIf { tailwaterAt != null },
+        lakeSeen = lakeAt?.let { gaugeSeen(it.epochSecond).text } ?: "", tailwaterSeen = tailwaterAt?.let { gaugeSeen(it.epochSecond).text } ?: "",
     )
 }
 
@@ -319,11 +322,22 @@ fun DamFeed.stripNotes(): List<String> {
     }
 }
 
-/** Clock hours as separate stretches: [6,7,16,17] is "6am–8am, 4pm–6pm". The gaps are never swallowed. */
+/** Clock hours as separate stretches: [6,7,16,17] is "6am–8am, 4pm–6pm", and all 24 are "all day". The gaps are never swallowed. */
 fun stretches(hrs: List<Int>): String {
     val runs = mutableListOf<Pair<Int, Int>>()
     hrs.forEach { h -> if (runs.lastOrNull()?.second == h) runs[runs.size - 1] = runs.last().first to h + 1 else runs += h to h + 1 }
-    return runs.joinToString(", ") { "${hourLabel(it.first)}–${hourLabel(it.second)}" }
+    return runs.joinToString(", ") { if (it.first == 0 && it.second == 24) "all day" else "${hourLabel(it.first)}–${hourLabel(it.second)}" }
+}
+
+/** A day of the two-day strip in words, for a screen reader (web: dayWords). */
+fun dayWords(cells: List<HourCell>): String {
+    fun at(want: (HourCell) -> Boolean) = stretches(cells.indices.filter { want(cells[it]) })
+    val parts = listOf(
+        "generation scheduled" to at { it.on && it.scheduled }, "low output scheduled" to at { it.low && it.scheduled },
+        "generation likely by our forecast, no schedule" to at { it.on && !it.scheduled },
+        "no schedule, only a chance of generation" to at { it.chance }, "no schedule or forecast" to at { it.unknown },
+    ).filter { it.second.isNotEmpty() }.joinToString("; ") { "${it.first} ${it.second}" }
+    return parts.ifEmpty { "no generation scheduled" } + if (cells.any { it.old }) " (schedule not verified)" else ""
 }
 
 /** One line for a forecast day (web: outlookLine). The posted schedule outranks our forecast, and low odds, or no hour

@@ -308,6 +308,8 @@ class SafetyScreens {
         openRiver()
         sees(gap)
         sees("Possible generation · no confirmed schedule · highest hour 40%")
+        sees("No schedule: height = chance of generation")
+        assertTrue("the strip in words", compose.onAllNodes(hasContentDescription("Tomorrow: no schedule, only a chance of generation all day", substring = true)).fetchSemanticsNodes().isNotEmpty())
         never("forecast generation probability 40%", *quiet)
         shot("odds_now")
         tab("Generation", 3)
@@ -670,7 +672,7 @@ class SafetyScreens {
         sees("Data delayed · measured 1:00 PM")
         shot("levels_late_home")
         openRiver()
-        sees("vs. full pool · Data delayed · measured 1:00 PM"); sees("266.34")
+        sees("vs. full pool · Data delayed · measured 1:00 PM"); sees("266.34"); sees("Stage below the dam · Measured")
         shot("levels_late_now")
         now = Instant.parse("2026-12-23T00:01:00Z") // 6:01 PM: the screen changes by itself, without a new file
         compose.mainClock.advanceTimeBy(61_000L)

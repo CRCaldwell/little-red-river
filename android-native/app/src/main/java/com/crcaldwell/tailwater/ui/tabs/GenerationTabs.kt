@@ -326,7 +326,7 @@ internal fun shareText(f: DamFeed, sel: LocalDate, m: List<Double?>): String {
         if ((!on || h == 23) && s != null) {
             val e = if (on) 24 else h
             val u = unit?.let { " (${maxOf(1, (m.subList(s!!, e).maxOf { v2 -> v2 ?: 0.0 } / it).roundToInt())} units)" } ?: ""
-            runs += "${hourLabel(s!!)}–${hourLabel(e % 24)}$u"; s = null
+            runs += stretches((s!! until e).toList()) + u; s = null
         }
     }
     val plan = "${when { runs.isNotEmpty() -> "generation " + runs.joinToString(", "); holes -> "schedule incomplete"; m.sumOf { it ?: 0.0 } > 0 -> "low output only (under half a unit)"; else -> "no generation scheduled" }}.${if (runs.isNotEmpty() && holes) " Some hours are missing from this schedule." else ""}"

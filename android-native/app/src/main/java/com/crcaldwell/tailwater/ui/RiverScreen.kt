@@ -169,8 +169,8 @@ fun StatGrid(f: DamFeed) {
             StatTile(Icons.Filled.Bolt, "Units", fmt(c?.unitsEquiv, 1), "of ${fmt(f.dam.units)}", c?.genMwh?.let { "${fmt(it)} MWh in the hour observed" } ?: "", Modifier.weight(1f).fillMaxHeight())
         }
         Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile(Icons.Filled.Straighten, "Lake", fmt(lv.lake, 2), "ft", if (lv.lake == null) "No recent reading" else listOfNotNull(lv.vsFull?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" }, lv.lakeNote.ifEmpty { null }).joinToString(" · "), Modifier.weight(1f).fillMaxHeight())
-            StatTile(Icons.Filled.Speed, "Tailwater", fmt(lv.tailwater, 2), "ft", if (lv.tailwater != null) "Stage below the dam" else "No recent reading", Modifier.weight(1f).fillMaxHeight())
+            StatTile(Icons.Filled.Straighten, "Lake", fmt(lv.lake, 2), "ft", if (lv.lake == null) "No recent reading" else listOfNotNull(lv.vsFull?.let { "${if (it >= 0) "+" else ""}${fmt(it, 1)} ft vs. full pool" }, lv.lakeSeen).joinToString(" · "), Modifier.weight(1f).fillMaxHeight())
+            StatTile(Icons.Filled.Speed, "Tailwater", fmt(lv.tailwater, 2), "ft", if (lv.tailwater != null) "Stage below the dam · ${lv.tailwaterSeen}" else "No recent reading", Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
