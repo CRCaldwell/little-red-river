@@ -171,7 +171,7 @@ async function river(seq, id, tab) {
   if (!f) return failed(new Error('The feed returned the wrong river.'), el);
   app.querySelector('header.hero').outerHTML = hero(title, SUB[id], `<div id="status">${statusPill(genStatus(f))}${observedLine(f)}</div>`, m, `#/r/${id}/map`);
   wireRefresh();
-  const state = () => { const l = levels(f), fc = forecastAge(f.generated_at); return [genStatus(f), oldScheduleNote(f), l.lake, l.lakeNote, l.tailwater, fc.text, fc.gone].join('|'); };
+  const state = () => { const l = levels(f), fc = forecastAge(f.generated_at); return [genStatus(f), oldScheduleNote(f), l.lake, l.lakeNote, l.tailwater, fc.text, fc.gone, releaseInfo(f).parts].join('|'); };
   const warn = () => { app.querySelector('#unsure').innerHTML = unsureLine(f, tab); };
   warn();
   let shown = state();
@@ -264,14 +264,14 @@ function about() {
     ${panel('Arkansas Tailwaters', `<p>Dam generation schedules and forecasts, lake levels, water temperature, weather, maps, regulations and hatch calendars for Arkansas trout water. Built by an angler on the Little Red. No ads, no accounts, no tracking.</p>`)}
     ${panel('Where the data comes from', `<ul><li>Generation schedules: Southwestern Power Administration</li><li>Releases, lake levels: U.S. Army Corps of Engineers</li><li>River gauges and water temperature: U.S. Geological Survey</li><li>Weather: National Weather Service</li><li>Regulations: Arkansas Game and Fish Commission, quoted word for word</li><li>Maps: our own, drawn from USGS hydrography; positions approximate</li></ul>`)}
     ${panel('Important', '<p>Generation can start without notice. Rising water is dangerous. Regulations shown here are a convenience: the official AGFC guidebook and posted signs govern.</p>')}
-    ${panel('Privacy', '<p>Your location is used only on this device to show you on the map. Saved spots stay on this device. <a href="/privacy/">Privacy policy</a></p>')}
+    ${panel('Privacy', '<p>Your location is used only on this device to show you on the map. Saved spots are kept in this browser and never sent to us. "Directions" opens Google Maps with that place, also for a spot you saved. <a href="/privacy/">Privacy policy</a></p>')}
     <p><a href="/support/">Support</a> · <a href="/">arkansastailwaters.com</a></p></main>`;
   wireRefresh();
 }
 
 // ---------- shared ----------
 function tabBar(tabs, base, cur) {
-  return `<nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<a role="tab" href="${base}/${k}" class="${k === cur ? 'on' : ''}" aria-selected="${k === cur}">${esc(l)}</a>`).join('')}</nav>`;
+  return `<nav class="tabs" aria-label="Pages for this river">${tabs.map(([k, l]) => `<a href="${base}/${k}" class="${k === cur ? 'on' : ''}"${k === cur ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</nav>`;
 }
 function centerTab() { app.querySelector('.tabs a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
 function wireRefresh() {

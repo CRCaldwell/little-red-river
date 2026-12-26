@@ -15,6 +15,14 @@ export function lowWater(f, st) {
   return q === null ? null : q < (f.dam.unit_cfs || 3000) / 2;
 }
 
+/** One day of a two-day strip in words, for people who can't see the bars. */
+function dayWords(cells) {
+  const at = (want) => stretches(cells.map((c, h) => (want(c) ? h : -1)).filter((h) => h >= 0));
+  const parts = [[at((c) => c.on && c.sched), 'generation scheduled'], [at((c) => c.low && c.sched), 'low output scheduled'], [at((c) => c.on && !c.sched), 'generation likely by our forecast, no schedule'],
+    [at((c) => c.chance), 'no schedule, only a chance of generation'], [at((c) => c.na), 'no schedule or forecast']].filter(([t]) => t).map(([t, what]) => `${what} ${t}`);
+  return (parts.join('; ') || 'no generation scheduled') + (cells.some((c) => c.old) ? ' (schedule not verified)' : '');
+}
+
 /** Today and tomorrow, hour by hour (the Apple apps' TwoDayStrip): SWPA's schedule where posted (solid),
  *  otherwise our likely units (faded). Bar height = units; past hours dimmed; white line = now. */
 export function twoDayStrip(raw, { big = false } = {}) {
@@ -33,37 +41,28 @@ export function twoDayStrip(raw, { big = false } = {}) {
   const told = (windowSummary(w) + gaps).includes('delayed forecast'), late = !told && cells.some((c, i) => i >= d.hour && !c.sched && !c.na) ? forecastNote(f.generated_at) : '';
   const top = Math.max(1, f.dam.units || 0, ...cells.map((c) => c.units || 0));
   const bh = big ? 54 : 22;
-  const bars = cells.map((c, i) => {
-    const h = c.na ? bh : c.chance ? 3 + (bh - 3) * (c.p ?? 0) : c.on ? 6 + bh * Math.min(1, (c.units ?? 1) / top) : 3;
-    const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.on ? `${c.units ? `${c.units} unit${c.units === 1 ? '' : 's'}` : 'generation'}${c.sched ? ' scheduled' : ' likely'}` : c.na ? 'no schedule or forecast' : c.chance ? `no schedule, ${c.p === null ? 'forecast probability unavailable' : `${pct(c.p)} chance of generation`}` : c.low ? `${c.mw} MW scheduled (under half a unit)` : 'none scheduled'}${c.old ? ' (not verified)' : ''}`;
-    return `<i class="${c.na || c.chance ? 'na' : c.on ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}">${big && c.on && c.units ? `<span>${c.units}</span>` : ''}</i>${i === 23 ? '<s></s>' : ''}`;
+  const tall = (c) => (c.na ? bh : c.chance ? 3 + (bh - 3) * (c.p ?? 0) : c.on ? 6 + bh * Math.min(1, (c.units ?? 1) / top) : 3);
+  // The number of units stands once over each run of hours that have the same, so it can be large enough to read.
+  const same = (a, b) => b?.on && b.units === a.units;
+  const units = !big ? '' : cells.map((c, i) => {
+    if (!c.on || !c.units || (i % 24 && same(c, cells[i - 1]))) return '';
+    let n = 1;
+    while ((i + n) % 24 && same(c, cells[i + n])) n++;
+    return `<span style="left:${(i / 48) * 100}%;width:${(n / 48) * 100}%;bottom:${Math.round(tall(c)) + 1}px">${c.units}</span>`;
   }).join('');
-  const strip = `<div class="tds${big ? ' big' : ''}" style="height:${bh + 8}px">${bars}</div>${say('all', 'Schedule and forecast unavailable')}${say('some', 'Some hours of the schedule or forecast are missing')}${gaps}${late}${old ? `<p class="unk">${esc(old)}</p>` : ''}`;
+  const bars = cells.map((c, i) => {
+    const h = tall(c);
+    const tip = `${i < 24 ? 'Today' : 'Tomorrow'} ${hourLabel(i % 24)}: ${c.on ? `${c.units ? `${c.units} unit${c.units === 1 ? '' : 's'}` : 'generation'}${c.sched ? ' scheduled' : ' likely'}` : c.na ? 'no schedule or forecast' : c.chance ? `no schedule, ${c.p === null ? 'forecast probability unavailable' : `${pct(c.p)} chance of generation`}` : c.low ? `${c.mw} MW scheduled (under half a unit)` : 'none scheduled'}${c.old ? ' (not verified)' : ''}`;
+    return `<i class="${c.na || c.chance ? 'na' : c.on ? (c.sched ? 'on' : 'lk') : ''}${i < d.hour ? ' past' : ''}${i === d.hour ? ' now' : ''}" style="height:${h}px" title="${esc(tip)}"></i>${i === 23 ? '<s></s>' : ''}`;
+  }).join('');
+  const strip = `<div class="tds${big ? ' big' : ''}" role="img" aria-label="${esc(`Today: ${dayWords(cells.slice(0, 24))}. Tomorrow: ${dayWords(cells.slice(24))}.`)}" style="height:${bh + (big ? 22 : 8)}px">${bars}${units}</div>${say('all', 'Schedule and forecast unavailable')}${say('some', 'Some hours of the schedule or forecast are missing')}${gaps}${late}${old ? `<p class="unk">${esc(old)}</p>` : ''}`;
   if (!big) return `${strip}<div class="tds-l"><span>Today</span><span class="tds-tm"><span>Tomorrow</span><em><b class="k-full">solid = SWPA schedule · faded = likely</b><b class="k-short">faded = likely</b></em></span></div>`;
   const labels = [0, 6, 12, 18, 24, 30, 36, 42].map((i) => `<span style="left:${(i / 48) * 100}%" class="${i % 24 ? (i % 12 ? 'minor' : '') : 'day'}">${i % 24 ? hourLabel(i % 24) : i ? 'Tomorrow' : 'Today'}</span>`).join('');
   return `${strip}<div class="tds-h">${labels}</div>
-    <div class="legend tds-key"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq lk"></i>Likely (our forecast)</span><span><i class="bar now"></i>Now</span><span class="muted">Bar height = units running</span></div>`;
+    <div class="legend tds-key"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq lk"></i>Likely (our forecast)</span>${cells.some((c) => c.chance) ? '<span><i class="sq odds"></i>No schedule: height = chance of generation</span>' : ''}<span><i class="bar now"></i>Now</span><span class="muted">Orange bars: height = units running</span></div>`;
 }
 
 const stat = (label, value, unit, sub = '', ic = '') => `<div class="stat"><div class="l">${ic ? icon(ic) : ''}${esc(label)}</div><div class="v">${value}<small>${esc(unit)}</small></div>${sub ? `<div class="n">${esc(sub)}</div>` : ''}</div>`;
-
-/** 24 cells for one day: scheduled MW per hour (solid) with actual MWh (outline) when known. */
-function dayStrip(f, day, { labels = true, nowHour = null } = {}) {
-  const sched = day?.scheduled_mw || [];
-  const act = day?.actual_mwh || [];
-  const cap = f.dam.units * f.dam.unit_mw;
-  const cells = Array.from({ length: 24 }, (_, h) => {
-    const mw = sched[h], a = act[h];
-    const units = mw != null ? mw / f.dam.unit_mw : null;
-    const cls = mw == null ? 'na' : mw >= f.dam.unit_mw / 2 ? 'on' : mw > 0 ? 'min' : 'off';
-    const hgt = mw == null ? 0 : Math.max(mw > 0 ? 12 : 0, Math.min(100, (mw / cap) * 100));
-    const ah = a == null ? null : Math.min(100, (a / cap) * 100);
-    const tip = `${hourLabel(h)}: ${mw == null ? 'no schedule' : `${mw} MW scheduled${units >= 0.5 ? ` (~${Math.round(units)} unit${Math.round(units) === 1 ? '' : 's'})` : ''}`}${a != null ? `, ${fmt(a)} MWh actual` : ''}`;
-    return `<div class="cell ${cls}${nowHour === h ? ' now' : ''}" title="${esc(tip)}"><b style="height:${hgt}%"></b>${ah != null ? `<u style="bottom:${ah}%"></u>` : ''}</div>`;
-  }).join('');
-  const lab = labels ? `<div class="strip-labels">${[0, 6, 12, 18].map((h) => `<span style="left:${(h / 24) * 100}%">${hourLabel(h)}</span>`).join('')}</div>` : '';
-  return `<div class="strip">${cells}</div>${lab}`;
-}
 
 /** The last n clock hours. Hours the feed doesn't have are kept as gaps, so 40 readings are never "the last 48 hours". The Corps posts
  *  an hour or two late, so they end at the newest reading, until that is late itself: then they end at the last full hour, and the hours
@@ -92,7 +91,9 @@ function genChart(rows, f) {
   const gaps = got < n ? ` ${n - got} hour${n - got === 1 ? ' has' : 's have'} no reading (shown hatched).` : '';
   if (!got) return '<p class="muted">No generation readings available. This does not mean the dam was off.</p>';
   if (got === n && !rows.some((r) => r.gen > 0)) return `<p class="muted">No generation in the last ${n} hours.</p>`;
-  return `<svg class="bars" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%" height="140">${bars}</svg><div class="strip-labels">${days}</div><p class="note">${cap ? `Scale: ${f.dam.units} units = ${cap} MWh per hour.` : ''}${gaps}</p>`;
+  const ran = rows.filter((r) => r.gen > 0), most = ran.reduce((a, b) => (b.gen > (a?.gen ?? 0) ? b : a), null);
+  const says = `Bar chart, last ${n} hours: generation in ${ran.length} of the ${got} hours with a reading${most ? `, highest ${fmt(most.gen)} MWh in the hour from ${timeLabel(most.start)}` : ''}${got < n ? `; ${n - got} without a reading` : ''}. The Data tab lists every hour.`;
+  return `<svg role="img" aria-label="${esc(says)}" class="bars" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%" height="140">${bars}</svg><div class="strip-labels">${days}</div><p class="note">${cap ? `Scale: ${f.dam.units} units = ${cap} MWh per hour.` : ''}${gaps}</p>`;
 }
 
 export function nowTab(raw, id) {
@@ -112,8 +113,8 @@ export function nowTab(raw, id) {
   <div class="stats">
     ${stat('Release', fmt(rel.cfs), 'cfs', rel.parts, 'waves')}
     ${stat('Units', fmt(c.units_equiv, 1), `of ${fmt(f.dam.units)}`, c.gen_mwh != null ? `${fmt(c.gen_mwh)} MWh in the hour observed` : '', 'bolt')}
-    ${stat('Lake', fmt(lv.lake, 2), 'ft', lv.lake == null ? 'No recent reading' : [lv.vs != null ? `${lv.vs >= 0 ? '+' : ''}${fmt(lv.vs, 1)} ft vs. full pool` : '', lv.lakeNote].filter(Boolean).join(' · '), 'ruler')}
-    ${stat('Tailwater', fmt(lv.tailwater, 2), 'ft', lv.tailwater != null ? 'Stage below the dam' : 'No recent reading', 'gauge')}
+    ${stat('Lake', fmt(lv.lake, 2), 'ft', lv.lake == null ? 'No recent reading' : [lv.vs != null ? `${lv.vs >= 0 ? '+' : ''}${fmt(lv.vs, 1)} ft vs. full pool` : '', lv.lakeNote || `Measured ${clock(lv.lakeAt)}`].filter(Boolean).join(' · '), 'ruler')}
+    ${stat('Tailwater', fmt(lv.tailwater, 2), 'ft', lv.tailwater != null ? `Stage below the dam · Measured ${clock(lv.tailwaterAt)}` : 'No recent reading', 'gauge')}
   </div>
   ${panel('Today and tomorrow', `<p class="nextline">${icon('clock')}Next: ${esc(windowSummary(w))}</p>${twoDayStrip(f, { big: true })}`, end ? `Readings for the hour ending ${timeLabel(end)}` : 'No reading available', 'calendar')}
   <div class="cols">
@@ -162,7 +163,7 @@ export function wireLake(el, f, id) {
       pts = (h?.rows || []).map((r) => ({ t: Date.parse(r[0] + 'T12:00:00Z'), lake: num(r[1]) ? r[1] : null, gen: num(r[2]) ? r[2] : null })).filter((p) => p.t >= cut);
     }
     const top = f.dam.top_conservation_ft;
-    root.innerHTML = `<div class="seg">${RANGES.map(([k, l]) => `<button data-k="${k}" class="${k === range ? 'on' : ''}">${l}</button>`).join('')}</div>
+    root.innerHTML = `<div class="seg" role="group" aria-label="Time shown">${RANGES.map(([k, l]) => `<button data-k="${k}" class="${k === range ? 'on' : ''}" aria-pressed="${k === range}">${l}</button>`).join('')}</div>
       <div class="charts">${panel(`${f.dam.name} Lake level`, lineChart(pts.filter((p) => p.lake != null), top), '', 'ruler')}
       ${panel(`Generation (${range === 'month' ? 'hourly' : 'daily'} MWh)`, barChart(pts, range === 'month'), '', 'bolt')}
       ${note('Full pool is the top of the conservation pool. Above it, the Corps is storing flood water and generation tends to run long. Well below it, generation is mostly short peaking runs.')}</div>`;
@@ -195,7 +196,9 @@ function lineChart(pts, top) {
   let g = '';
   for (let i = 0; i <= 4; i++) { const v = lo + ((hi - lo) * i) / 4; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v, hi - lo < 6 ? 1 : 0)}</text>`; }
   const fp = top != null ? `<line class="full" x1="${L}" x2="${W}" y1="${y(top)}" y2="${y(top)}"/><text x="${L + 4}" y="${y(top) - 4}">Full pool ${fmt(top, 2)} ft</text>` : '';
-  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${fp}<polyline class="lk" points="${line}"/>${xTicks(t0, t1, L, cw, H)}</svg>`;
+  const day = (t) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), feet = (p) => `${fmt(p.lake, 2)} ft on ${day(p.t)}`;
+  const says = `Line chart of the lake level from ${day(t0)} to ${day(t1)}. Latest ${feet(pts[pts.length - 1])}. Lowest ${feet(pts.reduce((a, p) => (p.lake < a.lake ? p : a)))}, highest ${feet(pts.reduce((a, p) => (p.lake > a.lake ? p : a)))}.${top != null ? ` Full pool is ${fmt(top, 2)} ft.` : ''}`;
+  return `<svg role="img" aria-label="${esc(says)}" class="schart" viewBox="0 0 ${W} ${H}">${g}${fp}<polyline class="lk" points="${line}"/>${xTicks(t0, t1, L, cw, H)}</svg>`;
 }
 /** Stretches of hours or days in a row without a generation reading, whether the reading is blank or the hour is absent. */
 export function genGaps(pts, hourly) {
@@ -231,7 +234,9 @@ export function barChart(pts, hourly) {
   const bars = missing + pts.filter((p) => p.gen > 0).map((p) => `<rect class="sw" x="${x(p.t).toFixed(1)}" width="${bw.toFixed(2)}" y="${y(p.gen).toFixed(1)}" height="${(y(0) - y(p.gen)).toFixed(1)}"/>`).join('');
   let g = '';
   for (let i = 0; i <= 2; i++) { const v = (max * i) / 2; g += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 4}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; }
-  return `<svg class="schart" viewBox="0 0 ${W} ${H}">${g}${bars}${xTicks(t0, t1, L, cw, H)}</svg>${gaps.length ? `<p class="unk">${esc(gapText(gaps, hourly))}</p>` : ''}`;
+  const read = pts.filter((p) => p.gen != null), ran = read.filter((p) => p.gen > 0), unit = hourly ? 'hours' : 'days';
+  const says = `Bar chart of generation: ${fmt(ran.reduce((a, p) => a + p.gen, 0))} MWh in all, in ${fmt(ran.length)} of the ${fmt(read.length)} ${unit} with a reading${ran.length ? `, at most ${fmt(max)} MWh in one ${hourly ? 'hour' : 'day'}` : ''}.${hourly ? ' The Data tab lists every hour.' : ''}`;
+  return `<svg role="img" aria-label="${esc(says)}" class="schart" viewBox="0 0 ${W} ${H}">${g}${bars}${xTicks(t0, t1, L, cw, H)}</svg>${gaps.length ? `<p class="unk">${esc(gapText(gaps, hourly))}</p>` : ''}`;
 }
 
 // ---------- Data: the raw hourly table, with CSV export ----------
