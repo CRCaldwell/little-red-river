@@ -5,55 +5,78 @@ import Foundation
 /// agency's site for everybody. So after a question there is a wait: 10 minutes, twice as long after each attempt that brought nothing
 /// new, at most an hour, and up to a quarter more by chance, so that phones that started together don't stay together.
 final class DirectAsk: @unchecked Sendable {
-    static let first: TimeInterval = 600, longest: TimeInterval = 3600
+    static let first: TimeInterval = 600, longest: TimeInterval = 3600, weak: TimeInterval = 120
 
     private let lock = NSLock()
     /// For each question: not before `until`, and how many attempts in a row brought nothing.
     private var asked: [String: (until: Date, fruitless: Int)] = [:]
+    private var running: Set<String> = []
     private let chance: @Sendable () -> Double
 
     /// `chance` gives 0...1; a test passes its own.
     init(chance: @escaping @Sendable () -> Double = { .random(in: 0...1) }) { self.chance = chance }
 
     /// The answer, or nil when it isn't time to ask yet, or when there was nothing new (`question` then returns nil or throws).
-    /// `wait` = the shortest wait before the next attempt. Without a signal nobody was asked, so that attempt doesn't count.
-    func ask<V>(_ key: String, wait: TimeInterval = first, _ question: () async throws -> V?) async -> V? {
-        guard begin(key) else { return nil }
+    /// While another screen is asking the same, this waits for that to end and returns nil: the caller then has what that one brought.
+    func ask<V>(_ key: String, _ question: () async throws -> V?) async -> V? {
+        switch begin(key) {
+        case .notYet: return nil
+        case .running:
+            while !Task.isCancelled, isRunning(key) { try? await Task.sleep(for: .milliseconds(200)) }
+            return nil
+        case .now: break
+        }
         do {
             let answer = try await question()
-            ended(key, wait, fruitful: answer != nil)
+            ended(key, answer == nil ? .nothing : .answer)
             return answer
         } catch {
-            if Self.neverAsked(error) { forget(key) } else { ended(key, wait, fruitful: false) }
+            ended(key, Self.outcome(error))
             return nil
         }
     }
 
-    /// The phone had no signal, or the screen that asked was closed.
-    private static func neverAsked(_ e: Error) -> Bool {
-        if e is CancellationError { return true }
-        guard let code = (e as? URLError)?.code else { return false }
-        return [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cancelled].contains(code)
-    }
+    private enum Start { case now, notYet, running }
+    private enum Outcome { case answer, nothing, weakSignal, neverAsked }
 
-    /// Whether it is time. If so, nobody else asks the same until this attempt has ended. A time further off than any wait means that
-    /// the device's clock was moved back.
-    private func begin(_ key: String) -> Bool {
-        lock.withLock {
-            let now = Dates.now(), before = asked[key], held = now.addingTimeInterval(Self.longest * 1.25)
-            if let u = before?.until, u > now, u <= held { return false }
-            asked[key] = (held, before?.fruitless ?? 0)
-            return true
+    /// Without a signal, or when the screen that asked was closed, nobody was asked. A connection that failed or took too long is on a
+    /// river mostly the phone's own, so that attempt doesn't count and the next may follow after two minutes.
+    private static func outcome(_ e: Error) -> Outcome {
+        if e is CancellationError { return .neverAsked }
+        switch (e as? URLError)?.code {
+        case .notConnectedToInternet?, .dataNotAllowed?, .internationalRoamingOff?, .cancelled?: return .neverAsked
+        case .timedOut?, .networkConnectionLost?, .cannotConnectToHost?, .cannotFindHost?, .dnsLookupFailed?: return .weakSignal
+        default: return .nothing
         }
     }
 
-    private func ended(_ key: String, _ wait: TimeInterval, fruitful: Bool) {
+    /// A time further off than any wait means that the device's clock was moved back.
+    private func begin(_ key: String) -> Start {
         lock.withLock {
-            let n = fruitful ? 0 : (asked[key]?.fruitless ?? 0) + 1
-            let next = min(Self.longest, wait * pow(2, Double(max(0, min(n, 10) - 1)))) * (1 + chance() / 4)
-            asked[key] = (Dates.now().addingTimeInterval(next), n)
+            if running.contains(key) { return .running }
+            let now = Dates.now()
+            if let u = asked[key]?.until, u > now, u <= now.addingTimeInterval(Self.longest * 1.25) { return .notYet }
+            running.insert(key)
+            return .now
         }
     }
 
-    private func forget(_ key: String) { lock.withLock { asked[key] = nil } }
+    private func isRunning(_ key: String) -> Bool { lock.withLock { running.contains(key) } }
+
+    private func ended(_ key: String, _ how: Outcome) {
+        lock.withLock {
+            running.remove(key)
+            let before = asked[key]?.fruitless ?? 0
+            var n = before, wait = Self.first
+            switch how {
+            case .answer: n = 0
+            case .nothing:
+                n = before + 1
+                wait = min(Self.longest, Self.first * pow(2, Double(min(before, 10))))
+            case .weakSignal: wait = Self.weak
+            case .neverAsked: wait = 0
+            }
+            asked[key] = (Dates.now().addingTimeInterval(wait * (1 + chance() / 4)), n)
+        }
+    }
 }

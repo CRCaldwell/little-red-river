@@ -18,13 +18,12 @@ enum CorpsLive {
     ]
 
     /// The Corps' own readings, asked for only when the feed's are missing or stale, and no more often than `asks` allows. Nil when
-    /// they aren't needed, can't be had or are no newer. When our feed was made just now and its reading is old all the same, the Corps
-    /// itself is most likely late, and asking it once an hour is enough.
+    /// they aren't needed, can't be had or are no newer. A feed made just now can have an old reading too: then either the Corps is late
+    /// or our server could not reach it, so it is worth asking.
     static func fresher(than feed: DamFeed, asks: DirectAsk = DirectAsk()) async -> Current? {
-        let now = Dates.now(), feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
-        guard now.timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
-        let madeNow = feed.generatedAt.flatMap(Dates.time).map { now.timeIntervalSince($0) < 45 * 60 } ?? false
-        return await asks.ask("corps \(feed.dam.id)", wait: madeNow ? DirectAsk.longest : DirectAsk.first) {
+        let feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
+        guard Dates.now().timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
+        return await asks.ask("corps \(feed.dam.id)") {
             let live = try await current(for: feed.dam)
             guard live.genMwh != nil, let hour = live.hourStart.flatMap(Dates.time), hour > (feedHour ?? .distantPast) else { return nil }
             return live

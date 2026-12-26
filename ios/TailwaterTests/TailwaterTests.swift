@@ -71,11 +71,22 @@ final class TailwaterTests: XCTestCase {
             let did = await asked(minute)
             XCTAssertEqual(did, want, "minute \(minute)")
         }
-        // After an answer it is 10 minutes again; without a signal nobody was asked; a clock moved back holds nothing up.
-        for (minute, answer, want) in [(250, .success(5), true), (259, .success(5), false), (260, .failure(URLError(.notConnectedToInternet)), true), (261, .success(5), true), (100, .success(5), true)] as [(Double, Result<Int?, Error>, Bool)] {
+        // After an answer it is 10 minutes again; without a signal nobody was asked; after a weak one two minutes are enough; a clock
+        // moved back holds nothing up.
+        for (minute, answer, want) in [(250, .success(5), true), (259, .success(5), false), (260, .failure(URLError(.notConnectedToInternet)), true), (261, .failure(URLError(.timedOut)), true), (262, .success(5), false), (263, .success(5), true), (100, .success(5), true)] as [(Double, Result<Int?, Error>, Bool)] {
             let did = await asked(minute, answer)
             XCTAssertEqual(did, want, "minute \(minute)")
         }
+        // Two screens at once: one question, and the second waits until its answer is there.
+        let two = DirectAsk()
+        async let slow = two.ask("gauge") { () async throws -> Int? in try await Task.sleep(for: .milliseconds(500)); return 1 }
+        try? await Task.sleep(for: .milliseconds(100))
+        let begun = ContinuousClock.now
+        let second = await two.ask("gauge") { 2 }
+        XCTAssertNil(second)
+        XCTAssertGreaterThan(ContinuousClock.now - begun, .milliseconds(250))
+        let one = await slow
+        XCTAssertEqual(one, 1)
     }
 
     /// Bull Shoals always lets a minimum flow through, on part of one unit. That is not a run from 12am to 12am.
