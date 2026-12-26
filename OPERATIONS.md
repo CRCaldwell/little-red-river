@@ -134,7 +134,7 @@ Actions > **Collect data and publish** > **Run workflow** > tick **force** > Run
 | Android (native) | `claude/project-thread-plynxr` (pull request 41 to `main`) | An app bundle uploaded to Google Play. A merge alone changes nothing for testers |
 
 As of December 26, 2026: TestFlight build 25 was made from `5cc4526`; `ios-build-fixes` has moved on since. The rules for judging readings
-must agree on all of them: `tests/parity/` holds the shared cases. A change to the feed's format has to work with every build people still use.
+must agree on all of them: `tests/parity/` on the two app branches holds the shared cases. A change to the feed's format has to work with every build people still use.
 
 ## Keeping the pinned versions current
 Every GitHub action is fixed to one commit and every Python package to one file hash, so that nothing new runs here without a
