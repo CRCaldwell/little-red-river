@@ -60,7 +60,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   const sections = scene.sections.length ? [{ name: 'Whole river' }, ...scene.sections] : [];
   root.innerHTML = `
     <h2 class="tabtitle">Map</h2>
-    ${sections.length ? `<div class="stretches" role="group" aria-label="Part of the river">${sections.map((x, i) => `<button data-s="${i}" class="${i ? '' : 'on'}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    ${sections.length ? `<div class="stretches" role="group" aria-label="Part of the river">${sections.map((x, i) => `<button data-s="${i}" class="${i ? '' : 'on'}" aria-pressed="${!i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
     <div id="shut"></div>
     <div class="map-wrap" id="mapwrap"><div id="mapbox"></div>
       <div class="map-ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show the whole river">↺</button>
@@ -156,7 +156,7 @@ export function mapTab(root, m, id, { getFeed, regs = null, ground = null, kbyg 
   }
   function setSection(i) {
     section = i; close(false); fitted = true;
-    root.querySelectorAll('.stretches button').forEach((b, k) => b.classList.toggle('on', k === i));
+    root.querySelectorAll('.stretches button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); });
     draw();
   }
   /** Bring a place into the open part of the map, closer in when it is only a speck. `long`: metres of water to make visible. */

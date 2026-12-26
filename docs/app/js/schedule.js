@@ -45,7 +45,7 @@ export function wireSchedule(el, raw, id) {
       const m = mwOf(d);
       const tot = m ? sum(m) : null;
       const holes = m && known(m) < 24;
-      return `<button class="wd${d === sel ? ' on' : ''}${tot == null && d > t && d !== sel ? ' dim' : ''}" data-d="${d}" aria-label="${esc(longDate(d) + (tot == null ? (d > t ? ', no schedule posted yet' : ', no schedule saved') : ''))}">
+      return `<button class="wd${d === sel ? ' on' : ''}${tot == null && d > t && d !== sel ? ' dim' : ''}" data-d="${d}" aria-pressed="${d === sel}" aria-label="${esc(`${longDate(d)}, ${tot == null ? (d > t ? 'no schedule posted yet' : 'no schedule saved') : tot > 0 ? `${holes ? 'at least ' : ''}${fmt(tot)} MWh scheduled` : holes ? 'schedule incomplete' : d >= t && scheduleCheck(f, d)?.old ? 'schedule not verified' : 'no generation scheduled'}`)}">
         <small>${d === t ? 'TODAY' : fmtD(d, { weekday: 'short' }).toUpperCase()}</small><b>${dt(d).getUTCDate()}</b><em class="${tot > 0 ? 'g' : ''}">${tot == null ? '–' : tot > 0 ? `${holes ? '≥' : ''}${fmt(tot)}<span> MWh</span>` : holes || (d >= t && scheduleCheck(f, d)?.old) ? '?' : 'none'}</em></button>`;
     }).join('');
     const m = mwOf(sel);
@@ -120,7 +120,7 @@ function chartPanel(m, day) {
   const metered = act.filter((v) => v != null);
   const missing = 24 - known(m);
   const sel = day?.date || todayStr();
-  return panel(longDate(sel), `<svg class="schart" viewBox="0 0 ${W} ${H}">${s}</svg>
+  return panel(longDate(sel), `<svg role="img" aria-label="${esc(`Bar chart of scheduled and metered generation for each hour of ${longDate(sel)}. The table "Hour by hour" has the same numbers.`)}" class="schart" viewBox="0 0 ${W} ${H}">${s}</svg>
     <div class="legend"><span><i class="sq"></i>SWPA schedule</span><span><i class="sq ac"></i>Actual (Corps)</span><span><i class="sq na"></i>Missing</span></div>
     <div class="row"><b>Total</b><span></span><em>${missing ? 'at least ' : ''}${fmt(sum(m))} MWh scheduled${metered.length ? ` · ${fmt(sum(metered))} actual${unread.length ? ` (${unread.length} h missing)` : ''}` : ''}</em></div>
     ${missing ? `<p class="unk">${missing} hour${missing === 1 ? ' is' : 's are'} missing from this schedule. That does not mean the dam will be off.</p>` : ''}
@@ -133,8 +133,8 @@ function tablePanel(m, day, unitMw) {
   const act = day?.actual_mwh || [];
   const isToday = (day?.date || '') === todayStr();
   const nowH = central().hour;
-  const rows = m.map((v, h) => `<tr class="${isToday && h === nowH ? 'now' : ''}"><th>${hourLabel(h)}</th><td class="${v > 0 ? 'g' : ''}">${v ?? '–'}</td><td>${v == null || !unitMw ? '–' : (v / unitMw).toFixed(1)}</td><td class="${(act[h] ?? 0) >= 10 ? 'g' : 'm'}">${act[h] == null ? '·' : fmt(act[h])}</td></tr>`).join('');
-  return panel('Hour by hour', `<table class="hbh"><thead><tr><th>Time</th><th>Sched MW</th><th>Units</th><th>Actual</th></tr></thead><tbody>${rows}</tbody></table>`, '', 'list');
+  const rows = m.map((v, h) => `<tr class="${isToday && h === nowH ? 'now' : ''}"><th scope="row">${hourLabel(h)}</th><td class="${v > 0 ? 'g' : ''}">${v ?? '–'}</td><td>${v == null || !unitMw ? '–' : (v / unitMw).toFixed(1)}</td><td class="${(act[h] ?? 0) >= 10 ? 'g' : 'm'}">${act[h] == null ? '·' : fmt(act[h])}</td></tr>`).join('');
+  return panel('Hour by hour', `<table class="hbh"><thead><tr><th scope="col">Time</th><th scope="col">Sched MW</th><th scope="col">Units</th><th scope="col">Actual</th></tr></thead><tbody>${rows}</tbody></table>`, '', 'list');
 }
 
 function reliability(f) {
@@ -154,7 +154,7 @@ function share(f, sel, m) {
   m.forEach((v, h) => {
     const on = f.dam.unit_mw ? v >= f.dam.unit_mw / 2 : v > 0;
     if (on && s == null) s = h;
-    if ((!on || h === 23) && s != null) { const e = on ? 24 : h; runs.push(`${hourLabel(s)}–${hourLabel(e % 24)}${f.dam.unit_mw ? ` (${Math.max(1, Math.round(Math.max(...m.slice(s, e)) / f.dam.unit_mw))} units)` : ''}`); s = null; }
+    if ((!on || h === 23) && s != null) { const e = on ? 24 : h; runs.push(`${s === 0 && e === 24 ? 'all day' : `${hourLabel(s)}–${hourLabel(e % 24)}`}${f.dam.unit_mw ? ` (${Math.max(1, Math.round(Math.max(...m.slice(s, e)) / f.dam.unit_mw))} units)` : ''}`); s = null; }
   });
   const plan = `${runs.length ? 'generation ' + runs.join(', ') : known(m) < 24 ? 'schedule incomplete' : sum(m) > 0 ? 'low output only (under half a unit)' : 'no generation scheduled'}.${runs.length && known(m) < 24 ? ' Some hours are missing from this schedule.' : ''}`;
   const check = sel >= todayStr() ? scheduleCheck(f, sel) : null; // an unverified schedule says so before it says anything else
@@ -185,9 +185,9 @@ function dayCard(d, rain, f) {
   const full = known(lu) === 24;
   let bar;
   if (known(lu)) {
-    bar = `<div class="ubar">${lu.map((u, h) => { const fr = Math.min(1, (u || 0) / maxUnits); return `<i title="${esc(`${hourLabel(h)}: ${u ? `likely ${u} unit${u === 1 ? '' : 's'}` : u === 0 ? 'no run predicted' : 'no forecast'} · ${pct(d.hourly_p[h])}`)}">${u ? `<span>${u}</span>` : ''}<b class="${u ? 'u' : u === 0 ? '' : 'na'}" style="height:${u ? 8 + 22 * fr : u === 0 ? 4 : 30}px;${u ? `opacity:${0.45 + 0.55 * fr}` : ''}"></b></i>`; }).join('')}</div>`;
+    bar = `<div class="ubar" aria-hidden="true">${lu.map((u, h) => { const fr = Math.min(1, (u || 0) / maxUnits); return `<i title="${esc(`${hourLabel(h)}: ${u ? `likely ${u} unit${u === 1 ? '' : 's'}` : u === 0 ? 'no run predicted' : 'no forecast'} · ${pct(d.hourly_p[h])}`)}">${u ? `<span>${u}</span>` : ''}<b class="${u ? 'u' : u === 0 ? '' : 'na'}" style="height:${u ? 8 + 22 * fr : u === 0 ? 4 : 30}px;${u ? `opacity:${0.45 + 0.55 * fr}` : ''}"></b></i>`; }).join('')}</div>`;
   } else if (known(d.hourly_p)) {
-    bar = `<div class="pbar">${d.hourly_p.map((p, h) => `<i style="background:${risk(p)}" title="${esc(`${hourLabel(h)}: ${p == null ? 'no forecast' : pct(p)}`)}"></i>`).join('')}</div>`;
+    bar = `<div class="pbar" aria-hidden="true">${d.hourly_p.map((p, h) => `<i style="background:${risk(p)}" title="${esc(`${hourLabel(h)}: ${p == null ? 'no forecast' : pct(p)}`)}"></i>`).join('')}</div>`;
   } else bar = '<p class="unk">Hourly forecast unavailable.</p>';
   const c = calmHours(f, d.date);
   const calm = c ? `No generation scheduled ${hourLabel(c[0])}–${hourLabel(c[1] + 1)}` : '';
@@ -206,8 +206,15 @@ function dayCard(d, rain, f) {
   if (known(lu)) units += '<p class="note tiny">Based on the recent pattern. It is often off by a few unit-hours.</p>';
   else if (d.p_generate >= 0.3 && d.expected_mwh != null) units += note(`If they run: about ${fmt(d.expected_mwh)} MWh expected`);
   return `<section class="panel fday"><div class="fhead"><b>${esc(title)}</b><span><strong style="color:${risk(d.p_generate)}">${pct(d.p_generate)}</strong> <small>chance</small></span></div>
-    ${bar}<div class="hrs"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
-    <div class="fmeta"><span>${calm ? `${icon('calendar')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : ''}</span></div>${units}</section>`;
+    ${bar}<div class="hrs" aria-hidden="true"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
+    <div class="fmeta"><span>${calm ? `${icon('calendar')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : ''}</span></div>${units}${hourTable(d)}</section>`;
+}
+
+/** The hourly bars as numbers: for screen readers, and on a phone, where the bars' own labels can't be opened. */
+function hourTable(d) {
+  if (!known(d.likely_units) && !known(d.hourly_p)) return '';
+  const rows = flatHours(24).map((h) => `<tr><th scope="row">${hourLabel(h)}</th><td>${d.likely_units[h] ?? '–'}</td><td>${pct(d.hourly_p[h])}</td></tr>`).join('');
+  return `<details class="hours24"><summary>Every hour in numbers</summary><table class="hbh"><thead><tr><th scope="col">Time</th><th scope="col">Likely units</th><th scope="col">Chance</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
 
 function corpsCard(days) {

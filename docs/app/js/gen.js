@@ -100,6 +100,7 @@ export function oldScheduleNote(raw) {
 /** Clock hours as separate stretches: [6,7,16,17] is "6am–8am, 4pm–6pm". The gaps are never swallowed. */
 export function stretches(hrs) {
   const runs = [];
+  if (hrs.length === 24) return 'all day'; // "12am–12am" reads like no time at all
   for (const h of hrs) { const last = runs[runs.length - 1]; if (last && last[1] === h) last[1] = h + 1; else runs.push([h, h + 1]); }
   return runs.map(([a, b]) => `${hourLabel(a)}–${hourLabel(b)}`).join(', ');
 }
