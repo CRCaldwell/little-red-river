@@ -1,6 +1,8 @@
 package com.crcaldwell.tailwater
 
 import com.crcaldwell.tailwater.data.Clock
+import com.crcaldwell.tailwater.data.ForecastDay
+import com.crcaldwell.tailwater.data.forecastWords
 import com.crcaldwell.tailwater.data.gaugesSeen
 import com.crcaldwell.tailwater.data.hoursInWords
 import com.crcaldwell.tailwater.ui.tabs.Pt
@@ -32,6 +34,13 @@ class ReviewR2Test {
             hoursInWords(List(24) { if (it < 14) "nothing scheduled" else if (it < 16) "48 MW scheduled" else "schedule missing" }))
         assertEquals("schedule missing all day", hoursInWords(List(24) { "schedule missing" }))
         assertEquals("", hoursInWords(List(24) { "" }))
+    }
+
+    @Test fun everyForecastHourIsSaid() {
+        val p = List(24) { if (it < 20) 0.03 else if (it < 23) 0.62 else null }
+        assertEquals("Hourly forecast: 3% chance 12am–8pm; 62% chance 8pm–11pm; no forecast 11pm–12am.", forecastWords(ForecastDay(date = "2026-12-29", hourlyP = p)))
+        val both = ForecastDay(date = "2026-12-29", hourlyP = List(24) { 0.5 }, likelyUnits = List(24) { if (it == 0) 0.0 else if (it == 1) 1.0 else 2.0 })
+        assertEquals("Hourly forecast: no generation likely, 50% chance 12am–1am; 1 unit likely, 50% chance 1am–2am; 2 units likely, 50% chance 2am–12am.", forecastWords(both))
     }
 
     @Test fun lakeAndGenerationInWords() {

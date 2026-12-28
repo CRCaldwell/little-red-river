@@ -222,6 +222,13 @@ fun hoursInWords(hours: List<String>): String {
     return runs.filter { it.first.isNotEmpty() }.joinToString("; ") { (t, from, to) -> if (from == 0 && to == 24) "$t all day" else "$t ${hourLabel(from)}–${hourLabel(to)}" }
 }
 
+/** The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers". */
+fun forecastWords(d: ForecastDay): String = "Hourly forecast: " + hoursInWords(List(24) { h ->
+    val u = d.likelyUnits.getOrNull(h)?.roundToInt(); val p = d.hourlyP.getOrNull(h)
+    listOfNotNull(u?.let { if (it > 0) "$it unit${if (it == 1) "" else "s"} likely" else "no generation likely" }, p?.let { "${pct(it)} chance" })
+        .joinToString(", ").ifEmpty { "no forecast" }
+}) + "."
+
 /** The lake and tailwater level as far as they may be shown now. [lakeNote] says when a late lake level was measured, [lakeSeen] and
  *  [tailwaterSeen] when any level was. */
 data class Levels(val lake: Double?, val vsFull: Double?, val lakeNote: String, val tailwater: Double?, val lakeSeen: String = "", val tailwaterSeen: String = "")

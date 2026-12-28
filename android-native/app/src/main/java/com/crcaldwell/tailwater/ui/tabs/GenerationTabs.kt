@@ -80,7 +80,9 @@ import com.crcaldwell.tailwater.data.ago
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.hourLabel
+import com.crcaldwell.tailwater.data.forecastWords
 import com.crcaldwell.tailwater.data.hoursInWords
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.crcaldwell.tailwater.data.calmHours
@@ -377,7 +379,7 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
         val known = lu.count { it != null }
         val top = maxOf(1.0, f.dam.units ?: 0.0, lu.maxOfOrNull { it ?: 0 }?.toDouble() ?: 0.0)
         if (known > 0) {
-            Row(Modifier.fillMaxWidth().height(42.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().height(42.dp).clearAndSetSemantics { contentDescription = forecastWords(d) }, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
                 lu.forEach { u ->
                     val fr = minOf(1f, (u ?: 0) / top.toFloat())
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -388,7 +390,7 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
                 }
             }
         } else if (d.hourlyP.any { it != null }) {
-            Row(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth().height(22.dp).clearAndSetSemantics { contentDescription = forecastWords(d) }.clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 d.hourlyP.forEach { p -> Box(Modifier.weight(1f).height(22.dp).background(riskColor(p))) }
             }
         } else UnknownText("Hourly forecast unavailable.")
