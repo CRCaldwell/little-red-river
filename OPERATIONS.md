@@ -55,8 +55,9 @@ Each source has its own time limit (Corps 4 min, gauges and weather 2 min each, 
 
 - A Corps series that can't be read keeps the readings we published last, each with its own hour.
 - A gauge, weather or river file that can't be made goes out again as it was last published, unchanged, for up to a day.
-- There is no generation forecast when recent generation, the lake level or the inflow is not known. Recent basin rain may be missing,
-  which is common on holidays: the model is trained to do without it and never takes missing rain for a dry week.
+- There is no generation forecast when recent generation or the lake level is not known. Only the last four hours before midnight may be
+  missing, the Corps' normal delay. Recent basin rain and inflow may be missing, which is common on holidays: the model is trained to do
+  without them, and never takes missing rain for a dry week or an old inflow for a new one.
 - A day is left out of the rain outlook, and the apps say so, when the Weather Service has no figure for some of its hours.
 - An answer from the Corps that names another series, office or unit is refused.
 - If training fails or takes over 12 minutes, last week's model stays in use and the next run tries again.

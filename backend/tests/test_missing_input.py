@@ -62,11 +62,11 @@ def test_every_series_has_a_known_unit():
 
 
 # ---------- forecast ----------
-def frames(rain_until="2026-12-28T13:00Z", drop=(), inflow_until="2026-12-28T06:00Z"):
+def frames(rain_until="2026-12-28T13:00Z", drop=(), inflow_until="2026-12-28T06:00Z", lake_until="2026-12-28T12:00Z"):
     def hourly(v, end):
         return pd.Series(float(v), index=pd.date_range(end=end, periods=24 * 40, freq="h", tz="UTC"))
     gen = hourly(40, "2026-12-28T12:00Z")
-    return model.frames(gen.drop(pd.DatetimeIndex(drop)), hourly(455, "2026-12-28T12:00Z"), pd.Series(0.1, index=pd.date_range(end=rain_until, periods=38, freq="D", tz="UTC")),
+    return model.frames(gen.drop(pd.DatetimeIndex(drop)), hourly(455, lake_until), pd.Series(0.1, index=pd.date_range(end=rain_until, periods=38, freq="D", tz="UTC")),
                         pd.Series(500.0, index=pd.date_range(end=inflow_until, periods=38, freq="D", tz="UTC")), today=TODAY)
 
 
@@ -95,14 +95,14 @@ def test_missing_rain_is_never_no_rain():
     assert np.isnan(late.p3) and np.isnan(late.p14) and late.g7 == known.g7
 
 
-def test_the_model_learns_to_do_without_rain():
+def test_the_model_learns_to_do_without_rain_and_inflow():
     days = pd.date_range("2025-01-01", periods=400, freq="D", tz=model.TZ)
-    df = pd.DataFrame([{"target_day": d + pd.DateOffset(days=k - 1), "lead": k, "p3": 1.0, "p14": 2.0} for d in days for k in model.LEADS])
-    got = model.no_rain(df)
-    share = got.p3.isna().mean()
-    assert 0.15 < share < 0.35 and (got.p3.isna() == got.p14.isna()).all() and df.p3.notna().all()
+    df = pd.DataFrame([{"target_day": d + pd.DateOffset(days=k - 1), "lead": k, "p3": 1.0, "p14": 2.0, "inf3": 3.0} for d in days for k in model.LEADS])
+    got = model.late_inputs(df)
+    assert 0.15 < got.p3.isna().mean() < 0.35 and 0.15 < got.inf3.isna().mean() < 0.35
+    assert (got.p3.isna() == got.p14.isna()).all() and (got.p3.isna() & got.inf3.isna()).any() and df.notna().all(axis=None)
     made = got.target_day.dt.tz_localize(None) - pd.to_timedelta(got.lead - 1, unit="D")
-    assert got.p3.isna().groupby(made).nunique().max() == 1  # one forecast has rain for all of its days, or for none
+    assert got[["p3", "inf3"]].isna().groupby(made).nunique().max().max() == 1  # a forecast has them for all of its days, or for none
 
 
 def test_hours_not_posted_yet_are_not_idle_hours():
@@ -111,11 +111,27 @@ def test_hours_not_posted_yet_are_not_idle_hours():
     assert fr["D"].loc[TODAY - pd.DateOffset(days=1)] == 24 * 40
 
 
-def test_no_forecast_when_much_is_missing():
-    with pytest.raises(ValueError, match="generation is not known for 6 hours"):
-        frames(drop=pd.date_range("2026-12-26T12:00Z", periods=6, freq="h"))
-    with pytest.raises(ValueError, match="inflow"):
-        ask(frames(inflow_until="2026-12-20T06:00Z"))
+def ends(day, first, hours):
+    """The Corps' stamps (each hour's end) of some hours of a Central day."""
+    return pd.date_range(pd.Timestamp(day, tz=model.TZ) + pd.Timedelta(hours=first + 1), periods=hours, freq="h").tz_convert("UTC")
+
+
+@pytest.mark.parametrize("drop", [
+    [h for k in range(21, 28) for h in ends(f"2026-12-{k}", 8, 4)],  # four hours of each day: 28 in all
+    ends("2026-12-24", 20, 4),  # the end of an earlier day
+    ends("2026-12-22", 10, 1),
+    ends("2026-12-27", 19, 5),  # more than the normal delay
+])
+def test_no_forecast_with_a_gap_that_is_not_the_normal_delay(drop):
+    with pytest.raises(ValueError, match=f"generation is not known for {len(drop)} hours"):
+        frames(drop=drop)
+
+
+def test_an_earlier_inflow_or_lake_level_is_not_carried_forward():
+    assert ask(frames()).inf3 == 500
+    assert np.isnan(ask(frames(inflow_until="2026-12-26T06:00Z")).inf3)  # yesterday's is missing
+    with pytest.raises(ValueError, match="lake level"):
+        ask(frames(lake_until="2026-12-27T05:00Z"))  # nothing yesterday
 
 
 def test_the_night_the_clocks_change():

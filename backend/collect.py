@@ -527,8 +527,8 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict
     if mp.exists():
         try:
             m = pickle.loads(mp.read_bytes())
-            # The model can do without the rain (see model.no_rain), but not without one of these.
-            if gone := [k for k in ("gen", "elev", "inflow") if raw[k].empty]:
+            # The model can do without the rain and the inflow (see model.late_inputs), but not without one of these.
+            if gone := [k for k in ("gen", "elev") if raw[k].empty]:
                 raise ValueError(f"no {', '.join(gone)}")
             # Kept from an earlier run for a day: a forecast made from it now would look new.
             if raw["gen"].index.max() < now - pd.Timedelta(hours=24):
