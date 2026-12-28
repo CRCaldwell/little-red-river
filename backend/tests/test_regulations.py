@@ -87,7 +87,7 @@ def test_ouachita_has_minimum_lengths():
     ("greers_ferry", "JFK", "All hooking points must be barbless"),
     ("greers_ferry", "Mossy", "All hooking points must be barbless"),
     ("beaver", "Snagging", "34-inch (Eye to Fork Length) minimum"),
-    ("beaver", "Bass and crappie", "keep no more than 2 smallmouth, each 15 inches"),
+    ("beaver", "Our advice, not an AGFC rule: smallmouth", "keep no more than 2 smallmouth, each 15 inches"),
     ("ouachita", "Smallmouth bass below Blakely", "Lake Catherine – Smallmouth Bass must be immediately returned"),
     ("spring_river", "Bait and snagging", "tributaries are closed to crayfish fishing"),
     ("ouachita", "Eating your catch", "should not be eaten because of mercury"),
