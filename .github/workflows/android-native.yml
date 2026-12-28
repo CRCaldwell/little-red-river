@@ -58,6 +58,17 @@ jobs:
             android-native/app/build/outputs/roborazzi/*.png
           retention-days: 30
 
+      # When a test fails, keep its report: the log alone does not always say why.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: test-report-${{ github.run_number }}
+          path: |
+            android-native/app/build/reports/tests/testDebugUnitTest
+            android-native/app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Boots an Android emulator, installs the debug APK, opens the app and fails if it crashes.
   smoke:
     needs: build

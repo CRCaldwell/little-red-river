@@ -53,6 +53,12 @@ android {
                 // Optional mirror for Robolectric's runtime jars (pass -ProbolectricRepo=<url> where Maven Central is blocked).
                 (project.findProperty("robolectricRepo") as String?)?.let { t.systemProperty("robolectric.dependency.repo.url", it) }
                 (project.findProperty("radar") as String?)?.let { t.systemProperty("radar", it) }
+                // A failure on GitHub's machine that does not happen here can only be explained by its whole error.
+                t.testLogging {
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showStackTraces = true
+                    showCauses = true
+                }
             }
         }
     }
