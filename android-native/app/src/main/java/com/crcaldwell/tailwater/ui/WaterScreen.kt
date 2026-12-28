@@ -59,7 +59,7 @@ import com.crcaldwell.tailwater.data.FeedRepository
 import com.crcaldwell.tailwater.data.c2f
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
-import com.crcaldwell.tailwater.data.gaugeSeen
+import com.crcaldwell.tailwater.data.gaugesSeen
 import com.crcaldwell.tailwater.data.o
 import com.crcaldwell.tailwater.data.objs
 import com.crcaldwell.tailwater.data.s
@@ -89,7 +89,7 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
     fun latest(code: String) = gauges.firstNotNullOfOrNull { it?.latest(code) }
     val flow = latest("00060"); val temp = latest("00010")
     LocalTick.current // the reading keeps ageing while the screen is open
-    val seen = listOfNotNull(flow, temp).minOfOrNull { it.first }?.let(::gaugeSeen) // the older of the two
+    val seen = gaugesSeen(listOfNotNull(flow?.let { "Flow" to it.first }, temp?.let { "Water temp" to it.first }))
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 170.dp).homeCard(Tw.water.copy(alpha = 0.22f), Tw.water.copy(alpha = 0.3f)).clickable { onOpen(w.id) }) {
         // Outline art never shares space with text (web .card.small rule): its own box bottom-right, text held to 64% - 34dp.
         val textMax = maxWidth * 0.64f - 34.dp
@@ -105,7 +105,7 @@ fun TroutCard(w: TroutWater, m: RiverMap?, gauges: List<GaugeFile?>, onOpen: (St
                 if (temp != null) BigStat("Water", fmt(c2f(temp.second)), "°F")
                 if (flow == null && temp == null) Text("Live USGS gauge", fontSize = 16.sp, color = Tw.mut)
             }
-            if (seen != null) Text(seen.text, fontSize = 13.sp, color = if (seen.late) Tw.warnInk else Tw.mut, modifier = Modifier.widthIn(max = textMax))
+            seen.forEach { s -> Text(s.text, fontSize = 13.sp, color = if (s.late) Tw.warnInk else Tw.mut, modifier = Modifier.widthIn(max = textMax)) }
             SavedLine(saved && (flow != null || temp != null), Modifier.widthIn(max = textMax))
         }
     }

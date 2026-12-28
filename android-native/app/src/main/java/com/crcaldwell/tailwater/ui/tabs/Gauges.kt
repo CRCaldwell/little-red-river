@@ -32,6 +32,7 @@ import com.crcaldwell.tailwater.data.WaterTemp
 import com.crcaldwell.tailwater.data.c2f
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.gaugeSeen
+import com.crcaldwell.tailwater.data.gaugesSeen
 import com.crcaldwell.tailwater.data.s
 import com.crcaldwell.tailwater.ui.LocalRepo
 import com.crcaldwell.tailwater.ui.LocalTick
@@ -71,11 +72,10 @@ fun GaugesPanel(gauges: List<JsonObject>) {
                 }
             }
             if (vals.isNotEmpty()) SavedLine(files.getOrNull(i)?.offline)
-            val last = vals.minOfOrNull { it.second.first } // the oldest of the values shown
-            if (last != null) {
+            if (vals.isNotEmpty()) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 Text(buildAnnotatedString {
-                    gaugeSeen(last).let { withStyle(SpanStyle(color = if (it.late) Tw.warnInk else Tw.mut)) { append("${it.text} · ") } }
+                    gaugesSeen(vals.map { (k, v) -> PARAM.getValue(k).first to v.first }).forEach { withStyle(SpanStyle(color = if (it.late) Tw.warnInk else Tw.mut)) { append("${it.text} · ") } }
                     withStyle(SpanStyle(color = Tw.lakeEdge)) { append("USGS ${g.s("usgs")}") }
                 }, fontSize = 13.sp, color = Tw.mut, modifier = Modifier.padding(top = 8.dp).clickable {
                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://waterdata.usgs.gov/monitoring-location/USGS-${g.s("usgs")}/")))

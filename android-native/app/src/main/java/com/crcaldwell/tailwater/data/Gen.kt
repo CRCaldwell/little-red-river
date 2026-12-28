@@ -207,6 +207,21 @@ fun gaugeSeen(epochSeconds: Long): GaugeSeen {
     return FeedCheck.gaugeLate(t).let { GaugeSeen(it, "${if (it) "Data delayed · measured" else "Measured"} ${clock(t)}") }
 }
 
+/** For gauge values shown together, given as name to seconds: one line when all were measured at the same time, else one for each, so
+ *  that a fresh value never hides that another is old, nor the other way round (web: gaugesSeen). */
+fun gaugesSeen(values: List<Pair<String, Long>>): List<GaugeSeen> {
+    val all = values.map { it.first to gaugeSeen(it.second) }
+    if (all.distinctBy { it.second.text }.size < 2) return all.take(1).map { it.second }
+    return all.map { (name, s) -> s.copy(text = "$name: ${s.text.replaceFirstChar(Char::lowercase)}") }
+}
+
+/** A chart of a day in words: what each hour says, once for every run of hours that say the same. */
+fun hoursInWords(hours: List<String>): String {
+    val runs = mutableListOf<Triple<String, Int, Int>>()
+    hours.forEachIndexed { h, t -> val l = runs.lastOrNull(); if (l?.first == t) runs[runs.size - 1] = Triple(t, l.second, h + 1) else runs += Triple(t, h, h + 1) }
+    return runs.filter { it.first.isNotEmpty() }.joinToString("; ") { (t, from, to) -> if (from == 0 && to == 24) "$t all day" else "$t ${hourLabel(from)}–${hourLabel(to)}" }
+}
+
 /** The lake and tailwater level as far as they may be shown now. [lakeNote] says when a late lake level was measured, [lakeSeen] and
  *  [tailwaterSeen] when any level was. */
 data class Levels(val lake: Double?, val vsFull: Double?, val lakeNote: String, val tailwater: Double?, val lakeSeen: String = "", val tailwaterSeen: String = "")

@@ -80,6 +80,9 @@ import com.crcaldwell.tailwater.data.ago
 import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.hourLabel
+import com.crcaldwell.tailwater.data.hoursInWords
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.crcaldwell.tailwater.data.calmHours
 import com.crcaldwell.tailwater.data.dayGap
 import com.crcaldwell.tailwater.data.dayHours
@@ -252,7 +255,10 @@ internal fun DayChart(f: DamFeed, sel: LocalDate, m: List<Double?>, act: List<Do
     // Only an hour that has ended can lack a metered reading.
     val unread = (0 until if (isToday) Clock.hour() else if (sel < Clock.today()) 24 else 0).filter { acts.getOrNull(it) == null }
     SectionCard(longDate(sel), if (sel > Clock.today()) "SWPA schedule, MW per hour" else "Scheduled vs. metered, MW per hour", icon = Icons.Outlined.CalendarMonth) {
-        Canvas(Modifier.fillMaxWidth().height(220.dp)) {
+        val plan = hoursInWords(List(24) { h -> m.getOrNull(h).let { if (it == null) "schedule missing" else if (it > 0) "${fmt(it)} MW scheduled" else "nothing scheduled" } })
+        val read = hoursInWords(List(24) { h -> acts.getOrNull(h)?.let { "${fmt(it)} MWh metered" } ?: if (h in unread) "no metered reading" else "" })
+        val words = "Bar chart. $plan.${if (read.isEmpty()) "" else " $read."} The list Hour by hour has the same numbers."
+        Canvas(Modifier.fillMaxWidth().height(220.dp).semantics { contentDescription = words }) {
             val L = 30.dp.toPx(); val B = 20.dp.toPx(); val cw = (size.width - L) / 24
             fun y(v: Double) = ((size.height - B) - (v / nice) * (size.height - B - 8.dp.toPx())).toFloat()
             for (g in 0..4) { val v = nice / 4 * g; drawLine(Color.White.copy(alpha = 0.08f), Offset(L, y(v)), Offset(size.width, y(v)), 1f); label(tm, fmt(v), L - 4.dp.toPx(), y(v), TextAlign.End) }
@@ -346,7 +352,7 @@ fun GenerationTab(f: DamFeed) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column {
             Text("Generation outlook · next 7 days", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            NoteText("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
+            NoteText("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
         }
         ForecastNote(f.generatedAt)
         val days = f.outlookDays()
@@ -390,7 +396,9 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
         Row(Modifier.fillMaxWidth()) {
             f.calmHours(date)?.let { "No generation scheduled ${hourLabel(it.first)}–${hourLabel(it.second + 1)}" }?.let { Icon(Icons.Outlined.CalendarMonth, null, tint = Tw.mut, modifier = Modifier.size(13.dp)); Text(" $it", fontSize = 12.sp, color = Tw.mut) }
             Spacer(Modifier.weight(1f))
-            rain?.let { r -> Icon(Icons.Outlined.Cloud, null, tint = Tw.mut, modifier = Modifier.size(13.dp)); Text(" ${String.format(Locale.US, "%.2f", r.rainIn ?: 0.0)} in (${r.pop ?: 0}%)", fontSize = 12.sp, color = Tw.mut) }
+            val inches = rain?.rainIn; val chance = rain?.pop
+            if (inches == null || chance == null) Text("Rain forecast unavailable", fontSize = 12.sp, color = Tw.mut)
+            else { Icon(Icons.Outlined.Cloud, null, tint = Tw.mut, modifier = Modifier.size(13.dp)); Text(" ${String.format(Locale.US, "%.2f", inches)} in ($chance%)", fontSize = 12.sp, color = Tw.mut) }
         }
         // Worked out from the hourly forecast itself, so a missing summary field can't turn it into "no generation".
         val on = lu.indices.filter { (lu[it] ?: 0) > 0 }
@@ -511,6 +519,24 @@ fun LakeTab(f: DamFeed) {
     }
 }
 
+/** The lake chart in words, for a screen reader (web: lineChart). */
+internal fun lakeWords(pts: List<Pt>, top: Double?): String {
+    val read = pts.filter { it.lake != null }
+    if (read.isEmpty()) return "No lake readings."
+    fun day(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(com.crcaldwell.tailwater.data.CENTRAL).format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US))
+    fun feet(p: Pt) = "${fmt(p.lake, 2)} ft on ${day(p.t)}"
+    return "Line chart of the lake level from ${day(read.first().t)} to ${day(read.last().t)}. Latest ${feet(read.last())}. Lowest ${feet(read.minBy { it.lake!! })}, highest ${feet(read.maxBy { it.lake!! })}." +
+        (top?.let { " Full pool is ${fmt(it, 2)} ft." } ?: "")
+}
+
+/** The generation chart in words (web: barChart). */
+internal fun genWords(pts: List<Pt>, hourly: Boolean): String {
+    val read = pts.mapNotNull { it.gen }; val ran = read.filter { it > 0 }
+    if (read.isEmpty()) return "No generation readings."
+    return "Bar chart of generation: ${fmt(ran.sum())} MWh in all, in ${fmt(ran.size.toDouble())} of the ${fmt(read.size.toDouble())} ${if (hourly) "hours" else "days"} with a reading" +
+        (if (ran.isEmpty()) "." else ", at most ${fmt(ran.max())} MWh in one ${if (hourly) "hour" else "day"}.") + if (hourly) " The Data tab lists every hour." else ""
+}
+
 private fun xTickLabel(t: Long, span: Long): String {
     val d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneOffset.UTC)
     return when { span > 400 * 86_400_000L -> "${d.year}"; span > 40 * 86_400_000L -> d.format(DateTimeFormatter.ofPattern("MMM ''yy", Locale.US)); else -> d.format(DateTimeFormatter.ofPattern("MMM d", Locale.US)) }
@@ -520,7 +546,8 @@ private fun xTickLabel(t: Long, span: Long): String {
 private fun LakeLine(pts: List<Pt>, top: Double?) {
     if (pts.size < 2) { Text("No lake readings.", color = Tw.mut); return }
     val tm = rememberTextMeasurer()
-    Canvas(Modifier.fillMaxWidth().height(220.dp)) {
+    val words = remember(pts, top) { lakeWords(pts, top) }
+    Canvas(Modifier.fillMaxWidth().height(220.dp).semantics { contentDescription = words }) {
         val L = 40.dp.toPx(); val B = 18.dp.toPx(); val cw = size.width - L
         var lo = pts.minOf { it.lake!! }; var hi = pts.maxOf { it.lake!! }
         if (top != null) { lo = minOf(lo, top); hi = maxOf(hi, top) }
@@ -547,7 +574,8 @@ internal fun GenBars(pts: List<Pt>, hourly: Boolean) {
     if (pts.isEmpty()) return
     val tm = rememberTextMeasurer()
     val gaps = remember(pts, hourly) { genGaps(pts.map { it.t to it.gen }, hourly) }
-    Canvas(Modifier.fillMaxWidth().height(160.dp)) {
+    val words = remember(pts, hourly) { genWords(pts, hourly) }
+    Canvas(Modifier.fillMaxWidth().height(160.dp).semantics { contentDescription = words }) {
         val L = 40.dp.toPx(); val B = 18.dp.toPx(); val cw = size.width - L
         val max = maxOf(1.0, pts.maxOf { it.gen ?: 0.0 })
         val t0 = pts.first().t; val t1 = pts.last().t
