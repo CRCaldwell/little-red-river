@@ -109,6 +109,21 @@ struct NextGen: Equatable {
     }
 }
 
+extension ForecastDay {
+    /// The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers".
+    var inWords: String {
+        func hour(_ h: Int) -> String {
+            var says: [String] = []
+            if h < likelyUnits.count, let u = likelyUnits[h].map({ Int($0.rounded()) }) { says.append(u > 0 ? "\(NextGen.units(u)) likely" : "no generation likely") }
+            if h < hourlyP.count, let p = hourlyP[h] { says.append("\(Dates.percent(p)) chance") }
+            return says.isEmpty ? "no forecast" : says.joined(separator: ", ")
+        }
+        var runs: [(says: String, hours: [Int])] = []
+        for h in 0..<24 { if runs.last?.says == hour(h) { runs[runs.count - 1].hours.append(h) } else { runs.append((hour(h), [h])) } }
+        return "Hourly forecast: " + runs.map { "\($0.says) \(NextGen.stretches($0.hours))" }.joined(separator: "; ") + "."
+    }
+}
+
 /// Total release in words. The total is never guessed from the turbines alone.
 struct ReleaseInfo { let cfs: Double?, sub: String, parts: String, anyKnown: Bool }
 

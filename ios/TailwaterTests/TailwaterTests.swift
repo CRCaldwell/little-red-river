@@ -353,9 +353,26 @@ final class TailwaterTests: XCTestCase {
         XCTAssertTrue(CorpsLive.needed(held(lake: 1, tail: 3)))
         XCTAssertTrue(CorpsLive.helps(bare, held(lake: 3, tail: 1)))
         XCTAssertFalse(CorpsLive.helps(bare, held(lake: 1, tail: 3)))
+        // The tailwater alone is an answer too, when generation and lake could not be read.
+        let tailOnly = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:], elev: [:], tail: [noon: 451.5]))
+        XCTAssertTrue(CorpsLive.helps(tailOnly, held(lake: 1, tail: 3)))
+        let tail = CorpsLive.merged(held(lake: 1, tail: 3), live: tailOnly).current
+        XCTAssertEqual([tail.genMwh, tail.lastLake, tail.lastTailwater], [8.5, 650, 451.5])
+        XCTAssertEqual(tail.levelsFromCorps, true)
+        XCTAssertNil(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:], elev: [:], tail: [:]))
         // The new level goes beside the generation that is there.
         let beside = CorpsLive.merged(held(lake: 3, tail: 1), live: bare).current
         XCTAssertEqual([beside.genMwh, beside.lastLake, beside.lastTailwater], [8.5, 651.37, 450.78])
+    }
+
+    /// The forecast bars for VoiceOver.
+    func testEveryForecastHourIsSaid() {
+        func words(_ p: [Double?], _ units: [Double?] = []) -> String {
+            ForecastDay(date: "2026-12-29", pGenerate: 0.5, expectedMwh: nil, hourlyP: p, likelyUnits: units).inWords
+        }
+        XCTAssertEqual(words((0..<24).map { $0 < 20 ? 0.03 : $0 < 23 ? 0.62 : nil }), "Hourly forecast: 3% chance 12am–8pm; 62% chance 8pm–11pm; no forecast 11pm–12am.")
+        XCTAssertEqual(words(Array(repeating: 0.5, count: 24), (0..<24).map { $0 == 0 ? 0 : $0 == 1 ? 1 : 2 }),
+                       "Hourly forecast: no generation likely, 50% chance 12am–1am; 1 unit likely, 50% chance 1am–2am; 2 units likely, 50% chance 2am–12am.")
     }
 
     /// USGS readings: damage is left out, and an answer with nothing newer than what is held is no answer.

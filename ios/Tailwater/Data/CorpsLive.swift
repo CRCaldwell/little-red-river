@@ -105,7 +105,8 @@ enum CorpsLive {
         // Hourly generation and flows are stamped at the END of the hour; the feed labels the hour by its start.
         let gEnd = g.keys.max()
         let lakeAt = e.keys.max()
-        guard gEnd != nil || lakeAt != nil else { return nil }
+        let tailwaterAt = t.keys.max()
+        guard gEnd != nil || lakeAt != nil || tailwaterAt != nil else { return nil }
         // Generation often posts before the release (Res Out) for the same hour: fall back to plant + spill, but only
         // when both are posted. A missing spillway figure is not zero.
         let turbine = gEnd.flatMap { pl[$0] }, spill = gEnd.flatMap { sp[$0] }
@@ -113,7 +114,6 @@ enum CorpsLive {
         let genMwh = gEnd.flatMap { g[$0] }
         let lake = lakeAt.flatMap { e[$0] }
         // Each level keeps the time it was measured, and DamFeed.levels() judges its age.
-        let tailwaterAt = t.keys.max()
         return Current(
             hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600)) },
             genMwh: genMwh,

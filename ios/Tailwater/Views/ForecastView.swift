@@ -54,7 +54,7 @@ struct ForecastDayCard: View {
                 Text("chance").font(.caption).foregroundStyle(Theme.muted)
             }
             if known > 0 {
-                UnitBar(units: units, maxUnits: feed.dam.units ?? 2)
+                UnitBar(units: units, maxUnits: feed.dam.units ?? 2, words: day.inWords)
             } else if day.hourlyP.contains(where: { $0 != nil }) {
                 HStack(spacing: 2) {
                     ForEach(0..<24, id: \.self) { h in
@@ -62,6 +62,8 @@ struct ForecastDayCard: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(day.inWords)
             } else {
                 WarnText("Hourly forecast unavailable.")
             }
@@ -115,6 +117,7 @@ struct ForecastDayCard: View {
 struct UnitBar: View {
     let units: [Int?]
     let maxUnits: Double
+    let words: String
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
@@ -133,7 +136,8 @@ struct UnitBar: View {
             }
         }
         .frame(height: 42)
-        .accessibilityLabel("Likely units by hour")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
     }
 }
 
