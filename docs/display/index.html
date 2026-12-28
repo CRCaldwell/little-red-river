@@ -217,13 +217,13 @@ function render(f){
   }).join('');
 
   const date = addDay(now.date,1), tmr = dayHours(f, date), fc = window.feedCheck.outlook(f, Date.now()).find(x=>x.date===date);
-  const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.mw>0?h:-1).filter(h=>h>=0);
+  const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.sched&&x.on?h:-1).filter(h=>h>=0); // under half a unit (Bull Shoals' minimum flow) is not a run
   // The day's own figure and the highest hour are different things, so the hourly one is always named (see gen.js).
   const ps = fc ? fc.hourly_p.filter(p=>p!=null) : [], pr = fc ? fc.p_generate : null, top = ps.length ? Math.max(...ps) : null, pc = p => p>0 && p<.005 ? 'under 1%' : `${Math.round(p*100)}%`;
   const odds = (pr != null ? `forecast generation probability ${pc(pr)}` + (top!=null && Math.round(top*100) > Math.round(pr*100) ? ` (highest hour ${pc(top)})` : '')
     : top != null ? `highest hourly forecast probability ${pc(top)}` : 'forecast unavailable') + (fc ? from : '');
   $('tomorrow').textContent = runs.length ? `Scheduled: ${runs.map(h=>hl(h)).join(', ')}${got<24?' (some hours missing)':''}`
-    : got === 24 && !old(date) ? 'No generation scheduled'
+    : got === 24 && !old(date) ? (tmr.some(x=>x.low) ? 'Low output scheduled' : 'No generation scheduled')
     : got === 24 ? `Schedule not verified; ${odds}`
     : got ? `Schedule incomplete; ${odds}`
     : pr != null || top != null ? `Schedule unavailable; ${odds}` : 'Schedule and forecast unavailable';

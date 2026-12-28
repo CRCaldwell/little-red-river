@@ -65,11 +65,16 @@ function dayStrip(f, day, { labels = true, nowHour = null } = {}) {
   return `<div class="strip">${cells}</div>${lab}`;
 }
 
-/** The newest n clock hours in the feed. Hours the feed doesn't have are kept as gaps, so 40 readings are never "the last 48 hours". */
+/** The last n clock hours. Hours the feed doesn't have are kept as gaps, so 40 readings are never "the last 48 hours". The Corps posts
+ *  an hour or two late, so they end at the newest reading, until that is late itself: then they end at the last full hour, and the hours
+ *  since that reading are gaps too. Same rule as `last48` in the Apple and Android apps. */
 function lastHours(f, n) {
-  const rows = hours(f).slice(-n);
-  while (rows.length && rows.length < n) rows.unshift({ start: new Date(Date.parse(rows[0].start) - 3600e3).toISOString(), gen: null });
-  return rows;
+  const HOUR = 3600e3, got = hours(f).slice(-n);
+  if (!got.length) return [];
+  let end = Date.parse(got[got.length - 1].start);
+  if (globalThis.feedCheck.gaugeLate(end + HOUR, Date.now())) end = Math.max(end, (Math.floor(Date.now() / HOUR) - 1) * HOUR);
+  const byHour = new Map(got.map((r) => [Date.parse(r.start), r]));
+  return Array.from({ length: n }, (_, i) => { const t = end - (n - 1 - i) * HOUR; return byHour.get(t) || { start: new Date(t).toISOString(), gen: null }; });
 }
 
 function genChart(rows, f) {
