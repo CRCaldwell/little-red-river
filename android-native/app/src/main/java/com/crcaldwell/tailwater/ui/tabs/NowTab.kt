@@ -50,7 +50,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.crcaldwell.tailwater.data.DamFeed
-import com.crcaldwell.tailwater.data.HourRow
 import com.crcaldwell.tailwater.data.lowWater
 import com.crcaldwell.tailwater.ui.CautionBanner
 import com.crcaldwell.tailwater.ui.LocalTick
@@ -58,7 +57,7 @@ import com.crcaldwell.tailwater.ui.liveStatus
 import com.crcaldwell.tailwater.ui.components.StripNotes
 import com.crcaldwell.tailwater.data.dayLabel
 import com.crcaldwell.tailwater.data.fmt
-import com.crcaldwell.tailwater.data.hours
+import com.crcaldwell.tailwater.data.last48
 import com.crcaldwell.tailwater.data.localDate
 import com.crcaldwell.tailwater.data.outlookDays
 import com.crcaldwell.tailwater.data.outlookLine
@@ -110,9 +109,7 @@ fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
 
 @Composable
 private fun Last48(f: DamFeed) {
-    // Hours the feed doesn't have are kept as gaps, so 40 readings are never "the last 48 hours".
-    val got = f.hours().takeLast(48)
-    val rows = if (got.isEmpty()) got else List(48 - got.size) { i -> HourRow(got[0].start.minusHours((48 - got.size - i).toLong()), null, null, null, null, null, null) } + got
+    val rows = f.last48()
     val missing = rows.count { it.gen == null }
     if (missing == rows.size) { Text("No generation readings available. This does not mean the dam was off.", color = Tw.mut, fontSize = 16.sp); return }
     if (missing == 0 && rows.none { it.gen!! > 0 }) { Text("No generation in the last 48 hours.", color = Tw.mut, fontSize = 16.sp); return }
