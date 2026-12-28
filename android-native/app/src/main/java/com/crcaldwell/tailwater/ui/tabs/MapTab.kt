@@ -150,7 +150,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -248,7 +247,7 @@ fun MapTab(id: String, regs: JsonObject? = null, feed: DamFeed? = null) {
         // The setting around the river (true width, creeks, roads, towns) ships with the app, so it works offline.
         val ctx = LocalContext.current
         val scene by produceState<RiverChart.Scene?>(null, map) {
-            value = withContext(Dispatchers.Default) {
+            value = withContext(com.crcaldwell.tailwater.data.Background.maps) {
                 val g = runCatching { com.crcaldwell.tailwater.data.FeedRepository.json.parseToJsonElement(ctx.assets.open("rivers/$id.json").use { it.readBytes().decodeToString() }) as JsonObject }.getOrNull()
                 runCatching { RiverChart.scene(map, g?.takeIf { it.s("id") == id }) }.getOrNull()
             }

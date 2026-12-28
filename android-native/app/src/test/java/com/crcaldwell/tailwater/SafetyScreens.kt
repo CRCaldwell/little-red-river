@@ -76,7 +76,8 @@ import java.time.Instant
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h2400dp-night-xxhdpi")
 class SafetyScreens {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val inPlace = InPlace()
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val cases = Json.parseToJsonElement(resource("parity/cases.json")!!).jsonObject["cases"]!!.jsonArray
         .associate { c -> c.jsonObject.let { it["name"]!!.jsonPrimitive.content to it["feed"]!!.jsonPrimitive.content } }
@@ -120,7 +121,13 @@ class SafetyScreens {
         }
     }
 
-    private fun sees(text: String, ms: Long = 15_000) = compose.waitUntil("\"$text\" on screen", ms) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    private fun sees(text: String, ms: Long = 15_000) = try {
+        compose.waitUntil("\"$text\" on screen", ms) { compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        val there = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)).fetchSemanticsNodes()
+            .flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }.joinToString(" | ") { it.text }
+        throw AssertionError("\"$text\" is not on the screen, which says: $there", e)
+    }
     private fun never(vararg text: String) = text.forEach { compose.onAllNodes(hasText(it, substring = true)).assertCountEquals(0) }
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/safety_$name.png")
     private fun openRiver() { sees("Little Red River"); compose.onAllNodesWithText("Little Red River").onFirst().performClick(); sees("Today and tomorrow") }
@@ -735,6 +742,7 @@ class SafetyScreens {
 
     /** Two loads overlap (the timer and the refresh button): the one that started first and ends last does not change the screen. */
     @Test fun anOverlappingOlderLoadDoesNotReachTheScreen() {
+        inPlace.background()
         served["greers_ferry.json"] = good670
         val slow = java.util.concurrent.CompletableFuture<Unit>()
         var maps = 0

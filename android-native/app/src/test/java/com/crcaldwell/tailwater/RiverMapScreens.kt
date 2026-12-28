@@ -41,7 +41,8 @@ import java.time.Instant
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-notnight-xhdpi")
 class RiverMapScreens {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val inPlace = InPlace()
+    @get:Rule(order = 1) val compose = createComposeRule()
     private var change: (String, String) -> String = { _, t -> t }
     private val repo = FeedRepository(Files.createTempDirectory("feed").toFile(), { url -> change(url, load(url)) }, { "{\"features\":[]}" })
     private fun load(url: String) = javaClass.classLoader!!.getResource("feed/${url.removePrefix(FeedRepository.BASE)}")?.readText() ?: error("no fixture")
