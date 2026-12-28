@@ -8,7 +8,7 @@ struct ForecastView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Generation outlook · next 7 days").font(.system(.title2, design: .serif).weight(.bold))
-            Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
+            Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             ForecastNote(made: feed.generatedAt.flatMap(Dates.time), now: store.now)
             if feed.outlookDays(now: store.now).isEmpty {
@@ -74,6 +74,8 @@ struct ForecastDayCard: View {
                 Spacer()
                 if let rain {
                     Label(String(format: "%.2f in (%d%%)", rain.rainIn, rain.pop), systemImage: "cloud.rain")
+                } else {
+                    Text("Rain forecast unavailable")
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)

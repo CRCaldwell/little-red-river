@@ -23,7 +23,16 @@ struct NWSStations: Decodable {
     let features: [Feature]
 }
 
-struct NWSValue: Decodable { let value: Double? }
+struct NWSValue: Decodable, Equatable {
+    let value: Double?
+
+    private enum CodingKeys: CodingKey { case value }
+
+    /// A number that no weather can have is damage, and would stop the app when it rounds it.
+    init(from d: Decoder) throws {
+        value = try d.container(keyedBy: CodingKeys.self).decodeIfPresent(Double.self, forKey: .value).flatMap { abs($0) < 1_000_000 ? $0 : nil }
+    }
+}
 
 struct NWSObservation: Decodable {
     struct Props: Decodable {
@@ -40,7 +49,7 @@ struct NWSObservation: Decodable {
     let properties: Props
 }
 
-struct NWSPeriod: Decodable, Identifiable {
+struct NWSPeriod: Decodable, Identifiable, Equatable {
     var id: Int { number }
     let number: Int
     let name: String
@@ -202,8 +211,17 @@ enum WeatherClient {
             daily: Array(d.properties.periods.prefix(14)),
             radarStation: point.properties.radarStation ?? "KLZK",
             made: asked)
+        let held = reports.recent(key, .infinity)
         // No station answered: the last observation stays, with its own time.
-        return reports.join(key, w, made: asked) { held, new in new.observedAt == nil && held?.observedAt != nil ? new.with(observationOf: held!) : new } ?? w
+        let all = reports.join(key, w, made: asked) { held, new in new.observedAt == nil && held?.observedAt != nil ? new.with(observationOf: held!) : new } ?? w
+        return isNews(all, after: held) ? all : nil
+    }
+
+    /// Whether a report says anything that the one held here didn't. One that doesn't is no answer, so that the wait before the next
+    /// question grows.
+    static func isNews(_ new: DamWeather, after held: DamWeather?) -> Bool {
+        guard let held else { return true }
+        return new.observedAt != held.observedAt || new.hourly != held.hourly || new.daily != held.daily
     }
 
     /// weather/<id>.json from our feed (backend/weather.py): the same NWS pieces, already chosen and trimmed.

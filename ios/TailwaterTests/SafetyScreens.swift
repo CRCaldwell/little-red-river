@@ -585,20 +585,25 @@ final class SafetyScreens: XCTestCase {
         XCTAssertEqual(seen(181).text, "Data delayed · measured 1:59 PM")
         XCTAssertEqual(seen(26 * 60).text, "Data delayed · measured Dec 21, 3:00 PM")
         XCTAssertTrue(seen(-30).late)
-        XCTAssertEqual(GaugeSeen([now, nil, now.addingTimeInterval(-26 * 3600)], now: now)?.late, true)
-        XCTAssertNil(GaugeSeen([nil], now: now))
+        // Values measured at the same time share a line; else each has its own, so that none passes for newer or older than it is.
+        let old = now.addingTimeInterval(-26 * 3600)
+        XCTAssertEqual(GaugeSeen.each([("Flow", now), ("Stage", nil), ("Water temp", now)], now: now).map(\.text), ["Measured 5:00 PM"])
+        let mixed = GaugeSeen.each([("Flow", now), ("Stage", nil), ("Water temp", old)], now: now)
+        XCTAssertEqual(mixed.map(\.text), ["Flow: measured 5:00 PM", "Water temp: data delayed · measured Dec 21, 3:00 PM"])
+        XCTAssertEqual(mixed.map(\.late), [false, true])
+        XCTAssertTrue(GaugeSeen.each([("Flow", nil)], now: now).isEmpty)
     }
 
     /// The home card of a river without a schedule: its values carry their time, and old ones are marked.
     func testGaugeCardShowsItsAge() throws {
         let (s, _) = try store("fresh zero")
-        func card(minutes: Double) throws -> String {
-            let at = s.now.addingTimeInterval(-minutes * 60)
-            let gauges = [("00060", 815.0), ("00010", 9.5)].map { GaugeSeries(site: "07359002", siteName: "Remmel Dam", param: $0.0, points: [(at, $0.1)]) }
+        func card(minutes: Double, water: Double? = nil) throws -> String {
+            let gauges = [("00060", 815.0, minutes), ("00010", 9.5, water ?? minutes)].map { GaugeSeries(site: "07359002", siteName: "Remmel Dam", param: $0.0, points: [(s.now.addingTimeInterval(-$0.2 * 60), $0.1)]) }
             return try words(TroutWaterCard(id: "ouachita", gauges: gauges).frame(minHeight: 170), s, "gauge card, \(Int(minutes)) min")
         }
         expect(try card(minutes: 45), has: ["815", "Measured 4:15 PM"], never: ["Data delayed"])
         expect(try card(minutes: 26 * 60), has: ["815", "Data delayed", "Dec 21, 3:00 PM"])
+        expect(try card(minutes: 45, water: 26 * 60), has: ["Flow: measured 4:15 PM", "Water temp", "Dec 21, 3:00 PM"])
     }
 
     /// The gauge and lake cards stay within a phone's width: 402 points on an iPhone 16 Pro, less the screen's 16 on each side.

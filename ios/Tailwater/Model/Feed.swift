@@ -76,9 +76,11 @@ struct Current: Codable {
     var lastLakeVsFull: Double?
     /// true when these readings came straight from the Corps because our feed was behind (never in the feed).
     var liveFromCorps: Bool? = nil
+    /// true when a lake or tailwater level came straight from the Corps, whether or not the generation did (never in the feed).
+    var levelsFromCorps: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
-        case hourStart, genMwh, unitsEquiv, turbineCfs, spillCfs, releaseCfs, releaseSource, lakeAt, tailwaterAt, liveFromCorps
+        case hourStart, genMwh, unitsEquiv, turbineCfs, spillCfs, releaseCfs, releaseSource, lakeAt, tailwaterAt, liveFromCorps, levelsFromCorps
         case lastLake = "lakeFt", lastTailwater = "tailwaterFt", lastLakeVsFull = "lakeVsTopConservationFt"
     }
 }

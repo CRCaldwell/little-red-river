@@ -158,7 +158,8 @@ final class FeedStore {
     private func show(_ f: DamFeed, _ id: String) {
         let old = feeds[id]
         if let old, !FeedWhole.notOlder(f.generatedAt.flatMap(Dates.time), old.generatedAt.flatMap(Dates.time)) { return }
-        feeds[id] = withPages(old?.current.liveFromCorps == true ? CorpsLive.merged(f, live: old!.current) : f)
+        let held = old?.current, live = held?.liveFromCorps == true || held?.levelsFromCorps == true
+        feeds[id] = withPages(live ? CorpsLive.merged(f, live: held!) : f)
     }
 
     /// The feed with the newest SWPA pages in its schedule, so every screen and every rule reads the same one.
@@ -185,7 +186,15 @@ final class FeedStore {
         let which = SWPAClient.days
         #endif
         livePagesAt = Date()
-        guard let pages = await asks.ask("swpa", { try await SWPAClient.allPages(which) }) else { return }
+        // Pages that say what we already have only confirm it: they are kept, with the time of this read, but the wait grows.
+        let held = livePages
+        var pages: [String: [String: [Int?]]]?
+        _ = await asks.ask("swpa") { () async throws -> Bool? in
+            let read = try await SWPAClient.allPages(which)
+            pages = read
+            return read.contains { held[$0.key] != $0.value } ? true : nil
+        }
+        guard let pages else { return }
         let read = Dates.now()
         addPages(pages, checked: pages.mapValues { _ in read })
     }

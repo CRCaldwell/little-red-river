@@ -322,15 +322,57 @@ final class TailwaterTests: XCTestCase {
         newer.current.lastTailwater = 260; newer.current.tailwaterAt = Dates.iso.string(from: eleven)
         let mixed = CorpsLive.merged(newer, live: c).current
         XCTAssertEqual([mixed.genMwh, mixed.lastLake, mixed.lastTailwater], [8.5, 470, 450.78])
-        // A lake level alone says nothing about generation, so the feed's block is kept.
+        // A lake level alone says nothing about generation, so the feed's generation is kept and only the level is taken.
         let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:],
                                                 elev: [noon: 651.37], tail: [:]))
-        XCTAssertNil(CorpsLive.merged(feed, live: bare).current.liveFromCorps)
+        let level = CorpsLive.merged(feed, live: bare).current
+        XCTAssertNil(level.liveFromCorps)
+        XCTAssertEqual(level.levelsFromCorps, true)
+        XCTAssertEqual([level.genMwh, level.lastLake, level.lastTailwater], [feed.current.genMwh, 651.37, feed.current.lastTailwater])
+        XCTAssertEqual(level.hourStart, feed.current.hourStart)
         // Newer: swapped in.
         XCTAssertEqual(CorpsLive.merged(feed, live: c).current.liveFromCorps, true)
         // Not newer than the feed's hour: kept.
         let old = Current(hourStart: "2000-01-01T00:00:00Z", genMwh: 1, unitsEquiv: 0.1, turbineCfs: 1, spillCfs: 0, releaseCfs: 1,
                       lastLake: nil, lakeAt: nil, lastTailwater: nil, tailwaterAt: nil, lastLakeVsFull: nil, liveFromCorps: true)
         XCTAssertNil(CorpsLive.merged(feed, live: old).current.liveFromCorps)
+        // Fresh generation doesn't keep an old lake or tailwater from being asked for, and only news about what is old counts.
+        let before = Dates.now
+        defer { Dates.now = before }
+        Dates.now = { noon.addingTimeInterval(3600) }
+        func held(lake: Double, tail: Double) -> DamFeed {
+            var f = feed
+            f.current = c
+            f.current.lastLake = 650
+            f.current.lakeAt = Dates.iso.string(from: noon.addingTimeInterval(-lake * 3600))
+            f.current.tailwaterAt = Dates.iso.string(from: noon.addingTimeInterval(-tail * 3600))
+            return f
+        }
+        XCTAssertFalse(CorpsLive.needed(held(lake: 1, tail: 1)))
+        XCTAssertTrue(CorpsLive.needed(held(lake: 3, tail: 1)))
+        XCTAssertTrue(CorpsLive.needed(held(lake: 1, tail: 3)))
+        XCTAssertTrue(CorpsLive.helps(bare, held(lake: 3, tail: 1)))
+        XCTAssertFalse(CorpsLive.helps(bare, held(lake: 1, tail: 3)))
+        // The new level goes beside the generation that is there.
+        let beside = CorpsLive.merged(held(lake: 3, tail: 1), live: bare).current
+        XCTAssertEqual([beside.genMwh, beside.lastLake, beside.lastTailwater], [8.5, 651.37, 450.78])
+    }
+
+    /// USGS readings: damage is left out, and an answer with nothing newer than what is held is no answer.
+    func testGaugeAnswers() throws {
+        XCTAssertEqual(["NaN", "inf", "-inf", "1e400", "1e300", "5,000", "", "0", "-0.4", "153000"].map { Double($0).map(GaugeSeries.sane) ?? false },
+                       [false, false, false, false, false, false, false, true, true, true])
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        func series(_ param: String, _ minutes: Double) -> GaugeSeries { GaugeSeries(site: "07076000", siteName: "", param: param, points: [(t.addingTimeInterval(minutes * 60), 1)]) }
+        let held = [series("00060", 0), series("00010", 0)]
+        XCTAssertTrue(USGSClient.isNews(held, after: nil))
+        XCTAssertFalse(USGSClient.isNews(held, after: held))
+        XCTAssertFalse(USGSClient.isNews([series("00060", -15)], after: held))
+        XCTAssertFalse(USGSClient.isNews([], after: nil))
+        XCTAssertTrue(USGSClient.isNews([series("00060", 0), series("00010", 15)], after: held))
+        XCTAssertTrue(USGSClient.isNews([series("00065", 0)], after: held))
+        for (raw, want) in [("55.4", 55.4), ("1e300", nil), ("null", nil)] as [(String, Double?)] {
+            XCTAssertEqual(try JSONDecoder().decode(NWSValue.self, from: Data(#"{"value": \#(raw)}"#.utf8)).value, want, raw)
+        }
     }
 }

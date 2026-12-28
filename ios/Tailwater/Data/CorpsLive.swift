@@ -17,32 +17,65 @@ enum CorpsLive {
         "beaver": "Beaver_Dam",
     ]
 
-    /// The Corps' own readings, asked for only when the feed's are missing or stale, and no more often than `asks` allows. Nil when
-    /// they aren't needed, can't be had or are no newer. A feed made just now can have an old reading too: then either the Corps is late
-    /// or our server could not reach it, so it is worth asking.
-    static func fresher(than feed: DamFeed, asks: DirectAsk = DirectAsk()) async -> Current? {
-        let feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
-        guard Dates.now().timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
-        return await asks.ask("corps \(feed.dam.id)") {
-            let live = try await current(for: feed.dam)
-            guard live.genMwh != nil, let hour = live.hourStart.flatMap(Dates.time), hour > (feedHour ?? .distantPast) else { return nil }
-            return live
+    /// The parts of a reading that the Corps measures separately, each with a time of its own.
+    private enum Part: CaseIterable { case generation, lake, tailwater }
+
+    /// When a part was measured, or nil when it isn't known. Generation counts from the start of its hour.
+    private static func at(_ p: Part, _ c: Current) -> Date? {
+        switch p {
+        case .generation: c.genMwh == nil ? nil : c.hourStart.flatMap(Dates.time)
+        case .lake: c.lastLake == nil ? nil : c.lakeAt.flatMap(Dates.time)
+        case .tailwater: c.lastTailwater == nil ? nil : c.tailwaterAt.flatMap(Dates.time)
         }
     }
 
-    /// Use the live block only if it says whether the dam is generating and is newer than what the feed can tell us.
-    /// Its total release may still be unknown: the screens then say so, instead of showing an old total as current. Each level is
-    /// the one measured last, wherever it came from.
+    /// The same for what the feed can tell us.
+    private static func at(_ p: Part, _ feed: DamFeed) -> Date? { p == .generation && feed.reading == .unknown ? nil : at(p, feed.current) }
+
+    private static func newer(_ p: Part, _ live: Current, than feed: DamFeed) -> Bool {
+        at(p, live).map { $0 > (at(p, feed) ?? .distantPast) } ?? false
+    }
+
+    /// The Corps' own readings, asked for only when the feed's generation, lake or tailwater is missing or stale, and no more often
+    /// than `asks` allows. Nil when none is, or when the Corps has nothing newer for one that is. A feed made just now can have an old
+    /// reading too: then either the Corps is late or our server could not reach it, so it is worth asking.
+    static func fresher(than feed: DamFeed, asks: DirectAsk = DirectAsk()) async -> Current? {
+        guard needed(feed) else { return nil }
+        return await asks.ask("corps \(feed.dam.id)") {
+            let live = try await current(for: feed.dam)
+            return helps(live, feed) ? live : nil
+        }
+    }
+
+    private static func stale(_ feed: DamFeed) -> [Part] {
+        Part.allCases.filter { p in
+            let limit = p == .generation ? staleAfter : TimeInterval(FeedCheck.lateMinutes * 60)
+            return Dates.now().timeIntervalSince(at(p, feed) ?? .distantPast) > limit
+        }
+    }
+
+    /// Whether the feed has nothing for a part, or only an old reading.
+    static func needed(_ feed: DamFeed) -> Bool { !stale(feed).isEmpty }
+
+    /// Whether the Corps' answer has something newer for such a part.
+    static func helps(_ live: Current, _ feed: DamFeed) -> Bool { stale(feed).contains { newer($0, live, than: feed) } }
+
+    /// The feed with every part that the Corps measured later: the generation with its flows, the lake and the tailwater, each by its
+    /// own time. The total release may still be unknown: the screens then say so, instead of showing an old total as current.
     static func merged(_ feed: DamFeed, live: Current) -> DamFeed {
-        let feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
-        guard let lh = live.hourStart.flatMap(Dates.time), lh > (feedHour ?? .distantPast),
-              live.genMwh != nil else { return feed }
         var f = feed
-        f.current = live
-        func at(_ s: String?) -> Date { s.flatMap(Dates.time) ?? .distantPast }
         let c = feed.current
-        if at(c.lakeAt) > at(live.lakeAt) { f.current.lastLake = c.lastLake; f.current.lakeAt = c.lakeAt; f.current.lastLakeVsFull = c.lastLakeVsFull }
-        if at(c.tailwaterAt) > at(live.tailwaterAt) { f.current.lastTailwater = c.lastTailwater; f.current.tailwaterAt = c.tailwaterAt }
+        if live.liveFromCorps == true, newer(.generation, live, than: feed) {
+            f.current = live
+            (f.current.lastLake, f.current.lakeAt, f.current.lastLakeVsFull) = (c.lastLake, c.lakeAt, c.lastLakeVsFull)
+            (f.current.lastTailwater, f.current.tailwaterAt, f.current.levelsFromCorps) = (c.lastTailwater, c.tailwaterAt, c.levelsFromCorps)
+        }
+        if newer(.lake, live, than: feed) {
+            (f.current.lastLake, f.current.lakeAt, f.current.lastLakeVsFull, f.current.levelsFromCorps) = (live.lastLake, live.lakeAt, live.lastLakeVsFull, true)
+        }
+        if newer(.tailwater, live, than: feed) {
+            (f.current.lastTailwater, f.current.tailwaterAt, f.current.levelsFromCorps) = (live.lastTailwater, live.tailwaterAt, true)
+        }
         return f
     }
 
@@ -126,7 +159,7 @@ enum CorpsLive {
         guard answer.name?.caseInsensitiveCompare(name) == .orderedSame else { throw URLError(.cannotParseResponse) } // readings of something else
         var out = [Date: Double]()
         for row in answer.values ?? [] {
-            guard row.count >= 2, let ms = row[0], let v = row[1], v >= 0, ms / 1000 <= end.timeIntervalSince1970 else { continue }
+            guard row.count >= 2, let ms = row[0], let v = row[1], (0..<10_000_000).contains(v), ms / 1000 <= end.timeIntervalSince1970 else { continue }
             out[Date(timeIntervalSince1970: ms / 1000)] = v
         }
         return out
