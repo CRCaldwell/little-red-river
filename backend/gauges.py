@@ -37,11 +37,11 @@ FINE_HOURS = 48
 
 
 def _get(url: str, within: net.Deadline | None = None) -> dict:
-    headers = {"User-Agent": UA, "Accept": "application/geo+json"}
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/geo+json"})
     key = os.environ.get("USGS_API_KEY", "").strip()
     if key and urllib.parse.urlsplit(url).hostname == KEY_HOST and url.startswith("https://"):
-        headers["X-Api-Key"] = key
-    return json.loads(net.fetch(urllib.request.Request(url, headers=headers), 30, within))
+        req.add_unredirected_header("X-Api-Key", key)  # not sent along when the server points somewhere else
+    return json.loads(net.fetch(req, 30, within))
 
 
 def sites(root: Path) -> list[str]:

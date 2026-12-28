@@ -166,6 +166,14 @@ export function gaugeSeen(sec) {
   return { late, text: `${late ? 'Data delayed · measured' : 'Measured'} ${clock(sec * 1000)}` };
 }
 
+/** For gauge values shown together, given as [name, seconds]: one line when all were measured at the same time, else one for each,
+    so that a fresh value never hides that another is old, nor the other way round. */
+export function gaugesSeen(values) {
+  const all = values.map(([name, sec]) => ({ name, ...gaugeSeen(sec) }));
+  if (new Set(all.map((x) => x.text)).size < 2) return all.slice(0, 1).map(({ late, text }) => ({ late, text }));
+  return all.map(({ name, late, text }) => ({ late, text: `${name}: ${text[0].toLowerCase()}${text.slice(1)}` }));
+}
+
 /** How old a forecast is, in words: '' while it is fresh, and when it is `gone` and not shown any more (check.js `forecastAge`). */
 export function forecastAge(made) {
   const a = globalThis.feedCheck.forecastAge(made, Date.now());

@@ -173,7 +173,7 @@ export function forecastTab(raw) {
   const cards = daysAhead(f, f.forecast).map((d) => dayCard(d, rain[d.date], f)).join('');
   const corps = daysAhead(f, f.usace_release_forecast);
   return `<div><h2 class="tabtitle">Generation outlook · next 7 days</h2>
-    <p class="note">Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.</p>${forecastNote(f.generated_at)}</div>
+    <p class="note">Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.</p>${forecastNote(f.generated_at)}</div>
     ${cards ? `<div class="fgrid">${cards}</div>` : '<p class="muted">Forecast unavailable right now.</p>'}
     <div class="fgrid wide">${corps.length ? corpsCard(corps) : ''}${bt ? accuracyCard(bt, meta.trained_through || bt.trained_through || '') : ''}</div>`;
 }
@@ -207,7 +207,7 @@ function dayCard(d, rain, f) {
   else if (d.p_generate >= 0.3 && d.expected_mwh != null) units += note(`If they run: about ${fmt(d.expected_mwh)} MWh expected`);
   return `<section class="panel fday"><div class="fhead"><b>${esc(title)}</b><span><strong style="color:${risk(d.p_generate)}">${pct(d.p_generate)}</strong> <small>chance</small></span></div>
     ${bar}<div class="hrs" aria-hidden="true"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
-    <div class="fmeta"><span>${calm ? `${icon('calendar')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : ''}</span></div>${units}${hourTable(d)}</section>`;
+    <div class="fmeta"><span>${calm ? `${icon('calendar')} ${calm}` : ''}</span><span>${rain ? `${icon('cloud')} ${rain.rain_in.toFixed(2)} in (${rain.pop}%)` : 'Rain forecast unavailable'}</span></div>${units}${hourTable(d)}</section>`;
 }
 
 /** The hourly bars as numbers: for screen readers, and on a phone, where the bars' own labels can't be opened. */

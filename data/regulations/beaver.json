@@ -63,11 +63,19 @@
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River: Beaver Tailwater Special Regulation Area."
   },
   {
+   "name": "Our advice, not an AGFC rule: snagging below the dam",
+   "area": "From Beaver Lake Dam (from the Corps of Engineers “No Fishing Beyond This Point” sign downstream) to the first Corps boat ramp on the left descending bank",
+   "youth": false,
+   "rules": [
+    "Do not snag here until you have asked AGFC: 833-345-0325."
+   ],
+   "notes": "AGFC's own rules, quoted in the next card, contradict each other on whether a snagged trout must be kept or released, and on how many you may take."
+  },
+  {
    "name": "Snagging below the dam: AGFC rules conflict",
    "area": "From Beaver Lake Dam (from the Corps of Engineers “No Fishing Beyond This Point” sign downstream) to the first Corps boat ramp on the left descending bank",
    "youth": false,
    "rules": [
-    "Do not snag here until you have asked AGFC: 833-345-0325. AGFC's own rules, quoted below, contradict each other on whether a snagged trout must be kept or released, and on how many you may take. (Our advice, not AGFC's wording.)",
     "Guidebook, White River: “From April 15 to June 15, snagging game fish is legal. Snagging must be discontinued once 2 trout have been taken. Snagged fish may not be released.”",
     "AGFC Code N1.03: “Snagging must cease after half the daily limit of any game fish has been snagged. Snagged fish of any species shall not be released.”",
     "AGFC Code 26.17: “Paddlefish can be snagged from the bank below Beaver Dam, from the Corps of Engineers \"No Fishing Beyond This Point\" sign, downstream to the first Corps of Engineers boat ramp on the left descending bank April 15 - June 15. All other sportfish snagged must be immediately released.”",
@@ -97,11 +105,19 @@
    "notes": "Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: White River, and statewide daily limits."
   },
   {
+   "name": "Our advice, not an AGFC rule: smallmouth below the dam",
+   "area": "White River below Beaver Lake Dam",
+   "youth": false,
+   "rules": [
+    "In the river below the dam, keep no more than 2 smallmouth, each 15 inches or longer."
+   ],
+   "notes": "AGFC's documents differ on smallmouth in the river below the dam. The guidebook applies its Table Rock rules (6 bass combined, smallmouth 15 inches) up to Beaver Dam. AGFC Code N1.01 gives those limits only for Table Rock Lake, and elsewhere says “Flowing Waters Smallmouth Bass, daily limit of 2, 12-inch minimum.” This advice takes the stricter part of each until AGFC clarifies."
+  },
+  {
    "name": "Bass and crappie",
    "area": "From Beaver Lake Dam to Table Rock Dam",
    "youth": false,
    "rules": [
-    "In the river below the dam, keep no more than 2 smallmouth, each 15 inches or longer. AGFC's documents differ; see the note. (Our advice, not AGFC's wording.)",
     "Smallmouth or largemouth bass must be 15 inches or longer to keep.",
     "Spotted bass must be at least 12 inches or longer to keep.",
     "Meanmouth bass (hybrids of smallmouth and other bass) share the same regulations and limits as smallmouth bass.",
@@ -109,7 +125,7 @@
     "Crappie (black and white) combined daily limit is 15.",
     "Crappie shorter than 10 inches must be released immediately."
    ],
-   "notes": "AGFC's documents differ on smallmouth in the river below the dam. The guidebook applies its Table Rock rules (6 bass combined, smallmouth 15 inches) up to Beaver Dam. AGFC Code N1.01 gives those limits only for Table Rock Lake, and elsewhere says “Flowing Waters Smallmouth Bass, daily limit of 2, 12-inch minimum.” The advice above takes the stricter part of each until AGFC clarifies. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Table Rock, which says “These regulations apply to the waters from Beaver Lake Dam to Table Rock Dam.”"
+   "notes": "AGFC's documents differ on smallmouth in the river below the dam: see our advice in the card above. Quoted from AGFC's 2026-27 Arkansas Fishing Guidebook, Regulations by Waterbody: Table Rock, which says “These regulations apply to the waters from Beaver Lake Dam to Table Rock Dam.”"
   },
   {
    "name": "Handling trout: rules on all these waters",

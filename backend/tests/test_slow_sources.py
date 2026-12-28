@@ -69,6 +69,27 @@ def test_a_dripping_answer_ends_with_the_time_for_its_source(drip, monkeypatch):
         net.fetch(urllib.request.Request("http://127.0.0.1:1/"), 5, within)
 
 
+def test_headers_that_never_end_are_left_behind(monkeypatch):
+    """No wait inside the request ever gets as long as its timeout, and the headers are read in one go (R2-03)."""
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        def serve():
+            try:
+                c, _ = s.accept()
+                c.recv(4096)
+                c.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+                for _ in range(100):
+                    c.sendall(b"x")
+                    time.sleep(0.05)
+            except OSError:
+                pass
+        threading.Thread(target=serve, daemon=True).start()
+        t = time.monotonic()
+        with pytest.raises(TimeoutError):
+            net.fetch(urllib.request.Request(f"http://127.0.0.1:{s.getsockname()[1]}/"), 5, net.Deadline("slow", 0.4))
+        assert time.monotonic() - t < 2
+
+
 def test_an_answer_cut_short_is_refused(monkeypatch):
     monkeypatch.setenv("no_proxy", "127.0.0.1")
     with socket.create_server(("127.0.0.1", 0)) as s:
@@ -129,7 +150,7 @@ def test_a_damaged_last_file_or_another_rivers_is_not_used(monkeypatch, doc):
 
 
 def test_no_forecast_when_an_input_was_not_read(monkeypatch, tmp_path, capsys):
-    """An unread rain series would otherwise count as no rain."""
+    """Generation, lake level and inflow must be known. Rain may be missing: see test_missing_rain_is_never_no_rain."""
     monkeypatch.setattr(collect, "nws_rain", lambda *a: [])
     monkeypatch.setattr(collect, "river_report", lambda *a: None)
     monkeypatch.setattr(collect.pickle, "loads", lambda b: {"trained_through": "2026-12-20"})
@@ -138,8 +159,9 @@ def test_no_forecast_when_an_input_was_not_read(monkeypatch, tmp_path, capsys):
     (tmp_path / "backend" / "models").mkdir(parents=True)
     (tmp_path / "backend" / "models" / "greers_ferry.pkl").write_bytes(b"")
     assert collect.build(GF, {}, NOW, series())["forecast"] == [{"date": "2026-12-26"}]
-    assert collect.build(GF, {}, NOW, series(precip=None))["forecast"] == []
-    assert "no precip" in capsys.readouterr().out
+    assert collect.build(GF, {}, NOW, series(precip=None))["forecast"] == [{"date": "2026-12-26"}]
+    assert collect.build(GF, {}, NOW, series(inflow=None))["forecast"] == []
+    assert "no inflow" in capsys.readouterr().out
     assert collect.build(GF, {}, NOW, series(gen=hours(0, "2026-12-24T20:00Z")))["forecast"] == []  # kept from an earlier run
     assert "over a day old" in capsys.readouterr().out
 

@@ -27,6 +27,18 @@ SERIES = {
 }
 
 
+UNITS = {"Energy": "MWh", "Flow": "cfs", "Elev": "ft", "Precip": "in"}  # what `units=EN` gives, by the series' parameter
+
+
+def check(d: dict, name: str, office: str) -> None:
+    """Refuses readings that don't say they are the series asked for: another dam's would look just as good."""
+    got = tuple(str(d.get(k) or "") for k in ("name", "office-id"))
+    if tuple(x.casefold() for x in got) != (name.casefold(), office.casefold()):
+        raise ValueError(f"asked for {name} ({office}), the answer is {got[0] or 'unnamed'} ({got[1] or 'no office'})")
+    if (unit := UNITS[name.split(".")[1].split("-")[0]]) != d.get("units"):
+        raise ValueError(f"{name} came in {d.get('units')}, not {unit}")
+
+
 def fetch(name: str, begin: pd.Timestamp, end: pd.Timestamp, office: str = "SWL", tries: int = 3, timeout: float = 120, within: net.Deadline | None = None) -> pd.Series:
     q = urllib.parse.urlencode({
         "name": name, "office": office, "units": "EN", "page-size": 500000,
@@ -37,6 +49,7 @@ def fetch(name: str, begin: pd.Timestamp, end: pd.Timestamp, office: str = "SWL"
     for k in range(tries):
         try:
             d = json.loads(net.fetch(req, timeout, within))
+            check(d, name, office)
             break
         except Exception:
             if k == tries - 1:

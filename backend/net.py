@@ -6,6 +6,8 @@ spent, its remaining requests fail at once, the collector goes on without them, 
 from __future__ import annotations
 
 import http.client
+import queue
+import threading
 import time
 import urllib.request
 
@@ -26,7 +28,30 @@ class Deadline:
 
 
 def fetch(req: urllib.request.Request, timeout: float, within: Deadline | None = None) -> bytes:
-    """The whole answer. Read piece by piece, because a server that sends a few bytes at a time never reaches `timeout`."""
+    """The whole answer, or TimeoutError when `within` is spent, whatever the server is doing: a server that sends its headers one
+    byte at a time never reaches `timeout`, and nothing can interrupt that from inside. So the request runs in a thread of its own,
+    which is left behind when its time is up and never keeps the collector from ending."""
+    if within is None:
+        return _read(req, timeout, None)
+    limit, got = within.left(), queue.Queue(1)
+
+    def run():
+        try:
+            got.put((_read(req, timeout, within), None))
+        except BaseException as e:
+            got.put((None, e))
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        out, error = got.get(timeout=limit)
+    except queue.Empty:
+        raise TimeoutError(f"{within.what}: no whole answer within the {within.seconds:.0f} seconds for this source") from None
+    if error:
+        raise error
+    return out
+
+
+def _read(req: urllib.request.Request, timeout: float, within: Deadline | None) -> bytes:
+    """Piece by piece, because a server that sends a few bytes at a time never reaches `timeout`."""
     def wait() -> float:
         return min(timeout, within.left()) if within else timeout
     with urllib.request.urlopen(req, timeout=wait()) as r:

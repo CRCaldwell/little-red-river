@@ -26,29 +26,47 @@ F = ["elev", "delev7", "g7", "g3", "gdays7", "p3", "p14", "inf3", "lead", "sdoy"
 FH = F + ["hour", "hf"]
 
 
-def frames(gen: pd.Series, elev: pd.Series, precip: pd.Series, inflow: pd.Series):
-    """Local-time hourly/daily frames from raw series (tz-aware, UTC or local)."""
+def frames(gen: pd.Series, elev: pd.Series, precip: pd.Series, inflow: pd.Series, today: pd.Timestamp | None = None):
+    """Local-time hourly/daily frames from raw series (tz-aware, UTC or local). A day without rain figures is NaN, not dry.
+    With `today` (for a forecast) the week before it must be known, see `bridge`."""
     gen = gen.tz_convert(TZ).sort_index()
     gen = gen[~gen.index.duplicated()]
     # CWMS stamps hourly totals at the END of the hour; shift so the stamp is the hour's start.
     H = gen.copy()
     H.index = H.index - pd.Timedelta(hours=1)
     H = H.resample("h").sum(min_count=1)
+    if today is not None:
+        H = bridge(H, today)
     D = H.resample("D").sum(min_count=12)
     on = (H >= ON_MWH).astype(float).where(H.notna())
     onmat = on.groupby([on.index.normalize(), on.index.hour]).first().unstack().reindex(D.index)
-    eD = elev.tz_convert(TZ).sort_index().resample("D").last().reindex(D.index).ffill()
-    pD = precip.tz_convert(TZ).sort_index().resample("D").sum(min_count=1).reindex(D.index).fillna(0)
-    iD = inflow.tz_convert(TZ).sort_index().resample("D").mean().reindex(D.index).ffill()
+    eD = elev.tz_convert(TZ).sort_index().resample("D").last().reindex(D.index).ffill(limit=2)
+    pD = precip.tz_convert(TZ).sort_index().resample("D").sum(min_count=1).reindex(D.index)
+    iD = inflow.tz_convert(TZ).sort_index().resample("D").mean().reindex(D.index).ffill(limit=2)
     return dict(H=H, D=D, onmat=onmat, eD=eD, pD=pD, iD=iD)
+
+
+def bridge(H: pd.Series, today: pd.Timestamp, most: int = 4) -> pd.Series:
+    """Hourly generation with no gaps in the seven days before `today`: just after midnight the last hours of yesterday aren't posted
+    yet, and counted as nothing they would make the dam look idle. Up to `most` hours of a day take the average of that hour on the
+    week's other days. More than that is too much to guess."""
+    want = pd.date_range(today - pd.DateOffset(days=7), today, freq="h", inclusive="left")
+    week = H.reindex(want)
+    short = week.isna().groupby(want.normalize()).sum()
+    if (short > most).any():
+        raise ValueError(f"generation is not known for {int(short.max())} hours of {short.idxmax().date()}")
+    filled = week.fillna(week.groupby(want.hour).transform("mean"))
+    if filled.isna().any():
+        raise ValueError("generation is never known for one hour of the day")
+    return filled.combine_first(H).asfreq("h")
 
 
 def _base(fr, i):
     D, eD, pD, iD = fr["D"], fr["eD"], fr["pD"], fr["iD"]
     el = eD.iloc[i - 1]
     return dict(elev=el, delev7=el - eD.iloc[i - 8], g7=D.iloc[i - 7:i].sum(), g3=D.iloc[i - 3:i].sum(),
-                gdays7=(D.iloc[i - 7:i] >= DAY_ON_MWH).sum(), p3=pD.iloc[i - 3:i].sum(),
-                p14=pD.iloc[i - 14:i].sum(), inf3=iD.iloc[i - 3:i].mean())
+                gdays7=(D.iloc[i - 7:i] >= DAY_ON_MWH).sum(), p3=pD.iloc[i - 3:i].sum(skipna=False),
+                p14=pD.iloc[i - 14:i].sum(skipna=False), inf3=iD.iloc[i - 3:i].mean())
 
 
 def _calendar(t):
@@ -75,6 +93,18 @@ def training_rows(fr):
     return pd.DataFrame(rows)
 
 
+def no_rain(df, share=0.25):
+    """The Corps often posts basin rain days late (none from December 24 to 28, 2026). So the model also learns from days on which the
+    rain is blank, picked by chance, and gives a forecast without it. Read as zero, a wet week would look dry. Tested on 2022 onward:
+    with or without the rain, the forecasts are as good as those of a model that always had it."""
+    made = df.target_day.dt.tz_localize(None) - pd.to_timedelta(df.lead - 1, unit="D")
+    days = made.unique()
+    blank = days[np.random.default_rng(0).random(len(days)) < share]
+    out = df.copy()
+    out.loc[made.isin(blank), ["p3", "p14"]] = np.nan
+    return out
+
+
 def hourly_rows(df):
     hrs = np.stack(df.hrs.values)
     hf = np.stack(df.hfrac.values)
@@ -98,7 +128,7 @@ def _fit(df, hd, cal_from):
 
 
 def train(fr, cal_years=2):
-    df = training_rows(fr)
+    df = no_rain(training_rows(fr))
     hd = hourly_rows(df)
     cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
     m = _fit(df, hd, cal_from)
@@ -111,7 +141,8 @@ def backtest(fr, test_from="2022-01-01", cal_from="2020-01-01"):
     df = training_rows(fr)
     hd = hourly_rows(df)
     tf, cf = pd.Timestamp(test_from, tz=TZ), pd.Timestamp(cal_from, tz=TZ)
-    m = _fit(df[df.target_day < tf - pd.Timedelta(days=7)], hd[hd.target_day < tf - pd.Timedelta(days=7)], cf)
+    learn = no_rain(df[df.target_day < tf - pd.Timedelta(days=7)])
+    m = _fit(learn, hourly_rows(learn), cf)
     te, hte = df[df.target_day >= tf], hd[hd.target_day >= tf]
     yd = (te.dmwh >= DAY_ON_MWH).astype(int).values
     pd_ = m["day_cal"].predict(m["day"].predict_proba(te[F])[:, 1])
@@ -151,16 +182,18 @@ def backtest(fr, test_from="2022-01-01", cal_from="2020-01-01"):
 
 
 def predict(m, fr, today=None):
-    """Forecast for the 7 days starting today (local)."""
+    """Forecast for the 7 days starting today (local). The rain may be unknown (see `no_rain`), nothing else."""
     today = (today or pd.Timestamp.now(tz=TZ)).normalize()
     if today not in fr["D"].index:  # no data yet today: extend the daily frames to today
         idx = pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)
-        fr = dict(fr, D=fr["D"].reindex(idx), eD=fr["eD"].reindex(idx).ffill(), pD=fr["pD"].reindex(idx).fillna(0),
-                  iD=fr["iD"].reindex(idx).ffill(), onmat=fr["onmat"].reindex(idx))
+        fr = dict(fr, **{k: fr[k].reindex(idx) for k in ("D", "eD", "pD", "iD", "onmat")})
     D = fr["D"]
     i = D.index.get_indexer([today])[0]
     if i < 0:
         raise ValueError(f"no data frame row for {today.date()}")
+    for name, x in (("generation", D.iloc[i - 7:i]), ("lake level", fr["eD"].iloc[[i - 8, i - 1]]), ("inflow", fr["iD"].iloc[i - 3:i])):
+        if i < 14 or x.isna().any():
+            raise ValueError(f"the {name} of the days before {today.date()} is not known")
     base = _base(fr, i)
     hfrac = fr["onmat"].iloc[i - 7:i].mean().values
     out = []
@@ -313,7 +346,7 @@ def _apply_units(m, X, L, base):
 
 
 def train_units(fr, Um, units, fD, unit_cfs, cal_years=2):
-    df = unit_rows(fr, Um, fD, unit_cfs)
+    df = no_rain(unit_rows(fr, Um, fD, unit_cfs))
     cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
     m = _fit_units(df, cal_from)
     # refit the regressors on everything, keep the weights chosen on the held-out years
@@ -326,7 +359,7 @@ def train_units(fr, Um, units, fD, unit_cfs, cal_years=2):
 def backtest_units(fr, Um, units, fD, unit_cfs, test_from="2022-01-01", cal_from="2020-01-01"):
     df = unit_rows(fr, Um, fD, unit_cfs)
     tf, cf = pd.Timestamp(test_from, tz=TZ), pd.Timestamp(cal_from, tz=TZ)
-    m = _fit_units(df[df.target_day < tf - pd.Timedelta(days=7)], cf)
+    m = _fit_units(no_rain(df[df.target_day < tf - pd.Timedelta(days=7)]), cf)
     te = df[df.target_day >= tf].reset_index(drop=True)
     P = {t: np.maximum(m[t].predict(te[UF]), 0) for t in TARGETS}
     res = {"method": "blend of model and yesterday's pattern, weight per lead day",
@@ -357,7 +390,7 @@ def predict_units(m, fr, Um, today, fD, unit_cfs):
     if i < 1 or np.isnan(Um[i - 1]).all():
         return [None] * len(LEADS)
     Um = Um.copy()
-    Um[i - 1] = np.nan_to_num(Um[i - 1])
+    Um[i - 1] = np.nan_to_num(Um[i - 1])  # after `bridge`, only the hour that does not exist when the clocks go forward
     base = dict(_base(fr, i), **_ustats(Um, i))
     prof = _profile(Um, i)
     out = []

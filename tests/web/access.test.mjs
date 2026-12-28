@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { gen, schedule, river, makeFeed, flat, day } from './helpers.mjs';
+import { gen, schedule, river, makeFeed, flat, day, tv } from './helpers.mjs';
 
 const docs = new URL('../../docs/', import.meta.url), read = (f) => readFileSync(new URL(f, docs), 'utf8');
 const labels = (html) => [...html.matchAll(/role="img" aria-label="([^"]*)"/g)].map((m) => m[1]);
@@ -73,4 +73,14 @@ test('service worker: an error from the server gives the saved app, not the erro
   assert.equal(put.length, 0, 'an error is never saved');
   answer = reply(404, 'not found'); assert.equal(await ask('new.js'), 'not found', 'nothing saved: the page gets the answer as it is');
   answer = reply(200, 'newer'); assert.equal(await ask('main.js'), 'newer'); assert.equal(put.length, 1);
+});
+
+test('the TV page says its charts in words, and never the last river\'s', async () => {
+  const f = makeFeed({ schedule: [{ date: day(0), scheduled_mw: run(6, 9), actual_mwh: flat(0).map((v, h) => (h < 7 ? (h === 6 ? 40 : 0) : null)) }] });
+  const t = await tv('?dam=greers_ferry,bull_shoals', { greers_ferry: f, bull_shoals: undefined });
+  assert.match(t.label('bars'), /^Today by the hour: nothing scheduled midnight to 6 AM; 96 MW scheduled 6 AM to 9 AM; nothing scheduled 9 AM to midnight\. Metered: 0 MWh midnight to 6 AM; 40 MWh 6 AM to 7 AM; no reading 7 AM to /);
+  assert.match(t.label('strip'), /^Tomorrow by the hour, forecast chance of generation: .*%/);
+  t.rotate();
+  assert.equal(t.label('bars'), 'Today by the hour: no data');
+  assert.equal(t.label('strip'), 'Tomorrow by the hour: no forecast');
 });

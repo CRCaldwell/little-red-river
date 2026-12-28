@@ -1,6 +1,6 @@
 // Arkansas Tailwaters web app (Android via Google Play, Windows, any browser). Reads the same feed as the Apple apps.
 import { esc, feed, tryFeed, clearFeedMemo, fmt, ago, panel, note, link } from './util.js';
-import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugeSeen, caution, releaseInfo, oldScheduleNote, levels, SAFETY, forecastAge } from './gen.js';
+import { genStatus, nextGeneration, windowSummary, statusShort, checkFeed, UNKNOWN_NOTE, observedText, gaugesSeen, caution, releaseInfo, oldScheduleNote, levels, SAFETY, forecastAge } from './gen.js';
 import { icon } from './icons.js';
 import { outline } from './map.js';
 import { statusPill, lowWater, twoDayStrip, nowTab, lakeTab, wireLake, dataTab, wireCsv, alertsBanner, weatherTab, gaugesPanel, waterTempPanel } from './river.js';
@@ -109,10 +109,10 @@ const gaugeFiles = (m) => Promise.all((m?.gauges || []).map((g) => tryFeed(`gaug
 function troutCard(w, m, files) {
   const latest = (p) => { for (const g of files) { const v = g?.series?.[p]; if (v?.length) return v[v.length - 1]; } return null; };
   const flow = latest('00060'), temp = latest('00010');
-  const seen = flow || temp ? gaugeSeen(Math.min(...[flow, temp].filter(Boolean).map((v) => v[0]))) : null; // the older of the two
+  const seen = gaugesSeen([['Flow', flow], ['Water', temp]].filter((x) => x[1]).map(([name, v]) => [name, v[0]]));
   return `<a class="card small" href="#/w/${esc(w.id)}/now"><div class="ch"><div><h2>${esc(w.name)}</h2><p class="sub">${esc(w.subtitle || '')}</p></div></div>${outline(m)}
     ${w.season ? `<span class="pill s-season">${icon('calendar')}${esc(w.season)}</span>` : ''}<div class="grow"></div>
-    <div class="bstats">${flow ? bigStat('Flow', fmt(flow[1]), 'cfs') : ''}${temp ? bigStat('Water', fmt(temp[1] * 9 / 5 + 32), '°F') : ''}${!seen ? '<span class="muted">Live USGS gauge</span>' : ''}</div>${seen ? `<p class="${seen.late ? 'unk' : 'seen'}">${esc(seen.text)}</p>` : ''}</a>`;
+    <div class="bstats">${flow ? bigStat('Flow', fmt(flow[1]), 'cfs') : ''}${temp ? bigStat('Water', fmt(temp[1] * 9 / 5 + 32), '°F') : ''}${!seen.length ? '<span class="muted">Live USGS gauge</span>' : ''}</div>${seen.map((x) => `<p class="${x.late ? 'unk' : 'seen'}">${esc(x.text)}</p>`).join('')}</a>`;
 }
 
 const homeFooter = () => `<footer class="homefoot"><div class="legend">${['off', 'low', 'soon', 'on', 'unknown'].map((k) => `<span class="s-${k}x"><i></i>${statusShort[k]}</span>`).join('')}</div>

@@ -1,6 +1,6 @@
 // Dam tabs: Now, Schedule, Generation (forecast), Lake, Weather; plus gauges for the no-schedule trout waters.
 import { esc, fmt, pct, risk, dayLabel, hourLabel, timeLabel, central, todayStr, panel, note, link, tryFeed, ago, store } from './util.js';
-import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, levels, clock, gaugeSeen, forecastAge, forecastNote, daysAhead } from './gen.js';
+import { nextGeneration, windowSummary, stretches, genStatus, statusText, statusIcon, hours, num, checkFeed, dayHours, known, caution, releaseInfo, dayGap, topHour, oldScheduleNote, levels, clock, gaugeSeen, gaugesSeen, forecastAge, forecastNote, daysAhead } from './gen.js';
 import { icon } from './icons.js';
 
 export const statusPill = (s, extra = '') => `<span class="pill s-${s}">${icon(statusIcon[s])}${esc(statusText[s])}${extra ? ' · ' + esc(extra) : ''}</span>`;
@@ -347,8 +347,8 @@ export async function gaugesPanel(gauges) {
       const val = k === '00010' ? C2F(raw) : raw;
       return `<span class="gv"><small>${PARAM[k][0]}</small><b>${fmt(val, PARAM[k][2])}<small> ${PARAM[k][1]}</small></b></span>`;
     }).join('');
-    const last = Math.min(...Object.entries(s).filter(([k, v]) => PARAM[k] && v.length).map(([, v]) => v[v.length - 1][0])); // the oldest of the values shown
-    return `<div class="gauge"><b>${esc(g.name)}</b>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}<div>${vals || '<span class="muted">No recent readings</span>'}</div>${vals ? `<p class="note"><span class="${gaugeSeen(last).late ? 'unk' : ''}">${esc(gaugeSeen(last).text)}</span> · ${link(`https://waterdata.usgs.gov/monitoring-location/USGS-${g.usgs}/`, `USGS ${g.usgs}`)}</p>` : ''}</div>`;
+    const seen = gaugesSeen(Object.entries(s).filter(([k, v]) => PARAM[k] && v.length).map(([k, v]) => [PARAM[k][0], v[v.length - 1][0]]));
+    return `<div class="gauge"><b>${esc(g.name)}</b>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}<div>${vals || '<span class="muted">No recent readings</span>'}</div>${vals ? `<p class="note">${seen.map((x) => `<span class="${x.late ? 'unk' : ''}">${esc(x.text)}</span> · `).join('')}${link(`https://waterdata.usgs.gov/monitoring-location/USGS-${g.usgs}/`, `USGS ${g.usgs}`)}</p>` : ''}</div>`;
   }).join('');
   return panel('River gauges', rows, 'U.S. Geological Survey');
 }

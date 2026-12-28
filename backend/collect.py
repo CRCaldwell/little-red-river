@@ -190,8 +190,9 @@ def archive_swpa(now: pd.Timestamp) -> dict:
 
 
 # ---------- NWS ----------
-def nws_rain(lat: float, lon: float, within: net.Deadline | None = None) -> list[dict]:
-    """Daily forecast rain (inches) and chance, from the NWS gridpoint forecast."""
+def nws_rain(lat: float, lon: float, within: net.Deadline | None = None, now: pd.Timestamp | None = None) -> list[dict]:
+    """Daily forecast rain (inches) and chance, from the NWS gridpoint forecast. A day is given only when the forecast has a figure
+    for each of its hours, for both; for today, each hour still to come. An hour without one is not an hour without rain."""
     try:
         pt = json.loads(get(f"https://api.weather.gov/points/{lat},{lon}", "application/geo+json", within))
         grid = json.loads(get(pt["properties"]["forecastGridData"], "application/geo+json", within))["properties"]
@@ -201,7 +202,9 @@ def nws_rain(lat: float, lon: float, within: net.Deadline | None = None) -> list
 
     def expand(prop):
         out = {}
-        for v in grid.get(prop, {}).get("values", []):
+        for v in (grid.get(prop) or {}).get("values") or []:
+            if not isinstance(v["value"], (int, float)):
+                continue
             start, dur = v["validTime"].split("/")
             t0 = pd.Timestamp(start).tz_convert(TZ)
             hrs = max(1, int(pd.Timedelta(_iso_dur(dur)).total_seconds() // 3600))
@@ -211,18 +214,13 @@ def nws_rain(lat: float, lon: float, within: net.Deadline | None = None) -> list
 
     qpf = expand("quantitativePrecipitation")  # mm over the period
     pop = expand("probabilityOfPrecipitation")
-    days = {}
-    for t, (mm, hrs) in qpf.items():
-        d = str(t.date())
-        days.setdefault(d, {"date": d, "rain_in": 0.0, "pop": 0})
-        days[d]["rain_in"] += (mm or 0) / 25.4 / hrs
-    for t, (p, _) in pop.items():
-        d = str(t.date())
-        if d in days:
-            days[d]["pop"] = max(days[d]["pop"], int(p or 0))
-    out = sorted(days.values(), key=lambda x: x["date"])
-    for d in out:
-        d["rain_in"] = round(d["rain_in"], 2)
+    this = (now if now is not None else pd.Timestamp.now(tz="UTC")).tz_convert(TZ).floor("h")
+    out = []
+    for k in range(10):
+        day = this.normalize() + pd.DateOffset(days=k)
+        hours = [t for t in pd.date_range(day, day + pd.DateOffset(days=1), freq="h", inclusive="left") if t >= this]
+        if all(t in qpf and t in pop for t in hours):
+            out.append({"date": str(day.date()), "rain_in": round(sum(qpf[t][0] / 25.4 / qpf[t][1] for t in hours), 2), "pop": max(int(pop[t][0]) for t in hours)})
     return out
 
 
@@ -529,22 +527,21 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict
     if mp.exists():
         try:
             m = pickle.loads(mp.read_bytes())
-            # Without one of these the model would take "not read" for "no rain" or "no water", so there is no forecast instead.
-            if gone := [k for k in ("gen", "elev", "precip", "inflow") if raw[k].empty]:
+            # The model can do without the rain (see model.no_rain), but not without one of these.
+            if gone := [k for k in ("gen", "elev", "inflow") if raw[k].empty]:
                 raise ValueError(f"no {', '.join(gone)}")
             # Kept from an earlier run for a day: a forecast made from it now would look new.
             if raw["gen"].index.max() < now - pd.Timedelta(hours=24):
                 raise ValueError("the newest generation reading is over a day old")
             hist = raw["gen"][raw["gen"].index >= now - pd.Timedelta(days=40)]
-            fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"])
+            fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"], today=now.tz_convert(TZ).normalize())
             forecast = model.predict(m, fr, now.tz_convert(TZ))
             fmeta = {"trained_through": m["trained_through"]}
             if "units_model" in m:
                 today = now.tz_convert(TZ).normalize()
                 fr2 = fr if today in fr["D"].index else dict(fr, D=fr["D"].reindex(
                     pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)))
-                fr2 = dict(fr2, eD=fr["eD"].reindex(fr2["D"].index).ffill(), pD=fr["pD"].reindex(fr2["D"].index).fillna(0),
-                           iD=fr["iD"].reindex(fr2["D"].index).ffill())
+                fr2 = dict(fr2, **{k: fr[k].reindex(fr2["D"].index) for k in ("eD", "pD", "iD")})
                 Um = model.unit_matrix(fr["H"], dam["unit_mw"], dam["units"], fr2["D"].index).values
                 uf = model.predict_units(m["units_model"], fr2, Um, today, fD, dam["unit_cfs"])
                 for day, u in zip(forecast, uf):
@@ -569,7 +566,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict
         "forecast": forecast,
         "forecast_meta": fmeta,
         "usace_release_forecast": usace_fc,
-        "rain_forecast": without(f"rain {dam['id']}", lambda: nws_rain(dam["lat"], dam["lon"], nws), []),
+        "rain_forecast": without(f"rain {dam['id']}", lambda: nws_rain(dam["lat"], dam["lon"], nws, now), []),
         "fly_report": flies,
         "river_report": without(f"river report {dam['id']}", lambda: reports.recent_report(river, now.tz_convert(TZ).date())),  # last 60 days, newest first
         "flies": (flies or {}).get("top", []),
