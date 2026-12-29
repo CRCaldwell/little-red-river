@@ -38,10 +38,15 @@ class ReviewR2Test {
 
     @Test fun everyForecastHourIsSaid() {
         val p = List(24) { if (it < 20) 0.03 else if (it < 23) 0.62 else null }
-        assertEquals("Hourly forecast: 3% chance 12am–8pm; 62% chance 8pm–11pm; no forecast 11pm–12am.", forecastWords(ForecastDay(date = "2026-12-29", hourlyP = p)))
+        assertEquals("Hourly forecast: 3% chance of generation 12am–8pm; 62% chance of generation 8pm–11pm; no forecast 11pm–12am.", forecastWords(ForecastDay(date = "2026-12-29", hourlyP = p)))
         val both = ForecastDay(date = "2026-12-29", hourlyP = List(24) { 0.5 }, likelyUnits = List(24) { if (it == 0) 0.0 else if (it == 1) 1.0 else 2.0 })
-        assertEquals("Hourly forecast: no generation likely, 50% chance 12am–1am; 1 unit likely, 50% chance 1am–2am; 2 units likely, 50% chance 2am–12am.", forecastWords(both))
+        assertEquals("Hourly forecast: 0 unit-equivalents predicted, 50% chance of generation 12am–1am; 1 unit-equivalent predicted, 50% chance of generation 1am–2am; " +
+            "2 unit-equivalents predicted, 50% chance of generation 2am–12am.", forecastWords(both))
     }
+
+    @Test fun noUnitsWithAHighChanceIsNotNoGeneration() =
+        assertEquals("Hourly forecast: 0 unit-equivalents predicted, 90% chance of generation all day.",
+            forecastWords(ForecastDay(date = "2026-12-29", hourlyP = List(24) { 0.9 }, likelyUnits = List(24) { 0.0 })))
 
     @Test fun lakeAndGenerationInWords() {
         val t = Instant.parse("2026-12-18T18:00:00Z").toEpochMilli()
