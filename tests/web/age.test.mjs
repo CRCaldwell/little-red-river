@@ -150,11 +150,15 @@ test('gauge panels show when each value was measured', async () => {
     'water_temp/x.json': { river: 'x', sites: [{ usgs: '1', name: 'Below the dam', normal_by_doy: null }] } };
   globalThis.fetch = async (u) => { const k = Object.keys(files).find((f) => u.endsWith(f)); return { ok: !!k, json: async () => structuredClone(files[k]) }; };
   try {
-    assert.match(await river.gaugesPanel([{ usgs: '1', name: 'Gauge' }]), /Data delayed · measured Dec 21, 11:00 AM/, 'the oldest value shown');
+    const both = await river.gaugesPanel([{ usgs: '1', name: 'Gauge' }]);
+    assert.match(both, /class="">Flow: measured 4:00 PM</, 'each value has its own time');
+    assert.match(both, /class="unk">Water temp: data delayed · measured Dec 21, 11:00 AM</);
     const panel = await river.waterTempPanel('x');
     assert.match(panel, /Last reading/); assert.match(panel, /Data delayed · measured Dec 21/); assert.doesNotMatch(panel, />Now</);
     files['gauges/1.json'].series['00010'] = [[sec(1), 10]]; util.clearFeedMemo();
     assert.match(await river.waterTempPanel('x'), />Now<[\s\S]*Measured 4:00 PM/);
+    const same = await river.gaugesPanel([{ usgs: '1', name: 'Gauge' }]);
+    assert.equal(same.match(/easured 4:00 PM/g).length, 1, 'one line when they were measured together');
   } finally { globalThis.fetch = real; }
 });
 

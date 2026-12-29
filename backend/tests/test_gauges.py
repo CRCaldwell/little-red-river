@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
+import urllib.request
 from pathlib import Path
+import io
 import json
 
 import gauges
@@ -36,22 +38,27 @@ def test_fetch_filters_thins_and_pages():
 def test_key_only_sent_to_usgs(monkeypatch):
     seen = {}
 
-    class R:
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def read(self): return b"{}"
-
     def fake(req, timeout):
         seen[req.full_url] = req.get_header("X-api-key")
-        return R()
+        return io.BytesIO(b"{}")
 
     monkeypatch.setenv("USGS_API_KEY", "k")
     monkeypatch.setattr(gauges.urllib.request, "urlopen", fake)
-    monkeypatch.setattr(gauges.json, "load", lambda r: {})
     gauges._get("https://api.waterdata.usgs.gov/x")
     gauges._get("https://example.com/x")
     assert seen["https://api.waterdata.usgs.gov/x"] == "k"
     assert seen["https://example.com/x"] is None
+
+
+def test_key_does_not_follow_a_redirect(monkeypatch):
+    """urllib repeats a request's headers wherever the server sends it (R2-08)."""
+    sent = []
+    monkeypatch.setenv("USGS_API_KEY", "k")
+    monkeypatch.setattr(gauges.net, "fetch", lambda req, *a: sent.append(req) or b"{}")
+    gauges._get("https://api.waterdata.usgs.gov/x")
+    there = urllib.request.HTTPRedirectHandler().redirect_request(sent[0], None, 302, "Found", {}, "https://example.com/x")
+    assert sent[0].get_header("X-api-key") == "k" and there.get_header("X-api-key") is None
+    assert there.get_header("User-agent") == gauges.UA
 
 
 def test_sites_lists_map_and_temp_gauges(tmp_path: Path):

@@ -68,7 +68,7 @@ test('B1-04 A: null hourly units and no chance: "Forecast unavailable"', () => {
 test('B1-04 B: two units forecast without the summary fields still reads as two units', () => {
   const f = makeFeed({ schedule: [], forecast: week(() => ({ p_generate: 0.9, likely_units: flat(2), hourly_p: flat(0.9) })) });
   for (const text of [river.nowTab(f, 'greers_ferry'), schedule.forecastTab(f)]) {
-    assert.match(text, /Likely (up to )?2 units, 12am–12am/);
+    assert.match(text, /Likely (up to )?2 units, all day/);
     assert.doesNotMatch(text, /Likely no generation|Likely calm/);
   }
 });

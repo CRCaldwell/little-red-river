@@ -85,16 +85,16 @@ body.awake .chg{opacity:1;pointer-events:auto}
     </div>
     <div class="label parts" id="parts"></div>
     <div class="label" id="todayLabel" style="margin-top:1vh">Today</div>
-    <div class="bars" id="bars"></div>
-    <div class="hrs" id="hrs"></div>
-    <div class="legend"><span><i style="background:var(--gen)"></i>Scheduled by SWPA</span><span><i style="background:#fff"></i>Metered</span><span><i style="background:#626d78"></i>Unknown</span><span><i style="outline:.3vh solid var(--water)"></i>Now</span></div>
+    <div class="bars" id="bars" role="img" aria-label="No chart"></div>
+    <div class="hrs" id="hrs" aria-hidden="true"></div>
+    <div class="legend" aria-hidden="true"><span><i style="background:var(--gen)"></i>Scheduled by SWPA</span><span><i style="background:#fff"></i>Metered</span><span><i style="background:#626d78"></i>Unknown</span><span><i style="outline:.3vh solid var(--water)"></i>Now</span></div>
   </section>
 
   <section class="card">
     <div class="label">Tomorrow</div>
     <div class="windows" id="tomorrow">–</div>
-    <div class="strip" id="strip"></div>
-    <div class="hrs" id="hrs2"></div>
+    <div class="strip" id="strip" role="img" aria-label="No chart"></div>
+    <div class="hrs" id="hrs2" aria-hidden="true"></div>
     <div class="label" id="calm"></div>
     <div class="label" style="margin-top:1.4vh">Recommended flies</div>
     <ul class="flies" id="flies"><li class="label">Weekly guide and fly shop report coming soon.</li></ul>
@@ -131,6 +131,13 @@ const TZ = 'America/Chicago';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hl = h => h===0?'12a':h===12?'12p':h<12?h+'a':(h-12)+'p';
+const hw = h => h%24===0?'midnight':h===12?'noon':h<12?h+' AM':(h-12)+' PM';
+/** A chart in words, for screen readers: one text for each of the 24 hours, said once for every run of hours that have the same. */
+const inWords = hours => {
+  const out = [];
+  hours.forEach((t,h)=>{ const l = out[out.length-1]; if (l && l.t===t) l.to = h+1; else out.push({t, from:h, to:h+1}); });
+  return out.filter(x=>x.t).map(x=>x.from===0&&x.to===24 ? `${x.t} all day` : `${x.t} ${hw(x.from)} to ${hw(x.to)}`).join('; ');
+};
 const fmt = (v,d=0) => !(typeof v==='number' && isFinite(v))?'–':v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const partsNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
@@ -167,6 +174,7 @@ function blank(d, note){
   $('stats').className = 'stats';
   ['bars','hrs','hrs2','strip','calm','flies','updated','seen','parts'].forEach(k => { $(k).innerHTML = ''; });
   $('strip').className = 'strip na';
+  $('bars').setAttribute('aria-label', 'Today by the hour: no data'); $('strip').setAttribute('aria-label', 'Tomorrow by the hour: no forecast');
 }
 
 /** Says so when "later today" doesn't come from a schedule SWPA has just confirmed. */
@@ -216,6 +224,10 @@ function render(f){
     return `<div class="hour"><div class="bar${x.mw>0?' s':''}${na?' na':''}${h===now.hour?' now':''}" style="height:${ht}%${odds?`;background:${risk(x.p)}`:''}"></div>${ah}</div>`;
   }).join('');
 
+  const plan = today.map((x,h)=> x.mw!=null ? (x.mw>0 ? `${fmt(x.mw)} MW scheduled` : 'nothing scheduled') : !posted && x.p!=null ? `forecast chance ${Math.round(x.p*100)}%` : 'schedule unknown');
+  const metered = today.map((x,h)=> act[h]!=null ? `${fmt(act[h])} MWh` : row && h<now.hour ? 'no reading' : '');
+  $('bars').setAttribute('aria-label', `Today by the hour: ${inWords(plan)}.` + (metered.some(Boolean) ? ` Metered: ${inWords(metered)}.` : ''));
+
   const date = addDay(now.date,1), tmr = dayHours(f, date), fc = window.feedCheck.outlook(f, Date.now()).find(x=>x.date===date);
   const got = known(tmr.map(x=>x.mw)), runs = tmr.map((x,h)=>x.sched&&x.on?h:-1).filter(h=>h>=0); // under half a unit (Bull Shoals' minimum flow) is not a run
   // The day's own figure and the highest hour are different things, so the hourly one is always named (see gen.js).
@@ -231,11 +243,12 @@ function render(f){
   if (fc && known(fc.hourly_p)){
     $('strip').className = 'strip';
     $('strip').innerHTML = fc.hourly_p.map(p=>p==null ? '<div class="na" title="No forecast"></div>' : `<div style="background:${risk(p)}" title="${Math.round(p*100)}%"></div>`).join('');
+    $('strip').setAttribute('aria-label', `Tomorrow by the hour, forecast chance of generation: ${inWords(fc.hourly_p.map(p=>p==null ? 'unknown' : `${Math.round(p*100)}%`))}.`);
     const calm = calmHours(f, date), rain = fcAge.late ? null : f.rain_forecast.find(x=>x.date===date);
     // The coloured strip is the forecast, also on a day whose words above come from the schedule alone.
     if (from && !$('tomorrow').textContent.includes(from)) $('calm').innerHTML += `<div class="unk">Data delayed · forecast from ${at(fcAge.made)}</div>`;
     $('calm').innerHTML += esc((calm ? `No generation scheduled ${hl(calm[0])}–${hl(calm[1]+1)}. ` : known(fc.hourly_p) < 24 ? 'Hourly forecast incomplete. ' : '')
-      + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : ''));
+      + (rain ? `Rain ${fmt(rain.rain_in,2)} in (${rain.pop}%).` : 'Rain forecast unavailable.'));
   }
   if (Array.isArray(f.flies) && f.flies.length){
     $('flies').innerHTML = f.flies.slice(0,6).map(x=>`<li>${esc(x.name)}${x.note?` <span class="label">${esc(x.note)}</span>`:''}</li>`).join('');

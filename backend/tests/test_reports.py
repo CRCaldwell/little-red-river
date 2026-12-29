@@ -178,3 +178,10 @@ def test_recent_report_newest_first_and_60_day_cutoff():
     assert r["max_age_days"] == 60 and rep["items"][0]["source"] == "Orvis fishing report"  # input untouched
     assert reports.recent_report(rep, date(2027, 6, 1))["items"] == []               # nothing recent: empty list
     assert reports.recent_report(None, date(2026, 12, 20)) is None
+
+
+def test_saved_pages_hold_no_scripts_or_keys():
+    """Other sites' pages carry their own trackers and keys, which don't belong in a public repository."""
+    import re
+    for f in F.glob("*.html"):
+        assert not re.search(r"(?i:<script|<iframe)|AIza[\w-]{20}", f.read_text()), f.name

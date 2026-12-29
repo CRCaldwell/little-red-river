@@ -57,7 +57,7 @@ export async function tv(query, feeds) {
   const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const els = {};
   const el = (id) => (els[id] ??= {
-    id, className: '', _h: '', dataset: {}, classList: { add() {}, remove() {}, contains: () => false }, addEventListener() {}, querySelectorAll: () => [], focus() {},
+    id, className: '', _h: '', dataset: {}, classList: { add() {}, remove() {}, contains: () => false }, addEventListener() {}, querySelectorAll: () => [], focus() {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); },
     set innerHTML(v) { this._h = String(v); }, get innerHTML() { return this._h; },
     set textContent(v) { this._h = String(v); }, get textContent() { return this._h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); },
   });
@@ -82,7 +82,7 @@ export async function tv(query, feeds) {
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   await settle();
   const every = (ms) => intervals.filter((i) => i.ms === ms).forEach((i) => i.f());
-  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, html: (id) => els[id].innerHTML, all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, minute: () => every(60000), timeouts, settle };
+  return { text: (id) => els[id].textContent, cls: (id) => els[id].className, html: (id) => els[id].innerHTML, label: (id) => els[id].attrs['aria-label'], all: () => Object.values(els).map((e) => e.textContent).join(' | '), rotate: () => every(30000), reload: async () => { every(300000); await settle(); }, minute: () => every(60000), timeouts, settle };
 }
 
 /** Runs the home page's own script. `minute()` and `refresh()` fire its one-minute and ten-minute timers. Change `feeds` in between; undefined = a failed request, a string = the raw answer, `index: null` = the river list fails. */

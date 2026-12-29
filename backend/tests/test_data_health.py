@@ -90,13 +90,11 @@ def test_release_is_never_the_turbines_alone():
 
 def test_a_river_with_no_corps_data_still_builds(monkeypatch):
     """One river's readings being down must leave a valid file of nulls, not stop the run for the other rivers."""
-    empty = pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
-    monkeypatch.setattr(cwms, "series", lambda *a, **k: empty)
-    for name in ("nws_rain", "river_report", "fly_report", "archive_usace_forecast"):
+    for name in ("nws_rain", "river_report", "fly_report"):
         monkeypatch.setattr(collect, name, lambda *a, **k: None)
     monkeypatch.setattr(collect.reports, "recent_report", lambda *a: None)
     dam = json.load(open(collect.ROOT / "backend" / "dams.json"))["dams"][0]
-    f = collect.build(dam, {}, pd.Timestamp(NOW))
+    f = collect.build(dam, {}, pd.Timestamp(NOW), {k: None for k in cwms.SERIES})
     assert [f["current"][k] for k in ("hour_start", "gen_mwh", "turbine_cfs", "spill_cfs", "release_cfs", "release_source")] == [None] * 6
     assert f["hourly"]["rows"] == []
     assert data_health.problems(f, dam["id"], NOW)

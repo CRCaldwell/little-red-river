@@ -26,29 +26,43 @@ F = ["elev", "delev7", "g7", "g3", "gdays7", "p3", "p14", "inf3", "lead", "sdoy"
 FH = F + ["hour", "hf"]
 
 
-def frames(gen: pd.Series, elev: pd.Series, precip: pd.Series, inflow: pd.Series):
-    """Local-time hourly/daily frames from raw series (tz-aware, UTC or local)."""
+def frames(gen: pd.Series, elev: pd.Series, precip: pd.Series, inflow: pd.Series, today: pd.Timestamp | None = None):
+    """Local-time hourly/daily frames from raw series (tz-aware, UTC or local). A day without a figure is NaN: a dry day, or the day
+    before's reading, would be a guess. With `today` (for a forecast) the week before it must be known, see `bridge`."""
     gen = gen.tz_convert(TZ).sort_index()
     gen = gen[~gen.index.duplicated()]
     # CWMS stamps hourly totals at the END of the hour; shift so the stamp is the hour's start.
     H = gen.copy()
     H.index = H.index - pd.Timedelta(hours=1)
     H = H.resample("h").sum(min_count=1)
+    if today is not None:
+        H = bridge(H, today)
     D = H.resample("D").sum(min_count=12)
     on = (H >= ON_MWH).astype(float).where(H.notna())
     onmat = on.groupby([on.index.normalize(), on.index.hour]).first().unstack().reindex(D.index)
-    eD = elev.tz_convert(TZ).sort_index().resample("D").last().reindex(D.index).ffill()
-    pD = precip.tz_convert(TZ).sort_index().resample("D").sum(min_count=1).reindex(D.index).fillna(0)
-    iD = inflow.tz_convert(TZ).sort_index().resample("D").mean().reindex(D.index).ffill()
+    eD = elev.tz_convert(TZ).sort_index().resample("D").last().reindex(D.index)
+    pD = precip.tz_convert(TZ).sort_index().resample("D").sum(min_count=1).reindex(D.index)
+    iD = inflow.tz_convert(TZ).sort_index().resample("D").mean().reindex(D.index)
     return dict(H=H, D=D, onmat=onmat, eD=eD, pD=pD, iD=iD)
+
+
+def bridge(H: pd.Series, today: pd.Timestamp, most: int = 4) -> pd.Series:
+    """Hourly generation with no gaps in the seven days before `today`. Just after midnight the last hours of yesterday aren't posted
+    yet, and counted as nothing they would make the dam look idle: up to `most` hours before midnight take the average of that hour on
+    the six days before. A gap anywhere else is not a normal delay, so there is no forecast."""
+    week = H.reindex(pd.date_range(today - pd.DateOffset(days=7), today, freq="h", inclusive="left"))
+    gaps = week.index[week.isna()]
+    if len(gaps) and gaps[0] < today - pd.Timedelta(hours=most):
+        raise ValueError(f"generation is not known for {len(gaps)} hours from {gaps[0]:%Y-%m-%d %H:%M}")
+    return week.fillna(week.groupby(week.index.hour).transform("mean")).combine_first(H).asfreq("h")
 
 
 def _base(fr, i):
     D, eD, pD, iD = fr["D"], fr["eD"], fr["pD"], fr["iD"]
     el = eD.iloc[i - 1]
     return dict(elev=el, delev7=el - eD.iloc[i - 8], g7=D.iloc[i - 7:i].sum(), g3=D.iloc[i - 3:i].sum(),
-                gdays7=(D.iloc[i - 7:i] >= DAY_ON_MWH).sum(), p3=pD.iloc[i - 3:i].sum(),
-                p14=pD.iloc[i - 14:i].sum(), inf3=iD.iloc[i - 3:i].mean())
+                gdays7=(D.iloc[i - 7:i] >= DAY_ON_MWH).sum(), p3=pD.iloc[i - 3:i].sum(skipna=False),
+                p14=pD.iloc[i - 14:i].sum(skipna=False), inf3=iD.iloc[i - 3:i].mean(skipna=False))
 
 
 def _calendar(t):
@@ -75,6 +89,18 @@ def training_rows(fr):
     return pd.DataFrame(rows)
 
 
+def late_inputs(df, share=0.25):
+    """The Corps can post the basin rain and the daily inflow days late (no rain from December 24 to 28, 2026). So the model also
+    learns from days on which one or both are blank, picked by chance, and gives a forecast without them: read as zero, or as an
+    earlier day's, they would mislead. Tested on 2022 onward, the forecasts are about as good without them."""
+    made = df.target_day.dt.tz_localize(None) - pd.to_timedelta(df.lead - 1, unit="D")
+    days = made.unique()
+    out, chance = df.copy(), np.random.default_rng(0)
+    for late in (["p3", "p14"], ["inf3"]):
+        out.loc[made.isin(days[chance.random(len(days)) < share]), late] = np.nan
+    return out
+
+
 def hourly_rows(df):
     hrs = np.stack(df.hrs.values)
     hf = np.stack(df.hfrac.values)
@@ -98,7 +124,7 @@ def _fit(df, hd, cal_from):
 
 
 def train(fr, cal_years=2):
-    df = training_rows(fr)
+    df = late_inputs(training_rows(fr))
     hd = hourly_rows(df)
     cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
     m = _fit(df, hd, cal_from)
@@ -111,7 +137,8 @@ def backtest(fr, test_from="2022-01-01", cal_from="2020-01-01"):
     df = training_rows(fr)
     hd = hourly_rows(df)
     tf, cf = pd.Timestamp(test_from, tz=TZ), pd.Timestamp(cal_from, tz=TZ)
-    m = _fit(df[df.target_day < tf - pd.Timedelta(days=7)], hd[hd.target_day < tf - pd.Timedelta(days=7)], cf)
+    learn = late_inputs(df[df.target_day < tf - pd.Timedelta(days=7)])
+    m = _fit(learn, hourly_rows(learn), cf)
     te, hte = df[df.target_day >= tf], hd[hd.target_day >= tf]
     yd = (te.dmwh >= DAY_ON_MWH).astype(int).values
     pd_ = m["day_cal"].predict(m["day"].predict_proba(te[F])[:, 1])
@@ -151,16 +178,18 @@ def backtest(fr, test_from="2022-01-01", cal_from="2020-01-01"):
 
 
 def predict(m, fr, today=None):
-    """Forecast for the 7 days starting today (local)."""
+    """Forecast for the 7 days starting today (local). The rain and the inflow may be unknown (see `late_inputs`), nothing else."""
     today = (today or pd.Timestamp.now(tz=TZ)).normalize()
     if today not in fr["D"].index:  # no data yet today: extend the daily frames to today
         idx = pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)
-        fr = dict(fr, D=fr["D"].reindex(idx), eD=fr["eD"].reindex(idx).ffill(), pD=fr["pD"].reindex(idx).fillna(0),
-                  iD=fr["iD"].reindex(idx).ffill(), onmat=fr["onmat"].reindex(idx))
+        fr = dict(fr, **{k: fr[k].reindex(idx) for k in ("D", "eD", "pD", "iD", "onmat")})
     D = fr["D"]
     i = D.index.get_indexer([today])[0]
     if i < 0:
         raise ValueError(f"no data frame row for {today.date()}")
+    for name, x in (("generation", D.iloc[i - 7:i]), ("lake level", fr["eD"].iloc[[i - 8, i - 1]])):
+        if i < 14 or x.isna().any():
+            raise ValueError(f"the {name} of the days before {today.date()} is not known")
     base = _base(fr, i)
     hfrac = fr["onmat"].iloc[i - 7:i].mean().values
     out = []
@@ -204,7 +233,7 @@ WEIGHTS = [0.0, 0.25, 0.5, 0.75, 1.0]
 def usace_forecast(fcout: pd.Series | None) -> pd.Series:
     """USACE daily release forecast (cfs), indexed by local day."""
     if fcout is None or len(fcout) == 0:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz=TZ))
     f = fcout.copy()
     # daily values are stamped at the END of the day (local midnight that follows it)
     f.index = f.index.tz_convert(TZ).normalize() - pd.Timedelta(days=1)
@@ -313,7 +342,7 @@ def _apply_units(m, X, L, base):
 
 
 def train_units(fr, Um, units, fD, unit_cfs, cal_years=2):
-    df = unit_rows(fr, Um, fD, unit_cfs)
+    df = late_inputs(unit_rows(fr, Um, fD, unit_cfs))
     cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
     m = _fit_units(df, cal_from)
     # refit the regressors on everything, keep the weights chosen on the held-out years
@@ -326,7 +355,7 @@ def train_units(fr, Um, units, fD, unit_cfs, cal_years=2):
 def backtest_units(fr, Um, units, fD, unit_cfs, test_from="2022-01-01", cal_from="2020-01-01"):
     df = unit_rows(fr, Um, fD, unit_cfs)
     tf, cf = pd.Timestamp(test_from, tz=TZ), pd.Timestamp(cal_from, tz=TZ)
-    m = _fit_units(df[df.target_day < tf - pd.Timedelta(days=7)], cf)
+    m = _fit_units(late_inputs(df[df.target_day < tf - pd.Timedelta(days=7)]), cf)
     te = df[df.target_day >= tf].reset_index(drop=True)
     P = {t: np.maximum(m[t].predict(te[UF]), 0) for t in TARGETS}
     res = {"method": "blend of model and yesterday's pattern, weight per lead day",
@@ -357,7 +386,7 @@ def predict_units(m, fr, Um, today, fD, unit_cfs):
     if i < 1 or np.isnan(Um[i - 1]).all():
         return [None] * len(LEADS)
     Um = Um.copy()
-    Um[i - 1] = np.nan_to_num(Um[i - 1])
+    Um[i - 1] = np.nan_to_num(Um[i - 1])  # after `bridge`, only the hour that does not exist when the clocks go forward
     base = dict(_base(fr, i), **_ustats(Um, i))
     prof = _profile(Um, i)
     out = []

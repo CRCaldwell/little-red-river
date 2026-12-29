@@ -35,6 +35,20 @@ function reportSection(items) {
     ${r.regulation_note ? `<small class="gen">${esc(r.regulation_note)}</small>` : ''}${r.url ? `<p><b>${link(r.url, 'Read full report')}</b></p>` : ''}</section>`).join('')}</div>`;
 }
 
+/** [3, 4, 5, 9] is "March to May, September"; a run over New Year stays one run. */
+export function monthWords(months) {
+  const has = new Set(months), name = (m) => new Date(Date.UTC(2026, m - 1, 15)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  if (has.size === 12) return 'all year';
+  const out = [];
+  for (let m = 1; m <= 12; m++) {
+    if (!has.has(m) || has.has((m + 10) % 12 + 1)) continue; // only where a run begins
+    let e = m;
+    while (has.has(e % 12 + 1)) e = e % 12 + 1;
+    out.push(e === m ? name(m) : `${name(m)} to ${name(e)}`);
+  }
+  return out.join(', ');
+}
+
 async function hatchCalendar(id) {
   const file = await tryFeed(`hatches/${id}.json`, 3600);
   if (!file?.hatches?.length) return '';
@@ -44,7 +58,7 @@ async function hatchCalendar(id) {
   const wt = await tryFeed(`water_temp/${id}.json`, 3600);
   if (wt?.sites?.[0]) { const g = await tryFeed(`gauges/${wt.sites[0].usgs}.json`, 600); const v = g?.series?.['00010']; if (v?.length && !globalThis.feedCheck.gaugeLate(v[v.length - 1][0] * 1000, Date.now())) water = v[v.length - 1][1] * 9 / 5 + 32; }
   const tagOf = (c) => (['single report', 'single source', 'general'].includes(c) ? c : '');
-  const rows = file.hatches.map((h) => `<details class="hrow"><summary><span class="hn">${icon('back')}${esc(h.name)}${tagOf(h.confidence) ? `<em>${esc(tagOf(h.confidence))}</em>` : ''}</span>${MONTHS.map((_, i) => `<i class="${h.peak?.includes(i + 1) ? 'pk' : h.months.includes(i + 1) ? 'on' : ''}${i + 1 === month ? ' cur' : ''}"></i>`).join('')}</summary>
+  const rows = file.hatches.map((h) => `<details class="hrow"><summary aria-label="${esc(`${h.name}: active ${monthWords(h.months)}${h.peak?.length ? `, peak ${monthWords(h.peak)}` : ''}`)}"><span class="hn">${icon('back')}${esc(h.name)}${tagOf(h.confidence) ? `<em>${esc(tagOf(h.confidence))}</em>` : ''}</span>${MONTHS.map((_, i) => `<i class="${h.peak?.includes(i + 1) ? 'pk' : h.months.includes(i + 1) ? 'on' : ''}${i + 1 === month ? ' cur' : ''}"></i>`).join('')}</summary>
     <div class="hdet"><p>${h.size ? `${icon('ruler')} Size ${esc(h.size)}` : ''}${h.time_of_day ? ` &nbsp; ${icon('clock')} ${esc(h.time_of_day)}` : ''}</p>
     ${h.flies?.subsurface ? `<p><b>Nymph / subsurface:</b> ${esc(h.flies.subsurface)}</p>` : ''}${h.flies?.emerger ? `<p><b>Emerger:</b> ${esc(h.flies.emerger)}</p>` : ''}${h.flies?.surface ? `<p><b>Dry / surface:</b> ${esc(h.flies.surface)}</p>` : ''}
     ${h.note ? note(h.note) : ''}<p class="note">${(h.sources || []).map((k) => file.sources?.[k]).filter(Boolean).map((s) => (s.url ? link(s.url, s.title) : esc(s.title))).join(' &nbsp; ')}</p></div></details>`).join('');
@@ -60,7 +74,7 @@ export async function fishingTab(f, id, damIds = null, names = {}) {
   const hc = await hatchCalendar(id);
   if (!f) return hc || '<p class="muted">No hatch calendar yet for this river.</p>';
   const fr = f.fly_report;
-  const picker = damIds ? `<select class="picker" onchange="location.hash='#/r/'+this.value+'/report'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
+  const picker = damIds ? `<select class="picker" aria-label="River" onchange="location.hash='#/r/'+this.value+'/report'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
   let out = `<div class="tabhead"><h2 class="tabtitle">River Report</h2>${picker}</div>`;
   if (f.river_report?.items?.length) out += reportSection(f.river_report.items);
   else if (f.river_report) out += `<section class="panel"><h3 class="plain">River report</h3><p class="note">No recent reports. None of our sources has posted about this river in the last ${f.river_report.max_age_days || 60} days.</p></section>`;
@@ -77,7 +91,7 @@ export async function fishingTab(f, id, damIds = null, names = {}) {
 }
 
 function picker(damIds, id, names, tab) {
-  return damIds ? `<select class="picker" onchange="location.hash='#/r/'+this.value+'/${tab}'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
+  return damIds ? `<select class="picker" aria-label="River" onchange="location.hash='#/r/'+this.value+'/${tab}'">${damIds.map((d) => `<option value="${d}" ${d === id ? 'selected' : ''}>${esc(names[d] || d)}</option>`).join('')}</select>` : '';
 }
 
 /** Regulations, as on the Apple apps: verified banner, summary, one card per section with youth ages. */
@@ -87,7 +101,7 @@ export function regulationsTab(reg, id = '', damIds = null, names = {}) {
   if (!globalThis.feedCheck.rules(reg)) return out + `<p class="banner">These regulations could not be read completely, so they are not shown. Use ${link('https://www.agfc.com/regulations/', 'AGFC\'s official regulations')}.</p>`;
   const day = reg.updated ? new Date(reg.updated + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const vt = day && reg.verified_against ? `Verified ${day} against the ${reg.verified_against}` : day ? `Last verified ${day}` : reg.verified_against ? `Verified against the ${reg.verified_against}` : '';
-  if (vt) out += `<div class="verified"><p class="vt">${icon('check')}${esc(vt)}</p><p>${reg.quoted ? 'Rules are quoted word for word from AGFC. AGFC\'s official regulations take precedence over this app.' : 'AGFC\'s official regulations take precedence over this app.'}</p>${reg.source_url ? `<p>${link(reg.source_url, 'Read the official AGFC regulations')}</p>` : ''}</div>`;
+  if (vt) out += `<div class="verified"><p class="vt">${icon('check')}${esc(vt)}</p><p>${reg.quoted ? 'Rules are quoted word for word from AGFC. A card named “Our advice” is ours, not a rule. AGFC\'s official regulations take precedence over this app.' : 'AGFC\'s official regulations take precedence over this app.'}</p>${reg.source_url ? `<p>${link(reg.source_url, 'Read the official AGFC regulations')}</p>` : ''}</div>`;
   if (reg.summary) out += `<p>${esc(reg.summary)}</p>`;
   out += (reg.sections || []).map((sec) => `<section class="panel regcard"><div class="rh"><b>${esc(sec.name || 'Section')}</b>${sec.youth ? '<span class="youth">YOUTH</span>' : ''}</div>
     ${sec.age ? `<p class="age">${icon('person')}${esc(sec.age)}</p>` : ''}${sec.area ? `<small>${esc(sec.area)}</small>` : ''}

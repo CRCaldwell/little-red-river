@@ -35,7 +35,7 @@ An iPhone app (SwiftUI) plus a small free data backend for **Greers Ferry Dam / 
 
 ## Run the backend locally
 ```
-pip install -r backend/requirements.txt
+pip install --require-hashes -r backend/requirements.txt
 python backend/train.py      # ~1–2 min
 python backend/collect.py
 pytest backend/tests

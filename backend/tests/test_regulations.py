@@ -43,7 +43,23 @@ def test_unsettled_rules_say_so():
     assert "October 1 – December 31" in section(load("greers_ferry"), "Cow Shoals")["notes"]
     snag = section(load("beaver"), "Snagging")
     assert "conflict" in snag["name"] and "26.17" in " ".join(snag["rules"])
-    assert "asked AGFC" in snag["rules"][0]  # the advice comes before the conflicting rules, not under them
+    sections = load("beaver")["sections"]
+    before = sections[sections.index(snag) - 1]
+    assert before["name"].startswith(ADVICE) and "asked AGFC" in before["rules"][0]  # the advice comes before the conflicting rules, not under them
+
+
+ADVICE = "Our advice, not an AGFC rule"
+
+
+@pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
+def test_our_advice_is_never_among_the_quoted_rules(f):
+    for s in json.loads(f.read_text())["sections"]:
+        assert s["name"].startswith(ADVICE) or not re.search(r"our advice|not AGFC's wording", " ".join(s["rules"]), re.I), s["name"]
+
+
+def test_the_advice_on_smallmouth_stands_beside_the_rule():
+    names = [s["name"] for s in load("beaver")["sections"]]
+    assert names[names.index("Bass and crappie") - 1] == f"{ADVICE}: smallmouth below the dam"
 
 
 @pytest.mark.parametrize("f", FILES, ids=lambda f: f.stem)
@@ -71,7 +87,7 @@ def test_ouachita_has_minimum_lengths():
     ("greers_ferry", "JFK", "All hooking points must be barbless"),
     ("greers_ferry", "Mossy", "All hooking points must be barbless"),
     ("beaver", "Snagging", "34-inch (Eye to Fork Length) minimum"),
-    ("beaver", "Bass and crappie", "keep no more than 2 smallmouth, each 15 inches"),
+    ("beaver", "Our advice, not an AGFC rule: smallmouth", "keep no more than 2 smallmouth, each 15 inches"),
     ("ouachita", "Smallmouth bass below Blakely", "Lake Catherine – Smallmouth Bass must be immediately returned"),
     ("spring_river", "Bait and snagging", "tributaries are closed to crayfish fishing"),
     ("ouachita", "Eating your catch", "should not be eaten because of mercury"),
