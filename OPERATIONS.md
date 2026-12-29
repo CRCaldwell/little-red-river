@@ -60,7 +60,7 @@ Each source has its own time limit (Corps 4 min, gauges and weather 2 min each, 
   without them, and never takes missing rain for a dry week or an old inflow for a new one.
 - A day is left out of the rain outlook, and the apps say so, when the Weather Service has no figure for some of its hours.
 - An answer from the Corps that names another series, office or unit is refused.
-- If training fails or takes over 12 minutes, the last model stays in use, also after a change to the model's code, and the next run
+- If training fails or takes over 16 minutes, the last model stays in use, also after a change to the model's code, and the next run
   tries again with the history that was already read. No model is trained on a history with a hole in it.
 
 ## Alarms

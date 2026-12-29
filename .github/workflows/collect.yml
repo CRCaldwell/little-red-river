@@ -87,7 +87,7 @@ jobs:
       - run: python -m pytest -q backend/tests/test_swpa.py backend/tests/test_reports.py backend/tests/test_weather.py backend/tests/test_gauges.py backend/tests/test_feed_health.py
 
       # The forecast model is trained once a week, and when its code changes. That takes about 5 minutes and must not hold back
-      # the readings: if it fails or takes over 12 minutes, the last model stays in use, also one made by older code, and the next
+      # the readings: if it fails or takes over 16 minutes, the last model stays in use, also one made by older code, and the next
       # run tries again with the history that was already read.
       - name: Names for the saved model
         id: model
@@ -117,7 +117,7 @@ jobs:
         id: train
         if: steps.cache.outputs.cache-hit != 'true' || inputs.retrain
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 16   # 8 for the history, the rest for the four models
         run: python backend/train.py
       - name: Save model + history
         if: steps.train.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
