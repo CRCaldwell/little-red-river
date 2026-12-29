@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 import collect  # noqa: E402
 import cwms  # noqa: E402
 import model  # noqa: E402
+import net  # noqa: E402
+import train  # noqa: E402
 
 NOW = pd.Timestamp("2026-12-28T12:40:00Z")  # 6:40 AM Central
 TODAY = pd.Timestamp("2026-12-28", tz=model.TZ)
@@ -83,9 +85,9 @@ class Model:
         return np.full(len(X), 0.5)
 
 
-def ask(fr):
+def ask(fr, **says):
     m = Model()
-    assert len(model.predict(dict.fromkeys(("day", "hour", "mwh", "day_cal", "hour_cal"), m), fr, TODAY)) == 7
+    assert len(model.predict({**dict.fromkeys(("day", "hour", "mwh", "day_cal", "hour_cal"), m), "knows_late_inputs": True, **says}, fr, TODAY)) == 7
     return m.asked[0].iloc[0]
 
 
@@ -139,3 +141,46 @@ def test_the_night_the_clocks_change():
         t = pd.Timestamp(today, tz=model.TZ)
         H = pd.Series(40.0, index=pd.date_range(t - pd.DateOffset(days=20), t, freq="h"))
         assert model.bridge(H.iloc[:-3], t).notna().all()
+
+
+def test_a_model_from_before_is_only_used_with_all_its_inputs():
+    """After a change to the model's code the last model stays in use until the new one is trained."""
+    assert ask(frames(), knows_late_inputs=False).g7
+    with pytest.raises(ValueError, match="older model"):
+        ask(frames(rain_until="2026-12-23T13:00Z"), knows_late_inputs=False)
+
+
+# ---------- training ----------
+def test_a_history_with_a_hole_is_refused_and_finished_later(monkeypatch, tmp_path):
+    asked, down = [], ["2020"]
+
+    def fetch(name, begin, end, **k):
+        asked.append(begin.year)
+        if str(begin.year) in down:
+            raise OSError("HTTP Error 500")
+        return pd.Series(1.0, index=pd.date_range(begin, end, freq="D"))
+    monkeypatch.setattr(cwms, "fetch", fetch)
+
+    def get():
+        return cwms.history("GreersFerry_Dam", ("gen", "elev"), pd.Timestamp("2018-01-01", tz="UTC"), pd.Timestamp("2023-01-01", tz="UTC"), tmp_path, net.Deadline("test", 60))
+    with pytest.raises(ValueError, match=r"4 of 6 pieces.*gen from 2020"):
+        get()
+    asked.clear(), down.clear()
+    got = get()
+    assert asked == [2020, 2020]  # only what was missing
+    assert all(len(s) == 5 * 365 + 2 and s.index.is_unique for s in got.values())
+
+
+def test_one_dam_that_fails_keeps_its_model_and_the_others_are_trained(monkeypatch, tmp_path, capsys):
+    for name in ("OUT", "MODELS"):
+        monkeypatch.setattr(train, name, tmp_path / name)
+    done = []
+
+    def one(dam, within):
+        if dam["id"] == "bull_shoals":
+            raise ValueError("history not complete")
+        done.append(dam["id"])
+    monkeypatch.setattr(train, "train", one)
+    with pytest.raises(SystemExit, match="not trained: bull_shoals"):
+        train.main([])
+    assert done == ["greers_ferry", "norfork", "beaver"] and "keeps the model it has" in capsys.readouterr().out
