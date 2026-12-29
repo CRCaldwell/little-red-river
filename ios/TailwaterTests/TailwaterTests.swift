@@ -370,9 +370,14 @@ final class TailwaterTests: XCTestCase {
         func words(_ p: [Double?], _ units: [Double?] = []) -> String {
             ForecastDay(date: "2026-12-29", pGenerate: 0.5, expectedMwh: nil, hourlyP: p, likelyUnits: units).inWords
         }
-        XCTAssertEqual(words((0..<24).map { $0 < 20 ? 0.03 : $0 < 23 ? 0.62 : nil }), "Hourly forecast: 3% chance 12am–8pm; 62% chance 8pm–11pm; no forecast 11pm–12am.")
+        XCTAssertEqual(words((0..<24).map { $0 < 20 ? 0.03 : $0 < 23 ? 0.62 : nil }),
+                       "Hourly forecast: 3% chance of generation 12am–8pm; 62% chance of generation 8pm–11pm; no forecast 11pm–12am.")
         XCTAssertEqual(words(Array(repeating: 0.5, count: 24), (0..<24).map { $0 == 0 ? 0 : $0 == 1 ? 1 : 2 }),
-                       "Hourly forecast: no generation likely, 50% chance 12am–1am; 1 unit likely, 50% chance 1am–2am; 2 units likely, 50% chance 2am–12am.")
+                       "Hourly forecast: 0 unit-equivalents predicted, 50% chance of generation 12am–1am; 1 unit-equivalent predicted, 50% chance of generation 1am–2am; "
+                       + "2 unit-equivalents predicted, 50% chance of generation 2am–12am.")
+        // No units with a high chance is not "no generation".
+        XCTAssertEqual(words(Array(repeating: 0.9, count: 24), Array(repeating: 0, count: 24)),
+                       "Hourly forecast: 0 unit-equivalents predicted, 90% chance of generation all day.")
     }
 
     /// USGS readings: damage is left out, and an answer with nothing newer than what is held is no answer.

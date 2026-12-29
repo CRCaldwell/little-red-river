@@ -111,11 +111,12 @@ struct NextGen: Equatable {
 
 extension ForecastDay {
     /// The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers".
+    /// The units and the chance come from separate models, so 0 units is only a number here, never "no generation".
     var inWords: String {
         func hour(_ h: Int) -> String {
             var says: [String] = []
-            if h < likelyUnits.count, let u = likelyUnits[h].map({ Int($0.rounded()) }) { says.append(u > 0 ? "\(NextGen.units(u)) likely" : "no generation likely") }
-            if h < hourlyP.count, let p = hourlyP[h] { says.append("\(Dates.percent(p)) chance") }
+            if h < likelyUnits.count, let u = likelyUnits[h].map({ Int($0.rounded()) }) { says.append("\(u) unit-equivalent\(u == 1 ? "" : "s") predicted") }
+            if h < hourlyP.count, let p = hourlyP[h] { says.append("\(Dates.percent(p)) chance of generation") }
             return says.isEmpty ? "no forecast" : says.joined(separator: ", ")
         }
         var runs: [(says: String, hours: [Int])] = []
