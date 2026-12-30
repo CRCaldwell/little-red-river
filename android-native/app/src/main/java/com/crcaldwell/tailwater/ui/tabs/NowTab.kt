@@ -62,6 +62,9 @@ import com.crcaldwell.tailwater.data.localDate
 import com.crcaldwell.tailwater.data.outlookDays
 import com.crcaldwell.tailwater.data.outlookLine
 import com.crcaldwell.tailwater.data.pct
+import com.crcaldwell.tailwater.data.twoDayCells
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.crcaldwell.tailwater.ui.StatGrid
 import com.crcaldwell.tailwater.ui.components.GenStrip
 import com.crcaldwell.tailwater.ui.components.SectionCard
@@ -83,7 +86,9 @@ fun NowTab(f: DamFeed, onTab: (String) -> Unit = {}) {
             GenStrip(f, 62.dp)
             StripNotes(f)
             BigStripLabels()
-            LegendRow(listOf(Tw.gen to "SWPA schedule", Tw.gen.copy(alpha = 0.5f) to "Likely (our forecast)", Color.White to "Now", null to "Bar height = units running"))
+            LegendRow(listOfNotNull(Tw.gen to "SWPA schedule", Tw.gen.copy(alpha = 0.5f) to "Likely (our forecast)",
+                (Tw.unknown.copy(alpha = 0.35f) to "No schedule: height = chance of generation").takeIf { f.twoDayCells().any { it.chance } },
+                Color.White to "Now", null to "Orange bars: height = units running"))
         }
         SectionCard("Last 48 hours", "Generation, MWh per hour", icon = Icons.Outlined.Timeline) { Last48(f) }
         val days = f.outlookDays().take(4)
@@ -115,7 +120,10 @@ private fun Last48(f: DamFeed) {
     if (missing == 0 && rows.none { it.gen!! > 0 }) { Text("No generation in the last 48 hours.", color = Tw.mut, fontSize = 16.sp); return }
     val full = f.dam.units?.let { u -> f.dam.unitMw?.let { u * it } }
     val cap = maxOf(1.0, full ?: 0.0, rows.maxOf { it.gen ?: 0.0 })
-    Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+    val read = rows.mapNotNull { it.gen }
+    val words = "Bar chart of generation in the last 48 hours: ${read.count { it > 0 }} hours with generation, at most ${fmt(read.max())} MWh in an hour" +
+        if (missing > 0) ", $missing without a reading." else "."
+    Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = words }) {
         val slot = size.width / rows.size
         rows.forEachIndexed { i, r ->
             val v = r.gen

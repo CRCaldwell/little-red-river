@@ -46,7 +46,8 @@ import java.time.Instant
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h2400dp-night-xxhdpi")
 class Screenshots {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = 0) val inPlace = InPlace()
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val repo = FeedRepository(Files.createTempDirectory("feed").toFile(), { url ->
         val path = url.removePrefix(FeedRepository.BASE)

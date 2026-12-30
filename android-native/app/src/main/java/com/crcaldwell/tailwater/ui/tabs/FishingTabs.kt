@@ -444,7 +444,7 @@ fun RegulationsTab(reg: JsonObject?, id: String? = null) {
                 Icon(Icons.Filled.CheckCircle, null, tint = Tw.water, modifier = Modifier.size(16.dp))
                 Text(" $vt", color = Tw.water, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
-            Text(if (reg.b("quoted")) "Rules are quoted word for word from AGFC. AGFC's official regulations take precedence over this app." else "AGFC's official regulations take precedence over this app.", fontSize = 13.sp)
+            Text(if (reg.b("quoted")) "Rules are quoted word for word from AGFC. A card named “Our advice” is ours, not a rule. AGFC's official regulations take precedence over this app." else "AGFC's official regulations take precedence over this app.", fontSize = 13.sp)
             LinkButton("Read the official AGFC regulations", reg.s("source_url"), size = 13)
         }
         reg.s("summary")?.let { Text(it, fontSize = 16.sp) }

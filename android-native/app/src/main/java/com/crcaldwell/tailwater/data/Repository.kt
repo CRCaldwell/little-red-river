@@ -13,6 +13,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 
+/** Where files are read and maps are worked out, off the main thread. In the app a screen goes on on the main thread afterwards; Compose's
+ *  test rule lets it go on right here, on a background thread, so tests that draw screens do this work in place. */
+object Background {
+    @Volatile var files: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO
+    @Volatile var maps: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default
+}
+
 /**
  * Reads the shared feed. Each file is cached on disk, so the app opens instantly and still works with
  * no signal on the river; a fresh copy replaces it whenever the network answers with a complete file.
@@ -85,7 +92,7 @@ class FeedRepository(
      *  [read] accepts. Otherwise the saved copy stays and is used. With no usable saved copy, whatever [read] could still
      *  make of the newest answer is shown (missing parts are then unknown) but not saved. A map that lost a part is not even shown,
      *  and neither are fishing rules: what is left could read as all there is. */
-    private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> file(path: String, preferCache: Boolean, maxAgeMs: Long = 10 * 60_000L, read: (String) -> T): Read<T> = withContext(Background.files) {
         val f = File(cacheDir, path.replace('/', '_'))
         val turn = turnFor(f)
         val strict = path.startsWith("maps/") || path.startsWith("fishing/")
@@ -156,7 +163,7 @@ class FeedRepository(
 
     /** NWS warnings for a point. Only a complete, readable answer counts as an answer ([Alerts.current]); otherwise these
      *  are the last warnings seen that have not ended, with the time they were seen. */
-    suspend fun alerts(lat: Double?, lon: Double?): Alerts = withContext(Dispatchers.IO) {
+    suspend fun alerts(lat: Double?, lon: Double?): Alerts = withContext(Background.files) {
         val now = Clock.now()
         if (lat == null || lon == null) return@withContext Alerts(false, now)
         val at = String.format(java.util.Locale.US, "%.4f,%.4f", lat, lon)

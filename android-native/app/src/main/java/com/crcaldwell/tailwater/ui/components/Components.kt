@@ -1,5 +1,8 @@
 package com.crcaldwell.tailwater.ui.components
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.crcaldwell.tailwater.data.dayWords
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,7 +117,8 @@ fun GenStrip(f: DamFeed, height: Dp, modifier: Modifier = Modifier) {
     val cells = f.twoDayCells()
     val nowHour = Clock.hour()
     val top = maxOf(1.0, f.dam.units ?: 0.0, cells.maxOf { it.units ?: 0 }.toDouble())
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    val words = "Today: ${dayWords(cells.take(24))}. Tomorrow: ${dayWords(cells.drop(24))}."
+    Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = words }) {
         val gap = 1.5.dp.toPx()
         val sepW = 1.dp.toPx() + 2 * gap
         val n = cells.size
