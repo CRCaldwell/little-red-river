@@ -180,3 +180,17 @@ test('a scheduled run that goes on past midnight says when it really ends', () =
   assert.match(plan(mw((h) => h >= 20), morning), /^Today 8pm–tomorrow 3am · 1 unit$/);
   assert.match(plan(mw((h) => h >= 20)), /^Today 8pm–12am or later · 1 unit$/);
 });
+
+test('the outlook never says "No hours predicted" beside a real chance, and names a schedule it started from', async () => {
+  const f = noTomorrow({ p_generate: 0.49 });
+  f.forecast[1] = { ...f.forecast[1], basis: 'schedule' };
+  f.forecast_meta = { backtest: { units: {}, calibration: [] }, record: { since: '2026-12-01', calls: 100, right: 91, yesterday_right: 80 } };
+  const p = await allPages(f);
+  assert.match(p.generation, /No one hour stands out, but there is a 49% chance it runs/);
+  assert.doesNotMatch(p.generation, /No hours of generation predicted/);
+  assert.match(p.generation, /From SWPA's posted schedule, which can change without notice/);
+  assert.match(p.generation, /right on 91% of 100 calls.*would have been right on 80%/);
+  f.forecast_meta.record.calls = 60; // too few to mean anything
+  assert.doesNotMatch((await allPages(f)).generation, /Same as yesterday/);
+  assert.match((await allPages(noTomorrow({ p_generate: 0.05 }))).generation, /No hours of generation predicted/);
+});

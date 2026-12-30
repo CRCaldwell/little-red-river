@@ -92,7 +92,7 @@ jobs:
       - name: Names for the saved model
         id: model
         env:
-          CODE: ${{ hashFiles('backend/model.py', 'backend/dams.json') }}
+          CODE: ${{ hashFiles('backend/model.py', 'backend/demand.py', 'backend/plan.py', 'backend/dams.json') }}
         run: echo "code=model2-$CODE" >> "$GITHUB_OUTPUT"; echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - name: Restore model + history
         id: cache
@@ -146,7 +146,8 @@ jobs:
       - name: Pack the site and the archive
         run: |
           tar --dereference --hard-dereference --directory docs -cf "$RUNNER_TEMP/artifact.tar" .
-          tar -cf "$RUNNER_TEMP/run-data.tar" docs/data/*.json data/swpa-archive data/reports data/usace-forecast-archive
+          mkdir -p data/forecast-archive
+          tar -cf "$RUNNER_TEMP/run-data.tar" docs/data/*.json data/swpa-archive data/reports data/usace-forecast-archive data/forecast-archive data/demand-weather
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: github-pages   # the name deploy-pages looks for

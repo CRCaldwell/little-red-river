@@ -1,31 +1,50 @@
-"""Generation forecast: probability of generation per hour for the next 7 days.
+"""Generation forecast for the next 7 days: the chance of generation per day and per hour, and how many units.
 
-Features use only what is known at the time of the forecast (lake level, recent
-generation, recent rain and inflow, season, weekday, hour). Future rain is NOT a
-feature because archived rain forecasts don't exist to train on; the app shows
-the NWS rain forecast beside the model instead.
+What it knows is only what is known when the forecast is made: the lake level and its trend, recent generation, recent basin rain and
+inflow, the season, the weekday, holidays, and the forecast temperatures of the region that uses the power (demand.py). Days for which
+SWPA has already posted its schedule don't need a guess: plan.py puts the schedule first.
 
-Training: base models on everything up to two years ago, then an isotonic
-calibration fitted on the last two years, so a "70%" means about 70%.
-Backtest: train through 2021, test 2022 onward (see backtest()).
+How it learns: every week it is fitted again on all days since 2006, the newest included. Before that, `replay` goes back to 2022 and
+forecasts each year with a model that had only seen the days before it. Those honest errors decide how much each part counts: gradient
+boosting, a plain logistic regression and a simpler one of recent habits for the day's chance; the model against "like yesterday" for the amounts. They are also
+the accuracy the apps show.
+
+Why not a calibration on the last two years, as before: 2020 and 2021 were so wet that Norfork ran nearly every day. Calibrated on them,
+every forecast came out high, and days given 70 to 90% had generation 48% of the time.
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from pandas.tseries.holiday import USFederalHolidayCalendar
 from sklearn.ensemble import HistGradientBoostingClassifier as HGC
 from sklearn.ensemble import HistGradientBoostingRegressor as HGR
-from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+import demand
 
 TZ = "America/Chicago"
+VERSION = 3
 ON_MWH = 10        # an hour counts as "generating" at >= 10 MWh
 DAY_ON_MWH = 20    # a day counts as "generating" at >= 20 MWh
 LEADS = range(1, 8)
-F = ["elev", "delev7", "g7", "g3", "gdays7", "p3", "p14", "inf3", "lead", "sdoy", "cdoy", "dow"]
-FH = F + ["hour", "hf"]
+CALENDAR = ["lead", "sdoy", "cdoy", "dow", "hol"]
+DAY = CALENDAR + ["elev", "delev7", "delev2", "g1", "g3", "g7", "gdays7", "on14", "on30", "idle", "uh1", "gh1", "um7", "on_wk", "uh_wk", "gh_wk", "uh7", "uh30",
+                  "p3", "p14", "inf3", "inf1", "high", "low"]
+LINE = ["lead", "sdoy", "cdoy", "weekend", "hol", "elev", "elev_s", "elev_c", "delev7", "delev2", "g3", "gdays7", "on14", "on30", "lidle", "on1", "on1_lead", "on_wk",
+        "heat", "cold"]
+HABIT = ["lead", "on1", "on1_lead", "gdays7", "on14", "on30", "lidle", "on_wk", "weekend", "hol", "elev", "delev7", "delev2"]
+HOUR = CALENDAR + ["elev", "delev7", "delev2", "g1", "g3", "g7", "gdays7", "on30", "idle", "uh_wk", "inf3", "high", "low", "hour", "hf", "hc", "h1", "hw"]
+AMOUNTS = {"uh": "uh1", "gh": "gh1", "pk": "pk1", "dmwh": "g1"}  # what is forecast: the same figure for yesterday
+SHARES = (0.0, 0.25, 0.5, 0.75, 1.0)
+MIXES = [(a, b, round(1 - a - b, 2)) for a in SHARES for b in SHARES if a + b <= 1]  # shares of trees, line and habit
+TREES = dict(max_iter=150, learning_rate=0.05, max_leaf_nodes=12, min_samples_leaf=80, l2_regularization=5.0, random_state=0)
 
 
+# ---------- the Corps' series as days and hours ----------
 def frames(gen: pd.Series, elev: pd.Series, precip: pd.Series, inflow: pd.Series, today: pd.Timestamp | None = None):
     """Local-time hourly/daily frames from raw series (tz-aware, UTC or local). A day without a figure is NaN: a dry day, or the day
     before's reading, would be a guess. With `today` (for a forecast) the week before it must be known, see `bridge`."""
@@ -57,184 +76,15 @@ def bridge(H: pd.Series, today: pd.Timestamp, most: int = 4) -> pd.Series:
     return week.fillna(week.groupby(week.index.hour).transform("mean")).combine_first(H).asfreq("h")
 
 
-def _base(fr, i):
-    D, eD, pD, iD = fr["D"], fr["eD"], fr["pD"], fr["iD"]
-    el = eD.iloc[i - 1]
-    return dict(elev=el, delev7=el - eD.iloc[i - 8], g7=D.iloc[i - 7:i].sum(), g3=D.iloc[i - 3:i].sum(),
-                gdays7=(D.iloc[i - 7:i] >= DAY_ON_MWH).sum(), p3=pD.iloc[i - 3:i].sum(skipna=False),
-                p14=pD.iloc[i - 14:i].sum(skipna=False), inf3=iD.iloc[i - 3:i].mean(skipna=False))
-
-
-def _calendar(t):
-    doy = t.dayofyear
-    return dict(sdoy=np.sin(2 * np.pi * doy / 365.25), cdoy=np.cos(2 * np.pi * doy / 365.25), dow=t.dayofweek)
-
-
-def training_rows(fr):
-    D, onmat = fr["D"], fr["onmat"]
-    days = D.index
-    rows = []
-    for i in range(14, len(days) - 7):
-        if np.isnan(fr["eD"].iloc[i - 1]):
-            continue
-        base = _base(fr, i)
-        hfrac = onmat.iloc[i - 7:i].mean().values
-        for L in LEADS:
-            j = i + L - 1
-            if np.isnan(D.iloc[j]):
-                continue
-            t = days[j]
-            rows.append(dict(base, **_calendar(t), lead=L, target_day=t, dmwh=D.iloc[j],
-                             hrs=onmat.iloc[j].values, hfrac=hfrac))
-    return pd.DataFrame(rows)
-
-
-def late_inputs(df, share=0.25):
-    """The Corps can post the basin rain and the daily inflow days late (no rain from December 24 to 28, 2026). So the model also
-    learns from days on which one or both are blank, picked by chance, and gives a forecast without them: read as zero, or as an
-    earlier day's, they would mislead. Tested on 2022 onward, the forecasts are about as good without them."""
-    made = df.target_day.dt.tz_localize(None) - pd.to_timedelta(df.lead - 1, unit="D")
-    days = made.unique()
-    out, chance = df.copy(), np.random.default_rng(0)
-    for late in (["p3", "p14"], ["inf3"]):
-        out.loc[made.isin(days[chance.random(len(days)) < share]), late] = np.nan
-    return out
-
-
-def hourly_rows(df):
-    hrs = np.stack(df.hrs.values)
-    hf = np.stack(df.hfrac.values)
-    out = df.loc[df.index.repeat(24), F + ["target_day"]].reset_index(drop=True)
-    out["hour"] = np.tile(np.arange(24), len(df))
-    out["on"] = hrs.reshape(-1)
-    out["hf"] = hf.reshape(-1)
-    return out.dropna(subset=["on", "hf"])
-
-
-def _fit(df, hd, cal_from):
-    tr, ca = df.target_day < cal_from, df.target_day >= cal_from
-    htr, hca = hd.target_day < cal_from, hd.target_day >= cal_from
-    yd = (df.dmwh >= DAY_ON_MWH).astype(int)
-    day = HGC(max_iter=300, learning_rate=0.05).fit(df.loc[tr, F], yd[tr])
-    hour = HGC(max_iter=300, learning_rate=0.05).fit(hd.loc[htr, FH], hd.loc[htr, "on"])
-    mwh = HGR(max_iter=300, learning_rate=0.05, loss="absolute_error").fit(df.loc[tr, F], df.loc[tr, "dmwh"])
-    day_cal = IsotonicRegression(out_of_bounds="clip").fit(day.predict_proba(df.loc[ca, F])[:, 1], yd[ca])
-    hour_cal = IsotonicRegression(out_of_bounds="clip").fit(hour.predict_proba(hd.loc[hca, FH])[:, 1], hd.loc[hca, "on"])
-    return dict(day=day, hour=hour, mwh=mwh, day_cal=day_cal, hour_cal=hour_cal)
-
-
-def train(fr, cal_years=2):
-    df = late_inputs(training_rows(fr))
-    hd = hourly_rows(df)
-    cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
-    m = _fit(df, hd, cal_from)
-    m["trained_through"] = str(df.target_day.max().date())
-    m["knows_late_inputs"] = True
-    return m
-
-
-def backtest(fr, test_from="2022-01-01", cal_from="2020-01-01"):
-    """Fit on data before test_from (calibrated on cal_from..test_from) and score on test_from onward."""
-    df = training_rows(fr)
-    hd = hourly_rows(df)
-    tf, cf = pd.Timestamp(test_from, tz=TZ), pd.Timestamp(cal_from, tz=TZ)
-    learn = late_inputs(df[df.target_day < tf - pd.Timedelta(days=7)])
-    m = _fit(learn, hourly_rows(learn), cf)
-    te, hte = df[df.target_day >= tf], hd[hd.target_day >= tf]
-    yd = (te.dmwh >= DAY_ON_MWH).astype(int).values
-    pd_ = m["day_cal"].predict(m["day"].predict_proba(te[F])[:, 1])
-    ph = m["hour_cal"].predict(m["hour"].predict_proba(hte[FH])[:, 1])
-    clim = df[df.target_day < tf].assign(y=(df.dmwh >= DAY_ON_MWH).astype(int)) \
-        .groupby(df.target_day.dt.month).y.mean()
-    pc = te.target_day.dt.month.map(clim).values
-    res = {
-        "test_period": f"{test_from} to {str(df.target_day.max().date())}",
-        "days_scored": int(len(te) / len(LEADS)),
-        "day_base_rate": round(float(yd.mean()), 3),
-        "day_accuracy": round(float(((pd_ > .5) == yd).mean()), 3),
-        "day_accuracy_always_yes": round(float(yd.mean()), 3),
-        "day_auc": round(float(roc_auc_score(yd, pd_)), 3),
-        "day_auc_climatology": round(float(roc_auc_score(yd, pc)), 3),
-        "day_brier": round(float(brier_score_loss(yd, pd_)), 3),
-        "day_brier_climatology": round(float(brier_score_loss(yd, pc)), 3),
-        "hour_auc": round(float(roc_auc_score(hte.on, ph)), 3),
-        "hour_auc_last7": round(float(roc_auc_score(hte.on, hte.hf)), 3),
-        "hour_brier": round(float(brier_score_loss(hte.on, ph)), 3),
-        "mwh_mae": round(float(np.abs(m["mwh"].predict(te[F]) - te.dmwh).mean()), 0),
-        "mwh_mean": round(float(te.dmwh.mean()), 0),
-        "by_lead": {},
-        "calibration": [],
-    }
-    for L in LEADS:
-        k = (te.lead == L).values
-        kh = (hte.lead == L).values
-        res["by_lead"][L] = {"day_accuracy": round(float(((pd_[k] > .5) == yd[k]).mean()), 3),
-                             "hour_auc": round(float(roc_auc_score(hte.on[kh], ph[kh])), 3)}
-    bins = [0, .1, .3, .5, .7, .9, 1.0001]
-    cut = pd.cut(pd_, bins, right=False)
-    for b, g in pd.DataFrame({"p": pd_, "y": yd}).groupby(cut, observed=True):
-        res["calibration"].append({"bin": f"{b.left:.0%}-{min(b.right,1):.0%}", "n": int(len(g)),
-                                   "predicted": round(float(g.p.mean()), 2), "observed": round(float(g.y.mean()), 2)})
-    return res
-
-
-def predict(m, fr, today=None):
-    """Forecast for the 7 days starting today (local). The rain and the inflow may be unknown (see `late_inputs`), nothing else."""
-    today = (today or pd.Timestamp.now(tz=TZ)).normalize()
-    if today not in fr["D"].index:  # no data yet today: extend the daily frames to today
-        idx = pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)
-        fr = dict(fr, **{k: fr[k].reindex(idx) for k in ("D", "eD", "pD", "iD", "onmat")})
-    D = fr["D"]
-    i = D.index.get_indexer([today])[0]
-    if i < 0:
-        raise ValueError(f"no data frame row for {today.date()}")
-    for name, x in (("generation", D.iloc[i - 7:i]), ("lake level", fr["eD"].iloc[[i - 8, i - 1]])):
-        if i < 14 or x.isna().any():
-            raise ValueError(f"the {name} of the days before {today.date()} is not known")
-    base = _base(fr, i)
-    if not m.get("knows_late_inputs") and any(np.isnan(base[k]) for k in ("p3", "p14", "inf3")):
-        raise ValueError("the rain or inflow is missing, and this older model was not trained to do without it")
-    hfrac = fr["onmat"].iloc[i - 7:i].mean().values
-    out = []
-    for L in LEADS:
-        t = today + pd.Timedelta(days=L - 1)
-        row = dict(base, **_calendar(t), lead=L)
-        X = pd.DataFrame([row])[F]
-        p_day = float(np.clip(m["day_cal"].predict(m["day"].predict_proba(X)[:, 1])[0], 0.02, 0.98))
-        mwh = max(0.0, float(m["mwh"].predict(X)[0]))
-        XH = pd.DataFrame([dict(row, hour=h, hf=hfrac[h]) for h in range(24)])[FH]
-        ph = np.clip(m["hour_cal"].predict(m["hour"].predict_proba(XH)[:, 1]), 0.01, 0.99)
-        out.append({"date": str(t.date()), "lead": L, "p_generate": round(p_day, 3),
-                    "expected_mwh": round(mwh), "hourly_p": [round(float(x), 3) for x in ph]})
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Unit-count forecast: how many units, for how many hours, at each level.
-#
-# An hour's "units" = hourly MWh / one unit's full-load MW, rounded (>= half a unit
-# counts as one), clipped to the plant's unit count. This is "unit-equivalents":
-# two units at half load read as one.
-#
-# Backtests (2022 onward) showed that persistence ("tomorrow looks like yesterday")
-# is very hard to beat for the next day, and that a model helps from day 2-3 on.
-# So the forecast for each day is a blend of a model and yesterday's pattern, with
-# the blend weight per lead day chosen on held-out years:
-#   daily unit-hours  = w[lead] * model + (1 - w[lead]) * yesterday
-#   daily gen-hours   = same, separately
-#   hourly shape      = yesterday's hours (or the last-7-day profile if yesterday
-#                       was dark), scaled to the forecast unit-hours.
-# ---------------------------------------------------------------------------
-UF = F + ["hy_uh", "hy_gh", "hy_pk", "h7_uh", "umax7"]
-# The USACE daily release forecast (fc_uh) is computed but NOT a feature yet: CWMS keeps only the
-# last-issued value per day, so its history can't show how good a 3-day-ahead issue is. collect.py
-# archives each issue (data/usace-forecast-archive) so it can be tested and added later.
-TARGETS = ("uh", "gh", "pk")
-WEIGHTS = [0.0, 0.25, 0.5, 0.75, 1.0]
+def unit_matrix(H: pd.Series, unit_mw: float, units: int, days: pd.DatetimeIndex) -> pd.DataFrame:
+    """Units per hour = hourly MWh / one unit's full-load MW, rounded and clipped to the plant: two units at half load read as one."""
+    U = np.clip(np.floor(H / unit_mw + 0.5), 0, units)
+    return U.groupby([U.index.normalize(), U.index.hour]).first().unstack().reindex(days).reindex(columns=range(24))
 
 
 def usace_forecast(fcout: pd.Series | None) -> pd.Series:
-    """USACE daily release forecast (cfs), indexed by local day."""
+    """USACE daily release forecast (cfs), indexed by local day. Shown and archived, not used by the model: CWMS keeps only the last
+    figure per day, so its history can't show how good a 3-day-ahead one is."""
     if fcout is None or len(fcout) == 0:
         return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz=TZ))
     f = fcout.copy()
@@ -244,167 +94,245 @@ def usace_forecast(fcout: pd.Series | None) -> pd.Series:
     return f.where(np.isfinite(f) & (f >= 0) & (f < 5e5))
 
 
-def unit_matrix(H: pd.Series, unit_mw: float, units: int, days: pd.DatetimeIndex) -> pd.DataFrame:
-    U = np.clip(np.floor(H / unit_mw + 0.5), 0, units)
-    return U.groupby([U.index.normalize(), U.index.hour]).first().unstack().reindex(days).reindex(columns=range(24))
-
-
-def _profile(Um, i):
-    """Hourly shape for day i, from what was known before day i."""
-    y = Um[i - 1]
-    if not np.isnan(y).any() and np.nansum(y) > 0:
-        return y.astype(float)
-    p = np.nanmean(Um[max(0, i - 7):i], axis=0)
-    p = np.nan_to_num(p)
-    if p.sum() > 0:
-        return p
-    p = np.nan_to_num(np.nanmean(Um[max(0, i - 60):i], axis=0))
-    return p if p.sum() > 0 else np.ones(24)
-
-
-def _ustats(Um, i):
-    y = np.nan_to_num(Um[i - 1])
-    last7 = np.nan_to_num(np.nanmean(Um[i - 7:i], axis=0))
-    return dict(hy_uh=float(y.sum()), hy_gh=float((y > 0).sum()), hy_pk=float(y.max()), h7_uh=float(last7.sum()),
-                umax7=float(np.nanmax(Um[i - 7:i])) if not np.isnan(Um[i - 7:i]).all() else 0.0)
-
-
-def unit_rows(fr, Um, fD, unit_cfs):
-    D = fr["D"]
-    days = D.index
+# ---------- what the model sees ----------
+def table(fr, units: int, unit_mw: float, last_only=False, folder=demand.FOLDER):
+    """(rows, hourly patterns). One row per day a forecast is made on ("origin") and day ahead ("lead"): what was known before the
+    origin day began, and what the target day then did (NaN if not known). `last_only`: just the last day, for a forecast."""
+    D, days = fr["D"], fr["D"].index
+    Um = unit_matrix(fr["H"], unit_mw, units, days).values
+    on_h = fr["onmat"].reindex(days).reindex(columns=range(24)).values
+    whole = pd.Series(np.isnan(Um).sum(axis=1) <= 1, index=days)  # one hour doesn't exist when the clocks go forward
+    U = pd.DataFrame(np.nan_to_num(Um), index=days).where(whole)
+    uh, gh, pk = U.sum(axis=1, min_count=1), (U > 0).sum(axis=1).where(whole).astype(float), U.max(axis=1)
+    on = (D >= DAY_ON_MWH).astype(float).where(D.notna())
+    e, p, q = fr["eD"], fr["pD"], fr["iD"]
+    off = (on == 0).astype(int)
+    known = pd.DataFrame({
+        "elev": e, "delev7": e - e.shift(7), "delev2": e - e.shift(2), "g1": D, "g3": D.rolling(3).sum(), "g7": D.rolling(7).sum(), "gdays7": on.rolling(7).sum(),
+        "on14": on.rolling(14, 7).mean(), "on30": on.rolling(30, 14).mean(), "idle": off.groupby((off == 0).cumsum()).cumsum().clip(upper=30),
+        "uh1": uh, "gh1": gh, "pk1": pk, "um7": pk.rolling(7, 1).max(), "uh7": uh.rolling(7, 4).mean(), "uh30": uh.rolling(30, 14).mean(),
+        "p3": p.rolling(3).sum(), "p14": p.rolling(14).sum(), "inf3": q.rolling(3).mean(), "inf1": q}).shift(1)
+    high, low = demand.temperatures(days, folder)
+    holidays = USFederalHolidayCalendar().holidays(days[0].tz_localize(None), days[-1].tz_localize(None) + pd.Timedelta(days=8))
     rows = []
-    for i in range(14, len(days) - 7):
-        if np.isnan(fr["eD"].iloc[i - 1]) or np.isnan(Um[i - 1]).any():
-            continue
-        base = dict(_base(fr, i), **_ustats(Um, i))
-        prof = _profile(Um, i)
-        last7 = np.nan_to_num(np.nanmean(Um[i - 7:i], axis=0))
-        for L in LEADS:
-            j = i + L - 1
-            if np.isnan(Um[j]).any():
-                continue
-            rows.append(dict(base, **_calendar(days[j]), lead=L, target_day=days[j], fc_uh=_fc_uh(fD, days[j], i, unit_cfs), y=Um[j].copy(),
-                             uh=float(Um[j].sum()), gh=float((Um[j] > 0).sum()), pk=float(Um[j].max()),
-                             prof=prof, last7=last7, yest=np.nan_to_num(Um[i - 1]).copy()))
-    return pd.DataFrame(rows)
-
-
-def _fc_uh(fD, t, i, unit_cfs):
-    """USACE forecast release for day t as unit-hours (cfs * 24 / one unit's cfs). NaN if none."""
-    v = fD.get(t, np.nan) if len(fD) else np.nan
-    return float(v) * 24 / unit_cfs if pd.notna(v) else np.nan
-
-
-def shape_day(prof, uh, gh, units, pk=None):
-    """Turn a daily unit-hours / gen-hours forecast into 24 hourly unit counts."""
-    prof = np.asarray(prof, float)
-    gh = int(round(min(max(gh, 0), 24)))
-    uh = max(uh, 0.0)
-    if gh == 0 or uh < 0.5:
-        return np.zeros(24), np.zeros(24, int)
-    # keep the gh hours the profile favours most (ties -> earlier hours)
-    order = np.argsort(-prof, kind="stable")
-    on = np.zeros(24, bool)
-    on[order[:gh]] = True
-    w = np.where(on, np.maximum(prof, 1e-3), 0)
-    cap = units if pk is None else int(min(units, max(1, round(pk))))
-    uh = min(uh, cap * gh)
-    exp = np.minimum(w / w.sum() * uh, cap)
-    # integer units: at least 1 on "on" hours, distribute the rest by largest remainder
-    likely = np.where(on, np.maximum(np.floor(exp), 1), 0).astype(int)
-    target = int(round(uh))
-    rem = exp - np.floor(exp)
-    for h in np.argsort(-rem, kind="stable"):
-        if likely.sum() >= target:
-            break
-        if on[h] and likely[h] < cap:
-            likely[h] += 1
-    return exp, likely
-
-
-def _fit_units(df, cal_from):
-    tr, ca = df.target_day < cal_from, df.target_day >= cal_from
-    m = {}
-    for tgt in TARGETS:
-        r = HGR(max_iter=300, learning_rate=0.05, loss="absolute_error").fit(df.loc[tr, UF], df.loc[tr, tgt])
-        p = r.predict(df.loc[ca, UF])
-        base = df.loc[ca, "hy_" + tgt].values
-        w = {}
-        for L in LEADS:
-            k = (df.loc[ca, "lead"] == L).values
-            errs = [np.abs(a * p[k] + (1 - a) * base[k] - df.loc[ca, tgt].values[k]).mean() for a in WEIGHTS]
-            w[L] = WEIGHTS[int(np.argmin(errs))]
-        m[tgt] = r
-        m["w_" + tgt] = w
-    return m
-
-
-def _apply_units(m, X, L, base):
-    return tuple(m["w_" + t][L] * max(0, float(m[t].predict(X)[0])) + (1 - m["w_" + t][L]) * base["hy_" + t]
-                 for t in TARGETS)
-
-
-def train_units(fr, Um, units, fD, unit_cfs, cal_years=2):
-    df = late_inputs(unit_rows(fr, Um, fD, unit_cfs))
-    cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
-    m = _fit_units(df, cal_from)
-    # refit the regressors on everything, keep the weights chosen on the held-out years
-    for tgt in TARGETS:
-        m[tgt] = HGR(max_iter=300, learning_rate=0.05, loss="absolute_error").fit(df[UF], df[tgt])
-    m["units"] = units
-    return m
-
-
-def backtest_units(fr, Um, units, fD, unit_cfs, test_from="2022-01-01", cal_from="2020-01-01"):
-    df = unit_rows(fr, Um, fD, unit_cfs)
-    tf, cf = pd.Timestamp(test_from, tz=TZ), pd.Timestamp(cal_from, tz=TZ)
-    m = _fit_units(late_inputs(df[df.target_day < tf - pd.Timedelta(days=7)]), cf)
-    te = df[df.target_day >= tf].reset_index(drop=True)
-    P = {t: np.maximum(m[t].predict(te[UF]), 0) for t in TARGETS}
-    res = {"method": "blend of model and yesterday's pattern, weight per lead day",
-           "weights": {t: m["w_" + t] for t in TARGETS},
-           "mean_unit_hours": round(float(te.uh.mean()), 1), "mean_gen_hours": round(float(te.gh.mean()), 1),
-           "by_lead": {}}
     for L in LEADS:
-        k = (te.lead == L).values
-        x = te[k]
-        f = {t: m["w_" + t][L] * P[t][k] + (1 - m["w_" + t][L]) * x["hy_" + t].values for t in TARGETS}
-        likely = np.stack([shape_day(p, a, b, units, c)[1] for p, a, b, c in zip(x.prof, f["uh"], f["gh"], f["pk"])])
-        Y = np.stack(x.y.values)
-        Yy = np.stack(x.yest.values)
-        l7 = np.round(np.stack(x.last7.values))
-        def day_err(P):
-            return dict(unit_hours_mae=round(float(np.abs(P.sum(1) - Y.sum(1)).mean()), 2),
-                        gen_hours_mae=round(float(np.abs((P > 0).sum(1) - (Y > 0).sum(1)).mean()), 2),
-                        peak_units_exact=round(float((P.max(1) == Y.max(1)).mean()), 3),
-                        hour_units_exact=round(float((P == Y).mean()), 3),
-                        hour_units_within1=round(float((np.abs(P - Y) <= 1).mean()), 3))
-        res["by_lead"][L] = {"forecast": day_err(likely), "yesterday": day_err(Yy), "last7": day_err(l7)}
+        r = known.copy()
+        t = days.tz_localize(None) + pd.Timedelta(days=L - 1)
+        r["i"], r["lead"], r["target_day"], r["dow"], r["hol"] = np.arange(len(days)), L, t.tz_localize(TZ), t.dayofweek, t.isin(holidays).astype(int)
+        r["sdoy"], r["cdoy"] = np.sin(2 * np.pi * t.dayofyear / 365.25), np.cos(2 * np.pi * t.dayofyear / 365.25)
+        r["high"], r["low"] = high[:, L - 1], low[:, L - 1]
+        r["on_wk"], r["uh_wk"], r["gh_wk"] = (x.shift(8 - L) for x in (on, uh, gh))  # the same weekday a week before the target
+        for k, x in (("on", on), ("dmwh", D), ("uh", uh), ("gh", gh), ("pk", pk)):
+            r[k] = x.shift(1 - L)
+        rows.append(r.iloc[-1:] if last_only else r)
+    X = pd.concat(rows, ignore_index=True)
+    X["weekend"], X["on1"], X["lidle"] = (X.dow >= 5).astype(int), (X.g1 >= DAY_ON_MWH).astype(int), np.log1p(X.idle)
+    X["on1_lead"], X["elev_s"], X["elev_c"] = X.on1 / X.lead, X.elev * X.sdoy, X.elev * X.cdoy
+    X["heat"], X["cold"] = np.maximum(X.high - 82, 0), np.maximum(45 - X.low, 0)
+    if not last_only:
+        X = X[X[["elev", "delev7", "g7", "uh1", "on", "uh", "dmwh"]].notna().all(axis=1) & (X.i >= 14)].reset_index(drop=True)
+    return X, dict(on=on_h, units=np.nan_to_num(Um), last7=_mean_before(on_h, 7), lit=_lit(on_h), lit_units=_lit(np.nan_to_num(Um)))
+
+
+def _mean_before(a, n):
+    """For each day the average of the `n` days before it, hour by hour."""
+    s = pd.DataFrame(a).rolling(n, 1).mean().shift(1)
+    return s.values
+
+
+def _lit(a, n=10):
+    """For each day the average of the last `n` days that had generation: the hours this dam runs when it runs."""
+    out, keep = np.zeros_like(a), []
+    for i in range(len(a)):
+        if keep:
+            out[i] = np.nan_to_num(np.mean(keep[-n:], axis=0))
+        if np.nansum(a[i]) > 0:
+            keep.append(np.nan_to_num(a[i]))
+    return out
+
+
+def late_inputs(X, share=0.25):
+    """The Corps can post the basin rain and the daily inflow days late (no rain from December 24 to 28, 2026). So the model also
+    learns from days on which one or both are blank, picked by chance, and gives a forecast without them: read as zero, or as an
+    earlier day's, they would mislead."""
+    out, chance = X.copy(), np.random.default_rng(0)
+    n = int(X.i.max()) + 1
+    for late in (["p3", "p14"], ["inf3", "inf1"]):
+        out.loc[(chance.random(n) < share)[X.i.values.astype(int)], late] = np.nan
+    return out
+
+
+def hourly(X, pat):
+    """24 rows for each row: the hour, and what that hour did recently."""
+    i, wk = X.i.values.astype(int), X.i.values.astype(int) + X.lead.values.astype(int) - 8
+    out = X.loc[X.index.repeat(24)].reset_index(drop=True)
+    out["hour"] = np.tile(np.arange(24), len(X))
+    for k, v in (("hf", pat["last7"][i]), ("hc", pat["lit"][i]), ("h1", pat["on"][i - 1]), ("hw", pat["on"][wk])):
+        out[k] = v.ravel()
+    return out
+
+
+# ---------- fitting ----------
+def fit(X, pat):
+    X = late_inputs(X)
+    both = X.on.nunique() > 1
+    m = {"trees": HGC(**TREES).fit(X[DAY], X.on) if both else None}
+    for k, columns in (("line", LINE), ("habit", HABIT)):
+        m[k] = make_pipeline(StandardScaler(), LogisticRegression(alpha=20.0, max_iter=500)).fit(_filled(X)[columns], X.on) if both else None
+    some = X[(X.i + X.lead) % 5 == 0]  # a fifth of the days teaches the hours as well as all of them, in a fifth of the time
+    h = hourly(some, pat)
+    h["y"] = pat["on"][(some.i + some.lead - 1).values.astype(int)].ravel()
+    h = h.dropna(subset=["y"])
+    m["hour"] = HGC(**{**TREES, "max_iter": 200}).fit(h[HOUR], h.y)
+    for t in AMOUNTS:
+        m[t] = HGR(loss="absolute_error", **TREES).fit(X[DAY], X[t])
+    return m
+
+
+def _filled(X):
+    return X.fillna({"on_wk": X.on1, "on14": X.gdays7 / 7, "on30": X.gdays7 / 7, "delev2": 0})
+
+
+def parts(m, X, pat) -> pd.DataFrame:
+    """What each part of the model says for these rows, before they are put together."""
+    always = np.ones(len(X))
+    out = pd.DataFrame({k: always if m[k] is None else m[k].predict_proba(x)[:, 1] for k, x in (("trees", X[DAY]), ("line", _filled(X)[LINE]), ("habit", _filled(X)[HABIT]))}, index=X.index)
+    for t in AMOUNTS:
+        out["m_" + t] = np.maximum(m[t].predict(X[DAY]), 0)
+    out["hours"] = list(m["hour"].predict_proba(hourly(X, pat)[HOUR])[:, 1].reshape(-1, 24))
+    return out
+
+
+START = {"day": (0.25, 0.25, 0.5), **{t: dict.fromkeys(LEADS, 0.5) for t in AMOUNTS}}
+
+
+def _mix(shares, P):
+    return shares[0] * P.trees + shares[1] * P.line + shares[2] * P.habit
+
+
+def weigh(X, P) -> dict:
+    """How much each part counts, from forecasts already made and what then happened."""
+    w = {"day": min(MIXES, key=lambda s: ((_mix(s, P) - X.on) ** 2).mean())}
+    for t, y in AMOUNTS.items():
+        w[t] = {L: min(SHARES, key=lambda s: (s * P.loc[k, "m_" + t] + (1 - s) * X.loc[k, y] - X.loc[k, t]).abs().mean()) for L in LEADS for k in [X.lead == L]}
+    return w
+
+
+def together(w, X, P, pat, units) -> pd.DataFrame:
+    """The forecast: the day's chance, each hour's, and the units."""
+    out = pd.DataFrame({"p": np.clip(_mix(w["day"], P), 0.02, 0.98)}, index=X.index)
+    for t, y in AMOUNTS.items():
+        s = X.lead.map(w[t]).values
+        out[t] = s * P["m_" + t] + (1 - s) * X[y]
+    out["hourly"] = [np.clip(np.minimum(h, p), 0.01, 0.98) for h, p in zip(P.hours, out.p)]  # no hour is likelier than its day
+    out["units"] = [shape_day(h, pat["lit_units"][int(i)], p, uh, gh, pk, units) for h, i, p, uh, gh, pk in zip(P.hours, X.i, out.p, out.uh, out.gh, out.pk)]
+    return out
+
+
+def shape_day(hours, level, p, uh, gh, pk, units):
+    """24 whole unit counts out of a day's unit-hours, hours and peak: in the hours the model finds likeliest, with more units in the
+    hours that usually have more. It never contradicts the day's chance: none on a day more likely dark than not, at least one hour on
+    any other."""
+    likely = np.zeros(24, int)
+    if p < 0.5:
+        return likely
+    gh = int(np.clip(round(gh), 1, 24))
+    cap = int(np.clip(round(pk), 1, units))
+    on = np.sort(np.argsort(-np.asarray(hours), kind="stable")[:gh])
+    likely[on] = 1
+    target = int(round(min(uh, cap * gh)))
+    w = np.maximum(np.asarray(level, float)[on], 1e-3)
+    want = np.minimum(w / w.sum() * target, cap)
+    while likely.sum() < target:
+        room = np.where(likely[on] < cap, want - likely[on], -np.inf)
+        likely[on[int(np.argmax(room))]] += 1
+    return likely
+
+
+def replay(X, pat, units, start=2019, score=2022):
+    """Forecasts of every year since `start`, each by a model fitted only on the days before that year, put together with what the years
+    before it had taught: (rows, parts) of all of them, for `weigh`, and (rows, forecasts) from `score` on."""
+    old, made = [], []
+    for year in range(start, X.target_day.dt.year.max() + 1):
+        a, b = pd.Timestamp(f"{year}-01-01", tz=TZ), pd.Timestamp(f"{year + 1}-01-01", tz=TZ)
+        origin = X.target_day.dt.tz_localize(None) - pd.to_timedelta(X.lead - 1, unit="D")
+        learn, test = X[X.target_day < a], X[(origin >= a.tz_localize(None)) & (origin < b.tz_localize(None))]
+        if len(test) == 0:
+            continue
+        P = parts(fit(learn, pat), test, pat)
+        w = weigh(*(pd.concat(v) for v in zip(*old))) if old else START
+        old.append((test, P))
+        if year >= score:
+            made.append((test, together(w, test, P, pat, units)))
+    return *(pd.concat(v) for v in zip(*old)), *(pd.concat(v) for v in zip(*made))
+
+
+def train(fr, units: int, unit_mw: float, folder=demand.FOLDER):
+    """(model, accuracy)"""
+    X, pat = table(fr, units, unit_mw, folder=folder)
+    seen, P, tested, made = replay(X, pat, units)
+    m = fit(X, pat)
+    m |= {"version": VERSION, "units": units, "unit_mw": unit_mw, "weights": weigh(seen, P), "trained_through": str(X.target_day.max().date())}
+    return m, accuracy(tested, made, pat)
+
+
+def accuracy(X, made, pat) -> dict:
+    """The figures the apps show, from `replay`."""
+    y, p = X.on.values, made.p.values
+    j, i = (X.i + X.lead - 1).values.astype(int), X.i.values.astype(int)
+    real, ph = pat["on"][j], np.stack(made.hourly.values)
+    ok = ~np.isnan(real)
+    yesterday = X.on1.values
+    U, units_real, units_yest = np.stack(made.units.values), pat["units"][j], pat["units"][i - 1]
+    last7 = np.round(pd.DataFrame(pat["units"]).rolling(7, 1).mean().shift(1).values[i])
+
+    def share(v, d=3):
+        return round(float(np.mean(v)), d)
+
+    def auc(a, b):
+        return round(float(roc_auc_score(a, b)), 3) if len(np.unique(a)) > 1 else None
+
+    def day_err(A, k):
+        A, Y = A[k], units_real[k]
+        return dict(unit_hours_mae=share(np.abs(A.sum(1) - Y.sum(1)), 2), gen_hours_mae=share(np.abs((A > 0).sum(1) - (Y > 0).sum(1)), 2),
+                    peak_units_exact=share(A.max(1) == Y.max(1)), hour_units_exact=share(A == Y), hour_units_within1=share(np.abs(A - Y) <= 1))
+    leads = {L: (X.lead == L).values for L in LEADS}
+    res = {"test_period": f"{X.target_day.min().date()} to {X.target_day.max().date()}", "days_scored": int(leads[1].sum()),
+           "day_base_rate": share(y), "day_accuracy": share((p >= .5) == y), "day_accuracy_always_yes": share(y), "day_accuracy_yesterday": share(yesterday == y),
+           "day_auc": auc(y, p) or 0.5, "day_brier": share((p - y) ** 2), "hour_auc": auc(real[ok], ph[ok]) or 0.5, "hour_brier": share((ph[ok] - real[ok]) ** 2),
+           "mwh_mae": share(np.abs(made.dmwh - X.dmwh), 0), "mwh_mean": share(X.dmwh, 0),
+           "by_lead": {L: {"day_accuracy": share((p[k] >= .5) == y[k]), "day_accuracy_yesterday": share(yesterday[k] == y[k]), "day_brier": share((p[k] - y[k]) ** 2),
+                           "hour_auc": auc(real[k][ok[k]], ph[k][ok[k]])} for L, k in leads.items()},
+           "calibration": [],
+           "units": {"mean_unit_hours": share(X.uh, 1), "mean_gen_hours": share(X.gh, 1),
+                     "by_lead": {L: {"forecast": day_err(U, k), "yesterday": day_err(units_yest, k), "last7": day_err(last7, k)} for L, k in leads.items()}}}
+    edges = [0, .1, .3, .5, .7, .9, 1.0001]
+    for a, b in zip(edges, edges[1:]):
+        k = (p >= a) & (p < b)
+        if k.any():
+            res["calibration"].append({"bin": f"{a:.0%}-{min(b, 1):.0%}", "n": int(k.sum()), "predicted": share(p[k], 2), "observed": share(y[k], 2)})
     return res
 
 
-def predict_units(m, fr, Um, today, fD, unit_cfs):
-    D = fr["D"]
-    i = D.index.get_indexer([today])[0]
-    if i < 1 or np.isnan(Um[i - 1]).all():
-        return [None] * len(LEADS)
-    Um = Um.copy()
-    Um[i - 1] = np.nan_to_num(Um[i - 1])  # after `bridge`, only the hour that does not exist when the clocks go forward
-    base = dict(_base(fr, i), **_ustats(Um, i))
-    prof = _profile(Um, i)
-    out = []
-    for L in LEADS:
-        t = today + pd.Timedelta(days=L - 1)
-        X = pd.DataFrame([dict(base, **_calendar(t), lead=L, fc_uh=_fc_uh(fD, t, i, unit_cfs))])[UF]
-        uh, gh, pk = _apply_units(m, X, L, base)
-        exp, likely = shape_day(prof, uh, gh, m["units"], pk)
-        levels = [{"units": k, "hours": int((likely == k).sum())} for k in range(1, m["units"] + 1) if (likely == k).any()]
-        on = np.flatnonzero(likely > 0)
-        win = None
-        if len(on):
-            win = {"start_hour": int(on[0]), "end_hour": int(on[-1]) + 1, "max_units": int(likely.max()),
-                   "contiguous": bool(on[-1] - on[0] + 1 == len(on))}
-        out.append({"likely_units": [int(v) for v in likely], "expected_units": [round(float(v), 2) for v in exp],
-                    "unit_hours": int(likely.sum()), "gen_hours": int((likely > 0).sum()), "unit_hours_by_level": levels,
-                    "gen_window": win})
-    return out
+# ---------- the forecast ----------
+def predict(m, fr, today: pd.Timestamp, folder=demand.FOLDER) -> list[dict]:
+    """The 7 days from today (local). The rain, the inflow and the temperatures may be unknown, nothing else."""
+    today = today.normalize()
+    days = pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)
+    fr = dict(fr, **{k: fr[k].reindex(days) for k in ("D", "eD", "pD", "iD", "onmat")})
+    for name, x in (("generation", fr["D"].iloc[-8:-1]), ("lake level", fr["eD"].iloc[[-9, -2]] if len(days) > 14 else fr["eD"])):
+        if len(days) < 15 or x.isna().any():
+            raise ValueError(f"the {name} of the days before {today.date()} is not known")
+    X, pat = table(fr, m["units"], m["unit_mw"], last_only=True, folder=folder)
+    f = together(m["weights"], X, parts(m, X, pat), pat, m["units"])
+    return [day_entry(str(t.date()), int(L), float(r.p), float(r.dmwh), r.hourly, r.units) for t, L, r in zip(X.target_day, X.lead, f.itertuples())]
+
+
+def day_entry(date: str, lead: int, p: float, mwh: float, hourly_p, likely) -> dict:
+    """One day as the apps read it."""
+    likely = [int(u) for u in likely]
+    on = [h for h, u in enumerate(likely) if u > 0]
+    return {"date": date, "lead": lead, "p_generate": round(p, 3), "expected_mwh": round(max(mwh, 0)), "hourly_p": [round(float(x), 3) for x in hourly_p],
+            "likely_units": likely, "unit_hours": sum(likely), "gen_hours": len(on),
+            "unit_hours_by_level": [{"units": k, "hours": likely.count(k)} for k in range(1, max(likely) + 1) if k in likely],
+            "gen_window": {"start_hour": on[0], "end_hour": on[-1] + 1, "max_units": max(likely), "contiguous": on[-1] - on[0] + 1 == len(on)} if on else None}

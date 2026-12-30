@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Commits what the collector archived (SWPA schedules, river reports, Corps forecasts) and pushes it. If the branch
+# Commits what the collector archived (SWPA schedules, river reports, Corps forecasts, our own forecasts, temperatures) and pushes it. If the branch
 # moved during the run (a merge, or the other collector run), it replays the commit on the new tip and tries again.
 # If it still fails, the next run re-adds whatever the sources still show. A schedule or Corps forecast that was
 # replaced before a push got through is lost, so a failure here marks the run failed (which emails the owner).
@@ -9,7 +9,8 @@ branch="${1:?branch}"
 
 git config user.name "lrr-collector"
 git config user.email "actions@users.noreply.github.com"
-git add data/swpa-archive data/reports data/usace-forecast-archive || exit 1
+mkdir -p data/forecast-archive data/demand-weather
+git add data/swpa-archive data/reports data/usace-forecast-archive data/forecast-archive data/demand-weather || exit 1
 if git diff --cached --quiet; then echo "Nothing new to archive."; exit 0; fi
 git commit -q -m "Archive SWPA schedules $(date -u +%FT%H:%MZ)" || exit 1
 ours="$(git rev-parse HEAD)"

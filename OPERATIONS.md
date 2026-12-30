@@ -45,9 +45,9 @@ in the last 20 minutes, so extra triggers cost nothing.
 1. **gate**: skips the run if the feed is fresh.
 2. **collect** (may only read): trains the forecast once a week, reads the sources and hands its files on.
 3. **publish**: puts them online, with up to three tries.
-4. **alerts** and **archive**: the river-readings issue, and the commit of new schedules, reports and Corps forecasts. A refused
+4. **alerts** and **archive**: the river-readings issue, and the commit of new schedules, reports, temperatures, Corps forecasts and our own. A refused
    archive push can't hold back fresh readings. The next run archives whatever the sources still show; a full day of refused
-   pushes would lose that day's Corps forecast.
+   pushes would lose that day's Corps forecast and the record of our own.
 5. **alarm**: tells Healthchecks.io when collect or publish did not succeed.
 
 ### When a source is slow or down
@@ -58,6 +58,8 @@ Each source has its own time limit (Corps 4 min, gauges and weather 2 min each, 
 - There is no generation forecast when recent generation or the lake level is not known. Only the last four hours before midnight may be
   missing, the Corps' normal delay. Recent basin rain and inflow may be missing, which is common on holidays: the model is trained to do
   without them, and never takes missing rain for a dry week or an old inflow for a new one.
+- The forecast temperatures (NOAA, once a day) may be missing: up to three days' older ones are used, then the normal for the season.
+- A day whose SWPA schedule hasn't been seen on their site for 24 hours is forecast by the model instead.
 - A day is left out of the rain outlook, and the apps say so, when the Weather Service has no figure for some of its hours.
 - An answer from the Corps that names another series, office or unit is refused.
 - If training fails or takes over 16 minutes, the last model stays in use, also after a change to the model's code, and the next run

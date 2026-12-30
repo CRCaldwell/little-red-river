@@ -173,9 +173,9 @@ export function forecastTab(raw) {
   const cards = daysAhead(f, f.forecast).map((d) => dayCard(d, rain[d.date], f)).join('');
   const corps = daysAhead(f, f.usace_release_forecast);
   return `<div><h2 class="tabtitle">Generation outlook · next 7 days</h2>
-    <p class="note">Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.</p>${forecastNote(f.generated_at)}</div>
+    <p class="note">Days that SWPA has posted start from its schedule. Later days are odds from 20 years of Corps records: recent generation, lake level, rain, season, weekday, and how hot or cold it is forecast to be where the power is used.</p>${forecastNote(f.generated_at)}</div>
     ${cards ? `<div class="fgrid">${cards}</div>` : '<p class="muted">Forecast unavailable right now.</p>'}
-    <div class="fgrid wide">${corps.length ? corpsCard(corps) : ''}${bt ? accuracyCard(bt, meta.trained_through || bt.trained_through || '') : ''}</div>`;
+    <div class="fgrid wide">${corps.length ? corpsCard(corps) : ''}${bt ? accuracyCard(bt, meta.trained_through || bt.trained_through || '', meta.record) : ''}</div>`;
 }
 
 function dayCard(d, rain, f) {
@@ -198,12 +198,12 @@ function dayCard(d, rain, f) {
     units = `<p class="uline">Likely ${top > 1 ? 'up to ' : ''}${top} unit${top === 1 ? '' : 's'}, ${stretches(on)} (${on.length} h)</p>`;
     const lv = [...new Set(on.map((h) => lu[h]))].sort((a, b) => b - a);
     if (lv.length > 1) units += note(lv.map((n) => `${n} unit${n === 1 ? '' : 's'}: ${on.filter((h) => lu[h] === n).length} h`).join(' · '));
-  } else if (full) units = '<p class="uline">No hours of generation predicted</p>';
-  if (dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
+  } else if (full) units = `<p class="uline">${d.p_generate >= 0.5 ? 'Likely to run, but which hours is not clear' : d.p_generate >= 0.2 ? `No one hour stands out, but there is a ${pct(d.p_generate)} chance it runs` : 'No hours of generation predicted'}</p>`;
+  if (d.basis !== 'schedule' && dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
   const gap = dayGap(f, d.date);
   if (gap) units += `<p class="unk">${esc(gap)}.</p>`;
   if (known(lu) && !full) units += '<p class="unk">Some hours are missing from this forecast.</p>';
-  if (known(lu)) units += '<p class="note tiny">Based on the recent pattern. It is often off by a few unit-hours.</p>';
+  if (known(lu)) units += `<p class="note tiny">${d.basis === 'schedule' ? "From SWPA's posted schedule, which can change without notice." : 'Based on the recent pattern. It is often off by a few unit-hours.'}</p>`;
   else if (d.p_generate >= 0.3 && d.expected_mwh != null) units += note(`If they run: about ${fmt(d.expected_mwh)} MWh expected`);
   return `<section class="panel fday"><div class="fhead"><b>${esc(title)}</b><span><strong style="color:${risk(d.p_generate)}">${pct(d.p_generate)}</strong> <small>chance</small></span></div>
     ${bar}<div class="hrs" aria-hidden="true"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
@@ -223,7 +223,13 @@ function corpsCard(days) {
     ${days.map((d) => `<div class="row"><b>${esc(lab(d.date))}</b><span></span><em>${d.release_cfs != null ? `${fmt(d.release_cfs)} cfs` : '–'}${d.approx_unit_hours != null ? ` <span class="muted">≈ ${Math.round(d.approx_unit_hours)} unit-h</span>` : ''}</em></div>`).join('')}</section>`;
 }
 
-function accuracyCard(bt, trained) {
+/** Forecasts as they were given, scored after the fact. Shown once there are enough days to mean something. */
+function recordLine(r) {
+  if (!r || !(r.calls >= 70) || r.right == null || r.yesterday_right == null) return '';
+  return `<p><b>Since ${esc(fmtD(r.since, { month: 'short', day: 'numeric', year: 'numeric' }))}</b>, the forecasts shown here were right on ${pct(r.right / r.calls)} of ${fmt(r.calls)} calls, one to seven days ahead. "Same as yesterday" would have been right on ${pct(r.yesterday_right / r.calls)}.</p>`;
+}
+
+function accuracyCard(bt, trained, record) {
   const t = bt.units?.by_lead?.['1'];
   const fmae = t?.forecast?.unit_hours_mae;
   const base = t?.last7?.unit_hours_mae ?? t?.yesterday?.unit_hours_mae;
@@ -235,5 +241,5 @@ function accuracyCard(bt, trained) {
     ${fmae != null ? `<li>Units for tomorrow: off by about ${fmae.toFixed(1)} unit-hours a day${base != null ? ` (vs. ${base.toFixed(1)} for "same as recent days")` : ''}.</li>` : ''}
     ${t?.forecast?.hour_units_within1 != null ? `<li>Hour by hour, within one unit ${pct(t.forecast.hour_units_within1)} of the time.</li>` : ''}</ul>
     <p><b>When it said…</b></p>${(bt.calibration || []).map((c) => `<div class="row cal"><b>${esc(c.bin)}</b><span class="muted">it happened ${pct(c.observed)}</span><em>${fmt(c.n)} days</em></div>`).join('')}
-    ${note(`Model trained through ${trained}. Rain forecasts are shown but not used by the model.`)}</section>`;
+    ${note(`Trained again every week, last through ${trained}. The test is of the model alone, without SWPA's schedule. Rain forecasts are shown but not used: they didn't make it better.`)}${recordLine(record)}</section>`;
 }

@@ -1,5 +1,5 @@
 """Copies what a collector run archived into this checkout, for push_archive.sh. It runs in the one job that may write to the
-repository, so it takes nothing but readable JSON files that belong in the three archive folders.
+repository, so it takes nothing but readable JSON files that belong in the archive folders.
 
 Usage: python3 backend/take_archive.py run-data.tar <checkout>
 """
@@ -9,7 +9,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-OURS = re.compile(r"data/(swpa-archive|reports|usace-forecast-archive)/[A-Za-z0-9_-]+\.json")
+OURS = re.compile(r"data/(swpa-archive|reports|usace-forecast-archive|forecast-archive|demand-weather)/[A-Za-z0-9_-]+\.json")
 MOST = 5_000_000  # bytes in one file
 
 
