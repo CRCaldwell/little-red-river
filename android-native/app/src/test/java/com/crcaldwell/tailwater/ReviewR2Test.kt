@@ -9,6 +9,9 @@ import com.crcaldwell.tailwater.data.noHours
 import com.crcaldwell.tailwater.ui.tabs.Pt
 import com.crcaldwell.tailwater.ui.tabs.genWords
 import com.crcaldwell.tailwater.ui.tabs.lakeWords
+import com.crcaldwell.tailwater.ui.tabs.recordLine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -58,6 +61,15 @@ class ReviewR2Test {
         assertEquals("No particular hours predicted. Chance of generation: under 1%", says(0.003, null))
         assertEquals("No particular hours predicted. Highest hourly chance: 30%", says(null, 0.3))
         assertEquals("No particular hours predicted", says(null, null))
+    }
+
+    @Test fun theRecordIsShownOnceItMeansSomething() {
+        fun says(t: String) = recordLine(Json.parseToJsonElement(t).jsonObject)
+        assertEquals("Since Dec 1, 2026, the forecasts shown here were right on 91% of 100 calls, one to seven days ahead. \"Same as yesterday\" would have been right on 80%.",
+            says("""{"since":"2026-12-01","calls":100,"right":91,"yesterday_right":80}"""))
+        assertEquals("", says("""{"since":"2026-12-01","calls":60,"right":50,"yesterday_right":40}"""))
+        assertEquals("", says("""{"calls":100,"right":91,"yesterday_right":80}"""))
+        assertEquals("", recordLine(null))
     }
 
     @Test fun lakeAndGenerationInWords() {
