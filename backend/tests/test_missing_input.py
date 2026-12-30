@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 import collect  # noqa: E402
 import cwms  # noqa: E402
 import model  # noqa: E402
+import model_before  # noqa: E402
 import net  # noqa: E402
 import train  # noqa: E402
 
@@ -85,9 +86,17 @@ class Model:
         return np.full(len(X), 0.5)
 
 
-def ask(fr, **says):
+def ask(fr):
+    """What the trained parts are asked for tomorrow's forecast, first row."""
     m = Model()
-    assert len(model.predict({**dict.fromkeys(("day", "hour", "mwh", "day_cal", "hour_cal"), m), "knows_late_inputs": True, **says}, fr, TODAY)) == 7
+    assert len(model.predict({**dict.fromkeys(("trees", "line", "habit", "hour", *model.AMOUNTS), m), "weights": model.START, "units": 2, "unit_mw": 48}, fr, TODAY)) == 7
+    return m.asked[0].iloc[0]
+
+
+def ask_before(fr, knows=True):
+    """The same for a model saved before model.VERSION 3."""
+    m = Model()
+    assert len(model_before.forecast({**dict.fromkeys(("day", "hour", "mwh", "day_cal", "hour_cal"), m), "knows_late_inputs": knows}, fr, TODAY, {})) == 7
     return m.asked[0].iloc[0]
 
 
@@ -99,12 +108,11 @@ def test_missing_rain_is_never_no_rain():
 
 def test_the_model_learns_to_do_without_rain_and_inflow():
     days = pd.date_range("2025-01-01", periods=400, freq="D", tz=model.TZ)
-    df = pd.DataFrame([{"target_day": d + pd.DateOffset(days=k - 1), "lead": k, "p3": 1.0, "p14": 2.0, "inf3": 3.0} for d in days for k in model.LEADS])
+    df = pd.DataFrame([{"i": i, "lead": k, "p3": 1.0, "p14": 2.0, "inf3": 3.0, "inf1": 3.0} for i in range(len(days)) for k in model.LEADS])
     got = model.late_inputs(df)
     assert 0.15 < got.p3.isna().mean() < 0.35 and 0.15 < got.inf3.isna().mean() < 0.35
     assert (got.p3.isna() == got.p14.isna()).all() and (got.p3.isna() & got.inf3.isna()).any() and df.notna().all(axis=None)
-    made = got.target_day.dt.tz_localize(None) - pd.to_timedelta(got.lead - 1, unit="D")
-    assert got[["p3", "inf3"]].isna().groupby(made).nunique().max().max() == 1  # a forecast has them for all of its days, or for none
+    assert got[["p3", "inf3"]].isna().groupby(got.i).nunique().max().max() == 1  # a forecast has them for all of its days, or for none
 
 
 def test_hours_not_posted_yet_are_not_idle_hours():
@@ -145,9 +153,9 @@ def test_the_night_the_clocks_change():
 
 def test_a_model_from_before_is_only_used_with_all_its_inputs():
     """After a change to the model's code the last model stays in use until the new one is trained."""
-    assert ask(frames(), knows_late_inputs=False).g7
+    assert ask_before(frames()).g7 and ask_before(frames(), knows=False).g7
     with pytest.raises(ValueError, match="older model"):
-        ask(frames(rain_until="2026-12-23T13:00Z"), knows_late_inputs=False)
+        ask_before(frames(rain_until="2026-12-23T13:00Z"), knows=False)
 
 
 # ---------- training ----------

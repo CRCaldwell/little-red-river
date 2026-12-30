@@ -144,9 +144,10 @@ def test_the_archive_job_takes_nothing_else(tmp_path):
     run = tmp_path / "run"
     put(run, "data/reports/old.json", "1")
     bad = [".github/workflows/x.yml", "data/swpa-archive/../../code.json", "/tmp/evil.json", "data/regulations/beaver.json", "data/reports/run.sh", "data/reports/cut.json"]
-    r = take(tar_of(tmp_path, {**{n: "{" if "cut" in n else "1" for n in bad}, "data/reports/good.json": "2"}, [("data/reports/link.json", "/etc/passwd")]), run)
+    r = take(tar_of(tmp_path, {**{n: "{" if "cut" in n else "1" for n in bad}, "data/reports/good.json": "2", "data/forecast-archive/norfork-2026-12.json": "{}", "data/demand-weather/2026.json": "{}"}, [("data/reports/link.json", "/etc/passwd")]), run)
     assert r.returncode == 1 and r.stdout.count("::warning::") == len(bad) + 1
-    assert sorted(str(f.relative_to(run)) for f in run.rglob("*") if f.is_file()) == ["data/reports/good.json", "data/reports/old.json"]
+    assert sorted(str(f.relative_to(run)) for f in run.rglob("*") if f.is_file()) == [
+        "data/demand-weather/2026.json", "data/forecast-archive/norfork-2026-12.json", "data/reports/good.json", "data/reports/old.json"]
 
 
 def jobs():

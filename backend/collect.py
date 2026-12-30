@@ -19,9 +19,13 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent))
 import cwms  # noqa: E402
+import demand  # noqa: E402
 import model  # noqa: E402
+import model_before  # noqa: E402
 import net  # noqa: E402
+import plan  # noqa: E402
 import reports  # noqa: E402
+import scorecard  # noqa: E402
 import seal  # noqa: E402
 import swpa  # noqa: E402
 import weather  # noqa: E402
@@ -31,6 +35,7 @@ from release import total_release  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data"
 ARCHIVE = ROOT / "data" / "swpa-archive"
+FORECASTS = ROOT / "data" / "forecast-archive"
 TZ = model.TZ
 UA = cwms.UA
 
@@ -428,6 +433,13 @@ def metered(gen: dict, date: str) -> list[float | None]:
     return out
 
 
+def metered_hours(gen: pd.Series) -> pd.Series:
+    """The Corps' hourly generation by the hour's start, Central: they stamp the end."""
+    H = gen.tz_convert(TZ)
+    H.index = H.index - pd.Timedelta(hours=1)
+    return H[~H.index.duplicated()].sort_index()
+
+
 def _release(h, out: dict, plant: dict, spill: dict) -> tuple[float | None, str | None]:
     """(Total release for hour h, where it came from). See release.py."""
     return total_release(out.get(h), plant.get(h), spill.get(h)) if h is not None else (None, None)
@@ -533,27 +545,21 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict
             # Kept from an earlier run for a day: a forecast made from it now would look new.
             if raw["gen"].index.max() < now - pd.Timedelta(hours=24):
                 raise ValueError("the newest generation reading is over a day old")
+            today = now.tz_convert(TZ).normalize()
             hist = raw["gen"][raw["gen"].index >= now - pd.Timedelta(days=40)]
-            fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"], today=now.tz_convert(TZ).normalize())
-            forecast = model.predict(m, fr, now.tz_convert(TZ))
-            fmeta = {"trained_through": m["trained_through"]}
-            if "units_model" in m:
-                today = now.tz_convert(TZ).normalize()
-                fr2 = fr if today in fr["D"].index else dict(fr, D=fr["D"].reindex(
-                    pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)))
-                fr2 = dict(fr2, **{k: fr[k].reindex(fr2["D"].index) for k in ("eD", "pD", "iD")})
-                Um = model.unit_matrix(fr["H"], dam["unit_mw"], dam["units"], fr2["D"].index).values
-                uf = model.predict_units(m["units_model"], fr2, Um, today, fD, dam["unit_cfs"])
-                for day, u in zip(forecast, uf):
-                    if u:
-                        day.update(u)
-                fmeta["units_method"] = ("Unit-equivalents (hourly MWh / one unit's MW, rounded). Each day blends "
-                                         "a model with yesterday's pattern; the weight per day ahead was chosen on held-out years.")
+            fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"], today=today)
+            alone = model.predict(m, fr, today) if m.get("version") == model.VERSION else model_before.forecast(m, fr, today, dam)
+            forecast = plan.apply(alone, sched, dam, m.get("plan"), now)
+            fmeta = {"trained_through": m["trained_through"], "units_method":
+                     "Unit-equivalents (hourly MWh / one unit's MW, rounded). A day with a posted SWPA schedule shows that schedule; any other day blends a model with yesterday's amounts."}
+            without(f"forecast record {dam['id']}", lambda: scorecard.keep(FORECASTS, dam["id"], now, forecast, alone, metered_hours(raw["gen"])))
         except Exception as e:
             print(f"warn: forecast {dam['id']}: {e}")
         bt = OUT / f"{dam['id']}_backtest.json"
         if fmeta and (tested := kept(bt)):
             fmeta["backtest"] = tested
+        if fmeta and (record := without(f"forecast record {dam['id']}", lambda: scorecard.summary(FORECASTS, dam["id"]))):
+            fmeta["record"] = record
 
     river = without(f"river report {dam['id']}", lambda: river_report(dam["id"], now, agfc_page if agfc_page is not None else {}))
     flies = without(f"flies {dam['id']}", lambda: fly_report(dam["id"], now, river)) or without(f"flies {dam['id']}", lambda: fly_report(dam["id"], now))
@@ -603,6 +609,7 @@ def main():
     now = pd.Timestamp.now(tz="UTC").floor("min")
     dams = [d for d in json.load(open(ROOT / "backend" / "dams.json"))["dams"] if d["enabled"]]
     sched = archive_swpa(now)
+    without("temperatures for the forecast", lambda: demand.archive(now))
     OUT.mkdir(parents=True, exist_ok=True)
     index = []
     agfc_page: dict = {}  # fetched once per run, shared by all dams
