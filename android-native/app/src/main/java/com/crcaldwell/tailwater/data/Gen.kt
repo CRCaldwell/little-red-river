@@ -222,6 +222,18 @@ fun hoursInWords(hours: List<String>): String {
     return runs.filter { it.first.isNotEmpty() }.joinToString("; ") { (t, from, to) -> if (from == 0 && to == 24) "$t all day" else "$t ${hourLabel(from)}–${hourLabel(to)}" }
 }
 
+/** The headline of a forecast day on which no single hour is expected to run. It always keeps the chance: the units and the
+ *  chance come from separate models, so "no hours" alone could deny a real one. Same words as noHours in gen.js. */
+fun noHours(d: ForecastDay): String {
+    val top = d.hourlyP.filterNotNull().maxOrNull()
+    val high = d.pGenerate?.let { topHour(it, top) }.orEmpty()
+    return "No particular hours predicted" + when {
+        d.pGenerate != null -> ". Chance of generation: ${odds100(d.pGenerate)}${if (high.isEmpty()) "" else " ($high)"}"
+        top != null -> ". Highest hourly chance: ${odds100(top)}"
+        else -> ""
+    }
+}
+
 /** The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers".
  *  The units and the chance come from separate models, so 0 units is only a number here, never "no generation". */
 fun forecastWords(d: ForecastDay): String = "Hourly forecast: " + hoursInWords(List(24) { h ->
