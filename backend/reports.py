@@ -366,7 +366,7 @@ def recent_report(report: dict | None, today: Date, max_days: int = REPORT_MAX_D
         i["latest_date"] = d
         items.append(i)
     items.sort(key=lambda i: i["latest_date"], reverse=True)  # stable: same-day sources keep their listed order
-    return {**report, "items": items, "max_age_days": max_days}
+    return {**{k: v for k, v in report.items() if k != "missed"}, "items": items, "max_age_days": max_days}  # `missed` is for the collector
 
 
 def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:

@@ -16,6 +16,7 @@ import collect  # noqa: E402
 import cwms  # noqa: E402
 import gauges  # noqa: E402
 import net  # noqa: E402
+import reports  # noqa: E402
 import seal  # noqa: E402
 
 NOW = pd.Timestamp("2026-12-26T04:11:00Z")
@@ -221,3 +222,111 @@ def test_gauges_stop_when_their_time_is_up(monkeypatch, tmp_path):
     monkeypatch.setattr(gauges.net, "fetch", spent)
     monkeypatch.setattr(gauges, "sites", lambda root: ["1", "2", "3"])
     assert gauges.publish(tmp_path, tmp_path) == [] and len(asked) == 1
+
+
+# ---------- fishing reports: once a day, and a source that fails is asked again the same day ----------
+PAGE_FILES = Path(__file__).parent / "fixtures"
+AGFC = "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/"
+ORVIS = reports.ORVIS["greers_ferry"]
+PAGES = {reports.ROUSE: (PAGE_FILES / "rouse_fishing_report.html").read_bytes(), ORVIS: (PAGE_FILES / "orvis_little_red.html").read_bytes(),
+         reports.AGFC_INDEX: AGFC.encode(), AGFC: (PAGE_FILES / "agfc_321.html").read_bytes()}
+ALL = [reports.ROUSE, ORVIS, reports.AGFC_INDEX, AGFC]
+
+
+def at(central: str) -> pd.Timestamp:
+    return pd.Timestamp(central, tz=collect.TZ).tz_convert("UTC")
+
+
+@pytest.fixture
+def web(monkeypatch, tmp_path):
+    """The sources' sites: `asked` lists what was read, `down` what fails."""
+    class Web:
+        asked, down = [], set()
+
+        def run(self, when, dam="greers_ferry", shared=None):
+            self.asked = []
+            return collect.river_report(dam, at(when), {} if shared is None else shared)
+
+    w = Web()
+
+    def get(url, accept="*/*", within=None):
+        w.asked.append(url)
+        if url in w.down:
+            raise OSError("down")
+        return PAGES[url]
+    monkeypatch.setattr(collect, "get", get)
+    monkeypatch.setattr(collect, "REPORTS", tmp_path)
+    return w
+
+
+def names(r):
+    return [i["source"] for i in r["items"]]
+
+
+def test_once_a_day_at_four_by_the_clock(web):
+    first = web.run("2026-12-30 04:02")
+    assert web.asked == ALL and len(first["items"]) == 3 and "missed" not in first
+    for later in ("2026-12-30 04:41", "2026-12-30 16:41", "2026-12-31 03:59"):
+        assert names(web.run(later)) == names(first) and web.asked == []
+    web.run("2026-12-31 04:02")
+    assert web.asked == ALL
+    web.run("2026-12-31 09:00")          # a late check doesn't move the next one
+    web.run("2027-01-01 04:02")
+    assert web.asked == ALL
+
+
+@pytest.mark.parametrize("now,due", [("2027-03-14 12:00", "2027-03-14 04:00"), ("2027-03-14 01:30", "2027-03-13 04:00"),
+                                     ("2027-11-07 03:59", "2027-11-06 04:00"), ("2027-11-07 04:00", "2027-11-07 04:00")])
+def test_four_central_when_the_clocks_change(now, due):
+    assert collect.reports_due(at(now)) == at(due)
+
+
+def test_a_source_that_fails_keeps_its_report_and_is_asked_again_alone(web, tmp_path):
+    before = web.run("2026-12-29 04:02")
+    web.down = {reports.ROUSE}
+    got = web.run("2026-12-30 04:02")
+    assert names(got) == names(before) and got["missed"] == [reports.ROUSE_SOURCE]
+    assert "missed" not in reports.recent_report(got, at("2026-12-30").date())    # not published
+    web.run("2026-12-30 05:41")
+    assert web.asked == []
+    web.run("2026-12-30 06:11")
+    assert web.asked == [reports.ROUSE]
+    web.down = set()
+    got = web.run("2026-12-30 08:11")
+    assert web.asked == [reports.ROUSE] and names(got) == names(before) and "missed" not in got
+    web.run("2026-12-30 12:00")
+    assert web.asked == []
+    assert json.loads((tmp_path / "greers_ferry.json").read_text())["checked_at"] == at("2026-12-30 08:11").isoformat()
+
+
+def test_all_down_on_the_first_day_ever_tries_again_next_run(web):
+    web.down = set(ALL)
+    assert web.run("2026-12-30 04:02") is None
+    web.down = set()
+    assert len(web.run("2026-12-30 04:41")["items"]) == 3
+
+
+def test_a_failed_agfc_page_counts_for_every_river_of_the_run(web):
+    web.run("2026-12-29 04:02")
+    web.run("2026-12-29 04:02", "beaver")
+    web.down, shared = {AGFC}, {}
+    for dam in ("greers_ferry", "beaver"):
+        got = web.run("2026-12-30 04:02", dam, shared)
+        assert got["missed"] == ["AGFC weekly fishing report"] and "AGFC weekly fishing report" in names(got)
+    assert web.asked == []               # the second river didn't wait for the same page again
+
+
+def test_a_fly_shop_post_that_fails_is_asked_for_again(web, monkeypatch):
+    listing = (PAGE_FILES / "flysandguides_reports.html").read_bytes()
+    urls = [p["url"] for p in reports.parse_flys_and_guides(listing.decode())[:3]]
+    post = (PAGE_FILES / "flysandguides_post_dec.html").read_bytes()
+    monkeypatch.setattr(sys.modules[__name__], "PAGES", {**PAGES, reports.ORVIS["norfork"]: PAGES[ORVIS], reports.FLYS_AND_GUIDES: listing, **dict.fromkeys(urls, post)})
+    shop = "Flys & Guides quick reports"
+    whole = web.run("2026-12-29 04:02", "norfork")
+    assert "missed" not in whole and whole["items"][-1]["post"]
+    web.down = set(urls[1:])             # some posts: what was read is used
+    got = web.run("2026-12-30 04:02", "norfork")
+    assert got["missed"] == [shop] and got["items"][-1]["post"]
+    web.down = set(urls)                 # none: yesterday's stays
+    got = web.run("2026-12-30 06:11", "norfork")
+    assert got["missed"] == [shop] and got["items"][-1]["post"] and set(web.asked) == {reports.FLYS_AND_GUIDES, *urls}

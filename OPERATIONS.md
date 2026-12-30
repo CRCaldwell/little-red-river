@@ -12,7 +12,7 @@ in that path. This page is how it stays up.
 | Current generation, units, release, lake, tailwater | Feed (Corps CWMS). The Apple apps can read the Corps directly when the feed itself is out of date or can't be reached; the Android app, the web app and the web TV page can't: they show the last copy with its age | Apple: no. Android and web: yes |
 | SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). The Apple apps read energy.gov themselves only when that copy is stale | Apple: no. Android and web: yes |
 | Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows the last saved copy with its age |
-| River reports, hot fly (hidden when no report is under 14 days old), "See it" fly-shop links (data/flies/shops.json), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
+| River reports, hot fly (hidden when no report is under 14 days old), "See it" fly-shop links (data/flies/shops.json), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports are looked for once a day, at the first run after 4 AM Central; a source that can't be read keeps its last report and is asked again every 2 h) | Yes, but changes slowly; apps keep the last copy |
 | Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). The Apple apps fall back to api.weather.gov | Apple: no. Android and web: yes |
 | Weather alerts | api.weather.gov, straight from the device, on purpose (a warning shouldn't wait for the next run) | No |
 | Radar | NOAA's radar pictures (opengeo.ncep.noaa.gov), straight from the device | No |
