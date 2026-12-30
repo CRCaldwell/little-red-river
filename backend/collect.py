@@ -230,73 +230,117 @@ def _iso_dur(d: str) -> str:
     return f"{days * 24 + hours}h{mins}m"
 
 
-# ---------- river reports (refreshed at most twice a day) ----------
+# ---------- river reports (looked for once a day, before people go fishing) ----------
 REPORTS = ROOT / "data" / "reports"
+REPORTS_HOUR = 4  # Central
+REPORTS_RETRY = pd.Timedelta(hours=2)  # for a source that could not be read
+
+
+def reports_due(now: pd.Timestamp) -> pd.Timestamp:
+    """The latest 4 AM Central. By the clock, not 24 hours after the last check, which would come later every day."""
+    local = now.tz_convert(TZ)
+    today = local.normalize().replace(hour=REPORTS_HOUR)
+    return today if local >= today else (local.normalize() - pd.DateOffset(days=1)).replace(hour=REPORTS_HOUR)
 
 
 def river_report(dam_id: str, now: pd.Timestamp, agfc_page: dict) -> dict | None:
+    """Every source once a day. One that could not be read keeps its last report, is named in `missed`, and is the only one
+    asked again two hours later."""
     REPORTS.mkdir(parents=True, exist_ok=True)
     f = REPORTS / f"{dam_id}.json"
-    old = without(f"last report {dam_id}", lambda: {**o, "items": list(o["items"]), "checked_at": pd.Timestamp(o["checked_at"]).tz_convert("UTC").isoformat()} if (o := kept(f)) else None)
+    old = without(f"last report {dam_id}", lambda: {**o, "items": list(o["items"]), "missed": [str(s) for s in o.get("missed") or []],
+                                                    "checked_at": pd.Timestamp(o["checked_at"]).tz_convert("UTC").isoformat()} if (o := kept(f)) else None)
     if old and not pd.Timedelta(0) <= now - pd.Timestamp(old["checked_at"]):
         print(f"warn: last report {dam_id} says it was checked in the future: looked for again")
         old = None
-    if old and now - pd.Timestamp(old["checked_at"]) < pd.Timedelta(hours=12):
-        return old
-    out = {"checked_at": now.isoformat(timespec="seconds"), "items": []}
+    only = None  # every source
+    if old and pd.Timestamp(old["checked_at"]) >= reports_due(now):
+        if not old["missed"] or now - pd.Timestamp(old["checked_at"]) < REPORTS_RETRY:
+            return old
+        only = old["missed"]
+    last = {i["source"]: i for i in old["items"] if isinstance(i, dict) and "source" in i} if old else {}
+    missed: list[str] = []
     within = agfc_page.setdefault("within", net.Deadline("fishing reports", 120))  # one limit for all rivers together
 
     def page(url: str) -> str:
         return get(url, within=within).decode("utf-8", "replace")
-    if dam_id in reports.ROUSE_RIVERS:  # the guide's own site: richest report, listed first when it has one
-        try:
-            r = reports.parse_rouse(page(reports.ROUSE), dam_id)
-            if r:
-                out["items"].append(r)
-            elif dam_id == "greers_ferry":  # he always has a Little Red post: none parsed means the page changed
-                print(f"warn: rouse {dam_id}: no report parsed from {reports.ROUSE}")
-        except Exception as e:
-            print(f"warn: rouse {dam_id}: {e}")
+
+    def rouse():
+        r = reports.parse_rouse(page(reports.ROUSE), dam_id)
+        if not r and dam_id == "greers_ferry":  # he always has a Little Red post: none parsed means the page changed
+            raise ValueError(f"no report parsed from {reports.ROUSE}")
+        return r
+
+    def orvis():
+        o = reports.parse_orvis(page(reports.ORVIS[dam_id]), reports.ORVIS[dam_id])
+        if not o:
+            raise ValueError("no report parsed")
+        return o
+
+    def agfc():
+        if "error" in agfc_page:  # one failed read counts for every river of this run
+            raise ValueError(agfc_page["error"])
+        if "html" not in agfc_page:
+            try:
+                url = reports.agfc_latest_url(page(reports.AGFC_INDEX))
+                if not url:
+                    raise ValueError("no weekly report listed")
+                agfc_page.update(url=url, html=page(url))
+            except Exception as e:
+                agfc_page["error"] = str(e)
+                raise
+        return reports.parse_agfc(agfc_page["html"], agfc_page["url"], dam_id)
+
+    def flys_and_guides():
+        posts = reports.parse_flys_and_guides(page(reports.FLYS_AND_GUIDES))
+        if not posts:
+            raise ValueError("no posts parsed")
+        fg = {"source": FG, "url": reports.FLYS_AND_GUIDES, "posts": posts}
+        parsed, failed = [], None  # the newest full report: date, author and which flies are working, per river
+        for post in posts[:3]:  # the page doesn't list posts newest-first, so read a few and keep the newest
+            try:
+                pp = reports.parse_flys_and_guides_post(page(post["url"]), post["url"])
+                if pp:
+                    parsed.append(pp)
+            except Exception as e:
+                print(f"warn: flys&guides post: {e}")
+                failed = e
+        if failed and not parsed:
+            raise failed
+        if failed:
+            missed.append(FG)  # what was read is used, and the rest is asked for again
+        dated = {pp["url"]: pp["date"] for pp in parsed}
+        for post in posts:  # so the apps can list them newest first and drop old ones
+            if post["url"] in dated:
+                post["date"] = dated[post["url"]]
+        if parsed:
+            fg["post"] = max(parsed, key=lambda pp: pp["date"])
+        return fg
+
+    FG = "Flys & Guides quick reports"
+    sources = [("AGFC weekly fishing report", agfc)]
     if dam_id in reports.ORVIS:
-        try:
-            o = reports.parse_orvis(page(reports.ORVIS[dam_id]), reports.ORVIS[dam_id])
-            if o:
-                out["items"].append(o)
-        except Exception as e:
-            print(f"warn: orvis {dam_id}: {e}")
-    try:
-        if "url" not in agfc_page:
-            agfc_page["url"] = reports.agfc_latest_url(page(reports.AGFC_INDEX))
-            agfc_page["html"] = page(agfc_page["url"]) if agfc_page["url"] else ""
-        a = reports.parse_agfc(agfc_page["html"], agfc_page["url"], dam_id) if agfc_page.get("html") else None
-        if a:
-            out["items"].append(a)
-    except Exception as e:
-        print(f"warn: agfc {dam_id}: {e}")
+        sources.insert(0, ("Orvis fishing report", orvis))
+    if dam_id in reports.ROUSE_RIVERS:  # the guide's own site: richest report, listed first when it has one
+        sources.insert(0, (reports.ROUSE_SOURCE, rouse))
     if dam_id in ("bull_shoals", "norfork"):
-        try:
-            posts = reports.parse_flys_and_guides(page(reports.FLYS_AND_GUIDES))
-            fg = {"source": "Flys & Guides quick reports", "url": reports.FLYS_AND_GUIDES, "posts": posts}
-            parsed = []  # the newest full report: date, author and which flies are working, per river
-            for post in posts[:3]:  # the page doesn't list posts newest-first, so read a few and keep the newest
-                try:
-                    pp = reports.parse_flys_and_guides_post(page(post["url"]), post["url"])
-                    if pp:
-                        parsed.append(pp)
-                except Exception as e:
-                    print(f"warn: flys&guides post: {e}")
-            dated = {pp["url"]: pp["date"] for pp in parsed}
-            for post in posts:  # so the apps can list them newest first and drop old ones
-                if post["url"] in dated:
-                    post["date"] = dated[post["url"]]
-            if parsed:
-                fg["post"] = max(parsed, key=lambda pp: pp["date"])
-            out["items"].append(fg)
-        except Exception as e:
-            print(f"warn: flys&guides: {e}")
-    if not out["items"]:
-        return old  # every source failed: keep the last good report and retry next run
-    json.dump(out, open(f, "w"), indent=1)  # at most every 12h, so at most 2 commits a day
+        sources.append((FG, flys_and_guides))
+
+    items = []
+    for name, read in sources:
+        item = last.get(name)
+        if only is None or name in only:
+            try:
+                item = read()
+            except Exception as e:
+                print(f"warn: {name} {dam_id}: {e}")
+                missed.append(name)
+        if item:
+            items.append(item)
+    if not items:
+        return old  # nothing read and nothing kept: the next run tries again
+    out = {"checked_at": now.isoformat(timespec="seconds"), "items": items, **({"missed": missed} if missed else {})}
+    json.dump(out, open(f, "w"), indent=1)  # once a day, and after a retry
     return out
 
 
