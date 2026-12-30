@@ -19,7 +19,7 @@ struct Odds: Equatable {
         guard let top, (top * 100).rounded() > (p * 100).rounded() else { return "" }
         return "highest hour \(percent(top))"
     }
-    private static func percent(_ p: Double) -> String { p > 0 && p < 0.005 ? "under 1%" : Dates.percent(p) }
+    static func percent(_ p: Double) -> String { p > 0 && p < 0.005 ? "under 1%" : Dates.percent(p) }
 }
 
 /// The next stretch of generation, or why there is none to name.
@@ -110,11 +110,13 @@ struct NextGen: Equatable {
 }
 
 extension ForecastDay {
-    /// The headline when no hour is expected to run. It never says "no generation" beside a real chance of it: the units and
-    /// the chance come from separate models. The chance is the higher of the day's figure and its likeliest hour.
+    /// The headline when no hour is expected to run. It never says "no generation": the units and the chance come from separate
+    /// models, so the chance always stands beside it. An hourly figure is always named as one (see Odds).
     var noHours: String {
-        guard let p = ([pGenerate] + hourlyP).compactMap({ $0 }).max() else { return "No particular hours predicted" }
-        return p >= 0.1 ? "No particular hours predicted. Chance of generation: \(Dates.percent(p))" : "Generation unlikely"
+        let top = hourlyP.compactMap { $0 }.max(), none = "No particular hours predicted"
+        guard let p = pGenerate else { return none + (top.map { ". Highest hourly chance: \(Odds.percent($0))" } ?? "") }
+        let high = Odds.topHour(p, top)
+        return "\(none). Chance of generation: \(Odds.percent(p))" + (high.isEmpty ? "" : " (\(high))")
     }
 
     /// The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers".

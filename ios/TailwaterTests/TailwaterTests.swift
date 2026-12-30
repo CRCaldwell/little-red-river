@@ -386,8 +386,10 @@ final class TailwaterTests: XCTestCase {
             ForecastDay(date: "2026-12-29", pGenerate: day, expectedMwh: nil, hourlyP: Array(repeating: hours, count: 24), likelyUnits: Array(repeating: 0, count: 24)).noHours
         }
         XCTAssertEqual(says(0.49, 0.2), "No particular hours predicted. Chance of generation: 49%")
-        XCTAssertEqual(says(0.05, 0.3), "No particular hours predicted. Chance of generation: 30%")
-        XCTAssertEqual(says(0.04, 0.02), "Generation unlikely")
+        XCTAssertEqual(says(0.05, 0.3), "No particular hours predicted. Chance of generation: 5% (highest hour 30%)")
+        XCTAssertEqual(says(0.04, 0.02), "No particular hours predicted. Chance of generation: 4%")
+        XCTAssertEqual(says(0.004, nil), "No particular hours predicted. Chance of generation: under 1%")
+        XCTAssertEqual(says(nil, 0.3), "No particular hours predicted. Highest hourly chance: 30%")
         XCTAssertEqual(says(nil, nil), "No particular hours predicted")
     }
 
