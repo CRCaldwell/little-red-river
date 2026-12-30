@@ -186,11 +186,11 @@ test('the outlook never says "No hours predicted" beside a real chance, and name
   f.forecast[1] = { ...f.forecast[1], basis: 'schedule' };
   f.forecast_meta = { backtest: { units: {}, calibration: [] }, record: { since: '2026-12-01', calls: 100, right: 91, yesterday_right: 80 } };
   const p = await allPages(f);
-  assert.match(p.generation, /No one hour stands out, but there is a 49% chance it runs/);
+  assert.match(p.generation, /No particular hours predicted\. Chance of generation: 49%/);
   assert.doesNotMatch(p.generation, /No hours of generation predicted/);
   assert.match(p.generation, /From SWPA's posted schedule, which can change without notice/);
   assert.match(p.generation, /right on 91% of 100 calls.*would have been right on 80%/);
   f.forecast_meta.record.calls = 60; // too few to mean anything
   assert.doesNotMatch((await allPages(f)).generation, /Same as yesterday/);
-  assert.match((await allPages(noTomorrow({ p_generate: 0.05 }))).generation, /No hours of generation predicted/);
+  assert.match((await allPages(noTomorrow({ p_generate: 0.05 }))).generation, /No particular hours predicted\. Chance of generation: 5%/);
 });

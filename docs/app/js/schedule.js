@@ -1,7 +1,7 @@
 // Schedule and Generation tabs, laid out like the Apple apps (ScheduleView.swift, ForecastView.swift).
 import { esc, fmt, pct, risk, hourLabel, central, todayStr, addDays, panel, note } from './util.js';
 import { icon } from './icons.js';
-import { checkFeed, stretches, dayHours, calmHours, known, sum, dayGap, scheduleCheck, forecastNote, daysAhead } from './gen.js';
+import { checkFeed, stretches, dayHours, calmHours, known, sum, dayGap, scheduleCheck, forecastNote, daysAhead, noHours } from './gen.js';
 
 const WEEK_RANGE = [-2, 1];
 const dt = (d) => { const [y, m, n] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, n, 12)); };
@@ -198,7 +198,7 @@ function dayCard(d, rain, f) {
     units = `<p class="uline">Likely ${top > 1 ? 'up to ' : ''}${top} unit${top === 1 ? '' : 's'}, ${stretches(on)} (${on.length} h)</p>`;
     const lv = [...new Set(on.map((h) => lu[h]))].sort((a, b) => b - a);
     if (lv.length > 1) units += note(lv.map((n) => `${n} unit${n === 1 ? '' : 's'}: ${on.filter((h) => lu[h] === n).length} h`).join(' · '));
-  } else if (full) units = `<p class="uline">${d.p_generate >= 0.5 ? 'Likely to run, but which hours is not clear' : d.p_generate >= 0.2 ? `No one hour stands out, but there is a ${pct(d.p_generate)} chance it runs` : 'No hours of generation predicted'}</p>`;
+  } else if (full) units = `<p class="uline">${noHours(d)}</p>`;
   if (d.basis !== 'schedule' && dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
   const gap = dayGap(f, d.date);
   if (gap) units += `<p class="unk">${esc(gap)}.</p>`;

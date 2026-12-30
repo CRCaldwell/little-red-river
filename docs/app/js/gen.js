@@ -69,6 +69,12 @@ const delayedFrom = (f) => { const a = forecastAge(f.generated_at); return a.tex
 const odds100 = (p) => (p > 0 && p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`);
 /** " (highest hour 83%)" when one hour is likelier than the figure for the whole day, which would otherwise hide it. */
 export const topHour = (p, top) => (top !== null && Math.round(top * 100) > Math.round(p * 100) ? `highest hour ${odds100(top)}` : '');
+/** The headline of a forecast day on which no single hour is expected to run. It always keeps the chance: the units and the
+ *  chance come from separate models, so "no hours" alone could deny a real one. */
+export function noHours(d) {
+  const ps = d.hourly_p.filter(num), top = ps.length ? Math.max(...ps) : null, p = d.p_generate, high = p == null ? '' : topHour(p, top);
+  return 'No particular hours predicted' + (p != null ? `. Chance of generation: ${odds100(p)}${high && ` (${high})`}` : top !== null ? `. Highest hourly chance: ${odds100(top)}` : '');
+}
 function oddsText(o) {
   if (o === null) return 'forecast unavailable';
   const high = o.p === null ? '' : topHour(o.p, o.top);
