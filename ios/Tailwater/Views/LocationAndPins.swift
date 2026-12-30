@@ -51,7 +51,7 @@ final class LocationModel: NSObject, CLLocationManagerDelegate {
     func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {}
 }
 
-/// A spot the user saved on a river map. Kept only on this device.
+/// A spot the user saved on a river map. Kept on this device, and in its owner's backup.
 struct FishingPin: Codable, Identifiable, Hashable {
     var id = UUID()
     var river: String
@@ -200,7 +200,7 @@ struct PinEditor: View {
                 Label("When saved: \(pin.conditionsLine)", systemImage: "water.waves")
             }
             .font(.caption).foregroundStyle(Theme.muted)
-            Label("Saved only on this device. Nobody else can see your spots.", systemImage: "lock.fill")
+            Label("Saved on this device and never sent to us. Your own backup may include it.", systemImage: "lock.fill")
                 .font(.caption2).foregroundStyle(Theme.muted)
             if !isNew { Button("Delete", role: .destructive) { PinStore.shared.delete(pin); dismiss() } }
         }

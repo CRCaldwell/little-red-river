@@ -43,6 +43,52 @@ final class TailwaterTests: XCTestCase {
         XCTAssertTrue(ScheduleShare.text(damName: "N", river: "R", longDate: "D", mw: late, unitMw: 41).contains("11pm–12am"))
     }
 
+    func testHoursInWords() {
+        XCTAssertEqual(NextGen.stretches(Array(0..<24)), "all day")
+        XCTAssertEqual(NextGen.stretches(Array(0..<23)), "12am–11pm")
+        XCTAssertEqual(NextGen.stretches([6, 7, 23]), "6am–8am, 11pm–12am")
+        var off = HourCell(), on = HourCell(), none = HourCell()
+        off.scheduled = true
+        (on.on, on.units, on.scheduled, on.old) = (true, 1, true, true)
+        none.unknown = true
+        XCTAssertEqual(NextGen.words(Array(repeating: off, count: 24)), "no generation scheduled")
+        XCTAssertEqual(NextGen.words((0..<24).map { (14..<16).contains($0) ? on : off }), "generation scheduled 2pm–4pm (schedule not verified)")
+        XCTAssertEqual(NextGen.words(Array(repeating: none, count: 24)), "no schedule or forecast all day")
+    }
+
+    /// A device asks an agency itself at most every 10 minutes, less and less often while that brings nothing, and at least hourly.
+    func testDirectQuestionsWaitLongerEachTime() async {
+        let start = Date(timeIntervalSince1970: 1_800_000_000), before = Dates.now
+        defer { Dates.now = before }
+        let asks = DirectAsk(chance: { 0 })
+        func asked(_ minute: Double, _ answer: Result<Int?, Error> = .success(nil)) async -> Bool {
+            Dates.now = { start.addingTimeInterval(minute * 60) }
+            var did = false
+            _ = await asks.ask("corps") { did = true; return try answer.get() }
+            return did
+        }
+        for (minute, want) in [(0, true), (9, false), (10, true), (29, false), (30, true), (69, false), (70, true), (129, false), (130, true), (189, false), (190, true)] as [(Double, Bool)] {
+            let did = await asked(minute)
+            XCTAssertEqual(did, want, "minute \(minute)")
+        }
+        // After an answer it is 10 minutes again; without a signal nobody was asked; after a weak one two minutes are enough; a clock
+        // moved back holds nothing up.
+        for (minute, answer, want) in [(250, .success(5), true), (259, .success(5), false), (260, .failure(URLError(.notConnectedToInternet)), true), (261, .failure(URLError(.timedOut)), true), (262, .success(5), false), (263, .success(5), true), (100, .success(5), true)] as [(Double, Result<Int?, Error>, Bool)] {
+            let did = await asked(minute, answer)
+            XCTAssertEqual(did, want, "minute \(minute)")
+        }
+        // Two screens at once: one question, and the second waits until its answer is there.
+        let two = DirectAsk()
+        async let slow = two.ask("gauge") { () async throws -> Int? in try await Task.sleep(for: .milliseconds(500)); return 1 }
+        try? await Task.sleep(for: .milliseconds(100))
+        let begun = ContinuousClock.now
+        let second = await two.ask("gauge") { 2 }
+        XCTAssertNil(second)
+        XCTAssertGreaterThan(ContinuousClock.now - begun, .milliseconds(250))
+        let one = await slow
+        XCTAssertEqual(one, 1)
+    }
+
     /// Bull Shoals always lets a minimum flow through, on part of one unit. That is not a run from 12am to 12am.
     func testMinimumFlowIsNotARun() {
         func text(_ mw: [Double?]) -> String { ScheduleShare.text(damName: "Bull Shoals", river: "White River", longDate: "Sunday", mw: mw, unitMw: 49) }
@@ -276,15 +322,79 @@ final class TailwaterTests: XCTestCase {
         newer.current.lastTailwater = 260; newer.current.tailwaterAt = Dates.iso.string(from: eleven)
         let mixed = CorpsLive.merged(newer, live: c).current
         XCTAssertEqual([mixed.genMwh, mixed.lastLake, mixed.lastTailwater], [8.5, 470, 450.78])
-        // A lake level alone says nothing about generation, so the feed's block is kept.
+        // A lake level alone says nothing about generation, so the feed's generation is kept and only the level is taken.
         let bare = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:],
                                                 elev: [noon: 651.37], tail: [:]))
-        XCTAssertNil(CorpsLive.merged(feed, live: bare).current.liveFromCorps)
+        let level = CorpsLive.merged(feed, live: bare).current
+        XCTAssertNil(level.liveFromCorps)
+        XCTAssertEqual(level.levelsFromCorps, true)
+        XCTAssertEqual([level.genMwh, level.lastLake, level.lastTailwater], [feed.current.genMwh, 651.37, feed.current.lastTailwater])
+        XCTAssertEqual(level.hourStart, feed.current.hourStart)
         // Newer: swapped in.
         XCTAssertEqual(CorpsLive.merged(feed, live: c).current.liveFromCorps, true)
         // Not newer than the feed's hour: kept.
         let old = Current(hourStart: "2000-01-01T00:00:00Z", genMwh: 1, unitsEquiv: 0.1, turbineCfs: 1, spillCfs: 0, releaseCfs: 1,
                       lastLake: nil, lakeAt: nil, lastTailwater: nil, tailwaterAt: nil, lastLakeVsFull: nil, liveFromCorps: true)
         XCTAssertNil(CorpsLive.merged(feed, live: old).current.liveFromCorps)
+        // Fresh generation doesn't keep an old lake or tailwater from being asked for, and only news about what is old counts.
+        let before = Dates.now
+        defer { Dates.now = before }
+        Dates.now = { noon.addingTimeInterval(3600) }
+        func held(lake: Double, tail: Double) -> DamFeed {
+            var f = feed
+            f.current = c
+            f.current.lastLake = 650
+            f.current.lakeAt = Dates.iso.string(from: noon.addingTimeInterval(-lake * 3600))
+            f.current.tailwaterAt = Dates.iso.string(from: noon.addingTimeInterval(-tail * 3600))
+            return f
+        }
+        XCTAssertFalse(CorpsLive.needed(held(lake: 1, tail: 1)))
+        XCTAssertTrue(CorpsLive.needed(held(lake: 3, tail: 1)))
+        XCTAssertTrue(CorpsLive.needed(held(lake: 1, tail: 3)))
+        XCTAssertTrue(CorpsLive.helps(bare, held(lake: 3, tail: 1)))
+        XCTAssertFalse(CorpsLive.helps(bare, held(lake: 1, tail: 3)))
+        // The tailwater alone is an answer too, when generation and lake could not be read.
+        let tailOnly = try XCTUnwrap(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:], elev: [:], tail: [noon: 451.5]))
+        XCTAssertTrue(CorpsLive.helps(tailOnly, held(lake: 1, tail: 3)))
+        let tail = CorpsLive.merged(held(lake: 1, tail: 3), live: tailOnly).current
+        XCTAssertEqual([tail.genMwh, tail.lastLake, tail.lastTailwater], [8.5, 650, 451.5])
+        XCTAssertEqual(tail.levelsFromCorps, true)
+        XCTAssertNil(CorpsLive.build(dam: feed.dam, gen: [:], plant: [:], spill: [:], out: [:], elev: [:], tail: [:]))
+        // The new level goes beside the generation that is there.
+        let beside = CorpsLive.merged(held(lake: 3, tail: 1), live: bare).current
+        XCTAssertEqual([beside.genMwh, beside.lastLake, beside.lastTailwater], [8.5, 651.37, 450.78])
+    }
+
+    /// The forecast bars for VoiceOver.
+    func testEveryForecastHourIsSaid() {
+        func words(_ p: [Double?], _ units: [Double?] = []) -> String {
+            ForecastDay(date: "2026-12-29", pGenerate: 0.5, expectedMwh: nil, hourlyP: p, likelyUnits: units).inWords
+        }
+        XCTAssertEqual(words((0..<24).map { $0 < 20 ? 0.03 : $0 < 23 ? 0.62 : nil }),
+                       "Hourly forecast: 3% chance of generation 12am–8pm; 62% chance of generation 8pm–11pm; no forecast 11pm–12am.")
+        XCTAssertEqual(words(Array(repeating: 0.5, count: 24), (0..<24).map { $0 == 0 ? 0 : $0 == 1 ? 1 : 2 }),
+                       "Hourly forecast: 0 unit-equivalents predicted, 50% chance of generation 12am–1am; 1 unit-equivalent predicted, 50% chance of generation 1am–2am; "
+                       + "2 unit-equivalents predicted, 50% chance of generation 2am–12am.")
+        // No units with a high chance is not "no generation".
+        XCTAssertEqual(words(Array(repeating: 0.9, count: 24), Array(repeating: 0, count: 24)),
+                       "Hourly forecast: 0 unit-equivalents predicted, 90% chance of generation all day.")
+    }
+
+    /// USGS readings: damage is left out, and an answer with nothing newer than what is held is no answer.
+    func testGaugeAnswers() throws {
+        XCTAssertEqual(["NaN", "inf", "-inf", "1e400", "1e300", "5,000", "", "0", "-0.4", "153000"].map { Double($0).map(GaugeSeries.sane) ?? false },
+                       [false, false, false, false, false, false, false, true, true, true])
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        func series(_ param: String, _ minutes: Double) -> GaugeSeries { GaugeSeries(site: "07076000", siteName: "", param: param, points: [(t.addingTimeInterval(minutes * 60), 1)]) }
+        let held = [series("00060", 0), series("00010", 0)]
+        XCTAssertTrue(USGSClient.isNews(held, after: nil))
+        XCTAssertFalse(USGSClient.isNews(held, after: held))
+        XCTAssertFalse(USGSClient.isNews([series("00060", -15)], after: held))
+        XCTAssertFalse(USGSClient.isNews([], after: nil))
+        XCTAssertTrue(USGSClient.isNews([series("00060", 0), series("00010", 15)], after: held))
+        XCTAssertTrue(USGSClient.isNews([series("00065", 0)], after: held))
+        for (raw, want) in [("55.4", 55.4), ("1e300", nil), ("null", nil)] as [(String, Double?)] {
+            XCTAssertEqual(try JSONDecoder().decode(NWSValue.self, from: Data(#"{"value": \#(raw)}"#.utf8)).value, want, raw)
+        }
     }
 }

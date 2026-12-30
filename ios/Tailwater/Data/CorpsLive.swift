@@ -17,26 +17,65 @@ enum CorpsLive {
         "beaver": "Beaver_Dam",
     ]
 
-    /// The Corps' own readings, asked for only when the feed's are missing or stale. Nil when they aren't needed or can't be had.
-    static func fresher(than feed: DamFeed) async -> Current? {
-        let feedHour = feed.current.hourStart.flatMap(Dates.time)
-        guard feed.reading == .unknown || Dates.now().timeIntervalSince(feedHour ?? .distantPast) > staleAfter else { return nil }
-        return try? await current(for: feed.dam)
+    /// The parts of a reading that the Corps measures separately, each with a time of its own.
+    private enum Part: CaseIterable { case generation, lake, tailwater }
+
+    /// When a part was measured, or nil when it isn't known. Generation counts from the start of its hour.
+    private static func at(_ p: Part, _ c: Current) -> Date? {
+        switch p {
+        case .generation: c.genMwh == nil ? nil : c.hourStart.flatMap(Dates.time)
+        case .lake: c.lastLake == nil ? nil : c.lakeAt.flatMap(Dates.time)
+        case .tailwater: c.lastTailwater == nil ? nil : c.tailwaterAt.flatMap(Dates.time)
+        }
     }
 
-    /// Use the live block only if it says whether the dam is generating and is newer than what the feed can tell us.
-    /// Its total release may still be unknown: the screens then say so, instead of showing an old total as current. Each level is
-    /// the one measured last, wherever it came from.
+    /// The same for what the feed can tell us.
+    private static func at(_ p: Part, _ feed: DamFeed) -> Date? { p == .generation && feed.reading == .unknown ? nil : at(p, feed.current) }
+
+    private static func newer(_ p: Part, _ live: Current, than feed: DamFeed) -> Bool {
+        at(p, live).map { $0 > (at(p, feed) ?? .distantPast) } ?? false
+    }
+
+    /// The Corps' own readings, asked for only when the feed's generation, lake or tailwater is missing or stale, and no more often
+    /// than `asks` allows. Nil when none is, or when the Corps has nothing newer for one that is. A feed made just now can have an old
+    /// reading too: then either the Corps is late or our server could not reach it, so it is worth asking.
+    static func fresher(than feed: DamFeed, asks: DirectAsk = DirectAsk()) async -> Current? {
+        guard needed(feed) else { return nil }
+        return await asks.ask("corps \(feed.dam.id)") {
+            let live = try await current(for: feed.dam)
+            return helps(live, feed) ? live : nil
+        }
+    }
+
+    private static func stale(_ feed: DamFeed) -> [Part] {
+        Part.allCases.filter { p in
+            let limit = p == .generation ? staleAfter : TimeInterval(FeedCheck.lateMinutes * 60)
+            return Dates.now().timeIntervalSince(at(p, feed) ?? .distantPast) > limit
+        }
+    }
+
+    /// Whether the feed has nothing for a part, or only an old reading.
+    static func needed(_ feed: DamFeed) -> Bool { !stale(feed).isEmpty }
+
+    /// Whether the Corps' answer has something newer for such a part.
+    static func helps(_ live: Current, _ feed: DamFeed) -> Bool { stale(feed).contains { newer($0, live, than: feed) } }
+
+    /// The feed with every part that the Corps measured later: the generation with its flows, the lake and the tailwater, each by its
+    /// own time. The total release may still be unknown: the screens then say so, instead of showing an old total as current.
     static func merged(_ feed: DamFeed, live: Current) -> DamFeed {
-        let feedHour = feed.reading == .unknown ? nil : feed.current.hourStart.flatMap(Dates.time)
-        guard let lh = live.hourStart.flatMap(Dates.time), lh > (feedHour ?? .distantPast),
-              live.genMwh != nil else { return feed }
         var f = feed
-        f.current = live
-        func at(_ s: String?) -> Date { s.flatMap(Dates.time) ?? .distantPast }
         let c = feed.current
-        if at(c.lakeAt) > at(live.lakeAt) { f.current.lastLake = c.lastLake; f.current.lakeAt = c.lakeAt; f.current.lastLakeVsFull = c.lastLakeVsFull }
-        if at(c.tailwaterAt) > at(live.tailwaterAt) { f.current.lastTailwater = c.lastTailwater; f.current.tailwaterAt = c.tailwaterAt }
+        if live.liveFromCorps == true, newer(.generation, live, than: feed) {
+            f.current = live
+            (f.current.lastLake, f.current.lakeAt, f.current.lastLakeVsFull) = (c.lastLake, c.lakeAt, c.lastLakeVsFull)
+            (f.current.lastTailwater, f.current.tailwaterAt, f.current.levelsFromCorps) = (c.lastTailwater, c.tailwaterAt, c.levelsFromCorps)
+        }
+        if newer(.lake, live, than: feed) {
+            (f.current.lastLake, f.current.lakeAt, f.current.lastLakeVsFull, f.current.levelsFromCorps) = (live.lastLake, live.lakeAt, live.lastLakeVsFull, true)
+        }
+        if newer(.tailwater, live, than: feed) {
+            (f.current.lastTailwater, f.current.tailwaterAt, f.current.levelsFromCorps) = (live.lastTailwater, live.tailwaterAt, true)
+        }
         return f
     }
 
@@ -48,10 +87,13 @@ enum CorpsLive {
         async let out = series("\(p).Flow-Res Out.Ave.1Hour.1Hour.Regi-Comp")
         async let elev = series("\(p)-Headwater.Elev.Inst.1Hour.0.Decodes-rev")
         async let tw = series("\(p)-Tailwater.Elev-Downstream.Inst.1Hour.0.Decodes-rev")
-        let g = (try? await gen) ?? [:], pl = (try? await plant) ?? [:], sp = (try? await spill) ?? [:]
+        var failure: Error = URLError(.zeroByteResource)
+        var g = [Date: Double]()
+        do { g = try await gen } catch { failure = error }
+        let pl = (try? await plant) ?? [:], sp = (try? await spill) ?? [:]
         let o = (try? await out) ?? [:], e = (try? await elev) ?? [:], t = (try? await tw) ?? [:]
         guard let c = build(dam: dam, gen: g, plant: pl, spill: sp, out: o, elev: e, tail: t) else {
-            throw URLError(.zeroByteResource)
+            throw failure
         }
         return c
     }
@@ -63,7 +105,8 @@ enum CorpsLive {
         // Hourly generation and flows are stamped at the END of the hour; the feed labels the hour by its start.
         let gEnd = g.keys.max()
         let lakeAt = e.keys.max()
-        guard gEnd != nil || lakeAt != nil else { return nil }
+        let tailwaterAt = t.keys.max()
+        guard gEnd != nil || lakeAt != nil || tailwaterAt != nil else { return nil }
         // Generation often posts before the release (Res Out) for the same hour: fall back to plant + spill, but only
         // when both are posted. A missing spillway figure is not zero.
         let turbine = gEnd.flatMap { pl[$0] }, spill = gEnd.flatMap { sp[$0] }
@@ -71,7 +114,6 @@ enum CorpsLive {
         let genMwh = gEnd.flatMap { g[$0] }
         let lake = lakeAt.flatMap { e[$0] }
         // Each level keeps the time it was measured, and DamFeed.levels() judges its age.
-        let tailwaterAt = t.keys.max()
         return Current(
             hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600)) },
             genMwh: genMwh,
@@ -117,7 +159,7 @@ enum CorpsLive {
         guard answer.name?.caseInsensitiveCompare(name) == .orderedSame else { throw URLError(.cannotParseResponse) } // readings of something else
         var out = [Date: Double]()
         for row in answer.values ?? [] {
-            guard row.count >= 2, let ms = row[0], let v = row[1], v >= 0, ms / 1000 <= end.timeIntervalSince1970 else { continue }
+            guard row.count >= 2, let ms = row[0], let v = row[1], (0..<10_000_000).contains(v), ms / 1000 <= end.timeIntervalSince1970 else { continue }
             out[Date(timeIntervalSince1970: ms / 1000)] = v
         }
         return out

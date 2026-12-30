@@ -15,10 +15,14 @@ struct GaugeSeries: Identifiable {
     let points: [(Date, Double)]
 
     var latest: (Date, Double)? { points.last }
+
+    /// A number that a gauge can have measured. "NaN", "1e400" and the like are damage, and would stop the app when it rounds them.
+    static func sane(_ x: Double) -> Bool { x.isFinite && abs(x) < 10_000_000 }
 }
 
 enum USGSClient {
     private static let answers = NewestAnswer<[GaugeSeries]>()
+    private static let asks = DirectAsk()
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
@@ -43,6 +47,12 @@ enum USGSClient {
         // First choice: our server's copy (gauges/<site>.json, 7 days, from the new USGS API). The old
         // waterservices.usgs.gov service below shuts down in early 2027 and is only the fallback now.
         if let (s, made) = await fromFeed(sites: sites, period: period, params: params) { return answers.keep(key, s, made: made) }
+        if let s = await asks.ask(key, { try await direct(key, sites, period, params) }) ?? answers.recent(key, .infinity) { return s }
+        throw URLError(.badServerResponse)
+    }
+
+    /// USGS itself. Nil when it has nothing newer than what is held.
+    private static func direct(_ key: String, _ sites: [String], _ period: String, _ params: String) async throws -> [GaugeSeries]? {
         let asked = Dates.now()
         var c = URLComponents(string: "https://waterservices.usgs.gov/nwis/iv/")!
         c.queryItems = [.init(name: "format", value: "json"), .init(name: "sites", value: sites.joined(separator: ",")),
@@ -68,15 +78,24 @@ enum USGSClient {
             let noData = ts.variable.noDataValue ?? -999999
             let pts: [(Date, Double)] = (ts.values.first?.value ?? []).compactMap { v in
                 guard let d = iso.date(from: v.dateTime) ?? ISO8601DateFormatter().date(from: v.dateTime),
-                      let x = Double(v.value), x != noData else { return nil }
+                      let x = Double(v.value), x != noData, GaugeSeries.sane(x) else { return nil }
                 return (d, x)
             }
             guard !pts.isEmpty, let site = ts.sourceInfo.siteCode.first?.value,
                   let p = ts.variable.variableCode.first?.value, sites.contains(site), wanted.contains(p) else { return nil }
             return GaugeSeries(site: site, siteName: ts.sourceInfo.siteName, param: p, points: pts)
         }
-        guard let use = answers.join(key, out, made: asked, joined) else { throw URLError(.zeroByteResource) }
-        return use
+        let held = answers.recent(key, .infinity), all = answers.join(key, out, made: asked, joined)
+        return isNews(out, after: held) ? all : nil
+    }
+
+    /// Whether an answer has a reading that is newer than what was held. One without any is kept too, but it doesn't count as an answer,
+    /// so that the wait before the next question grows.
+    static func isNews(_ new: [GaugeSeries], after held: [GaugeSeries]?) -> Bool {
+        new.contains { n in
+            guard let at = n.latest?.0 else { return false }
+            return held?.first { $0.id == n.id }?.latest.map { at > $0.0 } ?? true
+        }
     }
 
     /// USGS can leave out a gauge, or one of its values. What was read earlier stays, with its own times, for each list that is
@@ -118,7 +137,7 @@ extension USGSClient {
             oldest = min(oldest, built)
             for (param, raw) in g.series where wanted.contains(param) {
                 let pts = raw.compactMap { p -> (Date, Double)? in
-                    guard p.count >= 2 else { return nil }
+                    guard p.count >= 2, GaugeSeries.sane(p[1]) else { return nil }
                     let d = Date(timeIntervalSince1970: p[0])
                     return d >= since ? (d, p[1]) : nil
                 }
@@ -181,7 +200,9 @@ struct TroutWaterCard: View {
                         Text("Live USGS gauge").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
-                if let seen = GaugeSeen([flow?.0, temp?.0], now: store.now) { GaugeTime(seen: seen).frame(maxWidth: 190, alignment: .leading) }
+                if flow != nil || temp != nil {
+                    GaugeTimes(values: [("Flow", flow?.0), ("Water temp", temp?.0)], now: store.now).frame(maxWidth: 190, alignment: .leading)
+                }
             }
             .padding(Spacing.l - 4)
         }
@@ -206,6 +227,17 @@ struct GaugeTime: View {
     var body: some View {
         Text(seen.text).font(.caption).foregroundStyle(seen.late ? RiverPalette.warnInk : Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The same for several values: one line when they were measured at the same time, else one for each.
+struct GaugeTimes: View {
+    let values: [(name: String, at: Date?)], now: Date
+    var body: some View {
+        let lines = GaugeSeen.each(values, now: now)
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 2) { ForEach(Array(lines.enumerated()), id: \.offset) { GaugeTime(seen: $0.element) } }
+        }
     }
 }
 
@@ -366,8 +398,7 @@ struct TroutNowView: View {
                                      symbol: "ruler", note: change.map { abs($0) < 0.05 ? "Steady over 48 h" : String(format: "%+.1f ft in 48 h", $0) })
                         }
                     }
-                    let times = lakes.map { g in gauges.first { $0.site == g.usgs && $0.param == "00065" }?.latest?.0 }
-                    if let seen = GaugeSeen(times, now: store.now) { GaugeTime(seen: seen) }
+                    GaugeTimes(values: lakes.map { g in (name: g.name, at: gauges.first { $0.site == g.usgs && $0.param == "00065" }?.latest?.0) }, now: store.now)
                 }
             }
             if failed {
@@ -441,7 +472,7 @@ struct TroutNowView: View {
                         StatCard(label: "Water temp", value: "\(Int((t.1 * 9 / 5 + 32).rounded()))", unit: "°F", symbol: "thermometer.medium")
                     }
                 }
-                if let seen = GaugeSeen([flow, stage, temp].map { $0?.latest?.0 }, now: store.now) { GaugeTime(seen: seen) }
+                GaugeTimes(values: [("Flow", flow?.latest?.0), (isLake ? "Lake level" : "Gauge height", stage?.latest?.0), ("Water temp", temp?.latest?.0)], now: store.now)
                 if let s = flow ?? stage, s.points.count > 4 {
                     Chart {
                         ForEach(Array(s.points.enumerated()), id: \.offset) { _, p in

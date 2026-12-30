@@ -495,6 +495,8 @@ struct TwoDayStrip: View {
                 }
             }
             .frame(height: barHeight + 8, alignment: .bottom)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Today: \(NextGen.words(Array(cells.prefix(24)))). Tomorrow: \(NextGen.words(Array(cells.suffix(24)))).")
             if showLabels {
                 GeometryReader { g in
                     ForEach([0, 6, 12, 18, 24, 30, 36, 42], id: \.self) { i in
@@ -505,10 +507,11 @@ struct TwoDayStrip: View {
                     }
                 }
                 .frame(height: 12)
-                // One line when it fits, two on a phone, so no word is cut off.
+                let chance = cells.contains { $0.chance }
+                // One line when it fits, more on a phone, so no word is cut off.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 14) { key; Spacer(); barNote }
-                    VStack(alignment: .leading, spacing: 4) { HStack(spacing: 14) { key }; barNote }
+                    HStack(spacing: 14) { key; Spacer(); barNote; if chance { chanceNote } }
+                    VStack(alignment: .leading, spacing: 4) { HStack(spacing: 14) { key }; barNote; if chance { chanceNote } }
                 }
                 .font(.system(size: 11, design: .rounded))
             } else {
@@ -539,7 +542,8 @@ struct TwoDayStrip: View {
         Label("Likely (our forecast)", systemImage: "square.fill").foregroundStyle(Theme.gen.opacity(0.5)).fixedSize()
         Label("Now", systemImage: "line.diagonal").foregroundStyle(.white).fixedSize()
     }
-    private var barNote: some View { Text("Bar height = units running").foregroundStyle(Theme.muted).fixedSize() }
+    private var barNote: some View { Text("Orange bars: height = units running").foregroundStyle(Theme.muted).fixedSize() }
+    private var chanceNote: some View { Text("Grey bars, no schedule: height = chance").foregroundStyle(Theme.muted).fixedSize() }
 
     private func fill(_ c: HourCell) -> Color {
         if c.unknown || c.chance { return RiverPalette.unknown.opacity(0.22) }

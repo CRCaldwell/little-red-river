@@ -78,7 +78,7 @@ struct RegulationsSection: View {
                 }
                 .foregroundStyle(Theme.water)
                 Text(regs.quoted == true
-                     ? "Rules are quoted word for word from AGFC. AGFC's official regulations take precedence over this app."
+                     ? "Rules are quoted word for word from AGFC. A card named “Our advice” is ours, not a rule. AGFC's official regulations take precedence over this app."
                      : "AGFC's official regulations take precedence over this app.")
                     .font(.caption)
                 if let u = regs.sourceUrl, let url = URL(string: u) {

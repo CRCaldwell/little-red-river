@@ -91,11 +91,37 @@ struct NextGen: Equatable {
 
     static func units(_ n: Int) -> String { "\(n) unit\(n == 1 ? "" : "s")" }
 
-    /// Clock hours as separate stretches: [6,7,16,17] is "6am–8am, 4pm–6pm". The gaps are never swallowed.
+    /// Clock hours as separate stretches: [6,7,16,17] is "6am–8am, 4pm–6pm", and all 24 are "all day". The gaps are never swallowed.
     static func stretches(_ hours: [Int]) -> String {
         var runs: [(Int, Int)] = []
         for h in hours { if let last = runs.last, last.1 == h { runs[runs.count - 1].1 = h + 1 } else { runs.append((h, h + 1)) } }
-        return runs.map { "\(Dates.hourLabel($0.0))–\(Dates.hourLabel($0.1))" }.joined(separator: ", ")
+        return runs.map { $0 == (0, 24) ? "all day" : "\(Dates.hourLabel($0.0))–\(Dates.hourLabel($0.1))" }.joined(separator: ", ")
+    }
+
+    /// A day of the two-day strip in words, for VoiceOver (web: dayWords).
+    static func words(_ cells: [HourCell]) -> String {
+        func at(_ want: (HourCell) -> Bool) -> String { stretches(cells.indices.filter { want(cells[$0]) }.map { $0 - cells.startIndex }) }
+        let parts = [("generation scheduled", at { $0.on && $0.scheduled }), ("low output scheduled", at { $0.low && $0.scheduled }),
+                     ("generation likely by our forecast, no schedule", at { $0.on && !$0.scheduled }),
+                     ("no schedule, only a chance of generation", at { $0.chance }), ("no schedule or forecast", at { $0.unknown })]
+            .filter { !$0.1.isEmpty }.map { "\($0.0) \($0.1)" }
+        return (parts.isEmpty ? "no generation scheduled" : parts.joined(separator: "; ")) + (cells.contains { $0.old } ? " (schedule not verified)" : "")
+    }
+}
+
+extension ForecastDay {
+    /// The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers".
+    /// The units and the chance come from separate models, so 0 units is only a number here, never "no generation".
+    var inWords: String {
+        func hour(_ h: Int) -> String {
+            var says: [String] = []
+            if h < likelyUnits.count, let u = likelyUnits[h].map({ Int($0.rounded()) }) { says.append("\(u) unit-equivalent\(u == 1 ? "" : "s") predicted") }
+            if h < hourlyP.count, let p = hourlyP[h] { says.append("\(Dates.percent(p)) chance of generation") }
+            return says.isEmpty ? "no forecast" : says.joined(separator: ", ")
+        }
+        var runs: [(says: String, hours: [Int])] = []
+        for h in 0..<24 { if runs.last?.says == hour(h) { runs[runs.count - 1].hours.append(h) } else { runs.append((hour(h), [h])) } }
+        return "Hourly forecast: " + runs.map { "\($0.says) \(NextGen.stretches($0.hours))" }.joined(separator: "; ") + "."
     }
 }
 
@@ -286,8 +312,9 @@ extension DamFeed {
         }
     }
 
-    /// The lake and tailwater level as far as they may be shown now. `lakeNote` says when a late lake level was measured.
-    struct Levels { var lake, vsFull, tailwater: Double?, lakeNote = "" }
+    /// The lake and tailwater level as far as they may be shown now. `lakeNote` says when a late lake level was measured,
+    /// `lakeSeen` and `tailwaterSeen` when any level was.
+    struct Levels { var lake, vsFull, tailwater: Double?, lakeNote = "", lakeSeen = "", tailwaterSeen = "" }
 
     /// Each level's age is measured against the clock, on its own, whatever the age of the generation reading beside it. A tailwater
     /// level more than 3 hours old, or one that nothing dates, is unknown. The lake moves slowly: after 3 hours it is only shown
@@ -299,9 +326,13 @@ extension DamFeed {
             let seen = GaugeSeen(t, now: now)
             v.lake = lake
             v.vsFull = current.lastLakeVsFull
+            v.lakeSeen = seen.text
             if seen.late { v.lakeNote = seen.text }
         }
-        if at(current.tailwaterAt, hours: Double(FeedCheck.lateMinutes) / 60) != nil { v.tailwater = current.lastTailwater }
+        if let level = current.lastTailwater, let t = at(current.tailwaterAt, hours: Double(FeedCheck.lateMinutes) / 60) {
+            v.tailwater = level
+            v.tailwaterSeen = GaugeSeen(t, now: now).text
+        }
         return v
     }
 

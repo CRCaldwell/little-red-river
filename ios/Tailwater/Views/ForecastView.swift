@@ -8,7 +8,7 @@ struct ForecastView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Generation outlook · next 7 days").font(.system(.title2, design: .serif).weight(.bold))
-            Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
+            Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             ForecastNote(made: feed.generatedAt.flatMap(Dates.time), now: store.now)
             if feed.outlookDays(now: store.now).isEmpty {
@@ -54,7 +54,7 @@ struct ForecastDayCard: View {
                 Text("chance").font(.caption).foregroundStyle(Theme.muted)
             }
             if known > 0 {
-                UnitBar(units: units, maxUnits: feed.dam.units ?? 2)
+                UnitBar(units: units, maxUnits: feed.dam.units ?? 2, words: day.inWords)
             } else if day.hourlyP.contains(where: { $0 != nil }) {
                 HStack(spacing: 2) {
                     ForEach(0..<24, id: \.self) { h in
@@ -62,6 +62,8 @@ struct ForecastDayCard: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 4))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(day.inWords)
             } else {
                 WarnText("Hourly forecast unavailable.")
             }
@@ -74,6 +76,8 @@ struct ForecastDayCard: View {
                 Spacer()
                 if let rain {
                     Label(String(format: "%.2f in (%d%%)", rain.rainIn, rain.pop), systemImage: "cloud.rain")
+                } else {
+                    Text("Rain forecast unavailable")
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)
@@ -113,6 +117,7 @@ struct ForecastDayCard: View {
 struct UnitBar: View {
     let units: [Int?]
     let maxUnits: Double
+    let words: String
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
@@ -131,7 +136,8 @@ struct UnitBar: View {
             }
         }
         .frame(height: 42)
-        .accessibilityLabel("Likely units by hour")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
     }
 }
 

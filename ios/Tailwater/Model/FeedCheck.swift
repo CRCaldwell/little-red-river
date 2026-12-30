@@ -206,10 +206,14 @@ struct GaugeSeen {
         text = "\(late ? "Data delayed · measured" : "Measured") \(Dates.clock(t, now: now))"
     }
 
-    /// For values shown together: the oldest of them.
-    init?(_ times: [Date?], now: Date) {
-        guard let oldest = times.compactMap({ $0 }).min() else { return nil }
-        self.init(oldest, now: now)
+    private init(late: Bool, text: String) { (self.late, self.text) = (late, text) }
+
+    /// For values shown together: one line when all were measured at the same time, else one for each, so that a fresh value never hides
+    /// that another is old, nor the other way round (web: gaugesSeen).
+    static func each(_ values: [(name: String, at: Date?)], now: Date) -> [GaugeSeen] {
+        let all = values.compactMap { v in v.at.map { (name: v.name, seen: GaugeSeen($0, now: now)) } }
+        if Set(all.map(\.seen.text)).count < 2 { return all.prefix(1).map(\.seen) }
+        return all.map { GaugeSeen(late: $0.seen.late, text: "\($0.name): \($0.seen.text.prefix(1).lowercased())\($0.seen.text.dropFirst())") }
     }
 }
 

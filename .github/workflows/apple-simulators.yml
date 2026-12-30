@@ -33,8 +33,14 @@ jobs:
     env:
       UNSIGNED: CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
     steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen && xcodegen generate
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Make the Xcode project
+        # One fixed XcodeGen, checked before it runs. For a newer one, change the version and the checksum together.
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Choose the simulator
         # By ID, because a watch's name also matches the iPhone it is paired with. A new machine sometimes answers before it
         # has listed its simulators, so this waits for up to five minutes.
@@ -61,7 +67,7 @@ jobs:
       - name: Pictures
         if: always()
         run: xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/pictures
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: ${{ matrix.device }} pictures

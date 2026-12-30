@@ -74,7 +74,7 @@ struct WaterTempPanel: View {
 
     private func siteCard(_ s: WaterTempFile.Site) -> some View {
         let pts = series.first { $0.site == s.usgs && $0.param == "00010" }?.points.map { ($0.0, WaterTemp.f($0.1)) } ?? []
-        let now = pts.last?.1, seen = GaugeSeen([pts.last?.0], now: store.now)
+        let now = pts.last?.1, seen = pts.last.map { GaugeSeen($0.0, now: store.now) }
         let normal = s.normal(on: store.now)
         let cal = Calendar.current
         return VStack(alignment: .leading, spacing: 6) {

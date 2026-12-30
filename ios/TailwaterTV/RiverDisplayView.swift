@@ -169,8 +169,11 @@ struct RiverDisplayView: View {
                     if f.scheduledMw(tomorrow) == nil, let fc {
                         HourStrip(values: fc.hourlyP.map { RiverPalette.risk($0) })
                             .frame(height: 36)
-                        if !f.forecastAge(now: now).late, let rain = f.rain(tomorrow, now: now) {
-                            Text(String(format: "Rain %.2f in (%d%%)", rain.rainIn, rain.pop)).font(.tvText).foregroundStyle(TVTheme.muted)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(fc.inWords)
+                        if !f.forecastAge(now: now).late {
+                            Text(f.rain(tomorrow, now: now).map { String(format: "Rain %.2f in (%d%%)", $0.rainIn, $0.pop) } ?? "Rain forecast unavailable")
+                                .font(.tvText).foregroundStyle(TVTheme.muted)
                         }
                     }
                     Divider()
