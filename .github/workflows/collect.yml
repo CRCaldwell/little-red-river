@@ -87,7 +87,8 @@ jobs:
       - run: python -m pytest -q backend/tests/test_swpa.py backend/tests/test_reports.py backend/tests/test_weather.py backend/tests/test_gauges.py backend/tests/test_feed_health.py
 
       # The forecast model is trained once a week, and when its code changes. That takes about 5 minutes and must not hold back
-      # the readings: if it fails or takes over 12 minutes, last week's model stays in use and the next run tries again.
+      # the readings: if it fails or takes over 16 minutes, the last model stays in use, also one made by older code, and the next
+      # run tries again with the history that was already read.
       - name: Names for the saved model
         id: model
         env:
@@ -102,12 +103,21 @@ jobs:
             docs/data/*_history.json
             docs/data/*_backtest.json
           key: ${{ steps.model.outputs.code }}-${{ steps.model.outputs.week }}
-          restore-keys: ${{ steps.model.outputs.code }}-
+          restore-keys: |
+            ${{ steps.model.outputs.code }}-
+            model2-
+      - name: Restore the history read so far this week
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: backend/history
+          key: history-${{ steps.model.outputs.week }}-${{ github.run_id }}
+          restore-keys: history-${{ steps.model.outputs.week }}-
       - name: Train
         id: train
         if: steps.cache.outputs.cache-hit != 'true' || inputs.retrain
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 16   # 8 for the history, the rest for the four models
         run: python backend/train.py
       - name: Save model + history
         if: steps.train.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
@@ -119,6 +129,13 @@ jobs:
             docs/data/*_history.json
             docs/data/*_backtest.json
           key: ${{ steps.model.outputs.code }}-${{ steps.model.outputs.week }}
+      - name: Save the history read so far this week
+        if: steps.train.outcome == 'failure' && hashFiles('backend/history/*.pkl') != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: backend/history
+          key: history-${{ steps.model.outputs.week }}-${{ github.run_id }}
 
       - name: Collect
         env:

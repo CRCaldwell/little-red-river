@@ -129,6 +129,7 @@ def train(fr, cal_years=2):
     cal_from = df.target_day.max() - pd.DateOffset(years=cal_years)
     m = _fit(df, hd, cal_from)
     m["trained_through"] = str(df.target_day.max().date())
+    m["knows_late_inputs"] = True
     return m
 
 
@@ -191,6 +192,8 @@ def predict(m, fr, today=None):
         if i < 14 or x.isna().any():
             raise ValueError(f"the {name} of the days before {today.date()} is not known")
     base = _base(fr, i)
+    if not m.get("knows_late_inputs") and any(np.isnan(base[k]) for k in ("p3", "p14", "inf3")):
+        raise ValueError("the rain or inflow is missing, and this older model was not trained to do without it")
     hfrac = fr["onmat"].iloc[i - 7:i].mean().values
     out = []
     for L in LEADS:

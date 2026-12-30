@@ -6,6 +6,7 @@ import time
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pandas as pd
 
@@ -60,21 +61,36 @@ def fetch(name: str, begin: pd.Timestamp, end: pd.Timestamp, office: str = "SWL"
     return s[~s.index.duplicated()].sort_index()
 
 
-def series(prefix: str, key: str, begin, end, chunk_years: int = 2) -> pd.Series:
-    name = SERIES[key].format(p=prefix)
+def history(prefix: str, keys, begin, end, kept: Path, within: net.Deadline, chunk_years: int = 2) -> dict:
+    """Long series for training: {key: series}. Every piece is saved in `kept` as soon as it is read, so that on a day when the Corps'
+    server is slow the next run goes on where this one stopped. A piece that can't be read stops this dam: a model trained on a history
+    with a hole in it would look like any other, and stay in use for a week."""
     begin, end = pd.Timestamp(begin), pd.Timestamp(end)
-    parts, t = [], begin
-    while t < end:
-        u = min(t + pd.DateOffset(years=chunk_years), end)
-        try:
-            parts.append(fetch(name, t, u))
-        except Exception as e:  # one missing series shouldn't kill the run
-            print(f"warn: {name} {t.date()}..{u.date()}: {e}")
-        t = u
-    if not parts:
-        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
-    s = pd.concat(parts)
-    return s[~s.index.duplicated()].sort_index()
+    starts = [begin]
+    while (t := starts[-1] + pd.DateOffset(years=chunk_years)) < end:
+        starts.append(t)
+
+    def one(job):
+        key, t = job
+        file = kept / f"{prefix}-{key}-{t.date()}.pkl"
+        if file.exists():
+            return pd.read_pickle(file)
+        s = fetch(SERIES[key].format(p=prefix), t, min(t + pd.DateOffset(years=chunk_years), end), tries=2, within=within)
+        kept.mkdir(parents=True, exist_ok=True)
+        s.to_pickle(part := file.with_suffix(".part"))
+        part.replace(file)
+        return s
+    jobs, got, failed = [(k, t) for k in keys for t in starts], {}, None
+    with ThreadPoolExecutor(4) as pool:
+        for job, answer in [(j, pool.submit(one, j)) for j in jobs]:
+            try:
+                got[job] = answer.result()
+            except Exception as e:  # the others go on, so that they are saved
+                failed = failed or f"{prefix} {job[0]} from {job[1].date()}: {type(e).__name__} {e}"
+    if failed:
+        raise ValueError(f"history not complete ({len(got)} of {len(jobs)} pieces): {failed}")
+    out = {k: pd.concat([got[k, t] for t in starts]) for k in keys}
+    return {k: s[~s.index.duplicated()].sort_index() for k, s in out.items()}
 
 
 def live(wanted: dict, within: net.Deadline) -> dict:
