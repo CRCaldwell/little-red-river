@@ -273,8 +273,7 @@ ROUSE_MAX_VALUE = 60  # longer than this is prose, not a condition: leave it on 
 def parse_rouse(page: str, dam_id: str) -> dict | None:
     """The newest post on Rouse Fly Fishing's report page about this river: title, date, author, link, the short
     labelled conditions, and which flies it names (and says are working). None when no post is about this river."""
-    keys = ROUSE_RIVERS.get(dam_id)
-    if not keys:
+    if dam_id not in ROUSE_RIVERS:
         return None
     best = None
     for art in re.split(r"(?i)<article\b", page)[1:]:
@@ -284,7 +283,12 @@ def parse_rouse(page: str, dam_id: str) -> dict | None:
         if not link:
             continue
         title = re.sub(r"\s+", " ", text_of(link.group(5))).strip()
-        if "report" not in title.lower() or not any(k in title.lower() for k in keys):
+        rivers = {d for d, ks in ROUSE_RIVERS.items() if any(k in title.lower() for k in ks)}
+        body = re.search(r'(?s)<div class="body">(.*)', art)
+        t = re.split(r"(?i)TRIP INFO\s*&\s*RATES", text_of(body.group(1) if body else art))[0]
+        if not rivers and not any(w in f"{title} {t}".lower() for w in ("white river", "norfork", "bull shoals")):
+            rivers = {"greers_ferry"}  # his page is the "Little Red River Fishing Report", and some titles leave the river out
+        if "report" not in title.lower() or dam_id not in rivers:
             continue
         shown = re.search(r">\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<", art)
         try:
@@ -294,9 +298,6 @@ def parse_rouse(page: str, dam_id: str) -> dict | None:
         if best and best["date"] >= date:
             continue
         author = re.search(r'class="author".*?<a[^>]*>([^<]+)</a>', art, re.S)
-        body = re.search(r'(?s)<div class="body">(.*)', art)
-        t = text_of(body.group(1) if body else art)
-        t = re.split(r"(?i)TRIP INFO\s*&\s*RATES", t)[0]
         conditions = []
         for line in (x.strip() for x in t.split("\n")):
             m = re.match(r"([A-Za-z0-9 ,'-]{3,50}):\s*(.+)", line)
