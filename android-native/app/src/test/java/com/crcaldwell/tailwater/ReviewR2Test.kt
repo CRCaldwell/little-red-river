@@ -5,6 +5,7 @@ import com.crcaldwell.tailwater.data.ForecastDay
 import com.crcaldwell.tailwater.data.forecastWords
 import com.crcaldwell.tailwater.data.gaugesSeen
 import com.crcaldwell.tailwater.data.hoursInWords
+import com.crcaldwell.tailwater.data.noHours
 import com.crcaldwell.tailwater.ui.tabs.Pt
 import com.crcaldwell.tailwater.ui.tabs.genWords
 import com.crcaldwell.tailwater.ui.tabs.lakeWords
@@ -47,6 +48,17 @@ class ReviewR2Test {
     @Test fun noUnitsWithAHighChanceIsNotNoGeneration() =
         assertEquals("Hourly forecast: 0 unit-equivalents predicted, 90% chance of generation all day.",
             forecastWords(ForecastDay(date = "2026-12-29", hourlyP = List(24) { 0.9 }, likelyUnits = List(24) { 0.0 })))
+
+    /** The headline of a day without expected hours never denies a real chance. */
+    @Test fun noHoursKeepsTheChance() {
+        fun says(day: Double?, hour: Double?) = noHours(ForecastDay(date = "2026-12-29", pGenerate = day, hourlyP = List(24) { hour }, likelyUnits = List(24) { 0.0 }))
+        assertEquals("No particular hours predicted. Chance of generation: 49%", says(0.49, 0.2))
+        assertEquals("No particular hours predicted. Chance of generation: 5% (highest hour 30%)", says(0.05, 0.3))
+        assertEquals("No particular hours predicted. Chance of generation: 4%", says(0.04, 0.02))
+        assertEquals("No particular hours predicted. Chance of generation: under 1%", says(0.003, null))
+        assertEquals("No particular hours predicted. Highest hourly chance: 30%", says(null, 0.3))
+        assertEquals("No particular hours predicted", says(null, null))
+    }
 
     @Test fun lakeAndGenerationInWords() {
         val t = Instant.parse("2026-12-18T18:00:00Z").toEpochMilli()

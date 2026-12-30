@@ -81,6 +81,7 @@ import com.crcaldwell.tailwater.data.d
 import com.crcaldwell.tailwater.data.fmt
 import com.crcaldwell.tailwater.data.hourLabel
 import com.crcaldwell.tailwater.data.forecastWords
+import com.crcaldwell.tailwater.data.noHours
 import com.crcaldwell.tailwater.data.hoursInWords
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -412,7 +413,7 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
             Text("Likely ${if (most > 1) "up to " else ""}${units(most)}, ${stretches(on)} (${on.size} h)", fontWeight = FontWeight.SemiBold)
             val levels = on.map { lu[it]!! }.distinct().sortedDescending()
             if (levels.size > 1) NoteText(levels.joinToString(" · ") { n -> "${units(n)}: ${on.count { lu[it] == n }} h" })
-        } else if (known == 24 && !scheduled) Text("No hours of generation predicted", fontWeight = FontWeight.SemiBold)
+        } else if (known == 24 && !scheduled) Text(noHours(d), fontWeight = FontWeight.SemiBold)
         f.dayGap(date).takeIf { it.isNotEmpty() }?.let { UnknownText("$it.") }
         if (known in 1..23) UnknownText("Some hours are missing from this forecast.")
         if (known > 0) Text("Based on the recent pattern. It is often off by a few unit-hours.", fontSize = 11.sp, color = Tw.mut)

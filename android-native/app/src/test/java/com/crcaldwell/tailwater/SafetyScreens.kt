@@ -325,6 +325,19 @@ class SafetyScreens {
         shot("odds_generation")
     }
 
+    /** 0 units in every hour beside a real chance: the day's card keeps the chance and never says that nothing is predicted. */
+    @Test fun noExpectedHoursKeepsTheChance() {
+        served["greers_ferry.json"] = edit(case("20% for the day, 40% in one hour")) { f ->
+            f["forecast"] = JsonArray(f["forecast"]!!.jsonArray.map { JsonObject(it.jsonObject + ("likely_units" to json(List(24) { 0 }.toString()))) })
+        }
+        open()
+        openRiver()
+        tab("Generation", 3)
+        sees("No particular hours predicted. Chance of generation: 20% (highest hour 40%)")
+        never("No hours of generation", *quiet)
+        shot("no_hours_generation")
+    }
+
     @Test fun sharedTextLeadsWithAnUnverifiedSchedule() {
         val today = java.time.LocalDate.parse("2026-12-22")
         fun text(name: String) = FeedCheck.parse(case(name), "greers_ferry").let { f -> shareText(f, today, f.scheduleFor(today)!!.scheduledMw) }
