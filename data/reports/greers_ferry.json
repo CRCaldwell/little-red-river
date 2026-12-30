@@ -1,14 +1,14 @@
 {
- "checked_at": "2026-12-30T14:35:00+00:00",
+ "checked_at": "2026-12-30T17:55:00+00:00",
  "items": [
   {
    "source": "Rouse Fly Fishing report",
    "reporter": "Rouse Fly Fishing",
    "reporter_url": "https://www.rouseflyfishing.com",
    "author": "Kati Rouse",
-   "title": "Little Red River Fishing Report: Winter Rainbow Trout & Holiday Dates",
-   "date": "2026-12-21",
-   "url": "https://www.rouseflyfishing.com/fishing-report/2026/12/21/little-red-river-fishing-report-winter-rainbow-trout-amp-holiday-dates",
+   "title": "Late December Fishing Report: Rainbows & Browns Before the Streamer Bite Takes Off",
+   "date": "2026-12-30",
+   "url": "https://www.rouseflyfishing.com/fishing-report/2026/12/30/wkhdwo6w41k1zvrjon7h1nvr6g0j5n",
    "conditions": [
     {
      "label": "Conditions",
@@ -32,16 +32,16 @@
     },
     {
      "label": "Hatches",
-     "value": "Still midges, midges midges!"
+     "value": "Midges"
     }
    ],
    "entries": [
     {
      "reporter": "Rouse Fly Fishing",
-     "date": "2026-12-21",
+     "date": "2026-12-30",
      "flies_and_lures": [
       "midge",
-      "soft hackle"
+      "streamer"
      ],
      "working": [
       "midge"
@@ -137,8 +137,5 @@
    ],
    "regulation_note": "Trout limits for the Little Red River below Greers Ferry Dam changed in early 2026. Anglers may keep two trout daily; trout 14 inches or longer must be released immediately. This rule is in effect until further notice."
   }
- ],
- "missed": [
-  "Rouse Fly Fishing report"
  ]
 }
