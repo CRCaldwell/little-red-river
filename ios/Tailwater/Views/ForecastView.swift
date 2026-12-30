@@ -8,7 +8,7 @@ struct ForecastView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Generation outlook · next 7 days").font(.system(.title2, design: .serif).weight(.bold))
-            Text("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
+            Text("Days that SWPA has posted start from its schedule. Later days are odds from 20 years of Corps records: recent generation, lake level, rain, season, weekday, and how hot or cold it is forecast to be where the power is used.")
                 .font(.footnote).foregroundStyle(Theme.muted)
             ForecastNote(made: feed.generatedAt.flatMap(Dates.time), now: store.now)
             if feed.outlookDays(now: store.now).isEmpty {
@@ -25,7 +25,7 @@ struct ForecastView: View {
                     CorpsReleaseCard(days: corps)
                 }
                 if let bt = feed.forecastMeta?.backtest {
-                    AccuracyCard(bt: bt, trainedThrough: feed.forecastMeta?.trainedThrough ?? "")
+                    AccuracyCard(bt: bt, trainedThrough: feed.forecastMeta?.trainedThrough ?? "", record: feed.forecastMeta?.record?.inWords)
                 }
             }
         }
@@ -81,7 +81,8 @@ struct ForecastDayCard: View {
                 }
             }
             .font(.caption).foregroundStyle(Theme.muted)
-            if scheduled { WarnText("SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.") }
+            // A day that starts from the schedule already shows it, unless its hours are too small to count as a unit.
+            if scheduled && (!day.fromSchedule || on.isEmpty) { WarnText("SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.") }
             if let most = on.compactMap({ units[$0] }).max() {
                 Text("Likely \(most > 1 ? "up to " : "")\(NextGen.units(most)), \(NextGen.stretches(on)) (\(on.count) h)").font(.subheadline.weight(.semibold))
                 let levels = Set(on.compactMap { units[$0] }).sorted(by: >)
@@ -96,7 +97,7 @@ struct ForecastDayCard: View {
             if !gap.isEmpty { WarnText(gap + ".") }
             if (1..<24).contains(known) { WarnText("Some hours are missing from this forecast.") }
             if known > 0 {
-                Text("Based on the recent pattern. It is often off by a few unit-hours.").font(.caption2).foregroundStyle(Theme.muted)
+                Text(day.fromSchedule ? "From SWPA's posted schedule, which can change without notice." : "Based on the recent pattern. It is often off by a few unit-hours.").font(.caption2).foregroundStyle(Theme.muted)
             } else if let mwh = day.expectedMwh, (day.pGenerate ?? 0) >= 0.3 {
                 Text("If they run: about \(Dates.whole(mwh)) MWh expected").font(.caption).foregroundStyle(Theme.muted)
             }
@@ -177,6 +178,7 @@ struct CorpsReleaseCard: View {
 struct AccuracyCard: View {
     let bt: Backtest
     let trainedThrough: String
+    let record: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -204,8 +206,9 @@ struct AccuracyCard: View {
                 }
                 .font(.caption.monospacedDigit())
             }
-            Text("Model trained through \(trainedThrough). Rain forecasts are shown but not used by the model.")
+            Text("Trained again every week, last through \(trainedThrough). The test is of the model alone, without SWPA's schedule. Rain forecasts are shown but not used: they didn't make it better.")
                 .font(.caption2).foregroundStyle(Theme.muted)
+            if let record { Text(record) }
         }
         .font(.footnote)
         .padding()

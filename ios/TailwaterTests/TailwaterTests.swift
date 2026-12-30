@@ -365,6 +365,35 @@ final class TailwaterTests: XCTestCase {
         XCTAssertEqual([beside.genMwh, beside.lastLake, beside.lastTailwater], [8.5, 651.37, 450.78])
     }
 
+    /// A dam whose hours the Corps stamps late (issue 80): the feed says by how much, and a reading taken straight from the Corps is
+    /// moved by that. Levels are not. Without the setting, or with a wrong one, nothing moves.
+    func testCorpsStampedLate() throws {
+        let noon = Date(timeIntervalSince1970: 1_800_000_000), text = try XCTUnwrap(String(data: fixture("greers_ferry", "json"), encoding: .utf8))
+        func start(_ setting: String) throws -> Current {
+            let changed = text.replacingOccurrences(of: #""swpa_code":"GFD""#, with: #""swpa_code":"GFD"\#(setting)"#)
+            if !setting.isEmpty { XCTAssertNotEqual(changed, text) }
+            let dam = try FeedCheck.parse(Data(changed.utf8), id: "greers_ferry").dam
+            return try XCTUnwrap(CorpsLive.build(dam: dam, gen: [noon: 8.5], plant: [noon: 752], spill: [noon: 0], out: [noon: 760], elev: [noon: 460], tail: [noon: 450]))
+        }
+        func hour(_ back: Double) -> String { Dates.iso.string(from: noon.addingTimeInterval(-back * 3600)) }
+        let moved = try start(#","gen_lag_hours":1"#)
+        XCTAssertEqual(moved.hourStart, hour(2))
+        XCTAssertEqual([moved.genMwh, moved.turbineCfs, moved.releaseCfs], [8.5, 752, 760])
+        XCTAssertEqual([moved.lakeAt, moved.tailwaterAt], [hour(0), hour(0)])
+        for none in ["", #","gen_lag_hours":0"#, #","gen_lag_hours":-1"#, #","gen_lag_hours":1.5"#, #","gen_lag_hours":"1""#, #","gen_lag_hours":null"#] {
+            XCTAssertEqual(try start(none).hourStart, hour(1), none)
+        }
+    }
+
+    /// The forecast's own score is said from 70 scored calls on, and never from half a record.
+    func testForecastRecord() {
+        func words(calls: Double?, right: Double? = 91) -> String? { ForecastRecord(since: "2026-12-01", calls: calls, right: right, yesterdayRight: 80).inWords }
+        XCTAssertEqual(words(calls: 100), "Since Dec 1, 2026, the forecasts shown here were right on 91% of 100 calls, one to seven days ahead. \"Same as yesterday\" would have been right on 80%.")
+        XCTAssertNil(words(calls: 69))
+        XCTAssertNil(words(calls: nil))
+        XCTAssertNil(words(calls: 100, right: nil))
+    }
+
     /// The forecast bars for VoiceOver.
     func testEveryForecastHourIsSaid() {
         func words(_ p: [Double?], _ units: [Double?] = []) -> String {

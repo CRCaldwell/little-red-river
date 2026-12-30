@@ -156,7 +156,7 @@ struct AboutView: View {
                                 Text(s.0).font(.caption).foregroundStyle(Theme.muted)
                             }
                         }
-                        Text("Generation schedules are saved every hour because SWPA overwrites each day's schedule a week later. The generation outlook comes from a model trained on Corps records and is never exact.")
+                        Text("Generation schedules are saved every hour because SWPA overwrites each day's schedule a week later. The generation outlook starts from that schedule where a day is posted, and otherwise comes from a model trained on Corps records. It is never exact.")
                             .font(.footnote).foregroundStyle(Theme.muted)
                     }
 

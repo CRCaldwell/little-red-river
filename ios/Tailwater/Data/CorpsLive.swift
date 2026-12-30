@@ -115,7 +115,7 @@ enum CorpsLive {
         let lake = lakeAt.flatMap { e[$0] }
         // Each level keeps the time it was measured, and DamFeed.levels() judges its age.
         return Current(
-            hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600)) },
+            hourStart: gEnd.map { Dates.iso.string(from: $0.addingTimeInterval(-3600 * (1 + (dam.genLagHours ?? 0)))) },
             genMwh: genMwh,
             unitsEquiv: genMwh.flatMap { g in dam.unitMw.map { (g / $0 * 100).rounded() / 100 } },
             turbineCfs: turbine,

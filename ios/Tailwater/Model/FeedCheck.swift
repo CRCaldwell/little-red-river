@@ -143,6 +143,8 @@ enum FeedCheck {
         let made = f["generated_at"]?.string.flatMap(Dates.time), latest = made?.addingTimeInterval(3600) ?? .distantFuture
         let unitMw = above0(dam["unit_mw"])
         for k in ["units", "unit_mw", "unit_cfs", "top_conservation_ft"] { dam[k] = JSON(above0(dam[k])) }
+        // Anything but 1, 2 or 3 whole hours is a mistake in the feed.
+        dam["gen_lag_hours"] = JSON(dam["gen_lag_hours"]?.number.flatMap { [1, 2, 3].contains($0) ? $0 : nil })
         f["generated_at"] = JSON(f["generated_at"]?.string)
         f["dam"] = .object(dam)
         let history = rows(f["hourly"]?.object?["rows"], latest: latest)
@@ -158,7 +160,7 @@ enum FeedCheck {
         })
         f["forecast"] = .array(objects(f["forecast"]).filter(hasDay).map { d in
             .object(d.merging(["p_generate": JSON(chance(d["p_generate"])), "hourly_p": list(hours24(d["hourly_p"], chance)),
-                               "likely_units": list(hours24(d["likely_units"], atLeast0)), "expected_mwh": JSON(atLeast0(d["expected_mwh"]))]) { _, new in new })
+                               "likely_units": list(hours24(d["likely_units"], atLeast0)), "expected_mwh": JSON(atLeast0(d["expected_mwh"])), "basis": JSON(d["basis"]?.string)]) { _, new in new })
         })
         f["rain_forecast"] = .array(objects(f["rain_forecast"]).filter { $0["rain_in"]?.number != nil && $0["pop"]?.number != nil }.map { .object($0) })
         f["hourly"] = .object(["rows": history])
@@ -166,8 +168,8 @@ enum FeedCheck {
     }
 
     private static let core: Set = ["generated_at", "dam", "current", "schedule", "forecast", "hourly", "regulations"]
-    private static let dam: Set = ["id", "name", "river", "units", "unit_mw", "unit_cfs", "top_conservation_ft"]
-    private static let day: Set = ["date", "scheduled_mw", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh", "checked"]
+    private static let dam: Set = ["id", "name", "river", "units", "unit_mw", "unit_cfs", "top_conservation_ft", "gen_lag_hours"]
+    private static let day: Set = ["date", "scheduled_mw", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh", "checked", "basis"]
     /// As in backend/dams.json.
     static let identity = [
         "greers_ferry": ["name": "Greers Ferry", "river": "Little Red River"],

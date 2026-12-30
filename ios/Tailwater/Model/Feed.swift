@@ -52,6 +52,9 @@ struct DamInfo: Codable {
     let topFloodFt: Double?
     let lat: Double?
     let lon: Double?
+    /// How many hours late the Corps stamps this dam's hourly generation and flows (issue 80); nil means on time. The feed's own hours
+    /// are already right, so only readings taken straight from the Corps are moved.
+    var genLagHours: Double? = nil
 
     /// "of 2", or empty when the feed doesn't say.
     var unitsText: String { units.map { "of \(Dates.whole($0))" } ?? "" }
@@ -108,6 +111,9 @@ struct ForecastDay: Codable, Identifiable {
     let hourlyP: [Double?]       // 24 values, nil = unknown
     // Unit forecast (nil hours until each dam's model has retrained).
     let likelyUnits: [Double?]   // 24 values, nil = unknown
+    /// "schedule" when the day starts from SWPA's posted schedule, "model" when it is our own estimate, nil in an older feed.
+    var basis: String? = nil
+    var fromSchedule: Bool { basis == "schedule" }
 }
 
 /// The Corps' own published daily release forecast (not ours).
@@ -140,6 +146,21 @@ struct ForecastMeta: Codable {
     let trainedThrough: String
     let backtest: Backtest?
     let unitsMethod: String?
+    var record: ForecastRecord? = nil
+}
+
+/// The forecasts as they were given, scored after the fact.
+struct ForecastRecord: Codable {
+    let since: String?
+    let calls: Double?
+    let right: Double?
+    let yesterdayRight: Double?
+
+    /// Nil until there are enough calls to mean something (web: recordLine).
+    var inWords: String? {
+        guard let since, let day = Dates.day.date(from: since), let calls, calls >= 70, let right, let yesterdayRight else { return nil }
+        return "Since \(day.formatted(Dates.style.month(.abbreviated).day().year())), the forecasts shown here were right on \(Dates.percent(right / calls)) of \(Dates.whole(calls)) calls, one to seven days ahead. \"Same as yesterday\" would have been right on \(Dates.percent(yesterdayRight / calls))."
+    }
 }
 
 struct Backtest: Codable {
