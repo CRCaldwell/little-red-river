@@ -181,6 +181,12 @@ test('a scheduled run that goes on past midnight says when it really ends', () =
   assert.match(plan(mw((h) => h >= 20)), /^Today 8pm–12am or later · 1 unit$/);
 });
 
+test('a scheduled run too small to show as a unit is still pointed to', async () => {
+  const today = (units) => makeFeed({ schedule: [{ date: day(0), scheduled_mw: flat(5) }], forecast: [{ date: day(0), p_generate: 0.97, hourly_p: flat(0.9), likely_units: flat(units), expected_mwh: 120, basis: 'schedule' }] });
+  assert.match((await allPages(today(0))).generation, /SWPA has generation scheduled this day/);
+  assert.doesNotMatch((await allPages(today(1))).generation, /SWPA has generation scheduled this day/);
+});
+
 test('the outlook never says "No hours predicted" beside a real chance, and names a schedule it started from', async () => {
   const f = noTomorrow({ p_generate: 0.49 });
   f.forecast[1] = { ...f.forecast[1], basis: 'schedule' };

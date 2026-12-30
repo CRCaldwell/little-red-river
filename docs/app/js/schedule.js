@@ -199,7 +199,7 @@ function dayCard(d, rain, f) {
     const lv = [...new Set(on.map((h) => lu[h]))].sort((a, b) => b - a);
     if (lv.length > 1) units += note(lv.map((n) => `${n} unit${n === 1 ? '' : 's'}: ${on.filter((h) => lu[h] === n).length} h`).join(' · '));
   } else if (full) units = `<p class="uline">${noHours(d)}</p>`;
-  if (d.basis !== 'schedule' && dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
+  if ((d.basis !== 'schedule' || !on.length) && dayHours(f, d.date).some((x) => x.mw > 0)) units = `<p class="unk">SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.</p>${on.length ? units : ''}`;
   const gap = dayGap(f, d.date);
   if (gap) units += `<p class="unk">${esc(gap)}.</p>`;
   if (known(lu) && !full) units += '<p class="unk">Some hours are missing from this forecast.</p>';
