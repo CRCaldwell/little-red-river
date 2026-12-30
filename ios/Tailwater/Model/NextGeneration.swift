@@ -110,6 +110,13 @@ struct NextGen: Equatable {
 }
 
 extension ForecastDay {
+    /// The headline when no hour is expected to run. It never says "no generation" beside a real chance of it: the units and
+    /// the chance come from separate models. The chance is the higher of the day's figure and its likeliest hour.
+    var noHours: String {
+        guard let p = ([pGenerate] + hourlyP).compactMap({ $0 }).max() else { return "No particular hours predicted" }
+        return p >= 0.1 ? "No particular hours predicted. Chance of generation: \(Dates.percent(p))" : "Generation unlikely"
+    }
+
     /// The bars of a forecast day in words, hour by hour: the same numbers as the web's table "Every hour in numbers".
     /// The units and the chance come from separate models, so 0 units is only a number here, never "no generation".
     var inWords: String {

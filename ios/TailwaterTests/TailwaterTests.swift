@@ -380,6 +380,17 @@ final class TailwaterTests: XCTestCase {
                        "Hourly forecast: 0 unit-equivalents predicted, 90% chance of generation all day.")
     }
 
+    /// The headline of a day without expected hours never denies a real chance.
+    func testNoHoursKeepsTheChance() {
+        func says(_ day: Double?, _ hours: Double?) -> String {
+            ForecastDay(date: "2026-12-29", pGenerate: day, expectedMwh: nil, hourlyP: Array(repeating: hours, count: 24), likelyUnits: Array(repeating: 0, count: 24)).noHours
+        }
+        XCTAssertEqual(says(0.49, 0.2), "No particular hours predicted. Chance of generation: 49%")
+        XCTAssertEqual(says(0.05, 0.3), "No particular hours predicted. Chance of generation: 30%")
+        XCTAssertEqual(says(0.04, 0.02), "Generation unlikely")
+        XCTAssertEqual(says(nil, nil), "No particular hours predicted")
+    }
+
     /// USGS readings: damage is left out, and an answer with nothing newer than what is held is no answer.
     func testGaugeAnswers() throws {
         XCTAssertEqual(["NaN", "inf", "-inf", "1e400", "1e300", "5,000", "", "0", "-0.4", "153000"].map { Double($0).map(GaugeSeries.sane) ?? false },
