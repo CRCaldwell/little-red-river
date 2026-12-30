@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-30T17:35:00+00:00",
+ "checked_at": "2026-12-30T14:35:00+00:00",
  "items": [
   {
    "source": "Rouse Fly Fishing report",
@@ -137,5 +137,8 @@
    ],
    "regulation_note": "Trout limits for the Little Red River below Greers Ferry Dam changed in early 2026. Anglers may keep two trout daily; trout 14 inches or longer must be released immediately. This rule is in effect until further notice."
   }
+ ],
+ "missed": [
+  "Rouse Fly Fishing report"
  ]
 }

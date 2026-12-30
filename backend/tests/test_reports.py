@@ -158,6 +158,20 @@ def test_rouse_relative_links_as_served():
     assert r["author"] == "Kati Rouse" and len(r["conditions"]) == 6
 
 
+def test_rouse_title_without_a_river_is_the_little_red_unless_the_post_names_another():
+    def post(title, text):  # as posted 12/30/2026
+        return (f'<article><h1><a href="/fishing-report/2026/12/30/wkhdwo">{title}</a></h1><time>December 30, 2026</time>'
+                f'<div class="body"><p>Fishing Conditions: Good</p><p>{text}</p><p>Trip Info & Rates</p><p>White River trips</p></div></article>')
+    old = (F / "rouse_fishing_report.html").read_text()
+    title = "Late December Fishing Report: Rainbows & Browns Before the Streamer Bite Takes Off"
+    page = post(title, "Midges have still been working great.") + old
+    r = reports.parse_rouse(page, "greers_ferry")
+    assert (r["title"], r["date"]) == (title, "2026-12-30") and r["entries"][0]["working"] == ["midge"]
+    assert not reports.parse_rouse(post(title, "Midges."), "bull_shoals") and not reports.parse_rouse(post(title, "Midges."), "norfork")
+    for other in (post(title, "We fished below Bull Shoals."), post("White River Fishing Report", "Midges."), post("Spring break dates", "Midges.")):
+        assert reports.parse_rouse(other, "greers_ferry") is None
+
+
 def test_recent_report_newest_first_and_60_day_cutoff():
     from datetime import date
     rep = {"checked_at": "x", "items": [
