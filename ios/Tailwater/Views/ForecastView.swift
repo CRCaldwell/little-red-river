@@ -90,7 +90,7 @@ struct ForecastDayCard: View {
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             } else if known == 24 && !scheduled {
-                Text("No hours of generation predicted").font(.subheadline.weight(.semibold))
+                Text(day.noHours).font(.subheadline.weight(.semibold))
             }
             let gap = feed.dayGap(day.date, now: store.now)
             if !gap.isEmpty { WarnText(gap + ".") }
