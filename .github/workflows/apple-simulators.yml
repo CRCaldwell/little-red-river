@@ -88,3 +88,11 @@ jobs:
           test ${#found[@]} -gt 0
           printf '%s\n' "${found[@]}"
           if grep -rla SIMULATED_FEED "${found[@]}"; then echo "::error::the release app contains the simulated feed"; exit 1; fi
+          # App Store Connect refuses an app that uses UserDefaults without saying why in its privacy manifest. The Watch app
+          # inside the iPhone app, and the watch face inside that, each need their own copy.
+          for a in "${found[@]}"; do
+            while IFS= read -r b; do
+              m="$b/PrivacyInfo.xcprivacy"; [ -d "$b/Contents" ] && m="$b/Contents/Resources/PrivacyInfo.xcprivacy"
+              plutil -lint "$m" || { echo "::error::no valid privacy manifest in $b"; exit 1; }
+            done < <(find "$a" -name "*.app" -o -name "*.appex")
+          done

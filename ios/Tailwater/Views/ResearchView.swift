@@ -140,7 +140,7 @@ struct ResearchView: View {
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
             } else {
-                Text("Research summaries for this river are coming soon.").foregroundStyle(Theme.muted)
+                Text("No research summaries for this river right now.").foregroundStyle(Theme.muted)
             }
         }
     }

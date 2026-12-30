@@ -181,7 +181,7 @@ struct RiverDisplayView: View {
                         .font(.tvText).foregroundStyle(TVTheme.muted)
                     let flies = f.topFlies
                     if flies.isEmpty {
-                        Text("Weekly guide and fly shop report coming soon.").font(.tvText)
+                        Text("No fly list for this river right now.").font(.tvText)
                     } else {
                         // Fly names only (sizes included): notes were cut off mid-word across the room.
                         // The phone app shows the full notes.
