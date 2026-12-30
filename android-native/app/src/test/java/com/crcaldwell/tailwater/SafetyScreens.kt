@@ -338,6 +338,48 @@ class SafetyScreens {
         shot("no_hours_generation")
     }
 
+    /** One unit scheduled today from 6 PM, and a forecast for today with these likely units. */
+    private fun scheduledToday(basis: String, p: Double, units: (Int) -> Int) = edit(case("old schedule, rechecked now")) { f ->
+        val today = f["schedule"]!!.jsonArray[0].jsonObject
+        fun hours(v: (Int) -> Any) = json(List(24, v).toString())
+        f["schedule"] = JsonArray(listOf(JsonObject(today + ("scheduled_mw" to hours { if (it >= 18) 48 else 0 }))))
+        f["forecast"] = JsonArray(listOf(JsonObject(mapOf("date" to today["date"]!!, "p_generate" to json("$p"), "expected_mwh" to json("288"),
+            "hourly_p" to hours { p / 2 }, "likely_units" to hours(units), "basis" to json("\"$basis\"")))))
+    }
+
+    /** A day that starts from SWPA's schedule says so, and never that the schedule beats it. A day from the model still does. */
+    @Test fun aDayFromTheScheduleSaysSo() {
+        val beats = "it beats this forecast"; val from = "From SWPA's posted schedule, which can change without notice."
+        served["greers_ferry.json"] = scheduledToday("schedule", p = 0.97) { if (it >= 18) 1 else 0 }
+        open()
+        openRiver()
+        tab("Generation", 3)
+        sees(from)
+        sees("Days that SWPA has posted start from its schedule.")
+        never(beats, "Based on the recent pattern")
+        shot("schedule_day_generation")
+    }
+
+    /** A scheduled run too small to show as a unit is still pointed to. */
+    @Test fun aSmallScheduledRunIsStillNamed() {
+        served["greers_ferry.json"] = scheduledToday("schedule", p = 0.97) { 0 }
+        open()
+        openRiver()
+        tab("Generation", 3)
+        sees("SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.")
+        never("No particular hours")
+    }
+
+    @Test fun aDayFromTheModelYieldsToTheSchedule() {
+        served["greers_ferry.json"] = scheduledToday("model", p = 0.4) { 0 }
+        open()
+        openRiver()
+        tab("Generation", 3)
+        sees("SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.")
+        sees("Based on the recent pattern")
+        never("From SWPA's posted schedule", "No particular hours")
+    }
+
     @Test fun sharedTextLeadsWithAnUnverifiedSchedule() {
         val today = java.time.LocalDate.parse("2026-12-22")
         fun text(name: String) = FeedCheck.parse(case(name), "greers_ferry").let { f -> shareText(f, today, f.scheduleFor(today)!!.scheduledMw) }

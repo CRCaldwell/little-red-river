@@ -154,7 +154,7 @@ object FeedCheck {
             }),
             "forecast" to JsonArray(f["forecast"].objects().filter { day(it["date"]) != null }.map { d ->
                 JsonObject(d + mapOf("p_generate" to js(chance(d["p_generate"])), "hourly_p" to arr(hours24(d["hourly_p"], ::chance)),
-                    "likely_units" to arr(hours24(d["likely_units"], ::atLeast0)), "expected_mwh" to js(atLeast0(d["expected_mwh"]))))
+                    "likely_units" to arr(hours24(d["likely_units"], ::atLeast0)), "expected_mwh" to js(atLeast0(d["expected_mwh"])), "basis" to js(d["basis"].str())))
             }),
             "rain_forecast" to JsonArray(f["rain_forecast"].objects().filter { it["rain_in"].num() != null && it["pop"].num() != null }),
             "hourly" to JsonObject(hourly.orEmpty() + ("rows" to rows)),
@@ -162,7 +162,7 @@ object FeedCheck {
     }
 
     private val CORE = setOf("generated_at", "dam", "current", "schedule", "forecast", "hourly", "regulations")
-    private val DAY = setOf("date", "scheduled_mw", "scheduled_mwh", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh", "checked")
+    private val DAY = setOf("date", "scheduled_mw", "scheduled_mwh", "actual_mwh", "p_generate", "hourly_p", "likely_units", "expected_mwh", "checked", "basis")
 
     /** One river's feed file, checked. Throws when it isn't JSON or isn't that river. Damage in an optional part (flies,
      *  the forecast's summary) drops the optional parts, never the readings. */

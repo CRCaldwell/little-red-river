@@ -103,6 +103,8 @@ data class ForecastDay(
     @SerialName("gen_window") val genWindow: GenWindow? = null,
     @SerialName("gen_hours") val genHours: Double? = null,
     @SerialName("unit_hours_by_level") val unitHoursByLevel: List<UnitLevel> = emptyList(),
+    /** Where the day comes from: "schedule" (SWPA's posted schedule) or "model" (our odds). */
+    val basis: String? = null,
 )
 
 @Serializable

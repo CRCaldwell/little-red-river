@@ -355,14 +355,14 @@ fun GenerationTab(f: DamFeed) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column {
             Text("Generation outlook · next 7 days", fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            NoteText("Odds of generation from 20 years of Corps records: lake level, recent generation, recent rain when it has been posted, season and weekday. SWPA's own schedule (Schedule tab) beats this for today once it's posted.")
+            NoteText("Days that SWPA has posted start from its schedule. Later days are odds from 20 years of Corps records: recent generation, lake level, rain, season, weekday, and how hot or cold it is forecast to be where the power is used.")
         }
         ForecastNote(f.generatedAt)
         val days = f.outlookDays()
         if (days.isEmpty()) Text("Forecast unavailable right now.", color = Tw.mut)
         days.forEach { DayCard(f, it, rain[it.date]) }
         if (corps.isNotEmpty()) CorpsCard(corps)
-        if (bt != null) AccuracyCard(bt, meta.s("trained_through") ?: bt.s("trained_through") ?: "")
+        if (bt != null) AccuracyCard(bt, meta.s("trained_through") ?: bt.s("trained_through") ?: "", meta.o("record"))
     }
 }
 
@@ -405,7 +405,9 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
         }
         // Worked out from the hourly forecast itself, so a missing summary field can't turn it into "no generation".
         val on = lu.indices.filter { (lu[it] ?: 0) > 0 }
-        val scheduled = f.dayHours(date).any { (it.mw ?: 0.0) > 0 }
+        val fromSchedule = d.basis == "schedule"
+        // A day that starts from the schedule can't be beaten by it, unless its run is too small to show as a unit: then it is still named.
+        val scheduled = (!fromSchedule || on.isEmpty()) && f.dayHours(date).any { (it.mw ?: 0.0) > 0 }
         fun units(n: Int) = "$n unit${if (n == 1) "" else "s"}"
         if (scheduled) UnknownText("SWPA has generation scheduled this day. See the Schedule tab; it beats this forecast.")
         if (on.isNotEmpty()) {
@@ -416,7 +418,7 @@ private fun DayCard(f: DamFeed, d: ForecastDay, rain: RainDay?) {
         } else if (known == 24 && !scheduled) Text(noHours(d), fontWeight = FontWeight.SemiBold)
         f.dayGap(date).takeIf { it.isNotEmpty() }?.let { UnknownText("$it.") }
         if (known in 1..23) UnknownText("Some hours are missing from this forecast.")
-        if (known > 0) Text("Based on the recent pattern. It is often off by a few unit-hours.", fontSize = 11.sp, color = Tw.mut)
+        if (known > 0) Text(if (fromSchedule) "From SWPA's posted schedule, which can change without notice." else "Based on the recent pattern. It is often off by a few unit-hours.", fontSize = 11.sp, color = Tw.mut)
         else if ((d.pGenerate ?: 0.0) >= 0.3 && d.expectedMwh != null) NoteText("If they run: about ${fmt(d.expectedMwh)} MWh expected")
     }
 }
@@ -447,8 +449,18 @@ private fun CorpsCard(days: List<UsaceDay>) {
     }
 }
 
+/** Forecasts as they were given, scored after the fact. Shown once there are enough days to mean something, as on the web. */
+internal fun recordLine(r: kotlinx.serialization.json.JsonObject?): String {
+    val calls = r.d("calls")?.takeIf { it >= 70 } ?: return ""
+    val right = r.d("right") ?: return ""
+    val yesterday = r.d("yesterday_right") ?: return ""
+    val since = r.s("since")?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return ""
+    return "Since ${fd(since, "MMM d, yyyy")}, the forecasts shown here were right on ${pct(right / calls)} of ${fmt(calls)} calls, one to seven days ahead. " +
+        "\"Same as yesterday\" would have been right on ${pct(yesterday / calls)}."
+}
+
 @Composable
-private fun AccuracyCard(bt: kotlinx.serialization.json.JsonObject, trained: String) {
+private fun AccuracyCard(bt: kotlinx.serialization.json.JsonObject, trained: String, record: kotlinx.serialization.json.JsonObject?) {
     val t = bt.o("units").o("by_lead").o("1")
     val fmae = t.o("forecast").d("unit_hours_mae")
     val base = t.o("last7").d("unit_hours_mae") ?: t.o("yesterday").d("unit_hours_mae")
@@ -470,7 +482,8 @@ private fun AccuracyCard(bt: kotlinx.serialization.json.JsonObject, trained: Str
                 Text("${fmt(c.d("n"))} days", fontSize = 13.sp, color = Tw.mut)
             }
         }
-        NoteText("Model trained through $trained. Rain forecasts are shown but not used by the model.")
+        NoteText("Trained again every week, last through $trained. The test is of the model alone, without SWPA's schedule. Rain forecasts are shown but not used: they didn't make it better.")
+        recordLine(record).takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
 
