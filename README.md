@@ -15,7 +15,6 @@ An iPhone app (SwiftUI) plus a small free data backend for **Greers Ferry Dam / 
 | `backend/plan.py` | Puts SWPA's posted schedule first in the forecast |
 | `backend/demand.py` | Forecast temperatures for six cities (NOAA), standing in for power demand |
 | `backend/scorecard.py` | Keeps each day's forecast and scores it afterwards |
-| `backend/model_before.py` | Reads models saved before December 30, 2026. Delete once all four dams are retrained |
 | `backend/train.py` | Pulls history since 2006, backtests, trains, writes `*_history.json` and `*_backtest.json` |
 | `backend/collect.py` | Every 30 min: archives SWPA schedules, pulls the last 45 days, NWS rain, forecast, writes `docs/data/<dam>.json` |
 | `backend/dams.json` | One entry per dam (enable more dams here) |

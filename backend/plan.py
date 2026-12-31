@@ -29,7 +29,7 @@ def _hours(mw) -> list[str]:
 
 
 def _day(mw) -> str:
-    return "on" if sum(mw) >= model.DAY_ON_MWH else "off"
+    return "on" if max(mw) >= model.ON_MWH else "off"
 
 
 def learn(archive: Path, code: str, H: pd.Series) -> dict:
@@ -50,7 +50,7 @@ def learn(archive: Path, code: str, H: pd.Series) -> dict:
         ran = ran.groupby(ran.index.hour).max().reindex(range(24))
         if ran.isna().sum() > 1:
             continue
-        for kind, said, did in (("day", [_day(seen[-1])], [ran.sum() >= model.DAY_ON_MWH]), ("hour", _hours(seen[-1]), ran >= model.ON_MWH)):
+        for kind, said, did in (("day", [_day(seen[-1])], [ran.max() >= model.ON_MWH]), ("hour", _hours(seen[-1]), ran >= model.ON_MWH)):
             for s, d in zip(said, did):
                 got[kind][s][0] += int(d)
                 got[kind][s][1] += 1
