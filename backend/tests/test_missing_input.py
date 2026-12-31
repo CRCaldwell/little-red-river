@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 import collect  # noqa: E402
 import cwms  # noqa: E402
 import model  # noqa: E402
-import model_before  # noqa: E402
 import net  # noqa: E402
 import train  # noqa: E402
 
@@ -93,13 +92,6 @@ def ask(fr):
     return m.asked[0].iloc[0]
 
 
-def ask_before(fr, knows=True):
-    """The same for a model saved before model.VERSION 3."""
-    m = Model()
-    assert len(model_before.forecast({**dict.fromkeys(("day", "hour", "mwh", "day_cal", "hour_cal"), m), "knows_late_inputs": knows}, fr, TODAY, {})) == 7
-    return m.asked[0].iloc[0]
-
-
 def test_missing_rain_is_never_no_rain():
     known, late = ask(frames()), ask(frames(rain_until="2026-12-23T13:00Z"))
     assert (round(known.p3, 2), round(known.p14, 2)) == (0.3, 1.4)
@@ -129,12 +121,27 @@ def ends(day, first, hours):
 @pytest.mark.parametrize("drop", [
     [h for k in range(21, 28) for h in ends(f"2026-12-{k}", 8, 4)],  # four hours of each day: 28 in all
     ends("2026-12-24", 20, 4),  # the end of an earlier day
-    ends("2026-12-22", 10, 1),
+    ends("2026-12-22", 10, 2),  # two hours running
+    [h for k in range(21, 25) for h in ends(f"2026-12-{k}", 8, 1)],  # one hour too often
     ends("2026-12-27", 19, 5),  # more than the normal delay
 ])
 def test_no_forecast_with_a_gap_that_is_not_the_normal_delay(drop):
     with pytest.raises(ValueError, match=f"generation is not known for {len(drop)} hours"):
         frames(drop=drop)
+
+
+def test_a_single_hour_the_corps_skipped_is_filled_from_the_hours_beside_it():
+    drop = [*ends("2026-12-22", 10, 1), *ends("2026-12-25", 10, 1), *ends("2026-12-27", 13, 1), *ends("2026-12-27", 22, 2)]
+    fr = frames(drop=drop)  # with the normal delay at the end of yesterday as well
+    assert (fr["D"].loc["2026-12-21":"2026-12-27"] == 24 * 40).all()
+    H = pd.Series([0.0, 0, np.nan, 40, 40] + [0.0] * 200, index=pd.date_range(TODAY - pd.DateOffset(days=7), periods=205, freq="h"))
+    assert model.bridge(H[H.index < TODAY], TODAY).iloc[2] == 20
+
+
+def test_a_figure_that_cannot_be_one_is_no_reading(monkeypatch):
+    values = [[1766900000000, 200.0, 0], [1766903600000, -2.40339153254914e+40, 0], [1766907200000, None, 5], [1766910800000, 201.0, 0]]
+    monkeypatch.setattr(cwms.net, "fetch", lambda *a: json.dumps({"name": NAME, "office-id": "SWL", "units": "cfs", "values": values}).encode())
+    assert list(cwms.fetch(NAME, NOW - pd.Timedelta(days=1), NOW)) == [200, 201]
 
 
 def test_an_earlier_inflow_or_lake_level_is_not_carried_forward():
@@ -149,13 +156,6 @@ def test_the_night_the_clocks_change():
         t = pd.Timestamp(today, tz=model.TZ)
         H = pd.Series(40.0, index=pd.date_range(t - pd.DateOffset(days=20), t, freq="h"))
         assert model.bridge(H.iloc[:-3], t).notna().all()
-
-
-def test_a_model_from_before_is_only_used_with_all_its_inputs():
-    """After a change to the model's code the last model stays in use until the new one is trained."""
-    assert ask_before(frames()).g7 and ask_before(frames(), knows=False).g7
-    with pytest.raises(ValueError, match="older model"):
-        ask_before(frames(rain_until="2026-12-23T13:00Z"), knows=False)
 
 
 # ---------- training ----------

@@ -28,6 +28,7 @@ SERIES = {
 }
 
 
+NONSENSE = 1e9  # the Corps has sent -2.4e+40 cfs for an hour it had no reading of
 UNITS = {"Energy": "MWh", "Flow": "cfs", "Elev": "ft", "Precip": "in", "Temp": "F"}  # what `units=EN` gives, by the series' parameter
 
 
@@ -56,7 +57,7 @@ def fetch(name: str, begin: pd.Timestamp, end: pd.Timestamp, office: str = "SWL"
             if k == tries - 1:
                 raise
             time.sleep(min(5 * (k + 1), within.left()) if within else 5 * (k + 1))
-    vals = [(t, x) for t, x, *_ in d.get("values") or [] if x is not None]
+    vals = [(t, x) for t, x, *_ in d.get("values") or [] if x is not None and abs(x) < NONSENSE]
     s = pd.Series([x for _, x in vals], index=pd.to_datetime([t for t, _ in vals], unit="ms", utc=True), dtype=float)
     return s[~s.index.duplicated()].sort_index()
 
