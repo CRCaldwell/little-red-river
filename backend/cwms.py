@@ -28,7 +28,7 @@ SERIES = {
 }
 
 
-UNITS = {"Energy": "MWh", "Flow": "cfs", "Elev": "ft", "Precip": "in"}  # what `units=EN` gives, by the series' parameter
+UNITS = {"Energy": "MWh", "Flow": "cfs", "Elev": "ft", "Precip": "in", "Temp": "F"}  # what `units=EN` gives, by the series' parameter
 
 
 def check(d: dict, name: str, office: str) -> None:
