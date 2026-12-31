@@ -243,7 +243,7 @@ footer a{color:var(--mut)}
   <div class="grid">
     <div class="feat"><h3>Public data, clearly sourced</h3><p>Schedules from SWPA, readings from the Corps of Engineers, gauges from USGS and weather from the National Weather Service.</p></div>
     <div class="feat"><h3>Free, and staying that way</h3><p>No ads, no subscriptions and no account to make.</p></div>
-    <div class="feat"><h3>Your data stays yours</h3><p>No analytics or tracking. We never receive your location or saved spots. <a href="/privacy/">Privacy</a></p></div>
+    <div class="feat"><h3>Your data stays yours</h3><p>No tracking. We count website visits, not who made them, and never receive your location or saved spots. <a href="/privacy/">Privacy</a></p></div>
   </div>
 </div></section>
 
@@ -308,7 +308,8 @@ if (await webAppOnline()) {
   for (const id of ['webBtn']) document.getElementById(id).hidden = false;
   if (matchMedia('(min-width: 960px)').matches) {
     const phone = document.getElementById('phone');
-    phone.innerHTML = '<iframe src="/app/" title="Arkansas Tailwaters web app, live demo"></iframe>';
+    // index.html, not /app/: the visit counts then list this demo apart from people who open the web app.
+    phone.innerHTML = '<iframe src="/app/index.html" title="Arkansas Tailwaters web app, live demo"></iframe>';
     document.getElementById('phoneCap').innerHTML = 'Live demo: this is the real web app. Tap a river. <a href="/app/">Open full screen</a>';
   }
   liveStrip().catch(() => {});
