@@ -53,6 +53,7 @@ struct NextGen: Equatable {
     var open: [OpenDay] = []
     var noData: [String] = []   // days ahead nobody has told us about
     var partial: [String] = []  // days with some hours missing
+    var ran = false             // today's schedule had generation in the hours already gone, so nothing ahead means "no more"
 
     /// "No generation scheduled" only covers days with a complete, verified SWPA schedule.
     func summary(now: Date = Dates.now()) -> String {
@@ -64,7 +65,7 @@ struct NextGen: Equatable {
         let today = Dates.add(0, to: now)
         guard let w = window else {
             if noData.count == 7 { return "Schedule unavailable · forecast unavailable" }
-            func none(_ d: String) -> String { low.map { $0 <= d } ?? false ? "Only low output (under half a unit) scheduled" : "No generation scheduled" }
+            func none(_ d: String) -> String { low.map { $0 <= d } ?? false ? "Only low output (under half a unit) \(ran ? "still " : "")scheduled" : "No \(ran ? "more " : "")generation scheduled" }
             guard let gap = open.first else { return "\(none(Dates.add(6, to: now))) in the next 7 days" }
             let last = (0..<7).map { Dates.add($0, to: now) }.last { $0 < gap.date }
             let top = open.reduce(gap) { ($1.odds?.p ?? 0) > ($0.odds?.p ?? 0) ? $1 : $0 }, p = top.odds?.p ?? 0 // the first of the likeliest
@@ -148,6 +149,7 @@ extension DamFeed {
         for offset in 0..<7 {
             let date = Dates.add(offset, to: now), first = offset == 0 ? Dates.hour(now) : 0
             let cells = dayHours(date, likelyAt: threshold, now: now), ahead = cells[first...], odds = dayOdds(date, now: now)
+            if offset == 0 { out.ran = cells[..<first].contains { $0.on && $0.scheduled } }
             if ahead.allSatisfy({ $0.unknown }) && odds == nil { out.noData.append(date) }
             else if ahead.contains(where: { $0.unknown }) { out.partial.append(date) }
             if out.low == nil && ahead.contains(where: { $0.low }) { out.low = date }
