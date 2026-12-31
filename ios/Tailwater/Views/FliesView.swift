@@ -259,7 +259,13 @@ struct GuideCard: View {
                     if let n = entry.note { Text(n).font(.caption).foregroundStyle(Theme.muted) }
                 }
                 Spacer(minLength: 0)
-                if entry.verified != true {
+                if entry.verified == true {
+                    Label("Verified", systemImage: "checkmark.seal.fill").font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Theme.water.opacity(0.16), in: Capsule())
+                        .foregroundStyle(Theme.water)
+                        .fixedSize()
+                } else {
                     Text("Unverified").font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Theme.muted.opacity(0.18), in: Capsule())

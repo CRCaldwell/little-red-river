@@ -305,6 +305,9 @@ private struct TVStat: View {
                 Text(unit).font(.tvNote).foregroundStyle(TVTheme.muted)
             }
         }
+        // Read as one figure ("Release 20 cfs"); newer tvOS otherwise reads the figures of a row mixed together.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([label, value, unit].compactMap { $0 }.joined(separator: " "))
     }
 }
 
