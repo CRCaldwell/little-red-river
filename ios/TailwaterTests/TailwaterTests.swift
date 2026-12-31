@@ -269,10 +269,12 @@ final class TailwaterTests: XCTestCase {
                 XCTAssertTrue(e.rivers.contains(id), e.name)
                 XCTAssertTrue(["guide", "shop", "lodge"].contains(e.kind), e.name)
                 XCTAssertNotNil(e.website.flatMap(URL.init(string:)), e.name)
-                XCTAssertNotEqual(e.verified, true, "listings start unverified: \(e.name)")
+                XCTAssertNotNil(e.verified, "says whether the business agreed to its listing: \(e.name)")
             }
         }
-        XCTAssertEqual(GuideDirectory.bundled("beaver")?.entries.count, 0)
+        XCTAssertEqual(GuideDirectory.bundled("beaver")?.entries.count, 5)
+        // Only a business that said yes to its listing is shown as Verified.
+        XCTAssertEqual(GuideDirectory.bundled("beaver")?.entries.filter { $0.verified == true }.count, 2)
     }
 
     func testBundledLakeOutlinesAreSmall() throws {
