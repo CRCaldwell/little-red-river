@@ -268,7 +268,7 @@ final class TailwaterTests: XCTestCase {
             for e in d.entries {
                 XCTAssertTrue(e.rivers.contains(id), e.name)
                 XCTAssertTrue(["guide", "shop", "lodge"].contains(e.kind), e.name)
-                XCTAssertNotNil(e.website.flatMap(URL.init(string:)), e.name)
+                XCTAssertNotNil((e.website ?? e.facebook).flatMap(URL.init(string:)), e.name) // some only have a Facebook page
                 XCTAssertNotNil(e.verified, "says whether the business agreed to its listing: \(e.name)")
             }
         }
