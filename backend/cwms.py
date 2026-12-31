@@ -29,7 +29,7 @@ SERIES = {
 
 
 NONSENSE = 1e9  # the Corps has sent -2.4e+40 cfs for an hour it had no reading of
-UNITS = {"Energy": "MWh", "Flow": "cfs", "Elev": "ft", "Precip": "in"}  # what `units=EN` gives, by the series' parameter
+UNITS = {"Energy": "MWh", "Flow": "cfs", "Elev": "ft", "Precip": "in", "Temp": "F"}  # what `units=EN` gives, by the series' parameter
 
 
 def check(d: dict, name: str, office: str) -> None:
