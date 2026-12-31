@@ -1,7 +1,7 @@
 {
   "dam_id": "beaver",
-  "updated": "2026-12-14",
-  "disclaimer": "Listings are taken from each business's own website and have not been confirmed by the business. Tailwater has no affiliation with them and receives nothing for these links. Check details with the business before you book.",
+  "updated": "2026-12-31",
+  "disclaimer": "Verified means the business has agreed to be listed here. Other listings are taken from each business's own website and have not been confirmed by the business. Arkansas Tailwaters has no affiliation with any of them and receives nothing for these links. Check details with the business before you book.",
   "entries": [
     {
       "name": "McLellan's Fly Shop",
@@ -33,7 +33,7 @@
       "phone": "479-244-0039",
       "town": "Eureka Springs",
       "note": "Fly and spin trips on the Beaver tailwater, plus Beaver Lake.",
-      "verified": false,
+      "verified": true,
       "source": "https://buschmountainfishing.net/beaver-tailwaters-fishing-guide/",
       "checked": "2026-12-12"
     },
@@ -67,7 +67,7 @@
       "phone": "479-426-6827",
       "town": "Eureka Springs",
       "note": "Fly fishing trips on the Beaver tailwater.",
-      "verified": false,
+      "verified": true,
       "source": "https://nwatrout.com/",
       "checked": "2026-12-12"
     },
@@ -84,7 +84,7 @@
       "phone": "479-866-6726",
       "town": null,
       "note": "Guided fly fishing trips on the Beaver tailwater, casting and fly-tying lessons, and custom-tied flies sold online. Posts regular Beaver tailwater fishing reports.",
-      "verified": false,
+      "verified": true,
       "source": "https://www.swingingbridgeflies.com/",
       "checked": "2026-12-14"
     }

@@ -119,7 +119,7 @@ export async function guidesTab(id, riverName = 'this river') {
   const list = g?.entries || [];
   return `<div><h3 class="plain">Guides &amp; lodges</h3>${list.length ? list.map((e) => {
     const digits = (e.phone || '').replace(/\D/g, '');
-    return `<section class="panel guide"><div class="gtop">${icon(KIND_ICON[e.kind] || 'fish')}<div><b>${esc(e.name)}</b><small>${esc([KIND_LABEL[e.kind] || e.kind, e.town].filter(Boolean).join(' · '))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div>${e.verified !== true ? '<span class="unv">Unverified</span>' : ''}</div>
+    return `<section class="panel guide"><div class="gtop">${icon(KIND_ICON[e.kind] || 'fish')}<div><b>${esc(e.name)}</b><small>${esc([KIND_LABEL[e.kind] || e.kind, e.town].filter(Boolean).join(' · '))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}</div>${e.verified === true ? '<span class="unv yes">Verified</span>' : '<span class="unv">Unverified</span>'}</div>
       <div class="chips">${chip(e.booking, 'Book', 'calendar')}${digits.length >= 10 ? chip('tel:' + digits, 'Call', 'phone') : ''}${chip(e.website, 'Website', 'link')}${chip(e.facebook, 'Facebook', 'person')}${chip(e.instagram, 'Instagram', 'person')}</div></section>`;
   }).join('') + note(g.disclaimer) : `<p class="note">No listings for ${esc(riverName)} yet.</p>`}</div>`;
 }

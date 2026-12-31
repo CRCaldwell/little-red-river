@@ -20,11 +20,13 @@ export function nextGeneration(raw, threshold = 0.5) {
   const now = central();
   const noData = [], partial = [], open = [];
   let low = null; // first day with only low output scheduled
+  let ran = false; // today's schedule had generation in the hours already gone, so nothing ahead means "no more"
   for (let off = 0; off < 7; off++) {
     const date = addDays(now.date, off);
     const first = off === 0 ? now.hour : 0;
     const cells = dayHours(f, date, threshold);
     const ahead = cells.slice(first);
+    if (off === 0) ran = cells.slice(0, first).some((c) => c.on && c.sched);
     if (ahead.every((c) => c.na) && !dayOdds(f, date, first)) noData.push(date);
     else if (ahead.some((c) => c.na)) partial.push(date);
     if (!low && ahead.some((c) => c.low)) low = date;
@@ -37,7 +39,7 @@ export function nextGeneration(raw, threshold = 0.5) {
     }
     if (ahead.some((c) => !c.sched || c.old)) open.push({ date, why: scheduleGap(ahead), odds: dayOdds(f, date, first) });
   }
-  return { none: true, low, noData, partial, open };
+  return { none: true, ran, low, noData, partial, open };
 }
 /** Where a run that is still on at midnight ends. `last` = the day and the hour (1-24) it stops, or null when it stops the same day.
  *  `more` = the schedule itself stops there, so nobody has said whether the water does. `most` = the most units after midnight. */
@@ -116,7 +118,7 @@ export function windowSummary(w) {
   const days = (a) => a.map((d) => dayLabel(d)).join(', ');
   if (w.none) {
     if (w.noData.length === 7) return 'Schedule unavailable · forecast unavailable';
-    const none = (d) => (w.low && w.low <= d ? 'Only low output (under half a unit) scheduled' : 'No generation scheduled');
+    const none = (d) => (w.low && w.low <= d ? `Only low output (under half a unit) ${w.ran ? 'still ' : ''}scheduled` : `No ${w.ran ? 'more ' : ''}generation scheduled`);
     const [gap] = w.open, today = central().date;
     if (!gap) return `${none(addDays(today, 6))} in the next 7 days`;
     const last = addDays(gap.date, -1), chance = (d) => d.odds?.p ?? 0, top = w.open.reduce((a, d) => (chance(d) > chance(a) ? d : a));
