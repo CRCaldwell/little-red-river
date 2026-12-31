@@ -1,11 +1,60 @@
 {
- "checked_at": "2026-12-18T07:41:00+00:00",
+ "checked_at": "2026-12-31T10:11:00+00:00",
  "items": [
+  {
+   "source": "Rouse Fly Fishing report",
+   "reporter": "Rouse Fly Fishing",
+   "reporter_url": "https://www.rouseflyfishing.com",
+   "author": "Kati Rouse",
+   "title": "Late December Fishing Report: Rainbows & Browns Before the Streamer Bite Takes Off",
+   "date": "2026-12-30",
+   "url": "https://www.rouseflyfishing.com/fishing-report/2026/12/30/wkhdwo6w41k1zvrjon7h1nvr6g0j5n",
+   "conditions": [
+    {
+     "label": "Conditions",
+     "value": "Good"
+    },
+    {
+     "label": "Flow",
+     "value": "Low"
+    },
+    {
+     "label": "Visibility",
+     "value": "60 inches"
+    },
+    {
+     "label": "Water",
+     "value": "Clear"
+    },
+    {
+     "label": "Water temp",
+     "value": "52 degrees F"
+    },
+    {
+     "label": "Hatches",
+     "value": "Midges"
+    }
+   ],
+   "entries": [
+    {
+     "reporter": "Rouse Fly Fishing",
+     "date": "2026-12-30",
+     "flies_and_lures": [
+      "midge",
+      "streamer"
+     ],
+     "working": [
+      "midge"
+     ],
+     "sizes": {}
+    }
+   ]
+  },
   {
    "source": "Orvis fishing report",
    "reporter": "Rouse Fly Fishing",
    "reporter_url": "//www.rouseflyfishing.com",
-   "date": "2026-12-17",
+   "date": "2026-12-29",
    "url": "https://fishingreports.orvis.com/southeast/arkansas/little-red-river",
    "flies": [
     {
@@ -63,21 +112,26 @@
   },
   {
    "source": "AGFC weekly fishing report",
-   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-322/",
    "entries": [
     {
      "reporter": "Mike Winkler of Little Red River Fly Fishing Trips",
-     "date": "2026-11-12",
+     "date": "2026-12-18",
      "flies_and_lures": [
+      "egg pattern",
       "midge",
       "san juan worm",
-      "egg pattern"
+      "pheasant tail",
+      "soft hackle"
      ],
      "working": [
-      "san juan worm",
       "egg pattern",
-      "midge"
+      "midge",
+      "san juan worm",
+      "pheasant tail",
+      "soft hackle"
      ],
+     "sizes": {},
      "generation_mentioned": true
     }
    ],

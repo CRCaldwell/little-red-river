@@ -9,7 +9,7 @@ api.waterdata.usgs.gov and publishes one small file per gauge:
      "series": {"00060": [[epoch_seconds, value], ...], "00010": [...], ...}}
 
 Points are 15-minute for the last 48 hours and hourly before that, 7 days in all. A gauge that fails is
-skipped (its previous file is left alone if one exists), and the apps fall back to asking USGS directly.
+skipped here, and collect.py then publishes the last good copy again.
 
 The API key comes from the USGS_API_KEY environment variable (a repo secret). Without it the API still
 answers, at a much lower rate limit. The key is only ever sent to api.waterdata.usgs.gov.
@@ -21,7 +21,10 @@ import os
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
+
+import net
 
 UA = "ArkansasTailwaters/1.0 (arkansastailwaters.com; github.com/CRCaldwell/little-red-river)"
 API = "https://api.waterdata.usgs.gov/ogcapi/v1/collections/continuous/items"
@@ -33,27 +36,23 @@ DAYS = 7
 FINE_HOURS = 48
 
 
-def _get(url: str) -> dict:
-    headers = {"User-Agent": UA, "Accept": "application/geo+json"}
+def _get(url: str, within: net.Deadline | None = None) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/geo+json"})
     key = os.environ.get("USGS_API_KEY", "").strip()
     if key and urllib.parse.urlsplit(url).hostname == KEY_HOST and url.startswith("https://"):
-        headers["X-Api-Key"] = key
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+        req.add_unredirected_header("X-Api-Key", key)  # not sent along when the server points somewhere else
+    return json.loads(net.fetch(req, 30, within))
 
 
 def sites(root: Path) -> list[str]:
     """Every USGS site the apps show: river-map gauges plus water-temperature sites."""
     out: list[str] = []
-    for f in sorted((root / "data" / "rivermaps").glob("*.json")):
-        for g in json.loads(f.read_text()).get("gauges") or []:
-            if g.get("usgs"):
-                out.append(g["usgs"])
-    for f in sorted((root / "data" / "water_temp").glob("*.json")):
-        for s in json.loads(f.read_text()).get("sites") or []:
-            if s.get("usgs"):
-                out.append(s["usgs"])
+    for kind, part in (("rivermaps", "gauges"), ("water_temp", "sites")):
+        for f in sorted((root / "data" / kind).glob("*.json")):
+            try:
+                out += [g["usgs"] for g in json.loads(f.read_text()).get(part) or [] if g.get("usgs") and str(g["usgs"]) == g["usgs"]]
+            except (ValueError, AttributeError, TypeError) as e:  # one damaged file must not stop the rest
+                print(f"warn: gauges of {kind} {f.name}: {e}")
     return list(dict.fromkeys(out))
 
 
@@ -106,8 +105,9 @@ def fetch(site: str, now: datetime, get=_get) -> dict[str, list[list[float]]]:
     return {code: [[int(t.timestamp()), v] for t, v in thin(pts, now)] for code, pts in raw.items() if pts}
 
 
-def publish(root: Path, out_dir: Path, now: datetime | None = None, get=_get) -> list[str]:
+def publish(root: Path, out_dir: Path, now: datetime | None = None, get=None) -> list[str]:
     now = now or datetime.now(timezone.utc)
+    get = get or partial(_get, within=net.Deadline("USGS gauges", 120))
     out_dir.mkdir(parents=True, exist_ok=True)
     done = []
     for site in sites(root):

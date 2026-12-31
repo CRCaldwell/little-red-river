@@ -6,6 +6,8 @@ import Foundation
 struct RiverReport: Codable {
     let checkedAt: String?
     let items: [RiverReportItem]?
+    /// The feed drops reports older than this many days and lists the rest newest first.
+    let maxAgeDays: Int?
 }
 
 struct RiverReportItem: Codable, Identifiable {
@@ -22,9 +24,20 @@ struct RiverReportItem: Codable, Identifiable {
     let regulationNote: String?
     // Flys & Guides shape
     let posts: [ReportPost]?
+    // Rouse Fly Fishing shape (also has reporter, date and entries)
+    let author: String?
+    let title: String?
+    let conditions: [ReportCondition]?
 
-    /// Newest date in this item (Orvis date or latest AGFC entry), yyyy-MM-dd.
-    var latestDate: String? { ([date] + (entries ?? []).map(\.date)).compactMap { $0 }.max() }
+    /// Newest date in this item (its own date, latest AGFC entry or Flys & Guides post), yyyy-MM-dd.
+    /// The feed also sends it as `latest_date`.
+    let latestDateField: String?
+    var latestDate: String? { ([latestDateField, date] + (entries ?? []).map(\.date) + (posts ?? []).map(\.date)).compactMap { $0 }.max() }
+
+    enum CodingKeys: String, CodingKey {
+        case source, url, reporter, reporterUrl, date, flies, entries, regulationNote, posts, author, title, conditions
+        case latestDateField = "latestDate"
+    }
 }
 
 struct ReportFly: Codable, Hashable {
@@ -47,9 +60,16 @@ struct ReportEntry: Codable, Hashable {
     let generationMentioned: Bool?
 }
 
+/// One short labelled fact from a guide's report, e.g. "Flow: Low", "Water temp: 55 degrees F".
+struct ReportCondition: Codable, Hashable {
+    let label: String
+    let value: String
+}
+
 struct ReportPost: Codable, Hashable {
     let title: String
     let url: String?
+    let date: String?
 }
 
 extension RiverReport {

@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-18T07:41:00+00:00",
+ "checked_at": "2026-12-31T10:11:00+00:00",
  "items": [
   {
    "source": "Orvis fishing report",
@@ -37,33 +37,36 @@
   },
   {
    "source": "AGFC weekly fishing report",
-   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-321/",
+   "url": "https://www.agfc.com/news/arkansas-wildlife-weekly-fishing-report-322/",
    "entries": [
     {
      "reporter": "Cotter Trout Dock",
-     "date": "2026-11-12",
+     "date": "2026-12-18",
      "flies_and_lures": [
       "spoon",
-      "powerbait",
-      "egg pattern",
-      "y2k",
-      "sculpin"
+      "jig",
+      "worm"
      ],
-     "working": [],
+     "working": [
+      "spoon",
+      "jig",
+      "worm"
+     ],
+     "sizes": {},
      "generation_mentioned": true
     },
     {
      "reporter": "Dave McCulley, owner of Jenkins Fishing Service in Calico Rock",
-     "date": "2026-11-12",
+     "date": "2026-12-18",
      "flies_and_lures": [
+      "inline spinner",
+      "egg",
       "spoon",
-      "d2 jig",
-      "egg"
+      "jig"
      ],
-     "working": [
-      "egg"
-     ],
-     "generation_mentioned": false
+     "working": [],
+     "sizes": {},
+     "generation_mentioned": true
     }
    ],
    "regulation_note": "Trout limits for the White River below Bull Shoals Dam were changed in February by the AGFC and effective until further notice. From the dam to the Norfork Access boat ramp, anglers may keep two rainbow trout daily; all trout 14 inches or longer must be released immediately. From the Norfork Access boat ramp to Arkansas Highway 58 (at Guion), anglers may keep two trout of any species; only one may be longer than 14 inches. Brook trout must be 14 inches or longer to keep; brown, cutthroat and tiger trout must be 24 inches or longer to keep."
@@ -73,61 +76,27 @@
    "url": "https://flysandguides.com/fishing-reports/",
    "posts": [
     {
+     "title": "White River & Norfork River Fly Fishing Report",
+     "url": "https://flysandguides.com/white-river-norfork-river-fly-fishing-report/",
+     "date": "2026-12-19"
+    },
+    {
      "title": "End of October 2026 Fishing Report: Low Water, Tough Bites, and Signs of Change",
-     "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/"
+     "url": "https://flysandguides.com/end-of-october-2026-fishing-report-low-water-tough-bites-and-signs-of-change/",
+     "date": "2026-10-31"
     },
     {
      "title": "December Fishing Report: Browns, Egg Fishing and Some Good News for the Fishery",
-     "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/"
-    },
-    {
-     "title": "A Long-Overdue Fishing Report: Low Water, Changing Fisheries & Keeping Rods Bent",
-     "url": "https://flysandguides.com/a-long-overdue-fishing-report-low-water-changing-fisheries-keeping-rods-bent/"
+     "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
+     "date": "2026-12-07"
     }
    ],
    "post": {
-    "title": "December Fishing Report: Browns, Egg Fishing and Some Good News for the Fishery",
-    "url": "https://flysandguides.com/december-fishing-report-browns-egg-fishing-and-some-good-news-for-the-fishery/",
-    "date": "2026-12-07",
+    "title": "White River & Norfork River Fly Fishing Report",
+    "url": "https://flysandguides.com/white-river-norfork-river-fly-fishing-report/",
+    "date": "2026-12-19",
     "reporter": "Jeremy Hunt",
-    "rivers": {
-     "bull_shoals": {
-      "flies": [
-       "egg",
-       "bead rig",
-       "egg pattern",
-       "sunday special",
-       "caddis",
-       "scud",
-       "streamer"
-      ],
-      "working": [
-       "bead rig",
-       "egg pattern",
-       "sunday special"
-      ]
-     },
-     "norfork": {
-      "flies": [
-       "bead rig",
-       "egg pattern",
-       "root beer midge",
-       "sunday special",
-       "scud",
-       "mega worm",
-       "duracell"
-      ],
-      "working": [
-       "bead rig",
-       "egg pattern",
-       "root beer midge",
-       "sunday special",
-       "scud",
-       "mega worm",
-       "duracell"
-      ]
-     }
-    }
+    "rivers": {}
    }
   }
  ]

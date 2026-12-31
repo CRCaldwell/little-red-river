@@ -9,17 +9,24 @@ in that path. This page is how it stays up.
 
 | What users see | Where it comes from | Needs our server? |
 |---|---|---|
-| Current generation, units, release, lake, tailwater | Feed (Corps CWMS). If the feed is over 2 h behind, the apps read the Corps CWMS API directly | No (falls back) |
-| SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). Apps read energy.gov themselves only when that copy is stale (app update pending) | No (falls back) |
-| Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows last saved copy with its age |
-| River reports (Orvis, AGFC weekly, Flys & Guides), hot fly (hidden when no report is under 14 days old), "See it" fly-shop links (data/flies/shops.json), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports refresh every 12 h) | Yes, but changes slowly; apps keep the last copy |
-| Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). Apps fall back to api.weather.gov directly (app update pending) | No (falls back) |
+| Current generation, units, release, lake, tailwater | Feed (Corps CWMS). The Apple apps can read the Corps directly when the feed itself is out of date or can't be reached; the Android app, the web app and the web TV page can't: they show the last copy with its age | Apple: no. Android and web: yes |
+| SWPA schedules (all 7 days) | Feed (`swpa.json`, every page we hold). The Apple apps read energy.gov themselves only when that copy is stale | Apple: no. Android and web: yes |
+| Past schedules vs actual, generation outlook, Corps release forecast, rain outlook | Feed | Yes, shows the last saved copy with its age |
+| River reports, hot fly (hidden when no report is under 14 days old), "See it" fly-shop links (data/flies/shops.json), flies, hatches, regulations, research, guides, maps | Feed, from files in this repo (reports are looked for once a day, at the first run after 4 AM Central; a source that can't be read keeps its last report and is asked again every 2 h) | Yes, but changes slowly; apps keep the last copy |
+| Weather (current, hourly, 7-day) | Feed (`weather/<river>.json`, fetched from NWS once per run). The Apple apps fall back to api.weather.gov | Apple: no. Android and web: yes |
 | Weather alerts | api.weather.gov, straight from the device, on purpose (a warning shouldn't wait for the next run) | No |
-| Radar | RainViewer, straight from the device | No |
-| River gauges: flow, stage, water temperature, lake levels | Feed (`gauges/<site>.json`, 7 days, from the new USGS API at api.waterdata.usgs.gov using repo secret `USGS_API_KEY`). Apps still call the old waterservices.usgs.gov directly until the app update; that service shuts down in Q1 2027 | No (falls back) |
+| Radar | NOAA's radar pictures (opengeo.ncep.noaa.gov), straight from the device | No |
+| River gauges: flow, stage, water temperature, lake levels | Feed (`gauges/<site>.json`, 7 days, from the USGS API at api.waterdata.usgs.gov using repo secret `USGS_API_KEY`). The Apple apps' own fallback still asks the old waterservices.usgs.gov, which shuts down in early 2027; after that they show the last copy with its age | Yes |
 
-Every app caches the last feed it got, so a feed outage shows slightly old data with an
-"Updated … ago" label, which turns amber ("Data may be delayed") after 90 minutes.
+When the Apple apps ask an agency themselves, they wait 10 minutes before asking again, longer each time it brings nothing, at most about an
+hour (`ios/Tailwater/Model/DirectAsk.swift`, in the next Apple build).
+
+Every app keeps the last feed it got. How old a reading may be is judged by the clock on the device, not by when it was downloaded:
+
+- **After 3 hours** a dam's reading is labelled "Data delayed" with its age. The Corps normally posts 1 h 45 to 2 h 35 late, so
+  a shorter limit would flag nearly every reading. Schedules, forecasts, gauges and weather are marked after 3 hours too.
+- **After 24 hours** lake levels, weather and forecasts are hidden.
+- A file that lost a part on the way (`parts`, counted by `backend/seal.py`) or is older than the saved one is refused.
 
 ## What starts the collector
 
@@ -28,21 +35,65 @@ in the last 20 minutes, so extra triggers cost nothing.
 
 1. **cron-job.org** (primary). Calls GitHub's API at :11 and :41 every hour.
 2. **GitHub's own schedule** (every 10 min). Free, but GitHub often delays or drops scheduled runs.
-3. **The home Mac mini's launchd timer** (optional). Nothing depends on it. Leave it as a third backup or
-   remove it.
+3. **The home Mac mini's launchd timer** (optional). Nothing depends on it. It fires in the same minute as cron-job.org,
+   so runs come in pairs. They never overlap: the second waits, then skips itself if the first one published, or
+   does the work if it didn't. Leave it as a backup or remove it.
+
+### What a run does
+`collect.yml` has one job per kind of right, so that the part that installs packages and reads outside sites can change nothing:
+
+1. **gate**: skips the run if the feed is fresh.
+2. **collect** (may only read): trains the forecast once a week, reads the sources and hands its files on.
+3. **publish**: puts them online, with up to three tries.
+4. **alerts** and **archive**: the river-readings issue, and the commit of new schedules, reports, temperatures, Corps forecasts and our own. A refused
+   archive push can't hold back fresh readings. The next run archives whatever the sources still show; a full day of refused
+   pushes would lose that day's Corps forecast and the record of our own.
+5. **alarm**: tells Healthchecks.io when collect or publish did not succeed.
+
+### When a source is slow or down
+Each source has its own time limit (Corps 4 min, gauges and weather 2 min each, SWPA 90 s), and a run goes on without it:
+
+- A Corps series that can't be read keeps the readings we published last, each with its own hour.
+- A gauge, weather or river file that can't be made goes out again as it was last published, unchanged, for up to a day.
+- There is no generation forecast when recent generation or the lake level is not known. Only the last four hours before midnight may be
+  missing, the Corps' normal delay. Recent basin rain and inflow may be missing, which is common on holidays: the model is trained to do
+  without them, and never takes missing rain for a dry week or an old inflow for a new one.
+- The forecast temperatures (NOAA, once a day) may be missing: up to three days' older ones are used, then the normal for the season.
+- A day whose SWPA schedule hasn't been seen on their site for 24 hours is forecast by the model instead.
+- A day is left out of the rain outlook, and the apps say so, when the Weather Service has no figure for some of its hours.
+- An answer from the Corps that names another series, office or unit is refused.
+- If training fails or takes over 16 minutes, the last model stays in use, also after a change to the model's code, and the next run
+  tries again with the history that was already read. No model is trained on a history with a hole in it.
 
 ## Alarms
 
 - **Healthchecks.io**: each successful run pings it. If no ping arrives for 90 minutes it emails you.
-  This works even if GitHub Actions itself is down.
+  This works even if GitHub Actions itself is down. It also emails at once ("DOWN") when a run fails before or while publishing,
+  or when one of those jobs runs out of time, and again ("UP") at the next good run. A failed gate check sends nothing; the
+  90-minute limit catches that.
+- **GitHub "Run failed" email**: sent for any failed run. If only the *archive* job failed, the
+  feed itself is fine.
 - **GitHub issue**: the *Feed health check* workflow opens a "Data feed is stale" issue (GitHub emails you)
   when the feed is over 90 minutes old. The next good collector run closes it.
+- **River readings**: after publishing, each collector run checks every river (`backend/data_health.py`). While any river's
+  readings are missing or more than 3 hours old it keeps one `river-data` issue open, and closes it when they return.
+  It usually means the Corps is late, not that anything here is broken.
 - **cron-job.org** can email you when its call fails (for example an expired token).
 - **Weekly link check** (`link-check.yml`, Mondays): checks every shop, guide, lodge, dock and source link and
   keeps one open `link-check` issue listing anything dead, parked or moved. It edits nothing; removals are
   reviewed changes (every listed business must be verified open).
-- **AGFC source watch** (inside the collector, weekly): opens a review issue when an official AGFC regulation or
-  research page changes. Legal limits are never edited automatically.
+- **Regulation watch** (`regulation-watch.yml`, daily, separate from the dam-data job): compares AGFC's official
+  sources with the versions a person reviewed (`data/watch-approved.json`). It covers the guidebook PDF
+  and the AGFC pages listed in `data/regulations` and `data/research`. Anything changed, never reviewed or unreadable goes
+  in one open `regulation-watch` issue and stays there until it is dealt with. Rules are never edited automatically.
+  - **To clear it:** compare each source with the rule files, correct them by hand, fill in the review
+    dates in `data/watch-approved.json` on the `regulation-watch/…` branch the issue names, and merge that branch. A
+    missing, invalid or future date counts as not reviewed. The watch never changes a branch it has already made.
+  - **AGFC's online Code is checked by hand, every 30 days.** It sits behind a CAPTCHA, so the watch can't read it. The
+    same issue asks for the check when it is due, with links to N1.03, 26.17 and the emergency orders (chapter 38):
+    compare them with the rule files, then update `reviewed` and `in_effect` in `data/watch-approved.json`.
+  - **Not covered:** other Code chapters, and an emergency order issued between hand checks. Do a full read of the guidebook and Code before each July 1.
+  - If the *Regulation watch* workflow shows no run for a week, start it by hand from the Actions tab.
 
 ## One-time setup (about 10 minutes)
 
@@ -84,3 +135,18 @@ job's `Authorization` header.
 
 ## Refresh by hand
 Actions > **Collect data and publish** > **Run workflow** > tick **force** > Run.
+
+## Which code each app is built from
+| Platform | Branch | How it reaches people |
+|---|---|---|
+| Collector, web app, home page, web TV page | `main` | Live within minutes of a merge |
+| iPhone, iPad, Mac, Apple TV, Apple Watch | `ios-build-fixes` | A TestFlight build made on the home Mac. A merge alone changes nothing for testers |
+| Android (native) | `claude/project-thread-plynxr` (pull request 41 to `main`) | An app bundle uploaded to Google Play. A merge alone changes nothing for testers |
+
+As of December 26, 2026: TestFlight build 25 was made from `5cc4526`; `ios-build-fixes` has moved on since. The rules for judging readings
+must agree on all of them: `tests/parity/` on the two app branches holds the shared cases. A change to the feed's format has to work with every build people still use.
+
+## Keeping the pinned versions current
+Every GitHub action is fixed to one commit and every Python package to one file hash, so that nothing new runs here without a
+reviewed change. Dependabot opens one pull request a month for the actions. For Python, edit `backend/requirements.in` and
+run the command in its first line.

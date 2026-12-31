@@ -8,6 +8,8 @@ Sources (all public web pages):
   - AGFC "Arkansas Wildlife Weekly Fishing Report" (government; quotes local guides and shops)
   - Orvis fishing report pages (the Little Red page is written by Rouse Fly Fishing)
   - Flys & Guides quick reports (White River / Norfork), plus the newest full report post
+  - Rouse Fly Fishing's own Little Red report (rouseflyfishing.com/fishing-report): the short labelled
+    conditions (flow, visibility, water temp, hatches) and the flies named; tips and outlook stay on his page
 
 Hot fly: when a fresh report says a fly is working (a sentence that names a fly next to words like
 "hot", "producing", "favorite", "best"), we record the fly name only, never the sentence.
@@ -26,6 +28,10 @@ ORVIS = {
     "norfork": "https://fishingreports.orvis.com/southeast/arkansas/norfork-north-fork-of-the-white-river",
 }
 FLYS_AND_GUIDES = "https://flysandguides.com/fishing-reports/"
+ROUSE = "https://www.rouseflyfishing.com/fishing-report"
+ROUSE_SOURCE = "Rouse Fly Fishing report"
+# Which river a Rouse post is about, from words in its title (he guides all three).
+ROUSE_RIVERS = {"greers_ferry": ("little red",), "bull_shoals": ("white river",), "norfork": ("norfork",)}
 
 # AGFC section headings per dam, and the heading that ends each section.
 AGFC_SECTIONS = {
@@ -126,6 +132,21 @@ def working(text: str) -> list[str]:
     return out
 
 
+
+SIZE = re.compile(r"^[\s,(]*(?:in\s+)?(?:(?:a|in)\s+)?(?:size|sz\.?|#)\s*(\d{1,2}(?:\s*(?:-|–|to|/)\s*#?\d{1,2})?)\b", re.I)
+
+
+def sizes(text: str) -> dict[str, str]:
+    """Hook size a report gives right after a fly ("zebra midge #18", "San Juan worms in size 12-14")."""
+    low, out = text.lower(), {}
+    for p in PATTERNS:
+        for m in re.finditer(r"\b" + re.escape(p) + r"s?\b", low):
+            g = SIZE.match(low[m.end(): m.end() + 24])
+            if g:
+                name = ALIASES.get(p, p)
+                out.setdefault(name, re.sub(r"\s*(?:-|–|to|/)\s*#?", "-", g.group(1)))
+    return out
+
 # ---------- Orvis ----------
 def parse_orvis(page: str, url: str) -> dict | None:
     who = re.search(r'class="reported-by".*?<a[^>]*href="([^"]*)"[^>]*>\s*([^<]+?)\s*</a>', page, re.S)
@@ -191,7 +212,7 @@ def parse_agfc(page: str, url: str, dam_id: str) -> dict | None:
         except ValueError:
             date = m.group(1)
         entries.append({"reporter": rep.group(1).strip(" ,") if rep else None, "date": date,
-                        "flies_and_lures": mentions(body), "working": working(body),
+                        "flies_and_lures": mentions(body), "working": working(body), "sizes": sizes(body),
                         "generation_mentioned": bool(re.search(r"\bunits?\b|generat", body, re.I))})
     note = re.search(r"(?i)NOTE:\s*([^\n]{20,600})", sec)
     return {"source": "AGFC weekly fishing report", "url": url, "entries": entries,
@@ -230,13 +251,70 @@ def parse_flys_and_guides_post(page: str, url: str) -> dict | None:
         for dam, keys in FG_RIVERS.items():
             if any(k in head for k in keys):
                 t = text_of(chunk)
-                r = rivers.setdefault(dam, {"flies": [], "working": []})
+                r = rivers.setdefault(dam, {"flies": [], "working": [], "sizes": {}})
                 r["flies"] += [f for f in mentions(t) if f not in r["flies"]]
+                r["sizes"] = {**sizes(t), **r["sizes"]}
                 r["working"] += [f for f in working(t) if f not in r["working"]]
     if not when:
         return None
     return {"title": htmllib.unescape(title.group(1)).strip() if title else None, "url": url, "date": when.group(1),
             "reporter": by.group(1).strip() if by else None, "rivers": rivers}
+
+
+# ---------- Rouse Fly Fishing ----------
+# Labelled lines we keep from a Rouse report, as (label shown in the app, words the line starts with).
+# Only short facts: "Tip of the week", "7 day outlook" and "Best techniques" are his writing, so the app
+# links to them instead of copying them.
+ROUSE_FIELDS = [("Conditions", "fishing conditions"), ("Flow", "flow"), ("Visibility", "visibility"),
+                ("Water", "water condition"), ("Water temp", "water temp"), ("Hatches", "hatches")]
+ROUSE_MAX_VALUE = 60  # longer than this is prose, not a condition: leave it on his page
+
+
+def parse_rouse(page: str, dam_id: str) -> dict | None:
+    """The newest post on Rouse Fly Fishing's report page about this river: title, date, author, link, the short
+    labelled conditions, and which flies it names (and says are working). None when no post is about this river."""
+    if dam_id not in ROUSE_RIVERS:
+        return None
+    best = None
+    for art in re.split(r"(?i)<article\b", page)[1:]:
+        # Squarespace serves relative links ("/fishing-report/2026/12/17/slug"); browsers show them absolute.
+        link = re.search(r'href="((?:https?://(?:www\.)?rouseflyfishing\.com)?/fishing-report/(\d{4})/(\d{1,2})/(\d{1,2})/[^"?#]+)"[^>]*>(.*?)</a>',
+                         art, re.S)
+        if not link:
+            continue
+        title = re.sub(r"\s+", " ", text_of(link.group(5))).strip()
+        rivers = {d for d, ks in ROUSE_RIVERS.items() if any(k in title.lower() for k in ks)}
+        body = re.search(r'(?s)<div class="body">(.*)', art)
+        t = re.split(r"(?i)TRIP INFO\s*&\s*RATES", text_of(body.group(1) if body else art))[0]
+        if not rivers and not any(w in f"{title} {t}".lower() for w in ("white river", "norfork", "bull shoals")):
+            rivers = {"greers_ferry"}  # his page is the "Little Red River Fishing Report", and some titles leave the river out
+        if "report" not in title.lower() or dam_id not in rivers:
+            continue
+        shown = re.search(r">\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<", art)
+        try:
+            date = datetime.strptime(shown.group(1), "%B %d, %Y").date().isoformat()
+        except (AttributeError, ValueError):
+            date = Date(*(int(link.group(i)) for i in (2, 3, 4))).isoformat()
+        if best and best["date"] >= date:
+            continue
+        author = re.search(r'class="author".*?<a[^>]*>([^<]+)</a>', art, re.S)
+        conditions = []
+        for line in (x.strip() for x in t.split("\n")):
+            m = re.match(r"([A-Za-z0-9 ,'-]{3,50}):\s*(.+)", line)
+            if not m:
+                continue
+            head, value = m.group(1).lower(), m.group(2).strip()
+            for label, start in ROUSE_FIELDS:
+                if head.startswith(start) and len(value) <= ROUSE_MAX_VALUE and label not in [c["label"] for c in conditions]:
+                    conditions.append({"label": label, "value": value})
+                    break
+        best = {"source": ROUSE_SOURCE, "reporter": "Rouse Fly Fishing",
+                "reporter_url": "https://www.rouseflyfishing.com", "author": author.group(1).strip() if author else None,
+                "title": title, "date": date,
+                "url": link.group(1) if link.group(1).startswith("http") else "https://www.rouseflyfishing.com" + link.group(1), "conditions": conditions,
+                "entries": [{"reporter": "Rouse Fly Fishing", "date": date,
+                             "flies_and_lures": mentions(t), "working": working(t), "sizes": sizes(t)}]}
+    return best
 
 
 # ---------- Hot fly and "seen in recent reports" ----------
@@ -251,11 +329,55 @@ def _age(d: str | None, today: Date) -> int | None:
         return None
 
 
+REPORT_MAX_DAYS = 60  # Charles 2026-12-20: never show a report older than this; newest report listed first
+
+
+def item_date(item: dict) -> str | None:
+    """Newest date in one stored report item (its own date, an AGFC entry, or a Flys & Guides post), yyyy-mm-dd."""
+    ds = [item.get("date"), (item.get("post") or {}).get("date")]
+    ds += [e.get("date") for e in item.get("entries") or []] + [p.get("date") for p in item.get("posts") or []]
+    return max((d for d in ds if isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d)), default=None)
+
+
+def recent_report(report: dict | None, today: Date, max_days: int = REPORT_MAX_DAYS) -> dict | None:
+    """The river report as the apps show it: only reports from the last `max_days` days, newest first.
+    Undated pieces are dropped too, since their age can't be shown. Items keep their shape, plus `latest_date`.
+    An empty `items` list means no source has a recent report (the apps say so)."""
+    if report is None:
+        return None
+
+    def fresh(d) -> bool:
+        a = _age(d, today)
+        return a is not None and -1 <= a <= max_days  # -1: a report dated tomorrow by time-zone skew
+
+    items = []
+    for item in report.get("items", []):
+        i = dict(item)
+        if "entries" in i:
+            i["entries"] = sorted((e for e in i["entries"] or [] if fresh(e.get("date"))), key=lambda e: e["date"], reverse=True)
+        if "posts" in i:
+            i["posts"] = sorted((p for p in i["posts"] or [] if fresh(p.get("date"))), key=lambda p: p["date"], reverse=True)
+        if i.get("post") and not fresh(i["post"].get("date")):
+            del i["post"]
+        if i.get("date") and not fresh(i["date"]):
+            continue  # a single-report source (Orvis, Rouse) whose report is stale
+        d = item_date(i)
+        if not fresh(d):
+            continue
+        i["latest_date"] = d
+        items.append(i)
+    items.sort(key=lambda i: i["latest_date"], reverse=True)  # stable: same-day sources keep their listed order
+    return {**{k: v for k, v in report.items() if k != "missed"}, "items": items, "max_age_days": max_days}  # `missed` is for the collector
+
+
 def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
     """Every dated (fly, source) signal in a stored river report, newest first.
     basis: 'working' (the report says it is catching fish), 'top_pick' (first on a ranked list) or 'named'."""
     out = []
-    for item in (report or {}).get("items", []):
+    items = (report or {}).get("items", [])
+    orvis_links = {ALIASES.get(k, k): f["orvis_url"] for item in items if item.get("source") == "Orvis fishing report"
+                   for f in item.get("flies") or [] if f.get("orvis_url") for k in mentions(f["name"])[:1]}
+    for item in items:
         src = item.get("source")
         if src == "Orvis fishing report" and item.get("flies"):
             for i, f in enumerate(item["flies"]):
@@ -268,13 +390,15 @@ def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
             w = e.get("working") or []
             for f in e.get("flies_and_lures", []):
                 out.append({"key": f, "name": display_name(f), "basis": "working" if f in w else "named",
-                            "source": src, "reporter": e.get("reporter"), "date": e.get("date"), "url": item.get("url")})
+                            "size": (e.get("sizes") or {}).get(f), "source": src, "reporter": e.get("reporter"), "date": e.get("date"), "url": item.get("url")})
+                if src == ROUSE_SOURCE and ALIASES.get(f, f) in orvis_links:  # the Orvis page Rouse himself links
+                    out[-1]["orvis_url"] = orvis_links[ALIASES.get(f, f)]
         post = item.get("post")
         if post and dam_id in (post.get("rivers") or {}):
             r = post["rivers"][dam_id]
             for f in r.get("flies", []):
                 out.append({"key": f, "name": display_name(f), "basis": "working" if f in r.get("working", []) else "named",
-                            "source": "Flys & Guides fishing report", "reporter": post.get("reporter"),
+                            "size": (r.get("sizes") or {}).get(f), "source": "Flys & Guides fishing report", "reporter": post.get("reporter"),
                             "date": post.get("date"), "url": post.get("url")})
     for s in out:
         s["key"] = ALIASES.get(s["key"], s["key"])
@@ -294,6 +418,15 @@ def report_signals(report: dict | None, dam_id: str, today: Date) -> list[dict]:
     return sorted([s for s in out if s["age_days"] is not None and s["age_days"] >= 0], key=lambda s: s["age_days"])
 
 
+def _vague(s: dict) -> bool:
+    """A bare category. Orvis rows carry the shop's full pattern name ("Rouse's J-Dub Sow Bug" is specific
+    even though it matches "sowbug"), so judge those by name; text reports only give us the matched word."""
+    if s["source"] != "Orvis fishing report":
+        return s["key"] in GENERIC
+    n = re.sub(r"[^a-z' ]", "", (s.get("name") or "").lower()).strip()
+    return n in GENERIC or n.rstrip("s") in GENERIC
+
+
 def hot_fly(signals: list[dict]) -> dict | None:
     """The fly a fresh report says is working; else the #1 fly on a fresh ranked list; else nothing.
     Flies win over lures/bait from the same report so fly anglers aren't handed PowerBait."""
@@ -305,11 +438,15 @@ def hot_fly(signals: list[dict]) -> dict | None:
         newest = cand[0]["date"]
         same = [s for s in cand if s["date"] == newest and s["source"] == cand[0]["source"]]
         flies = [s for s in same if s["key"] not in LURES] or same
-        flies = [s for s in flies if s["key"] not in GENERIC] + [s for s in flies if s["key"] in GENERIC]
+        # A bare category ("worm", "midge", "egg") is too vague to call a hot fly, and "worm" in a dock's
+        # report is often bait: skip it and fall back to a named pattern (or the next basis, or nothing).
+        flies = [s for s in flies if not _vague(s)]
+        if not flies:
+            continue
         h = dict(flies[0])
         if basis == "top_pick":  # the next flies on the same ranked list
             flies += [s for s in fresh if s["basis"] == "named" and s["source"] == h["source"] and s["date"] == newest]
-        h["also"] = [s["name"] for s in flies[1:4]]
+        h["also"] = [s["name"] for s in flies[1:4] if not _vague(s)]
         h["kind"] = "lure" if h["key"] in LURES else "fly"
         h["label"] = ("Hot fly" if h["kind"] == "fly" else "What's working") if basis == "working" else "Top pick"
         who = h.get("reporter") or h["source"]

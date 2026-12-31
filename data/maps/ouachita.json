@@ -52,53 +52,51 @@
    "name": "Avery Recreation Area",
    "type": "walkin",
    "coord": [
-    -93.1905,
-    34.5695
+    -93.18897,
+    34.56746
    ],
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
    "note": "USACE park just below Blakely Dam; bank access to the tailwater."
   },
   {
    "name": "Stephens Park",
    "type": "walkin",
    "coord": [
-    -93.196,
-    34.564
+    -93.19032,
+    34.57077
    ],
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
-   "note": "Bank access below Blakely Dam."
+   "source": "Overture Maps places (CDLA Permissive 2.0); approximate",
+   "note": "Bank access below Blakely Dam.",
+   "approx": true
   },
   {
    "name": "Carpenter Dam",
    "type": "landmark",
    "coord": [
-    -93.0258,
-    34.4445
+    -93.02636,
+    34.44278
    ],
-   "source": "USGS / Entergy public facility location",
+   "source": "OpenStreetMap (ODbL), mapped location",
    "note": "Within 100 yards below the dam: life jacket required; leave when the siren sounds. Generation info: 501-844-2125."
   },
   {
    "name": "Carpenter Dam access",
    "type": "walkin",
    "coord": [
-    -93.0235,
-    34.443
+    -93.01903,
+    34.44317
    ],
-   "approx": true,
-   "source": "AGFC trout-water description and public access listings; position estimated by Claude",
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
    "note": "Entergy access off Carpenter Dam Rd / Hwy 128; walkways along the tailwater."
   },
   {
    "name": "Remmel Dam",
    "type": "landmark",
    "coord": [
-    -92.8908,
-    34.4261
+    -92.89433,
+    34.42695
    ],
-   "source": "USGS / Entergy public facility location",
+   "source": "OpenStreetMap (ODbL), mapped location",
    "note": "Within 100 yards below the dam: life jacket required; leave when the siren sounds."
   },
   {
@@ -129,6 +127,16 @@
     -92.85891,
     34.42779
    ]
+  },
+  {
+   "name": "Millennium Park",
+   "type": "ramp",
+   "source": "AGFC boating access list (Arkansas GIS Office), official coordinate",
+   "coord": [
+    -92.84187,
+    34.39406
+   ],
+   "note": "City of Malvern boat ramp."
   }
  ],
  "areas": [],

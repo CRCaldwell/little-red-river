@@ -1,0 +1,10 @@
+# One pull request a month that moves the pinned actions to their newest releases. Nothing merges by itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
