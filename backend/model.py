@@ -28,8 +28,10 @@ import demand
 
 TZ = "America/Chicago"
 VERSION = 3
-ON_MWH = 10        # an hour counts as "generating" at >= 10 MWh
-DAY_ON_MWH = 20    # a day counts as "generating" at >= 20 MWh
+# An hour counts as "generating" at >= 10 MWh, and a day when at least one of its hours does. Not by the day's total: Bull Shoals
+# always lets a little water through a turbine (about 8 MWh an hour), which made every day a "generating" day, 98% sure, on days when
+# no hour was likely.
+ON_MWH = 10
 LEADS = range(1, 8)
 CALENDAR = ["lead", "sdoy", "cdoy", "dow", "hol"]
 DAY = CALENDAR + ["elev", "delev7", "delev2", "g1", "g3", "g7", "gdays7", "on14", "on30", "idle", "uh1", "gh1", "um7", "on_wk", "uh_wk", "gh_wk", "uh7", "uh30",
@@ -62,14 +64,23 @@ def frames(gen: pd.Series, elev: pd.Series, precip: pd.Series, inflow: pd.Series
     eD = elev.tz_convert(TZ).sort_index().resample("D").last().reindex(D.index)
     pD = precip.tz_convert(TZ).sort_index().resample("D").sum(min_count=1).reindex(D.index)
     iD = inflow.tz_convert(TZ).sort_index().resample("D").mean().reindex(D.index)
-    return dict(H=H, D=D, onmat=onmat, eD=eD, pD=pD, iD=iD)
+    return dict(H=H, D=D, on=day_on(H, D), onmat=onmat, eD=eD, pD=pD, iD=iD)
 
 
-def bridge(H: pd.Series, today: pd.Timestamp, most: int = 4) -> pd.Series:
+def day_on(H: pd.Series, D: pd.Series) -> pd.Series:
+    """1 for each day with an hour of generation, 0 for one without, NaN where the day isn't known."""
+    return (H.resample("D").max().reindex(D.index) >= ON_MWH).astype(float).where(D.notna())
+
+
+def bridge(H: pd.Series, today: pd.Timestamp, most: int = 4, single: int = 3) -> pd.Series:
     """Hourly generation with no gaps in the seven days before `today`. Just after midnight the last hours of yesterday aren't posted
     yet, and counted as nothing they would make the dam look idle: up to `most` hours before midnight take the average of that hour on
-    the six days before. A gap anywhere else is not a normal delay, so there is no forecast."""
+    the six days before. The Corps also skips a single hour now and then (Norfork, December 30, 2026, 1 PM): up to `single` of those, each
+    between two known hours, take the average of the two. Any other gap is not a normal delay, so there is no forecast."""
     week = H.reindex(pd.date_range(today - pd.DateOffset(days=7), today, freq="h", inclusive="left"))
+    between = (week.shift(1) + week.shift(-1)) / 2  # NaN beside another gap
+    if (week.isna() & between.notna()).sum() <= single:
+        week = week.fillna(between)
     gaps = week.index[week.isna()]
     if len(gaps) and gaps[0] < today - pd.Timedelta(hours=most):
         raise ValueError(f"generation is not known for {len(gaps)} hours from {gaps[0]:%Y-%m-%d %H:%M}")
@@ -104,13 +115,13 @@ def table(fr, units: int, unit_mw: float, last_only=False, folder=demand.FOLDER)
     whole = pd.Series(np.isnan(Um).sum(axis=1) <= 1, index=days)  # one hour doesn't exist when the clocks go forward
     U = pd.DataFrame(np.nan_to_num(Um), index=days).where(whole)
     uh, gh, pk = U.sum(axis=1, min_count=1), (U > 0).sum(axis=1).where(whole).astype(float), U.max(axis=1)
-    on = (D >= DAY_ON_MWH).astype(float).where(D.notna())
+    on = fr["on"]
     e, p, q = fr["eD"], fr["pD"], fr["iD"]
     off = (on == 0).astype(int)
     known = pd.DataFrame({
         "elev": e, "delev7": e - e.shift(7), "delev2": e - e.shift(2), "g1": D, "g3": D.rolling(3).sum(), "g7": D.rolling(7).sum(), "gdays7": on.rolling(7).sum(),
         "on14": on.rolling(14, 7).mean(), "on30": on.rolling(30, 14).mean(), "idle": off.groupby((off == 0).cumsum()).cumsum().clip(upper=30),
-        "uh1": uh, "gh1": gh, "pk1": pk, "um7": pk.rolling(7, 1).max(), "uh7": uh.rolling(7, 4).mean(), "uh30": uh.rolling(30, 14).mean(),
+        "on1": on, "uh1": uh, "gh1": gh, "pk1": pk, "um7": pk.rolling(7, 1).max(), "uh7": uh.rolling(7, 4).mean(), "uh30": uh.rolling(30, 14).mean(),
         "p3": p.rolling(3).sum(), "p14": p.rolling(14).sum(), "inf3": q.rolling(3).mean(), "inf1": q}).shift(1)
     high, low = demand.temperatures(days, folder)
     holidays = USFederalHolidayCalendar().holidays(days[0].tz_localize(None), days[-1].tz_localize(None) + pd.Timedelta(days=8))
@@ -126,7 +137,7 @@ def table(fr, units: int, unit_mw: float, last_only=False, folder=demand.FOLDER)
             r[k] = x.shift(1 - L)
         rows.append(r.iloc[-1:] if last_only else r)
     X = pd.concat(rows, ignore_index=True)
-    X["weekend"], X["on1"], X["lidle"] = (X.dow >= 5).astype(int), (X.g1 >= DAY_ON_MWH).astype(int), np.log1p(X.idle)
+    X["weekend"], X["on1"], X["lidle"] = (X.dow >= 5).astype(int), (X.on1 == 1).astype(int), np.log1p(X.idle)
     X["on1_lead"], X["elev_s"], X["elev_c"] = X.on1 / X.lead, X.elev * X.sdoy, X.elev * X.cdoy
     X["heat"], X["cold"] = np.maximum(X.high - 82, 0), np.maximum(45 - X.low, 0)
     if not last_only:
@@ -203,28 +214,54 @@ def parts(m, X, pat) -> pd.DataFrame:
     return out
 
 
-START = {"day": (0.25, 0.25, 0.5), **{t: dict.fromkeys(LEADS, 0.5) for t in AMOUNTS}}
+START = {"day": (0.25, 0.25, 0.5), **{t: dict.fromkeys(LEADS, 0.5) for t in AMOUNTS}, "hours": 0.5}
 
 
 def _mix(shares, P):
     return shares[0] * P.trees + shares[1] * P.line + shares[2] * P.habit
 
 
-def weigh(X, P) -> dict:
+def lift(hours, p, gh, share: float):
+    """The hours' chances, raised on a day that is likelier to run than they say. They come from a model of their own, which at Bull
+    Shoals gave the best hour of a likely day 38% where it ran 74% of the time. Raised all the way (`share` 1) they add up to the hours
+    the day should bring, its chance times its hours of generation. No hour is likelier than its day."""
+    h, p = np.clip(hours, 0.001, 0.999), np.asarray(p, float)[:, None]
+    L, want = np.log(h / (1 - h)), p[:, 0] * np.clip(np.round(gh), 1, 24)
+
+    def raised(by):
+        return np.minimum(1 / (1 + np.exp(-L - by[:, None])), p)
+    low, high = np.zeros(len(h)), np.full(len(h), 8.0)
+    short = raised(low).sum(axis=1) < want
+    for _ in range(25):
+        mid = (low + high) / 2
+        up = raised(mid).sum(axis=1) < want
+        low, high = np.where(up, mid, low), np.where(up, high, mid)
+    return np.clip(raised(np.where(short, high * share, 0.0)), 0.01, 0.98)
+
+
+def weigh(X, P, pat) -> dict:
     """How much each part counts, from forecasts already made and what then happened."""
     w = {"day": min(MIXES, key=lambda s: ((_mix(s, P) - X.on) ** 2).mean())}
     for t, y in AMOUNTS.items():
         w[t] = {L: min(SHARES, key=lambda s: (s * P.loc[k, "m_" + t] + (1 - s) * X.loc[k, y] - X.loc[k, t]).abs().mean()) for L in LEADS for k in [X.lead == L]}
+    ran, f = pat["on"][(X.i + X.lead - 1).values.astype(int)], _amounts(w, X, P)
+    w["hours"] = min((0.0, 0.5, 1.0), key=lambda s: np.nanmean((lift(np.stack(P.hours), f.p, f.gh, s) - ran) ** 2))
     return w
 
 
-def together(w, X, P, pat, units) -> pd.DataFrame:
-    """The forecast: the day's chance, each hour's, and the units."""
+def _amounts(w, X, P) -> pd.DataFrame:
+    """The day's chance and its amounts."""
     out = pd.DataFrame({"p": np.clip(_mix(w["day"], P), 0.02, 0.98)}, index=X.index)
     for t, y in AMOUNTS.items():
         s = X.lead.map(w[t]).values
         out[t] = s * P["m_" + t] + (1 - s) * X[y]
-    out["hourly"] = [np.clip(np.minimum(h, p), 0.01, 0.98) for h, p in zip(P.hours, out.p)]  # no hour is likelier than its day
+    return out
+
+
+def together(w, X, P, pat, units) -> pd.DataFrame:
+    """The forecast: the day's chance, each hour's, and the units."""
+    out = _amounts(w, X, P)
+    out["hourly"] = list(lift(np.stack(P.hours), out.p, out.gh, w.get("hours", START["hours"])))  # a model saved before December 31, 2026 has none
     out["units"] = [shape_day(h, pat["lit_units"][int(i)], p, uh, gh, pk, units) for h, i, p, uh, gh, pk in zip(P.hours, X.i, out.p, out.uh, out.gh, out.pk)]
     return out
 
@@ -260,7 +297,7 @@ def replay(X, pat, units, start=2019, score=2022):
         if len(test) == 0:
             continue
         P = parts(fit(learn, pat), test, pat)
-        w = weigh(*(pd.concat(v) for v in zip(*old))) if old else START
+        w = weigh(*(pd.concat(v) for v in zip(*old)), pat) if old else START
         old.append((test, P))
         if year >= score:
             made.append((test, together(w, test, P, pat, units)))
@@ -272,7 +309,7 @@ def train(fr, units: int, unit_mw: float, folder=demand.FOLDER):
     X, pat = table(fr, units, unit_mw, folder=folder)
     seen, P, tested, made = replay(X, pat, units)
     m = fit(X, pat)
-    m |= {"version": VERSION, "units": units, "unit_mw": unit_mw, "weights": weigh(seen, P), "trained_through": str(X.target_day.max().date())}
+    m |= {"version": VERSION, "units": units, "unit_mw": unit_mw, "weights": weigh(seen, P, pat), "trained_through": str(X.target_day.max().date())}
     return m, accuracy(tested, made, pat)
 
 
@@ -319,7 +356,7 @@ def predict(m, fr, today: pd.Timestamp, folder=demand.FOLDER) -> list[dict]:
     """The 7 days from today (local). The rain, the inflow and the temperatures may be unknown, nothing else."""
     today = today.normalize()
     days = pd.date_range(fr["D"].index[0], today, freq="D", tz=TZ)
-    fr = dict(fr, **{k: fr[k].reindex(days) for k in ("D", "eD", "pD", "iD", "onmat")})
+    fr = dict(fr, **{k: fr[k].reindex(days) for k in ("D", "on", "eD", "pD", "iD", "onmat")})
     for name, x in (("generation", fr["D"].iloc[-8:-1]), ("lake level", fr["eD"].iloc[[-9, -2]] if len(days) > 14 else fr["eD"])):
         if len(days) < 15 or x.isna().any():
             raise ValueError(f"the {name} of the days before {today.date()} is not known")

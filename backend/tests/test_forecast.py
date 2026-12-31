@@ -94,6 +94,27 @@ def test_units_of_a_day_likely_dark():
     assert model.shape_day(np.ones(24), np.ones(24), 0.49, 30, 12, 2, 2).sum() == 0
 
 
+def test_a_trickle_all_day_is_not_generation(tmp_path):
+    """Bull Shoals' smallest flow makes 8 MWh an hour, 200 a day."""
+    trickle, one_hour = [8.0] * 24, [8.0] * 23 + [46.0]
+    H = pd.Series(trickle + one_hour, index=pd.date_range("2026-12-26", periods=48, freq="h", tz=TZ))
+    D = H.resample("D").sum()
+    assert list(model.day_on(H, D)) == [0, 1] and np.isnan(model.day_on(H, D.where(D > 200)).iloc[0])
+    assert [plan._day(x) for x in (trickle, one_hour)] == ["off", "on"]
+    for k in ("26", "27"):
+        (tmp_path / f"{k}.json").write_text(json.dumps({"date": f"2026-12-{k}", "versions": [{"fetched_at": "2026-12-25T12:00Z", "projects": {"BSD": one_hour}}]}))
+    assert plan.learn(tmp_path, "BSD", H)["day"]["on"] == [1, 2]
+
+
+def test_the_hours_of_a_likely_day_are_raised_towards_it():
+    hours = np.array([[0.02] * 20 + [0.1, 0.12, 0.08, 0.04]] * 2 + [[0.9] * 24])
+    p, gh = np.array([0.9, 0.05, 0.6]), np.array([3, 0, 5])
+    none, some, full = (model.lift(hours, p, gh, s) for s in (0.0, 0.5, 1.0))
+    assert np.allclose(none[0], hours[0]) and full[0].sum() == pytest.approx(2.7, abs=0.01) and none[0].max() < some[0].max() < full[0].max() <= 0.9
+    assert (np.argsort(full[0], kind="stable") == np.argsort(hours[0], kind="stable")).all()
+    assert full[1].max() <= 0.05 and np.allclose(full[2], 0.6)  # never above the day, and never lowered for anything else
+
+
 # ---------- temperatures ----------
 def bulletin(day="12/30/2026", high=50, low=30):
     head = "        THU 31| FRI 01\n UTC    00  12| 00  12| 00  12| 00  12| 00  12| 00  12| 00  12| 00       \n FHR    24  36| 48  60| 72  84| 96 108|120 132|144 156|168 180|192       \n"

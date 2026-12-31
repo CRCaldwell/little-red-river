@@ -21,7 +21,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 import cwms  # noqa: E402
 import demand  # noqa: E402
 import model  # noqa: E402
-import model_before  # noqa: E402
 import net  # noqa: E402
 import plan  # noqa: E402
 import reports  # noqa: E402
@@ -592,7 +591,7 @@ def build(dam: dict, sched: dict, now: pd.Timestamp, read: dict, agfc_page: dict
             today = now.tz_convert(TZ).normalize()
             hist = raw["gen"][raw["gen"].index >= now - pd.Timedelta(days=40)]
             fr = model.frames(hist, raw["elev"], raw["precip"], raw["inflow"], today=today)
-            alone = model.predict(m, fr, today) if m.get("version") == model.VERSION else model_before.forecast(m, fr, today, dam)
+            alone = model.predict(m, fr, today)
             forecast = plan.apply(alone, sched, dam, m.get("plan"), now)
             fmeta = {"trained_through": m["trained_through"], "units_method":
                      "Unit-equivalents (hourly MWh / one unit's MW, rounded). A day with a posted SWPA schedule shows that schedule; any other day blends a model with yesterday's amounts."}

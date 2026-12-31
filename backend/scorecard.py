@@ -38,7 +38,7 @@ def keep(folder: Path, dam_id: str, now: pd.Timestamp, forecast: list[dict], alo
         doc, key = _read(f), str(today.date())
         if key not in doc:
             before = _done(H, str((today - pd.DateOffset(days=1)).date()))
-            doc[key] = {"made_at": now.isoformat(timespec="minutes"), "yesterday_mwh": before[0] if before else None,
+            doc[key] = {"made_at": now.isoformat(timespec="minutes"), "yesterday_mwh": before[0] if before else None, "yesterday_hours": before[1] if before else None,
                         "days": [{"date": d["date"], "basis": d["basis"], "p": d["p_generate"], "hours": d["gen_hours"], "mwh": d["expected_mwh"],
                                   "model_p": a["p_generate"], "model_hours": a.get("gen_hours")} for d, a in zip(forecast, alone)]}
             _write(f, doc)
@@ -46,8 +46,8 @@ def keep(folder: Path, dam_id: str, now: pd.Timestamp, forecast: list[dict], alo
         doc = _read(f)
         new = 0
         for made, x in doc.items():
-            if x["yesterday_mwh"] is None and (d := _done(H, str(pd.Timestamp(made).date() - pd.Timedelta(days=1)))):
-                x["yesterday_mwh"], new = d[0], 1
+            if x.get("yesterday_hours") is None and (d := _done(H, str(pd.Timestamp(made).date() - pd.Timedelta(days=1)))):
+                (x["yesterday_mwh"], x["yesterday_hours"]), new = d, 1
             for day in x["days"]:
                 if "ran_mwh" not in day and pd.Timestamp(day["date"], tz=model.TZ) < today and (d := _done(H, day["date"])):
                     day["ran_mwh"], day["ran_hours"] = d
@@ -67,9 +67,9 @@ def summary(folder: Path, dam_id: str) -> dict | None:
     for f in sorted(folder.glob(f"{dam_id}-????-??.json")):
         for made, x in _read(f).items():
             for lead, d in enumerate(x["days"], 1):
-                if "ran_mwh" in d and x["yesterday_mwh"] is not None:
-                    ran = d["ran_mwh"] >= model.DAY_ON_MWH
-                    rows.append((d["date"][:7], lead, (d["p"] >= .5) == ran, (d["model_p"] >= .5) == ran, (x["yesterday_mwh"] >= model.DAY_ON_MWH) == ran, made))
+                if "ran_mwh" in d and x.get("yesterday_hours") is not None:
+                    ran = d["ran_hours"] > 0
+                    rows.append((d["date"][:7], lead, (d["p"] >= .5) == ran, (d["model_p"] >= .5) == ran, (x["yesterday_hours"] > 0) == ran, made))
     if not rows:
         return None
     r = pd.DataFrame(rows, columns=["month", "lead", "right", "model_right", "yesterday_right", "made"])
