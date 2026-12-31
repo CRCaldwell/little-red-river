@@ -42,7 +42,7 @@ data class PastMidnight(val last: RunEnd? = null, val more: Boolean = false, val
 
 data class NextGen(
     val date: LocalDate? = null, val start: Int = 0, val end: Int = 0, val scheduled: Boolean = false, val old: Boolean = false,
-    val units: Int? = null, val p: Double? = null, val from: String = "", val low: LocalDate? = null,
+    val units: Int? = null, val p: Double? = null, val from: String = "", val low: LocalDate? = null, val ran: Boolean = false,
     val noData: List<LocalDate> = emptyList(), val partial: List<LocalDate> = emptyList(), val open: List<OpenDay> = emptyList(),
     val later: PastMidnight = PastMidnight(),
 )
@@ -57,11 +57,13 @@ fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
     val partial = mutableListOf<LocalDate>()
     val open = mutableListOf<OpenDay>()
     var low: LocalDate? = null
+    var ran = false // today's schedule had generation in the hours already gone, so nothing ahead means "no more"
     for (off in 0 until 7) {
         val date = today.plusDays(off.toLong())
         val first = if (off == 0) Clock.hour() else 0
         val cells = dayHours(date, threshold)
         val ahead = cells.drop(first)
+        if (off == 0) ran = cells.take(first).any { it.on && it.scheduled }
         if (ahead.all { it.unknown } && dayOdds(date, first) == null) noData += date
         else if (ahead.any { it.unknown }) partial += date
         if (low == null && ahead.any { it.low }) low = date
@@ -76,7 +78,7 @@ fun DamFeed.nextGeneration(threshold: Double = 0.5): NextGen {
         }
         if (ahead.any { !it.scheduled || it.old }) open += OpenDay(date, scheduleGap(ahead), dayOdds(date, first))
     }
-    return NextGen(low = low, noData = noData, partial = partial, open = open)
+    return NextGen(low = low, ran = ran, noData = noData, partial = partial, open = open)
 }
 
 private fun DamFeed.pastMidnight(day: LocalDate, end: Int, scheduled: Boolean, threshold: Double): PastMidnight {
@@ -164,7 +166,7 @@ fun windowSummary(w: NextGen): String {
     val today = Clock.today()
     if (w.date == null) {
         if (w.noData.size == 7) return "Schedule unavailable · forecast unavailable"
-        val none = { d: LocalDate -> if (w.low != null && w.low <= d) "Only low output (under half a unit) scheduled" else "No generation scheduled" }
+        val none = { d: LocalDate -> if (w.low != null && w.low <= d) "Only low output (under half a unit) ${if (w.ran) "still " else ""}scheduled" else "No ${if (w.ran) "more " else ""}generation scheduled" }
         val gap = w.open.firstOrNull() ?: return "${none(today.plusDays(6))} in the next 7 days"
         val last = gap.date.minusDays(1)
         val top = w.open.maxBy { it.odds?.p ?: 0.0 } // the first of the likeliest

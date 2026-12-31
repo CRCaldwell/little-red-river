@@ -408,8 +408,10 @@ private fun GuideList(g: JsonObject?, riverName: String) {
                         Small(listOfNotNull(KIND_LABEL[e.s("kind")] ?: e.s("kind"), e.s("town")).joinToString(" · "))
                         e.s("note")?.let { Small(it) }
                     }
-                    if (e["verified"]?.toString() != "true") Text("Unverified", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Tw.mut,
-                        modifier = Modifier.background(Tw.mut.copy(alpha = 0.18f), CircleShape).padding(horizontal = 6.dp, vertical = 2.dp))
+                    // Verified = the business agreed to be listed (same label as the web and iPhone apps).
+                    val yes = e["verified"]?.toString() == "true"
+                    Text(if (yes) "Verified" else "Unverified", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (yes) Tw.water else Tw.mut,
+                        modifier = Modifier.background(if (yes) Tw.water.copy(alpha = 0.16f) else Tw.mut.copy(alpha = 0.18f), CircleShape).padding(horizontal = 6.dp, vertical = 2.dp))
                 }
                 Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("Book", Icons.Outlined.CalendarMonth, e.s("booking"))
