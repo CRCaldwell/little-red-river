@@ -16,7 +16,7 @@
       "phone": "870-499-3060",
       "town": "Norfork",
       "note": "Fly shop and guide service on Highway 5 in Norfork, by the Norfork tailwater.",
-      "verified": false,
+      "verified": true,
       "source": "https://www.facebook.com/tworiversflyshop/",
       "checked": "2026-12-12"
     },
@@ -72,7 +72,7 @@
       "phone": "479-366-9696",
       "town": null,
       "note": "Guided fly fishing on the White, Norfork and Little Red.",
-      "verified": false,
+      "verified": true,
       "source": "https://www.arkansasonthefly.com/",
       "checked": "2026-12-12"
     },
@@ -144,7 +144,7 @@
       "phone": "417-429-6530",
       "town": "Cotter",
       "note": null,
-      "verified": false,
+      "verified": true,
       "source": "https://whiteriverflyanglers.com/",
       "checked": "2026-12-12"
     },

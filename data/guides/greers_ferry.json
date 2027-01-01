@@ -37,7 +37,7 @@
       "phone": "479-366-9696",
       "town": null,
       "note": "Guided fly fishing on the White, Norfork and Little Red.",
-      "verified": false,
+      "verified": true,
       "source": "https://www.arkansasonthefly.com/",
       "checked": "2026-12-12"
     },
@@ -88,7 +88,7 @@
       "phone": "501-500-3716",
       "town": "Heber Springs",
       "note": null,
-      "verified": false,
+      "verified": true,
       "source": "https://sorelipemall.com/",
       "checked": "2026-12-12"
     },
