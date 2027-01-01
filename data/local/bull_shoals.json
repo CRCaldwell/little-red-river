@@ -1,6 +1,6 @@
 {
  "river": "bull_shoals",
- "updated": "2026-12-13",
+ "updated": "2027-01-01",
  "emergency": {
   "call_first": "911",
   "counties": [
@@ -127,9 +127,9 @@
    {
     "name": "Bull Shoals-White River State Park campground",
     "where": "Below Bull Shoals Dam on the White River",
-    "note": "109 campsites (tent and RV) and a marina with boat rentals.",
+    "note": "109 campsites (tent and RV), open all year. The marina (boat rentals) is closed in December and January and open fewer days in November and February.",
     "url": "https://www.arkansas.com/state-parks/explore/parks/bull-shoals-white-river-state-park",
-    "source": "Arkansas State Parks, checked 2026-12-12"
+    "source": "Arkansas State Parks, checked 2027-01-01"
    }
   ]
  },
