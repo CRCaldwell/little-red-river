@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Arkansas Tailwaters · Generation, flows &amp; trout fishing</title>
+<title>Arkansas Tailwaters: Dam Generation Schedules &amp; Trout Fishing</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Free app for Arkansas trout tailwaters: dam generation schedules and forecasts, lake levels, river flows, weather, maps, AGFC regulations and hatch calendars for the Little Red, White, Norfork and Beaver. iPhone, iPad, Mac, Apple TV, Apple Watch, Android and the web.">
 <meta name="theme-color" content="#0d161b">
@@ -13,8 +13,9 @@
 <meta property="og:title" content="Arkansas Tailwaters">
 <meta property="og:description" content="Generation, flows &amp; trout fishing for the Little Red, White, Norfork and Beaver tailwaters. Free, no ads, no account.">
 <meta property="og:url" content="https://arkansastailwaters.com/">
-<meta property="og:image" content="https://arkansastailwaters.com/img/og.jpg">
+<meta property="og:image" content="https://arkansastailwaters.com/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Arkansas Tailwaters","url":"https://arkansastailwaters.com/"}</script>
 <style>
 :root{
   --bg:#0d161b;--bg2:#12212a;--card:#15262f;--line:#23394459;--ink:#eaf1f3;--mut:#9db0b8;--acc:#7cc4d8;--acc2:#e8796b;--gold:#f2b84b;
@@ -118,6 +119,7 @@ section{padding:80px 0}
 .waters{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
 .water{border-left:3px solid var(--acc2);padding:4px 0 4px 16px}
 .water h3{margin:0;font-size:20px}
+.water a{color:inherit;text-decoration:none}.water a:hover{text-decoration:underline}.water .go{display:inline-block;margin-top:4px;font-size:15px;color:var(--acc)}
 .water p{margin:2px 0 0;color:var(--mut);font-size:15px}
 
 /* trust */
@@ -136,7 +138,7 @@ footer a{color:var(--mut)}
 
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/img/icon-256.png" alt="">Arkansas Tailwaters</a>
-  <nav><a class="hide-s" href="#features">Features</a><a class="hide-s" href="#devices">Devices</a><a href="#get">Get the app</a></nav>
+  <nav><a class="hide-s" href="#rivers-list">Rivers</a><a class="hide-s" href="#features">Features</a><a class="hide-s" href="#devices">Devices</a><a href="#get">Get the app</a></nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
@@ -171,7 +173,7 @@ footer a{color:var(--mut)}
     </ul>
   </div>
   <div class="hero-phone">
-    <div class="phone" id="phone"><img src="/img/phone-home.jpg" width="786" height="1704" alt="Arkansas Tailwaters home screen on a phone: Little Red, White and North Fork river cards with generation status, release, lake level and the next generation window"></div>
+    <div class="phone" id="phone"><img src="/img/phone-home-2.jpg" width="786" height="1704" alt="Arkansas Tailwaters home screen on a phone: river cards with generation status and the time it was observed, release, lake level and the next generation window"></div>
     <p class="cap" id="phoneCap">Home screen: every river at a glance</p>
   </div>
 </div></div>
@@ -216,33 +218,33 @@ footer a{color:var(--mut)}
     <p>One app across Apple devices, a web version for Android and Windows, and a big-screen display that fly shops and river houses can leave running.</p>
   </div>
   <div class="devices">
-    <div class="wide"><img class="shot" src="/img/tv.jpg" width="1600" height="900" alt="TV display for Greers Ferry Dam: not generating, tomorrow's chance of generation and recommended flies" loading="lazy"><p class="cap">The <a href="/display/">live TV page</a> for fly shops and river houses, also on Apple TV.</p></div>
-    <div><img class="shot" src="/img/web-now.jpg" width="1400" height="1028" alt="Little Red River Now tab: not generating, release 20 cfs, units running, lake level, tailwater, today's generation strip and the next few days' outlook" loading="lazy"><p class="cap">The Now tab for the Little Red.</p></div>
-    <div><img class="shot" src="/img/web-map.jpg" width="1400" height="1028" alt="Little Red River map with walk-in access, boat ramps, shoals, trout docks and catch-and-release zones" loading="lazy"><p class="cap">River map: access, ramps, shoals and catch-and-release water.</p></div>
+    <div class="wide"><img class="shot" src="/img/tv-2.jpg" width="1600" height="900" alt="TV display for Greers Ferry Dam: latest reading with its time, tomorrow's schedule and recommended flies" loading="lazy"><p class="cap">The <a href="/display/">live TV page</a> for fly shops and river houses, also on Apple TV.</p></div>
+    <div><img class="shot" src="/img/web-schedule.jpg" width="1400" height="1028" alt="North Fork River Schedule tab: a week of Norfork Dam generation with the scheduled hours for the chosen day" loading="lazy"><p class="cap">The Schedule tab for Norfork Dam.</p></div>
+    <div><img class="shot" src="/img/web-map-2.jpg" width="1400" height="1028" alt="Little Red River map with walk-in access, boat ramps, shoals, trout docks and catch-and-release zones" loading="lazy"><p class="cap">River map: access, ramps, shoals and catch-and-release water.</p></div>
   </div>
   <div class="plat"><span>iPhone</span><span>iPad</span><span>Mac</span><span>Apple TV</span><span>Apple Watch</span><span>Android (soon)</span><span>Windows &amp; web</span></div>
 </div></section>
 
-<section style="padding-top:0"><div class="wrap">
+<section id="rivers-list" style="padding-top:0"><div class="wrap">
   <div class="sec-head">
     <p class="eyebrow">The water</p>
     <h2>Arkansas trout water, dam by dam</h2>
     <p>Plus one river that doesn't give a dam: the spring-fed Spring River.</p>
   </div>
   <div class="waters">
-    <div class="water"><h3>Little Red River</h3><p>Greers Ferry Dam · Heber Springs</p></div>
-    <div class="water"><h3>White River</h3><p>Bull Shoals Dam · Cotter, Flippin, Mountain Home</p></div>
-    <div class="water"><h3>North Fork River</h3><p>Norfork Dam · Norfork</p></div>
-    <div class="water"><h3>Upper White River</h3><p>Beaver Dam · Eureka Springs</p></div>
-    <div class="water"><h3>Ouachita River</h3><p>Blakely, Carpenter &amp; Remmel tailwaters</p></div>
-    <div class="water"><h3>Spring River</h3><p>No dam: spring-fed from Mammoth Spring to Myatt Creek</p></div>
+    <div class="water"><h3><a href="/little-red-river/">Little Red River</a></h3><p>Greers Ferry Dam · Heber Springs</p><a class="go" href="/little-red-river/">Greers Ferry generation schedule&nbsp;›</a></div>
+    <div class="water"><h3><a href="/white-river/">White River</a></h3><p>Bull Shoals Dam · Cotter, Flippin, Mountain Home</p><a class="go" href="/white-river/">Bull Shoals generation schedule&nbsp;›</a></div>
+    <div class="water"><h3><a href="/north-fork-river/">North Fork River</a></h3><p>Norfork Dam · Norfork</p><a class="go" href="/north-fork-river/">Norfork generation schedule&nbsp;›</a></div>
+    <div class="water"><h3><a href="/beaver-tailwater/">Upper White River</a></h3><p>Beaver Dam · Eureka Springs</p><a class="go" href="/beaver-tailwater/">Beaver Dam generation schedule&nbsp;›</a></div>
+    <div class="water"><h3><a href="/ouachita-river/">Ouachita River</a></h3><p>Blakely, Carpenter &amp; Remmel tailwaters</p><a class="go" href="/ouachita-river/">Gauges, access and dam phones&nbsp;›</a></div>
+    <div class="water"><h3><a href="/spring-river/">Spring River</a></h3><p>No dam: spring-fed from Mammoth Spring to Myatt Creek</p><a class="go" href="/spring-river/">Flow, access and hatches&nbsp;›</a></div>
   </div>
 </div></section>
 
 <section class="trust" style="padding-top:0"><div class="wrap">
   <div class="grid">
     <div class="feat"><h3>Public data, clearly sourced</h3><p>Schedules from SWPA, readings from the Corps of Engineers, gauges from USGS and weather from the National Weather Service.</p></div>
-    <div class="feat"><h3>Free, and staying that way</h3><p>No ads, no subscriptions and no account to make.</p></div>
+    <div class="feat"><h3>Free, with no ads</h3><p>No subscriptions and no account to make.</p></div>
     <div class="feat"><h3>Your data stays yours</h3><p>No tracking. We count website visits, not who made them, and never receive your location or saved spots. <a href="/privacy/">Privacy</a></p></div>
   </div>
 </div></section>

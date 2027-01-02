@@ -234,7 +234,7 @@ header.hero .pill{margin-top:8px}
 /* panels */
 .ph{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin-bottom:10px}
 .ph h3{display:flex;align-items:center;gap:8px;font-size:18px;margin:0}.ph h3 .ic{color:var(--lakeEdge)}
-.ph .sub{font-size:13px;margin:0}
+.ph .sub,.ph h3+.sub{font-size:13px;margin:0}
 .panel{background:linear-gradient(#1c232f,#171a24);border-color:rgba(255,255,255,.06)}
 .stat{background:linear-gradient(#1c232f,#171a24)}
 .stat .l{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}.stat .l .ic{color:var(--lakeEdge);width:15px;height:15px}
