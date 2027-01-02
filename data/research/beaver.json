@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10",
+ "updated": "2027-01-01",
  "next_review": "2027-04-01",
  "watch": [
   "https://www.agfc.com/fishing/trout/"
@@ -40,5 +40,18 @@
    ]
   }
  ],
- "studies": []
+ "studies": [
+  {
+   "title": "Stocked rainbow trout growth and survival",
+   "org": "Missouri State University with AGFC",
+   "date": "2022",
+   "url": "https://seafwa.org/journal/2022/rainbow-trout-growth-and-survival-beaver-tailwater-arkansas",
+   "summary": "Published study (Cunningham, Graham, Kim and Phelps, Journal of the Southeastern Association of Fish and Wildlife Agencies). Four groups of tagged rainbows were stocked from July 2009 to April 2010 and sampled every month to see how long they lasted and how fast they grew.",
+   "findings": [
+    "Few stocked rainbows lasted a year: yearly survival was between 0.5% and 5.7%.",
+    "Growth was slow, about 3 to 4 mm (roughly an eighth of an inch) a month. The authors point to a limited food supply.",
+    "Rainbow sizes were better in 2017 than in 2010. The authors suggest the 2006 rule changes, the cut in stocking from about 190,000 to 96,000 a year, or both may have helped."
+   ]
+  }
+ ]
 }

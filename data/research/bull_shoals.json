@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10",
+ "updated": "2027-01-01",
  "next_review": "2027-04-01",
  "watch": [
   "https://www.agfc.com/fishing/trout/"
@@ -47,6 +47,16 @@
    "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
    "summary": "UAPB samples 19 fixed transects in the upper tailwater each season; 12,000 fin-clipped browns were stocked to track growth. Results will shape future brown trout rules.",
    "findings": []
+  },
+  {
+   "title": "Brown trout radio-tracking study",
+   "org": "UAPB with AGFC",
+   "date": "ongoing",
+   "url": "https://www.ktlo.com/2025/12/17/researchers-tracking-brown-trout-movements-on-white-river-below-bull-shoals-dam/",
+   "summary": "In November 2025, 100 brown trout between Bull Shoals Dam and the Buffalo River were fitted with radio transmitters for a year-long study. It looks at how far and when they move, including into the Buffalo River, Crooked Creek and the Norfork Tailwater, and how flow and water temperature affect them. The aim is to inform brown trout rules and show how the fish use the catch-and-release areas. No final results yet.",
+   "findings": [
+    "If you release a tagged brown, leave the transmitter in place. If you legally keep one, AGFC asks you to report the catch, place and date."
+   ]
   }
  ]
 }

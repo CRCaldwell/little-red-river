@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10",
+ "updated": "2027-01-01",
  "next_review": "2027-04-01",
  "watch": [
   "https://www.agfc.com/fishing/trout/"
@@ -137,8 +137,22 @@
    "org": "UAPB with AGFC",
    "date": "ongoing",
    "url": "https://drive.google.com/file/d/1B3fw7115Ff8JyqAhd9cTT4Yt7mkrwgOv/view",
-   "summary": "AGFC's 2025 report lists a continuing UAPB diet study of Little Red brown trout. Results haven't been published yet; this entry will update when they are.",
+   "summary": "AGFC's 2025 report lists a continuing UAPB diet study of Little Red brown trout. Early results were shown in July 2026 (see the early results entry); the full study hasn't been published yet.",
    "findings": []
+  },
+  {
+   "title": "Early results: brown trout movement, diet and water temperature",
+   "org": "UAPB with AGFC",
+   "date": "2026-07-16",
+   "url": "https://lrrf.org/s/2026-07-16-Mid-South-Fly-Fishers_05.pdf",
+   "summary": "Slides from a talk by Steve Lochmann (UAPB) to the Mid-South Fly Fishers, posted by the Little Red River Foundation. They give first results from the radio-tracking, diet and temperature work. These are preliminary, not a published, reviewed study.",
+   "findings": [
+    "134 of the 150 radio-tagged browns (89%) were still alive and carrying their tags at the end of the year.",
+    "Browns roamed: about 197 miles of total travel in a year on average, over a home range of about 31 miles. None stayed only in the stretch where it was tagged.",
+    "Five fish followed around the clock used pools most, and wood more than docks, rock or open channel. Time of day made no difference to how much they moved.",
+    "Sowbugs were the most numerous food (71% of items). Knobfin sculpin made up over 80% of the food by weight and mattered all year at all four sites. Snails were important at two sites.",
+    "Water released at the dam sets the river's temperature above the Highway 305 bridge; air temperature matters more below it."
+   ]
   },
   {
    "title": "Little Red brown trout research meeting",
@@ -147,6 +161,18 @@
    "url": "https://www.youtube.com/watch?v=Hmx9itgUXEM",
    "summary": "Public AGFC meeting presenting Little Red brown trout research (video).",
    "findings": []
+  },
+  {
+   "title": "Trout response to stocking cuts and river flow, 2002-2019",
+   "org": "USGS, AGFC and UAPB",
+   "date": "2022",
+   "url": "https://digitalcommons.unl.edu/ncfwrustaff/315",
+   "summary": "Published study (Spurgeon, Kaiser, Graham and Lochmann, North American Journal of Fisheries Management) of AGFC's October samples at eight spots on the Little Red while rainbow stocking was cut by 56%.",
+   "findings": [
+    "Cutting rainbow stocking did not change the size or number of rainbows or browns across the river as a whole.",
+    "Trout of both kinds were in better condition in years when flow varied between low and high, and thinnest in 2019, when flow stayed high.",
+    "Browns were far more common at John's Pocket (about 399 an hour) than at JFK Park (about 85 an hour)."
+   ]
   }
  ]
 }
