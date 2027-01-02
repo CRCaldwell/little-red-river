@@ -155,7 +155,7 @@ struct NowView: View {
             ForecastNote(made: feed.generatedAt.flatMap(Dates.time), now: store.now)
             ForEach(feed.outlookDays(now: store.now).prefix(4)) { d in
                 HStack(spacing: 10) {
-                    Text(dayLabel(d.date)).font(.system(.subheadline, design: .rounded).weight(.semibold)).frame(width: 64, alignment: .leading)
+                    Text(dayLabel(d.date)).font(.system(.subheadline, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5).frame(width: 88, alignment: .leading)
                     Capsule().fill(RiverPalette.risk(d.pGenerate)).frame(width: 8, height: 8)
                     Text(feed.outlookLine(d, now: store.now)).font(.system(.subheadline, design: .rounded)).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
